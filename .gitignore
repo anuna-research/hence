@@ -1,0 +1,16 @@
+# Racket compiled files
+compiled/
+*.zo
+*.dep
+
+# Editor files
+*~
+\#*
+.#*
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
