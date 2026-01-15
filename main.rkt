@@ -240,11 +240,22 @@
   (cmd-next file))
 
 (define (cmd-block file task reason)
-  "Add blocking fact and re-reason"
+  "Add blocking fact and annotated defeater rule, then re-reason"
   (define fact-id (format "f_blocked_~a" task))
-  (define new-fact (format "~n~a: >> blocked_~a  # ~a~n" fact-id task reason))
-  (display-to-file new-fact file #:exists 'append)
+  (define defeater-id (format "d_blocked_~a" task))
+  ;; Build content using string-append for clarity
+  (define new-content
+    (string-append
+     "\n"
+     fact-id ": >> blocked_" task "\n"
+     "---\n"
+     "description: " (~s (format "Task ~a is blocked" task)) "\n"
+     "justification: " (~s reason) "\n"
+     "---\n"
+     defeater-id ": blocked_" task " ~> ¬ready_" task "\n"))
+  (display-to-file new-content file #:exists 'append)
   (printf "Added: ~a: >> blocked_~a~n" fact-id task)
+  (printf "Added: ~a: blocked_~a ~~> ¬ready_~a (reason: ~a)~n" defeater-id task task reason)
   (newline)
   (cmd-next file))
 
@@ -317,6 +328,7 @@
   "Explain why a literal was NOT concluded"
   (define-values (theory conclusions) (load-and-reason file))
   (define target (simple-literal literal-str))
+  (define neg-target (negated-literal literal-str))
 
   (displayln "═══════════════════════════════════════════════════════════════")
   (printf "Why not: ~a~n" literal-str)
@@ -339,8 +351,42 @@
                          CONCLUSION-DEFINITE-PROVABLE) "+D" "+d"))
         (displayln "Use 'hence explain' to see the derivation."))
       ;; Not concluded - analyze why
-      (let ([rules-for-lit (theory-rules-for-literal theory target)])
-        (displayln "This literal is not concluded. Checking rules that could derive it...")
+      (let ([rules-for-lit (theory-rules-for-literal theory target)]
+            ;; Find defeaters that block this literal (rules concluding ¬literal)
+            [defeaters-for-lit (theory-rules-for-literal theory neg-target)])
+        ;; Check for active defeaters first
+        (define active-defeaters
+          (filter (λ (rule)
+                    ;; A defeater is active if all body literals are concluded
+                    (andmap (λ (lit)
+                              (findf (λ (c)
+                                       (and (conclusion-positive? c)
+                                            (equal? (literal->string (conclusion-literal c))
+                                                    (literal->string lit))))
+                                     conclusions))
+                            (rule-body rule)))
+                  defeaters-for-lit))
+
+        (displayln "This literal is not concluded.")
+        (newline)
+
+        (unless (null? active-defeaters)
+          (displayln "⚠ BLOCKED by active defeater(s):")
+          (newline)
+          (for ([defeater active-defeaters])
+            (printf "  ~a: ~a~n" (rule-label defeater) (rule->string defeater))
+            ;; Show defeater annotations
+            (let ([annots (safe-get-annotations defeater)])
+              (when (not (safe-annotations-empty? annots))
+                (let ([desc (safe-annotations-description annots)]
+                      [just (safe-annotations-justification annots)]
+                      [source (safe-annotations-source annots)])
+                  (when desc (printf "    Description: ~a~n" desc))
+                  (when just (printf "    Justification: ~a~n" just))
+                  (when source (printf "    Source: ~a~n" source)))))
+            (newline)))
+
+        (displayln "Checking rules that could derive it...")
         (newline)
         (if (null? rules-for-lit)
             (begin
