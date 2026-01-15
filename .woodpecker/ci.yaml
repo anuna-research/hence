@@ -6,4 +6,4 @@ steps:
     image: racket/racket:8.16-full
     commands:
       - raco pkg install --auto --skip-installed spindle
-      - make test
+      - raco test tests/
