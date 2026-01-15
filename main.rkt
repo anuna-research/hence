@@ -17,6 +17,17 @@
          racket/port
          spindle)
 
+;; Export command functions for testing
+(provide cmd-status
+         cmd-next
+         cmd-assign
+         cmd-complete
+         cmd-block
+         cmd-explain
+         cmd-why-not
+         cmd-trace
+         cmd-validate)
+
 ;; ============================================================================
 ;; File parsing - load DFL from file
 ;; ============================================================================
