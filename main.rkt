@@ -37,8 +37,21 @@
 (define (parse-dfl-file path)
   "Load a DFL plan file and parse it (supports @import)"
   (unless (file-exists? path)
-    (error 'parse-dfl-file "File not found: ~a" path))
-  (parse-dfl-file-with-imports path))
+    (displayln (format "Error: File not found: ~a" path))
+    (exit 1))
+  (with-handlers ([exn:fail? (λ (e)
+                               (define msg (exn-message e))
+                               (cond
+                                 [(string-contains? msg "unexpected EOF")
+                                  (displayln (format "Error: File is empty or incomplete: ~a" path))]
+                                 [(string-contains? msg "Parse error")
+                                  (displayln (format "Error: Invalid DFL syntax in ~a" path))
+                                  (displayln msg)]
+                                 [else
+                                  (displayln (format "Error: Failed to parse ~a" path))
+                                  (displayln msg)])
+                               (exit 1))])
+    (parse-dfl-file-with-imports path)))
 
 (define (load-and-reason file)
   "Load a DFL plan file and run defeasible reasoning"
@@ -165,9 +178,11 @@
   (define name (literal-name assign-lit))
   (cond
     [(string-prefix? name "assignTo_")
-     ;; Format: assignTo_task_agent - extract task (first part after assignTo_)
+     ;; Format: assignTo_task_agent - extract task (all parts except the last, which is agent)
      (define parts (string-split (substring name 9) "_"))
-     (if (>= (length parts) 1) (first parts) name)]
+     (if (>= (length parts) 2)
+         (string-join (drop-right parts 1) "_")  ; Join all but last part
+         (if (>= (length parts) 1) (first parts) name))]
     [(regexp-match #rx"assignTo\\(([^,]+)," name) => (λ (m) (second m))]
     [else name]))
 
@@ -231,9 +246,10 @@
       (for-each display-conclusion assignments)))
 
 (define (cmd-complete file task)
-  "Add completion fact and re-reason (validates task exists)"
+  "Add completion fact and re-reason (validates task exists, idempotent)"
   (define-values (theory conclusions) (load-and-reason file))
   (define task-literal (format "task_~a" task))
+  (define completed-literal (format "completed_~a" task))
 
   ;; Check if task_<name> exists in conclusions
   (define task-exists?
@@ -242,29 +258,42 @@
                   (equal? (literal->string (conclusion-literal c)) task-literal)))
            conclusions))
 
-  (if task-exists?
-      ;; Task exists - add completion fact
-      (let ([fact-id (format "f_completed_~a" task)]
-            [new-fact (format "~n~a: >> completed_~a~n" (format "f_completed_~a" task) task)])
-        (display-to-file new-fact file #:exists 'append)
-        (printf "Added: ~a: >> completed_~a~n" fact-id task)
-        (newline)
-        (cmd-next file))
-      ;; Task doesn't exist - show error
-      (begin
-        (printf "Error: Task '~a' not found in plan.~n" task)
-        (printf "Expected fact: ~a~n" task-literal)
-        (newline)
-        (displayln "Available tasks:")
-        (let ([seen (mutable-set)])
-          (for ([c conclusions]
-                #:when (and (conclusion-positive? c)
-                            (string-prefix? (literal->string (conclusion-literal c)) "task_")))
-            (let ([task-name (literal->string (conclusion-literal c))])
-              (unless (set-member? seen task-name)
-                (set-add! seen task-name)
-                (printf "  ~a~n" task-name)))))
-        (exit 1))))
+  ;; Check if already completed
+  (define already-completed?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) completed-literal)))
+           conclusions))
+
+  (cond
+    [(not task-exists?)
+     ;; Task doesn't exist - show error
+     (printf "Error: Task '~a' not found in plan.~n" task)
+     (printf "Expected fact: ~a~n" task-literal)
+     (newline)
+     (displayln "Available tasks:")
+     (let ([seen (mutable-set)])
+       (for ([c conclusions]
+             #:when (and (conclusion-positive? c)
+                         (string-prefix? (literal->string (conclusion-literal c)) "task_")))
+         (let ([task-name (literal->string (conclusion-literal c))])
+           (unless (set-member? seen task-name)
+             (set-add! seen task-name)
+             (printf "  ~a~n" task-name)))))
+     (exit 1)]
+    [already-completed?
+     ;; Already completed - idempotent, just show status
+     (printf "Task '~a' is already completed.~n" task)
+     (newline)
+     (cmd-next file)]
+    [else
+     ;; Task exists, not completed - add completion fact
+     (let ([fact-id (format "f_completed_~a" task)]
+           [new-fact (format "~n~a: >> completed_~a~n" (format "f_completed_~a" task) task)])
+       (display-to-file new-fact file #:exists 'append)
+       (printf "Added: ~a: >> completed_~a~n" fact-id task)
+       (newline)
+       (cmd-next file))]))
 
 (define (cmd-block file task reason)
   "Add blocking fact and annotated defeater rule, then re-reason"
