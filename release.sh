@@ -64,14 +64,15 @@ git commit -m "chore: bump version to $VERSION"
 info "Creating tag $TAG..."
 git tag -a "$TAG" -m "Release $VERSION"
 
+# Push to remote
+info "Pushing to origin..."
+git push origin main
+git push origin "$TAG"
+
 echo ""
-info "Release $TAG prepared locally."
+info "Release $TAG published!"
 echo ""
-echo "To publish the release, run:"
-echo "  git push origin main"
-echo "  git push origin $TAG"
-echo ""
-echo "This will trigger the Woodpecker release pipeline."
+echo "Woodpecker release pipeline triggered."
 echo "Release will be available at:"
 echo "  https://files.anuna.io/hence/$TAG/"
 echo "  https://files.anuna.io/hence/latest/"
