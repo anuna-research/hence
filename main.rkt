@@ -562,8 +562,8 @@
   (newline)
   (displayln "Examples:")
   (displayln "  hence next project.dfl")
-  (displayln "  hence explain project.dfl \"assignTo(auth, security)\"")
-  (displayln "  hence why-not project.dfl \"ready(tests)\"")
+  (displayln "  hence explain project.dfl assignTo_auth_security")
+  (displayln "  hence why-not project.dfl ready_tests")
   (displayln "  hence complete project.dfl models"))
 
 (define (cmd-llm)
