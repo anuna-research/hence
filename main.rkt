@@ -743,6 +743,23 @@ END
     [(list "trace" file) (cmd-trace file)]
     [(list "validate" file) (cmd-validate file)]
     [(list "llm") (cmd-llm)]
+    ;; Missing argument errors
+    [(list "next") (displayln "Error: Missing file argument.\nUsage: hence next <file>") (exit 1)]
+    [(list "status") (displayln "Error: Missing file argument.\nUsage: hence status <file>") (exit 1)]
+    [(list "assign") (displayln "Error: Missing file argument.\nUsage: hence assign <file>") (exit 1)]
+    [(list "trace") (displayln "Error: Missing file argument.\nUsage: hence trace <file>") (exit 1)]
+    [(list "validate") (displayln "Error: Missing file argument.\nUsage: hence validate <file>") (exit 1)]
+    [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task>") (exit 1)]
+    [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task>") (exit 1)]
+    [(list "block") (displayln "Error: Missing arguments.\nUsage: hence block <file> <task> <reason>") (exit 1)]
+    [(list "block" _) (displayln "Error: Missing task and reason.\nUsage: hence block <file> <task> <reason>") (exit 1)]
+    [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason>") (exit 1)]
+    [(list "explain") (displayln "Error: Missing arguments.\nUsage: hence explain <file> <literal>") (exit 1)]
+    [(list "explain" _) (displayln "Error: Missing literal argument.\nUsage: hence explain <file> <literal>") (exit 1)]
+    [(list "why-not") (displayln "Error: Missing arguments.\nUsage: hence why-not <file> <literal>") (exit 1)]
+    [(list "why-not" _) (displayln "Error: Missing literal argument.\nUsage: hence why-not <file> <literal>") (exit 1)]
+    [(list "require") (displayln "Error: Missing arguments.\nUsage: hence require <file> <literal>") (exit 1)]
+    [(list "require" _) (displayln "Error: Missing literal argument.\nUsage: hence require <file> <literal>") (exit 1)]
     [_ (displayln "Unknown command. Use 'hence help' for usage.")
        (exit 1)]))
 
