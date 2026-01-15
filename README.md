@@ -47,6 +47,9 @@ raco pkg install spindle
 # Install hence
 cd ~/Code/hence
 raco pkg install
+
+# Build and install to PATH
+make install
 ```
 
 ## Usage
@@ -61,14 +64,23 @@ hence assign plan.dfl
 # Mark task complete (adds fact, re-reasons)
 hence complete plan.dfl models
 
+# Block a task (adds defeater rule to prevent assignment)
+hence block plan.dfl auth "waiting for API keys"
+
 # Why was this concluded?
 hence explain plan.dfl ready_crud
 
 # Why was this NOT concluded?
 hence why-not plan.dfl ready_tests
 
+# What facts are needed? (abductive reasoning)
+hence require plan.dfl ready_tests
+
 # Show all conclusions
 hence status plan.dfl
+
+# DFL format reference for LLMs
+hence llm
 ```
 
 ## Commands
@@ -79,8 +91,8 @@ hence status plan.dfl
 |---------|-------------|
 | `hence next <file>` | Show next actions based on current state |
 | `hence status <file>` | Show all conclusions |
-| `hence complete <file> <task>` | Add completion fact, re-reason |
-| `hence block <file> <task> <reason>` | Add blocking fact |
+| `hence complete <file> <task>` | Add completion fact, re-reason (validates task exists) |
+| `hence block <file> <task> <reason>` | Block task with annotated defeater rule |
 | `hence assign <file>` | Show agent assignments |
 | `hence validate <file>` | Check plan syntax |
 
@@ -88,9 +100,16 @@ hence status plan.dfl
 
 | Command | Description |
 |---------|-------------|
-| `hence explain <file> <literal>` | Show derivation chain for a conclusion |
-| `hence why-not <file> <literal>` | Explain why something was NOT concluded |
+| `hence explain <file> <literal>` | Show derivation chain with semantic annotations |
+| `hence why-not <file> <literal>` | Explain why not concluded (shows active defeaters) |
+| `hence require <file> <literal>` | What facts are needed? (abductive reasoning) |
 | `hence trace <file>` | Full reasoning trace with all derivations |
+
+### Reference
+
+| Command | Description |
+|---------|-------------|
+| `hence llm` | DFL format reference for LLM plan generation |
 
 ## Plan Format (DFL)
 
@@ -132,6 +151,33 @@ r12 > r11   # security beats coder for auth task
 | Superiority | `r2 > r1` | Rule r2 wins over r1 in conflicts |
 | Negation | `¬literal` | Negated literal |
 
+## Semantic Annotations
+
+Annotate rules with metadata for explainability:
+
+```dfl
+---
+description: "Security-sensitive tasks require security agent"
+dc:source: "policy/security-guidelines.md"
+confidence: 0.95
+justification: "Per security policy section 3.2"
+---
+r20: ready_auth, security_sensitive, agent_security => assignTo_auth_security
+```
+
+Annotations appear in `hence explain` output.
+
+## Modular Plans
+
+Import conclusions from other files:
+
+```dfl
+@import "./agents.dfl" .
+@import "./common.dfl" as common .
+```
+
+This allows splitting plans into reusable modules (e.g., agent definitions, common rules).
+
 ## Conclusions
 
 - `+D literal` - Definitely provable (from strict rules/facts)
@@ -143,20 +189,6 @@ r12 > r11   # security beats coder for auth task
 
 ```bash
 $ hence next examples/api-project.dfl
-
-Definite conclusions:
-  +D task_models
-  +D task_auth
-  +D agent_coder_available
-  ...
-
-Defeasible conclusions:
-  +d ready_models
-  +d ready_auth
-  +d assignTo_models_coder
-  +d assignTo_auth_security
-  ...
-
 Next actions:
   1. assignTo_models_coder
   2. assignTo_auth_security
@@ -168,18 +200,35 @@ Next actions:
   1. assignTo_crud_coder
   2. assignTo_auth_security
 
-$ hence explain examples/api-project.dfl ready_crud
-═══════════════════════════════════════════════════════════════
-Explanation: ready_crud
-═══════════════════════════════════════════════════════════════
+$ hence block examples/api-project.dfl crud "waiting for DB schema"
+Added: f_blocked_crud: >> blocked_crud
+Added: d_blocked_crud: blocked_crud ~> ¬ready_crud (reason: waiting for DB schema)
 
-Status: Defeasibly provable (+d)
+Next actions:
+  1. assignTo_auth_security
 
-Derivation:
-  Via rule r42: [r42] task_crud, completed_models => ready_crud
-  Prerequisites:
-    ✓ task_crud
-    ✓ completed_models
+$ hence why-not examples/api-project.dfl ready_crud
+This literal is not concluded.
+
+⚠ BLOCKED by active defeater(s):
+
+  d_blocked_crud: [d_blocked_crud] blocked_crud ~> ¬ready_crud
+    Description: Task crud is blocked
+    Justification: waiting for DB schema
+
+Checking rules that could derive it...
+
+Rule r42 could derive it: [r42] task_crud, completed_models => ready_crud
+  Body literals needed:
+    ✓ task_crud (concluded)
+    ✓ completed_models (concluded)
+
+$ hence require examples/api-project.dfl ready_tests
+To make ready_tests provable, add one of these fact sets:
+
+  1. Add 2 facts:
+       >> completed_crud
+       >> completed_auth
 ```
 
 ## For LLM Agents
