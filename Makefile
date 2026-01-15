@@ -1,3 +1,5 @@
+PREFIX ?= /usr/local
+
 .PHONY: all build test install uninstall clean help
 
 all: build
@@ -10,13 +12,14 @@ build:
 test:
 	raco test tests/
 
-# Install as raco package (creates 'hence' command)
-install:
-	raco pkg install --link .
+# Build and install to PATH
+install: build
+	install -d $(PREFIX)/bin
+	install -m 755 hence $(PREFIX)/bin/hence
 
-# Uninstall package
+# Remove from PATH
 uninstall:
-	raco pkg remove hence
+	rm -f $(PREFIX)/bin/hence
 
 # Clean build artifacts
 clean:
@@ -30,11 +33,15 @@ help:
 	@echo "hence - Multi-agent LLM plan coordination CLI"
 	@echo ""
 	@echo "Targets:"
-	@echo "  make build    - Build standalone executable"
-	@echo "  make test     - Run test suite"
-	@echo "  make install  - Install as raco package"
-	@echo "  make uninstall- Remove raco package"
-	@echo "  make clean    - Remove build artifacts"
+	@echo "  make build     - Build standalone executable"
+	@echo "  make test      - Run test suite"
+	@echo "  make install   - Build and install to $(PREFIX)/bin"
+	@echo "  make uninstall - Remove from $(PREFIX)/bin"
+	@echo "  make clean     - Remove build artifacts"
 	@echo ""
-	@echo "After 'make build', run: ./hence help"
-	@echo "After 'make install', run: hence help"
+	@echo "Options:"
+	@echo "  PREFIX=<path>  - Install prefix (default: /usr/local)"
+	@echo ""
+	@echo "Examples:"
+	@echo "  make install                # Install to /usr/local/bin"
+	@echo "  make install PREFIX=~/.local  # Install to ~/.local/bin"
