@@ -158,6 +158,21 @@
   "Extract assignTo conclusions (both assignTo_task_agent and assignTo(task, agent) formats)"
   (extract-by-prefix conclusions "assignTo"))
 
+(define (extract-completed-tasks conclusions)
+  "Extract list of completed task names from conclusions"
+  (for/list ([c conclusions]
+             #:when (and (conclusion-positive? c)
+                         (string-prefix? (literal->string (conclusion-literal c)) "completed_")))
+    (substring (literal->string (conclusion-literal c)) 10)))  ; Remove "completed_" prefix
+
+(define (filter-assignments-for-completed assignments conclusions)
+  "Filter out assignments for completed tasks"
+  (define completed-tasks (extract-completed-tasks conclusions))
+  (filter (λ (a)
+            (define task (extract-task-from-assignment (conclusion-literal a)))
+            (not (member task completed-tasks)))
+          assignments))
+
 (define (extract-ready-tasks conclusions)
   "Extract ready conclusions (both ready_task and ready(task) formats)"
   (extract-by-prefix conclusions "ready"))
@@ -190,7 +205,8 @@
 
 (define (filter-conflicting-assignments assignments)
   "Remove inferior assignments when multiple agents are assigned to the same task.
-   Keeps security agent over coder when both exist for same task."
+   Keeps security agent over coder when both exist for same task.
+   NOTE: This is a fallback heuristic used by extract-next-actions."
   (define by-task (make-hash))
   ;; Group assignments by task
   (for ([a assignments])
@@ -207,6 +223,107 @@
          (define names (map (λ (a) (literal->string (conclusion-literal a))) assigns))
          (or (findf (λ (a) (string-contains? (literal->string (conclusion-literal a)) "_security")) assigns)
              (first assigns))]))
+    (cons chosen result)))
+
+(define (parse-superiorities-to-hash sups)
+  "Parse superiority relations into a hash: inferior-label -> list of superior-labels"
+  (define sup-hash (make-hash))
+  (for ([s sups])
+    (define str (superiority->string s))
+    (define parts (string-split str " > "))
+    (when (= (length parts) 2)
+      (define superior (first parts))
+      (define inferior (second parts))
+      (hash-update! sup-hash inferior (λ (lst) (cons superior lst)) '())))
+  sup-hash)
+
+(define (check-superiority-defeat theory conclusions literal-str)
+  "Check if an assignment is superseded by another assignment via superiority.
+   Returns a list of (winning-assignment winning-rule this-rule) tuples if defeated, or '() if not."
+  ;; Only check assignments
+  (if (not (string-prefix? literal-str "assignTo_"))
+      '()
+      (let* ([target (simple-literal literal-str)]
+             [task (extract-task-from-assignment target)]
+             ;; Get all concluded assignments for this task
+             [all-assignments
+              (filter (λ (c)
+                        (and (conclusion-positive? c)
+                             (string-prefix? (literal->string (conclusion-literal c)) "assignTo_")
+                             (equal? (extract-task-from-assignment (conclusion-literal c)) task)))
+                      conclusions)])
+        ;; If only one assignment for this task, no superiority conflict
+        (if (<= (length all-assignments) 1)
+            '()
+            (let ([rules-for-lit (theory-rules-for-literal theory target)])
+              (if (null? rules-for-lit)
+                  '()
+                  (let* ([this-rule-label (rule-label (first rules-for-lit))]
+                         ;; Get superiority relations
+                         [sups (theory-superiorities theory)]
+                         [sup-hash (parse-superiorities-to-hash sups)]
+                         [superiors (hash-ref sup-hash this-rule-label '())])
+                    ;; Check if any other assignment's rule is superior to this one
+                    (filter
+                     values
+                     (for/list ([other all-assignments]
+                                #:when (not (equal? (literal->string (conclusion-literal other)) literal-str)))
+                       (let* ([other-rules (theory-rules-for-literal theory (conclusion-literal other))]
+                              [other-rule-label (if (null? other-rules) #f (rule-label (first other-rules)))])
+                         (if (and other-rule-label (member other-rule-label superiors))
+                             (list (literal->string (conclusion-literal other)) other-rule-label this-rule-label)
+                             #f)))))))))))
+
+(define (get-deriving-rule-label theory assignment)
+  "Get the label of the rule that derives an assignment conclusion"
+  (define lit (conclusion-literal assignment))
+  (define rules (theory-rules-for-literal theory lit))
+  ;; There should typically be exactly one rule for each assignment literal
+  (if (null? rules)
+      #f
+      (rule-label (first rules))))
+
+(define (filter-assignments-by-superiority assignments theory)
+  "Remove inferior assignments using actual superiority relations from theory.
+   When multiple agents are assigned to the same task, use superiorities to pick winner."
+  (define sups (theory-superiorities theory))
+  (define sup-hash (parse-superiorities-to-hash sups))
+  (define by-task (make-hash))
+
+  ;; Group assignments by task
+  (for ([a assignments])
+    (define task (extract-task-from-assignment (conclusion-literal a)))
+    (hash-update! by-task task (λ (lst) (cons a lst)) '()))
+
+  ;; For each task, if multiple assignments, check superiority relations
+  (for/fold ([result '()])
+            ([(task assigns) (in-hash by-task)])
+    (define chosen
+      (cond
+        [(= 1 (length assigns)) (first assigns)]
+        [else
+         ;; Multiple assignments - check superiority relations
+         ;; Build a list of (assignment . rule-label) pairs
+         (define assigns-with-rules
+           (for/list ([a assigns])
+             (cons a (get-deriving-rule-label theory a))))
+
+         ;; Find assignments whose rules are NOT inferior to any other in this group
+         (define non-inferior
+           (filter (λ (a-pair)
+                     (define this-rule-label (cdr a-pair))
+                     (define superiors (hash-ref sup-hash this-rule-label '()))
+                     ;; This rule is non-inferior if no other rule in this group is superior to it
+                     (not (ormap (λ (other-pair)
+                                   (member (cdr other-pair) superiors))
+                                 assigns-with-rules)))
+                   assigns-with-rules))
+
+         ;; Return the non-inferior assignments (should typically be 1)
+         ;; If multiple still remain (no superiority relation between them), take first
+         (if (null? non-inferior)
+             (first assigns)  ; Fallback if no clear winner
+             (car (first non-inferior)))]))
     (cons chosen result)))
 
 (define (extract-next-actions conclusions)
@@ -276,13 +393,15 @@
         (printf "  ~a. ~a~n" i (literal->string (conclusion-literal a))))))
 
 (define (cmd-assign file)
-  "Show agent assignments"
+  "Show agent assignments (excludes completed tasks, filters by superiority)"
   (define-values (theory conclusions) (load-and-reason file))
   (displayln "Agent assignments:")
   (define assignments (extract-assignments conclusions))
-  (if (null? assignments)
+  (define filtered-completed (filter-assignments-for-completed assignments conclusions))
+  (define filtered (filter-assignments-by-superiority filtered-completed theory))
+  (if (null? filtered)
       (displayln "  (no assignments)")
-      (for-each display-conclusion assignments)))
+      (for-each display-conclusion filtered)))
 
 (define (cmd-complete file task-raw)
   "Add completion fact and re-reason (validates task exists, idempotent)"
@@ -413,6 +532,22 @@
        (newline)
        (cmd-next file))]))
 
+(define (display-superiority-warning theory conclusions literal-str)
+  "Display warning if an assignment is superseded by superiority"
+  (let ([defeats (check-superiority-defeat theory conclusions literal-str)])
+    (unless (null? defeats)
+      (newline)
+      (displayln "═══ SUPERIORITY WARNING ═══")
+      (displayln "⚠ This assignment is SUPERSEDED by a superior assignment:")
+      (for ([defeat defeats])
+        (let ([winner (first defeat)]
+              [winner-rule (second defeat)]
+              [this-rule (third defeat)])
+          (printf "  • ~a wins via superiority relation: ~a > ~a~n"
+                  winner winner-rule this-rule)))
+      (displayln "")
+      (displayln "The assign command will NOT show this assignment."))))
+
 (define (cmd-explain file literal-str)
   "Explain why a literal was concluded - shows derivation chain with semantic annotations"
   (define-values (theory conclusions) (load-and-reason file))
@@ -432,9 +567,12 @@
                  (memq (explanation-conclusion-type expl)
                        (list '+D '+d CONCLUSION-DEFINITE-PROVABLE CONCLUSION-DEFEASIBLE-PROVABLE)))
             ;; Use natural language explanation from spindle
-            (display (explanation->natural-language expl))
+            (begin
+              (display (explanation->natural-language expl))
+              (display-superiority-warning theory conclusions literal-str))
             ;; Fallback: generate explanation manually for positive conclusion
-            (let ([type (conclusion-conclusion-type positive-conclusion)])
+            (let* ([type (conclusion-conclusion-type positive-conclusion)]
+                   [rules-for-lit (theory-rules-for-literal theory target)])
               (displayln "═══ CONCLUSION ═══")
               (printf "Conclusion: \"~a\"~n" literal-str)
               (printf "Status: ~a~n"
@@ -443,7 +581,6 @@
                           "Defeasibly Provable (+d)"))
               (newline)
               (displayln "═══ DERIVATION ═══")
-              (define rules-for-lit (theory-rules-for-literal theory target))
               (for ([rule rules-for-lit])
                 (let ([body-ok?
                        (andmap (λ (lit)
@@ -469,7 +606,8 @@
                     (unless (null? (rule-body rule))
                       (displayln "  Prerequisites:")
                       (for ([lit (rule-body rule)])
-                        (printf "    ✓ ~a~n" (literal->string lit))))))))))
+                        (printf "    ✓ ~a~n" (literal->string lit)))))))
+              (display-superiority-warning theory conclusions literal-str))))
       ;; Literal not positively concluded
       (begin
         (displayln "═══════════════════════════════════════════════════════════════")
@@ -684,10 +822,12 @@
   (displayln (jsexpr->string (conclusions->json conclusions))))
 
 (define (cmd-assign-json file)
-  "Show agent assignments as JSON"
+  "Show agent assignments as JSON (excludes completed tasks, filters by superiority)"
   (define-values (theory conclusions) (load-and-reason file))
   (define assignments (extract-assignments conclusions))
-  (define assign-list (map (λ (a) (literal->string (conclusion-literal a))) assignments))
+  (define filtered-completed (filter-assignments-for-completed assignments conclusions))
+  (define filtered (filter-assignments-by-superiority filtered-completed theory))
+  (define assign-list (map (λ (a) (literal->string (conclusion-literal a))) filtered))
   (displayln (jsexpr->string (hasheq 'assignments assign-list))))
 
 ;; ============================================================================
@@ -713,10 +853,12 @@
         (printf "  ~a. ~a~n" i (literal->string (conclusion-literal a))))))
 
 (define (cmd-assign-agent file agent)
-  "Show agent assignments filtered by agent"
+  "Show agent assignments filtered by agent (excludes completed tasks, filters by superiority)"
   (define-values (theory conclusions) (load-and-reason file))
   (define assignments (extract-assignments conclusions))
-  (define filtered (filter-by-agent assignments agent))
+  (define filtered-completed (filter-assignments-for-completed assignments conclusions))
+  (define filtered-superiority (filter-assignments-by-superiority filtered-completed theory))
+  (define filtered (filter-by-agent filtered-superiority agent))
   (printf "Assignments for ~a:~n" agent)
   (if (null? filtered)
       (displayln "  (no assignments)")
@@ -731,10 +873,12 @@
   (displayln (jsexpr->string (hasheq 'agent agent 'next_actions actions))))
 
 (define (cmd-assign-agent-json file agent)
-  "Show agent assignments as JSON filtered by agent"
+  "Show agent assignments as JSON filtered by agent (excludes completed tasks, filters by superiority)"
   (define-values (theory conclusions) (load-and-reason file))
   (define assignments (extract-assignments conclusions))
-  (define filtered (filter-by-agent assignments agent))
+  (define filtered-completed (filter-assignments-for-completed assignments conclusions))
+  (define filtered-superiority (filter-assignments-by-superiority filtered-completed theory))
+  (define filtered (filter-by-agent filtered-superiority agent))
   (define assign-list (map (λ (a) (literal->string (conclusion-literal a))) filtered))
   (displayln (jsexpr->string (hasheq 'agent agent 'assignments assign-list))))
 
