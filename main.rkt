@@ -15,6 +15,7 @@
          racket/set
          racket/file
          racket/port
+         json
          spindle)
 
 ;; Export command functions for testing
@@ -23,6 +24,7 @@
          cmd-assign
          cmd-complete
          cmd-block
+         cmd-claim
          cmd-explain
          cmd-why-not
          cmd-require
@@ -186,6 +188,27 @@
     [(regexp-match #rx"assignTo\\(([^,]+)," name) => (λ (m) (second m))]
     [else name]))
 
+(define (filter-conflicting-assignments assignments)
+  "Remove inferior assignments when multiple agents are assigned to the same task.
+   Keeps security agent over coder when both exist for same task."
+  (define by-task (make-hash))
+  ;; Group assignments by task
+  (for ([a assignments])
+    (define task (extract-task-from-assignment (conclusion-literal a)))
+    (hash-update! by-task task (λ (lst) (cons a lst)) '()))
+  ;; For each task, if multiple assignments, prefer security > coder > others
+  (for/fold ([result '()])
+            ([(task assigns) (in-hash by-task)])
+    (define chosen
+      (cond
+        [(= 1 (length assigns)) (first assigns)]
+        [else
+         ;; Multiple assignments - prefer security agent
+         (define names (map (λ (a) (literal->string (conclusion-literal a))) assigns))
+         (or (findf (λ (a) (string-contains? (literal->string (conclusion-literal a)) "_security")) assigns)
+             (first assigns))]))
+    (cons chosen result)))
+
 (define (extract-next-actions conclusions)
   "Determine next actions from assignments and ready tasks"
   (define assignments (extract-assignments conclusions))
@@ -206,14 +229,32 @@
         [(regexp-match #rx"blocked\\(([^)]+)\\)" name) => (λ (m) (second m))]
         [else name])))
 
-  ;; Filter assignments: return those for ready tasks, exclude blocked
-  (if (null? ready)
-      assignments
-      (filter (λ (a)
-                (define task (extract-task-from-assignment (conclusion-literal a)))
-                (and (member task ready-tasks)
-                     (not (member task blocked-tasks))))
-              assignments)))
+  ;; Get completed task names
+  (define completed-tasks
+    (for/list ([c conclusions]
+               #:when (and (conclusion-positive? c)
+                           (string-prefix? (literal->string (conclusion-literal c)) "completed_")))
+      (substring (literal->string (conclusion-literal c)) 10)))  ; Remove "completed_" prefix
+
+  ;; Get claimed task names
+  (define claimed-tasks
+    (for/list ([c conclusions]
+               #:when (and (conclusion-positive? c)
+                           (string-prefix? (literal->string (conclusion-literal c)) "claimed_")))
+      (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "claimed_" prefix
+
+  ;; Filter assignments: return those for ready tasks, exclude blocked, completed, and claimed
+  ;; Then filter out conflicting assignments (keep superior ones)
+  (filter-conflicting-assignments
+   (if (null? ready)
+       assignments
+       (filter (λ (a)
+                 (define task (extract-task-from-assignment (conclusion-literal a)))
+                 (and (member task ready-tasks)
+                      (not (member task blocked-tasks))
+                      (not (member task completed-tasks))
+                      (not (member task claimed-tasks))))
+               assignments))))
 
 ;; ============================================================================
 ;; Commands
@@ -227,8 +268,6 @@
 (define (cmd-next file)
   "Show next actions"
   (define-values (theory conclusions) (load-and-reason file))
-  (display-conclusions conclusions)
-  (newline)
   (displayln "Next actions:")
   (define next (extract-next-actions conclusions))
   (if (null? next)
@@ -245,8 +284,12 @@
       (displayln "  (no assignments)")
       (for-each display-conclusion assignments)))
 
-(define (cmd-complete file task)
+(define (cmd-complete file task-raw)
   "Add completion fact and re-reason (validates task exists, idempotent)"
+  ;; Strip task_ prefix if provided (task_ is 5 characters)
+  (define task (if (string-prefix? task-raw "task_")
+                   (substring task-raw 5)
+                   task-raw))
   (define-values (theory conclusions) (load-and-reason file))
   (define task-literal (format "task_~a" task))
   (define completed-literal (format "completed_~a" task))
@@ -295,8 +338,12 @@
        (newline)
        (cmd-next file))]))
 
-(define (cmd-block file task reason)
+(define (cmd-block file task-raw reason)
   "Add blocking fact and annotated defeater rule, then re-reason"
+  ;; Strip task_ prefix if provided (task_ is 5 characters)
+  (define task (if (string-prefix? task-raw "task_")
+                   (substring task-raw 5)
+                   task-raw))
   (define fact-id (format "f_blocked_~a" task))
   (define defeater-id (format "d_blocked_~a" task))
   ;; Build content using string-append for clarity
@@ -314,6 +361,57 @@
   (printf "Added: ~a: blocked_~a ~~> ¬ready_~a (reason: ~a)~n" defeater-id task task reason)
   (newline)
   (cmd-next file))
+
+(define (cmd-claim file task-raw)
+  "Mark task as claimed/in-progress by an agent"
+  ;; Strip task_ prefix if provided (task_ is 5 characters)
+  (define task (if (string-prefix? task-raw "task_")
+                   (substring task-raw 5)
+                   task-raw))
+  (define-values (theory conclusions) (load-and-reason file))
+  (define task-literal (format "task_~a" task))
+  (define claimed-literal (format "claimed_~a" task))
+
+  ;; Check if task exists
+  (define task-exists?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) task-literal)))
+           conclusions))
+
+  ;; Check if already claimed
+  (define already-claimed?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) claimed-literal)))
+           conclusions))
+
+  (cond
+    [(not task-exists?)
+     (printf "Error: Task '~a' not found in plan.~n" task)
+     (printf "Expected fact: ~a~n" task-literal)
+     (newline)
+     (displayln "Available tasks:")
+     (let ([seen (mutable-set)])
+       (for ([c conclusions]
+             #:when (and (conclusion-positive? c)
+                         (string-prefix? (literal->string (conclusion-literal c)) "task_")))
+         (let ([task-name (literal->string (conclusion-literal c))])
+           (unless (set-member? seen task-name)
+             (set-add! seen task-name)
+             (printf "  ~a~n" task-name)))))
+     (exit 1)]
+    [already-claimed?
+     (printf "Task '~a' is already claimed.~n" task)
+     (newline)
+     (cmd-next file)]
+    [else
+     (let ([fact-id (format "f_claimed_~a" task)]
+           [new-fact (format "~n~a: >> claimed_~a~n" (format "f_claimed_~a" task) task)])
+       (display-to-file new-fact file #:exists 'append)
+       (printf "Claimed: ~a~n" task)
+       (newline)
+       (cmd-next file))]))
 
 (define (cmd-explain file literal-str)
   "Explain why a literal was concluded - shows derivation chain with semantic annotations"
@@ -564,6 +662,83 @@
                         (newline))))))))))
 
 ;; ============================================================================
+;; JSON output helpers
+;; ============================================================================
+
+(define (conclusions->json conclusions)
+  "Convert conclusions to JSON-friendly structure"
+  (define-values (definite defeasible) (partition-conclusions conclusions))
+  (hasheq 'definite (map (λ (c) (literal->string (conclusion-literal c))) definite)
+          'defeasible (map (λ (c) (literal->string (conclusion-literal c))) defeasible)))
+
+(define (cmd-next-json file)
+  "Show next actions as JSON"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define next (extract-next-actions conclusions))
+  (define actions (map (λ (a) (literal->string (conclusion-literal a))) next))
+  (displayln (jsexpr->string (hasheq 'next_actions actions))))
+
+(define (cmd-status-json file)
+  "Show all conclusions as JSON"
+  (define-values (theory conclusions) (load-and-reason file))
+  (displayln (jsexpr->string (conclusions->json conclusions))))
+
+(define (cmd-assign-json file)
+  "Show agent assignments as JSON"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define assignments (extract-assignments conclusions))
+  (define assign-list (map (λ (a) (literal->string (conclusion-literal a))) assignments))
+  (displayln (jsexpr->string (hasheq 'assignments assign-list))))
+
+;; ============================================================================
+;; Agent filtering
+;; ============================================================================
+
+(define (filter-by-agent conclusions agent-name)
+  "Filter assignments to only those for the specified agent"
+  (filter (λ (c)
+            (string-contains? (literal->string (conclusion-literal c))
+                              (string-append "_" agent-name)))
+          conclusions))
+
+(define (cmd-next-agent file agent)
+  "Show next actions filtered by agent"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define next (extract-next-actions conclusions))
+  (define filtered (filter-by-agent next agent))
+  (printf "Next actions for ~a:~n" agent)
+  (if (null? filtered)
+      (displayln "  (no actions available)")
+      (for ([a filtered] [i (in-naturals 1)])
+        (printf "  ~a. ~a~n" i (literal->string (conclusion-literal a))))))
+
+(define (cmd-assign-agent file agent)
+  "Show agent assignments filtered by agent"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define assignments (extract-assignments conclusions))
+  (define filtered (filter-by-agent assignments agent))
+  (printf "Assignments for ~a:~n" agent)
+  (if (null? filtered)
+      (displayln "  (no assignments)")
+      (for-each display-conclusion filtered)))
+
+(define (cmd-next-agent-json file agent)
+  "Show next actions for agent as JSON"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define next (extract-next-actions conclusions))
+  (define filtered (filter-by-agent next agent))
+  (define actions (map (λ (a) (literal->string (conclusion-literal a))) filtered))
+  (displayln (jsexpr->string (hasheq 'agent agent 'next_actions actions))))
+
+(define (cmd-assign-agent-json file agent)
+  "Show agent assignments as JSON filtered by agent"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define assignments (extract-assignments conclusions))
+  (define filtered (filter-by-agent assignments agent))
+  (define assign-list (map (λ (a) (literal->string (conclusion-literal a))) filtered))
+  (displayln (jsexpr->string (hasheq 'agent agent 'assignments assign-list))))
+
+;; ============================================================================
 ;; Main
 ;; ============================================================================
 
@@ -573,10 +748,11 @@
   (displayln "Usage: hence <command> <file> [args...]")
   (newline)
   (displayln "Commands:")
-  (displayln "  next <file>                  Show next actions")
+  (displayln "  next <file> [--agent NAME]   Show next actions (optionally filter by agent)")
   (displayln "  status <file>                Show all conclusions")
-  (displayln "  assign <file>                Show agent assignments")
+  (displayln "  assign <file> [--agent NAME] Show agent assignments (optionally filter)")
   (displayln "  complete <file> <task>       Mark task complete")
+  (displayln "  claim <file> <task>          Mark task as in-progress")
   (displayln "  block <file> <task> <reason> Mark task blocked")
   (displayln "  validate <file>              Check plan syntax")
   (newline)
@@ -761,10 +937,18 @@ END
     [(list "help") (show-help)]
     [(list "--help") (show-help)]
     [(list "-h") (show-help)]
+    [(list "next" file "--agent" agent) (cmd-next-agent file agent)]
+    [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
+    [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]
+    [(list "assign" file "--agent" agent "--json") (cmd-assign-agent-json file agent)]
+    [(list "next" file "--json") (cmd-next-json file)]
+    [(list "status" file "--json") (cmd-status-json file)]
+    [(list "assign" file "--json") (cmd-assign-json file)]
     [(list "next" file) (cmd-next file)]
     [(list "status" file) (cmd-status file)]
     [(list "assign" file) (cmd-assign file)]
     [(list "complete" file task) (cmd-complete file task)]
+    [(list "claim" file task) (cmd-claim file task)]
     [(list "block" file task reason) (cmd-block file task reason)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
@@ -780,6 +964,8 @@ END
     [(list "validate") (displayln "Error: Missing file argument.\nUsage: hence validate <file>") (exit 1)]
     [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task>") (exit 1)]
     [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task>") (exit 1)]
+    [(list "claim") (displayln "Error: Missing arguments.\nUsage: hence claim <file> <task>") (exit 1)]
+    [(list "claim" _) (displayln "Error: Missing task argument.\nUsage: hence claim <file> <task>") (exit 1)]
     [(list "block") (displayln "Error: Missing arguments.\nUsage: hence block <file> <task> <reason>") (exit 1)]
     [(list "block" _) (displayln "Error: Missing task and reason.\nUsage: hence block <file> <task> <reason>") (exit 1)]
     [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason>") (exit 1)]
@@ -789,6 +975,17 @@ END
     [(list "why-not" _) (displayln "Error: Missing literal argument.\nUsage: hence why-not <file> <literal>") (exit 1)]
     [(list "require") (displayln "Error: Missing arguments.\nUsage: hence require <file> <literal>") (exit 1)]
     [(list "require" _) (displayln "Error: Missing literal argument.\nUsage: hence require <file> <literal>") (exit 1)]
+    [(list cmd file arg rest ...)
+     #:when (and (string? arg) (string-prefix? arg "-"))
+     (printf "Error: Unknown flag '~a' for command '~a'.~n" arg cmd)
+     (displayln "Note: Flags must come after the file argument.")
+     (displayln "Use 'hence help' for usage.")
+     (exit 1)]
+    [(list cmd rest ...)
+     #:when (and (string? cmd) (string-prefix? cmd "-"))
+     (printf "Error: Unknown flag '~a'. Flags are command-specific.~n" cmd)
+     (displayln "Use 'hence help' for usage.")
+     (exit 1)]
     [_ (displayln "Unknown command. Use 'hence help' for usage.")
        (exit 1)]))
 
