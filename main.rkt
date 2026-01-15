@@ -231,13 +231,40 @@
       (for-each display-conclusion assignments)))
 
 (define (cmd-complete file task)
-  "Add completion fact and re-reason"
-  (define fact-id (format "f_completed_~a" task))
-  (define new-fact (format "~n~a: >> completed_~a~n" fact-id task))
-  (display-to-file new-fact file #:exists 'append)
-  (printf "Added: ~a: >> completed_~a~n" fact-id task)
-  (newline)
-  (cmd-next file))
+  "Add completion fact and re-reason (validates task exists)"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define task-literal (format "task_~a" task))
+
+  ;; Check if task_<name> exists in conclusions
+  (define task-exists?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) task-literal)))
+           conclusions))
+
+  (if task-exists?
+      ;; Task exists - add completion fact
+      (let ([fact-id (format "f_completed_~a" task)]
+            [new-fact (format "~n~a: >> completed_~a~n" (format "f_completed_~a" task) task)])
+        (display-to-file new-fact file #:exists 'append)
+        (printf "Added: ~a: >> completed_~a~n" fact-id task)
+        (newline)
+        (cmd-next file))
+      ;; Task doesn't exist - show error
+      (begin
+        (printf "Error: Task '~a' not found in plan.~n" task)
+        (printf "Expected fact: ~a~n" task-literal)
+        (newline)
+        (displayln "Available tasks:")
+        (let ([seen (mutable-set)])
+          (for ([c conclusions]
+                #:when (and (conclusion-positive? c)
+                            (string-prefix? (literal->string (conclusion-literal c)) "task_")))
+            (let ([task-name (literal->string (conclusion-literal c))])
+              (unless (set-member? seen task-name)
+                (set-add! seen task-name)
+                (printf "  ~a~n" task-name)))))
+        (exit 1))))
 
 (define (cmd-block file task reason)
   "Add blocking fact and annotated defeater rule, then re-reason"
