@@ -38,28 +38,15 @@ Usage: hence next <file>
 
 ---
 
-### 4. Help examples use predicate syntax not supported by DFL
+### 4. ~~Help examples use predicate syntax not supported by DFL~~ FIXED
 
-**Severity**: Low
+**Status**: Fixed in commit `9a808ed`
 
-**Steps to reproduce**:
-```bash
-hence help
-```
-
-The help output shows:
-```
-  hence explain project.dfl "assignTo(auth, security)"
-  hence why-not project.dfl "ready(tests)"
-```
-
-**Issue**: The DFL format is propositional-only and doesn't support predicates. The actual format is:
+Help examples now use correct propositional syntax:
 ```
   hence explain project.dfl assignTo_auth_security
   hence why-not project.dfl ready_tests
 ```
-
-**Suggestion**: Update help examples to match actual DFL syntax conventions.
 
 ---
 
