@@ -26,7 +26,8 @@
          cmd-explain
          cmd-why-not
          cmd-trace
-         cmd-validate)
+         cmd-validate
+         cmd-llm)
 
 ;; ============================================================================
 ;; File parsing - load DFL from file (with import support)
@@ -66,6 +67,34 @@
           (set! definite (cons c definite))
           (set! defeasible (cons c defeasible)))))
   (values (reverse definite) (reverse defeasible)))
+
+;; ============================================================================
+;; Annotation helpers - wrappers around spindle's annotation functions
+;; ============================================================================
+
+(define (safe-get-annotations rule)
+  "Get annotations from a rule using spindle's conversion"
+  (get-rule-annotations rule))
+
+(define (safe-annotations-empty? annots)
+  "Check if annotations are empty"
+  (annotations-empty? annots))
+
+(define (safe-annotations-description annots)
+  "Get description from annotations"
+  (annotations-description annots))
+
+(define (safe-annotations-source annots)
+  "Get source from annotations"
+  (annotations-source annots))
+
+(define (safe-annotations-confidence annots)
+  "Get confidence from annotations"
+  (annotations-confidence annots))
+
+(define (safe-annotations-justification annots)
+  "Get justification from annotations"
+  (annotations-justification annots))
 
 ;; ============================================================================
 ;; Display helpers
@@ -219,46 +248,69 @@
   (cmd-next file))
 
 (define (cmd-explain file literal-str)
-  "Explain why a literal was concluded - shows derivation chain"
+  "Explain why a literal was concluded - shows derivation chain with semantic annotations"
   (define-values (theory conclusions) (load-and-reason file))
   (define target (simple-literal literal-str))
 
-  (displayln "═══════════════════════════════════════════════════════════════")
-  (printf "Explanation: ~a~n" literal-str)
-  (displayln "═══════════════════════════════════════════════════════════════")
-  (newline)
-
-  ;; Check if the literal is concluded
-  (define found
+  ;; Check if literal is positively concluded (+D or +d)
+  (define positive-conclusion
     (findf (λ (c)
              (and (conclusion-positive? c)
                   (equal? (literal->string (conclusion-literal c)) literal-str)))
            conclusions))
 
-  (if found
-      (let ([rules-for-lit (theory-rules-for-literal theory target)])
-        (printf "Status: ~a~n"
-                (if (eq? (conclusion-conclusion-type found) CONCLUSION-DEFINITE-PROVABLE)
-                    "Definitely provable (+D)"
-                    "Defeasibly provable (+d)"))
+  (if positive-conclusion
+      ;; Use spindle's explanation system - it will generate full explanation
+      (let ([expl (explain-literal theory target)])
+        (if (and expl
+                 (memq (explanation-conclusion-type expl)
+                       (list '+D '+d CONCLUSION-DEFINITE-PROVABLE CONCLUSION-DEFEASIBLE-PROVABLE)))
+            ;; Use natural language explanation from spindle
+            (display (explanation->natural-language expl))
+            ;; Fallback: generate explanation manually for positive conclusion
+            (let ([type (conclusion-conclusion-type positive-conclusion)])
+              (displayln "═══ CONCLUSION ═══")
+              (printf "Conclusion: \"~a\"~n" literal-str)
+              (printf "Status: ~a~n"
+                      (if (eq? type CONCLUSION-DEFINITE-PROVABLE)
+                          "Definitely Provable (+D)"
+                          "Defeasibly Provable (+d)"))
+              (newline)
+              (displayln "═══ DERIVATION ═══")
+              (define rules-for-lit (theory-rules-for-literal theory target))
+              (for ([rule rules-for-lit])
+                (let ([body-ok?
+                       (andmap (λ (lit)
+                                 (findf (λ (c)
+                                          (and (conclusion-positive? c)
+                                               (equal? (literal->string (conclusion-literal c))
+                                                       (literal->string lit))))
+                                        conclusions))
+                               (rule-body rule))])
+                  (when body-ok?
+                    (printf "  Via rule ~a: ~a~n" (rule-label rule) (rule->string rule))
+                    ;; Show annotations if present
+                    (let ([annots (safe-get-annotations rule)])
+                      (when (not (safe-annotations-empty? annots))
+                        (let ([desc (safe-annotations-description annots)]
+                              [source (safe-annotations-source annots)]
+                              [conf (safe-annotations-confidence annots)]
+                              [just (safe-annotations-justification annots)])
+                          (when desc (printf "    Description: ~a~n" desc))
+                          (when source (printf "    Source: ~a~n" source))
+                          (when conf (printf "    Confidence: ~a~n" conf))
+                          (when just (printf "    Justification: ~a~n" just)))))
+                    (unless (null? (rule-body rule))
+                      (displayln "  Prerequisites:")
+                      (for ([lit (rule-body rule)])
+                        (printf "    ✓ ~a~n" (literal->string lit))))))))))
+      ;; Literal not positively concluded
+      (begin
+        (displayln "═══════════════════════════════════════════════════════════════")
+        (printf "Explanation: ~a~n" literal-str)
+        (displayln "═══════════════════════════════════════════════════════════════")
         (newline)
-        (displayln "Derivation:")
-        (for ([rule rules-for-lit])
-          (let ([body-ok?
-                 (andmap (λ (lit)
-                           (let ([lit-str (literal->string lit)])
-                             (findf (λ (c)
-                                      (and (conclusion-positive? c)
-                                           (equal? (literal->string (conclusion-literal c)) lit-str)))
-                                    conclusions)))
-                         (rule-body rule))])
-            (when body-ok?
-              (printf "  Via rule ~a: ~a~n" (rule-label rule) (rule->string rule))
-              (unless (null? (rule-body rule))
-                (displayln "  Prerequisites:")
-                (for ([lit (rule-body rule)])
-                  (printf "    ✓ ~a~n" (literal->string lit))))))))
-      (printf "~a is NOT concluded. Use 'hence why-not' to see why.~n" literal-str)))
+        (printf "~a is NOT concluded. Use 'hence why-not' to see why.~n" literal-str))))
 
 (define (cmd-why-not file literal-str)
   "Explain why a literal was NOT concluded"
@@ -270,17 +322,22 @@
   (displayln "═══════════════════════════════════════════════════════════════")
   (newline)
 
-  ;; Check if it's actually concluded
-  (define found
+  ;; Check if it's actually positively concluded
+  (define positive-conclusion
     (findf (λ (c)
              (and (conclusion-positive? c)
                   (equal? (literal->string (conclusion-literal c)) literal-str)))
            conclusions))
 
-  (if found
-      (printf "Actually, ~a IS concluded (~a).~n"
-              literal-str
-              (if (eq? (conclusion-conclusion-type found) CONCLUSION-DEFINITE-PROVABLE) "+D" "+d"))
+  (if positive-conclusion
+      ;; Actually concluded - redirect to explain
+      (begin
+        (printf "Actually, ~a IS concluded (~a).~n~n"
+                literal-str
+                (if (eq? (conclusion-conclusion-type positive-conclusion)
+                         CONCLUSION-DEFINITE-PROVABLE) "+D" "+d"))
+        (displayln "Use 'hence explain' to see the derivation."))
+      ;; Not concluded - analyze why
       (let ([rules-for-lit (theory-rules-for-literal theory target)])
         (displayln "This literal is not concluded. Checking rules that could derive it...")
         (newline)
@@ -292,9 +349,17 @@
               (printf "Rule ~a could derive it: ~a~n"
                       (rule-label rule)
                       (rule->string rule))
+              ;; Show rule annotations if present
+              (let ([annots (safe-get-annotations rule)])
+                (when (not (safe-annotations-empty? annots))
+                  (let ([desc (safe-annotations-description annots)]
+                        [source (safe-annotations-source annots)])
+                    (when desc (printf "  Description: ~a~n" desc))
+                    (when source (printf "  Source: ~a~n" source)))))
               (displayln "  Body literals needed:")
               (for ([lit (rule-body rule)])
                 (let* ([lit-str (literal->string lit)]
+                       ;; Check for positive conclusion
                        [concluded?
                         (findf (λ (c)
                                  (and (conclusion-positive? c)
@@ -377,11 +442,173 @@
   (displayln "  why-not <file> <literal>     Why was this NOT concluded?")
   (displayln "  trace <file>                 Full reasoning trace")
   (newline)
+  (displayln "Reference:")
+  (displayln "  llm                          DFL format reference for LLMs")
+  (newline)
   (displayln "Examples:")
   (displayln "  hence next project.dfl")
   (displayln "  hence explain project.dfl \"assignTo(auth, security)\"")
   (displayln "  hence why-not project.dfl \"ready(tests)\"")
   (displayln "  hence complete project.dfl models"))
+
+(define (cmd-llm)
+  "Output DFL format reference for LLMs"
+  (display #<<END
+# DFL Format Reference for LLM Plan Generation
+
+## Grammar
+
+```
+theory       ::= import* statement*
+import       ::= '@import' PATH '.'
+               | '@import' PATH 'as' PREFIX '.'
+statement    ::= annotated? (fact | rule | superiority)
+annotated    ::= '---' annotation* '---'
+annotation   ::= KEY ':' VALUE
+               | '@id' ':' URI
+
+fact         ::= LABEL ':' '>>' LITERAL
+rule         ::= LABEL ':' body ARROW head
+body         ::= LITERAL (',' LITERAL)*
+head         ::= LITERAL
+superiority  ::= LABEL '>' LABEL
+
+ARROW        ::= '->'   # strict (cannot be defeated)
+               | '=>'   # defeasible (can be overridden)
+               | '~>'   # defeater (blocks but doesn't conclude)
+
+LITERAL      ::= ATOM | '¬' ATOM
+ATOM         ::= [a-zA-Z][a-zA-Z0-9_]*
+LABEL        ::= [a-zA-Z][a-zA-Z0-9_]*
+KEY          ::= IDENTIFIER | PREFIXED_NAME
+PREFIXED_NAME::= PREFIX ':' LOCAL_NAME
+```
+
+## Propositional Logic
+
+Spindle is propositional. Use naming conventions for structure:
+- `task_auth`, `task_models` (not `task(auth)`)
+- `ready_auth`, `completed_auth`
+- `assignTo_auth_security` (task_agent)
+- `depends_tests_on_auth`
+
+## Rule Types
+
+```dfl
+# Fact: unconditional truth
+f1: >> task_auth
+
+# Strict rule: if body then head (cannot be defeated)
+r1: a, b -> c
+
+# Defeasible rule: if body then typically head (can be overridden)
+r2: a, b => c
+
+# Defeater: if body then block head (doesn't conclude, only blocks)
+d1: blocked_x ~> ¬ready_x
+```
+
+## Semantic Annotations
+
+Annotate rules with metadata for explainability:
+```dfl
+---
+@id: :security-assignment-rule
+description: "Security-sensitive tasks require security agent"
+dc:source: "policy/security-guidelines.md"
+confidence: 0.95
+justification: "Per security policy section 3.2"
+---
+r20: ready_auth, security_sensitive, agent_security => assignTo_security
+```
+
+Common annotation keys:
+- `description` - human-readable explanation of the rule
+- `dc:source` - provenance (where the rule comes from)
+- `confidence` - numeric confidence level (0.0-1.0)
+- `justification` - reasoning for why rule exists
+- `@id` - unique URI identifier for the rule
+
+Annotations appear in `hence explain` output.
+
+## Superiority with Annotations
+
+```dfl
+---
+justification: "Security expertise required for sensitive data"
+---
+r20 > r10
+```
+
+## Import
+
+Import conclusions from other files as facts:
+```dfl
+@import "./agents.dfl" .
+@import "./common.dfl" as common .
+```
+Note: @import must be first (before comments).
+
+## Plan Pattern
+
+```dfl
+# 1. Agent availability
+f1: >> agent_coder_available
+f2: >> agent_security_available
+
+# 2. Tasks
+f10: >> task_auth
+f11: >> task_tests
+
+# 3. Task properties
+f20: >> no_deps_auth
+f21: >> security_sensitive_auth
+
+# 4. Readiness rules
+---
+description: "Auth task ready when no dependencies"
+---
+r30: task_auth, no_deps_auth => ready_auth
+
+---
+description: "Tests ready after auth complete"
+---
+r31: task_tests, completed_auth => ready_tests
+
+# 5. Assignment rules with annotations
+---
+description: "Default: coder handles auth"
+---
+r40: ready_auth, agent_coder_available => assignTo_auth_coder
+
+---
+description: "Security agent handles sensitive auth"
+justification: "Security policy requires specialized review"
+---
+r41: ready_auth, security_sensitive_auth, agent_security_available => assignTo_auth_security
+
+# 6. Superiority
+---
+justification: "Security expertise takes precedence"
+---
+r41 > r40
+```
+
+## Workflow
+
+1. `hence next plan.dfl` - see available actions
+2. `hence complete plan.dfl auth` - mark task done (adds `completed_auth`)
+3. `hence explain plan.dfl ready_auth` - show derivation with annotations
+4. `hence why-not plan.dfl ready_tests` - debug missing conclusions
+
+## Conclusions
+
+- `+D lit` - definitely provable (strict rules)
+- `+d lit` - defeasibly provable (can be defeated but wasn't)
+- `-D lit` - definitely not provable
+- `-d lit` - defeasibly not provable
+END
+))
 
 (define (main args)
   (match args
@@ -398,6 +625,7 @@
     [(list "why-not" file literal) (cmd-why-not file literal)]
     [(list "trace" file) (cmd-trace file)]
     [(list "validate" file) (cmd-validate file)]
+    [(list "llm") (cmd-llm)]
     [_ (displayln "Unknown command. Use 'hence help' for usage.")
        (exit 1)]))
 

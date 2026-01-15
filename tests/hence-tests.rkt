@@ -98,8 +98,8 @@
 
     (test-case "explain shows derivation for concluded literal"
       (define output (capture-output (λ () (cmd-explain (path->string example-plan) "ready_models"))))
-      (check-true (string-contains? output "Defeasibly provable"))
-      (check-true (string-contains? output "Derivation:"))
+      (check-true (string-contains? output "Defeasibly Provable"))
+      (check-true (string-contains? output "DERIVATION"))
       (check-true (string-contains? output "r40")))
 
     (test-case "explain indicates when literal is not concluded"
