@@ -1,0 +1,9 @@
+when:
+  - event: [push, pull_request]
+
+steps:
+  - name: test
+    image: racket/racket:8.16-full
+    commands:
+      - raco pkg install --auto --skip-installed spindle
+      - make test

@@ -3,6 +3,10 @@ compiled/
 *.zo
 *.dep
 
+# Build artifacts
+hence
+dist/
+
 # Editor files
 *~
 \#*
