@@ -25,6 +25,7 @@
          cmd-block
          cmd-explain
          cmd-why-not
+         cmd-require
          cmd-trace
          cmd-validate
          cmd-llm)
@@ -420,6 +421,46 @@
     (parse-dfl-file file)
     (displayln "Valid DFL plan.")))
 
+(define (cmd-require file literal-str)
+  "Show what facts are needed for a literal to become provable (abductive reasoning)"
+  (define theory (parse-dfl-file file))
+  (define target (simple-literal literal-str))
+
+  (displayln "═══════════════════════════════════════════════════════════════")
+  (printf "Requirements for: ~a~n" literal-str)
+  (displayln "═══════════════════════════════════════════════════════════════")
+  (newline)
+
+  ;; Check if already provable
+  (define conclusions (reason theory))
+  (define already-provable
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) literal-str)))
+           conclusions))
+
+  (if already-provable
+      (printf "~a is already provable (~a). No additional facts needed.~n"
+              literal-str
+              (if (eq? (conclusion-conclusion-type already-provable)
+                       CONCLUSION-DEFINITE-PROVABLE) "+D" "+d"))
+      ;; Run abductive reasoning
+      (let ([hypothesis-sets (abduce theory target)])
+        (if (null? hypothesis-sets)
+            (printf "No valid hypotheses found. ~a may not be derivable from any rule.~n" literal-str)
+            (begin
+              (printf "To make ~a provable, add one of these fact sets:~n~n" literal-str)
+              (for ([hs hypothesis-sets]
+                    [i (in-naturals 1)])
+                (let ([lits (hypothesis-set->literals hs)])
+                  (if (null? lits)
+                      (printf "  ~a. (no additional facts needed)~n" i)
+                      (begin
+                        (printf "  ~a. Add ~a fact~a:~n" i (length lits) (if (= 1 (length lits)) "" "s"))
+                        (for ([lit lits])
+                          (printf "       >> ~a~n" lit))
+                        (newline))))))))))
+
 ;; ============================================================================
 ;; Main
 ;; ============================================================================
@@ -440,6 +481,7 @@
   (displayln "Explanation commands:")
   (displayln "  explain <file> <literal>     Why was this concluded?")
   (displayln "  why-not <file> <literal>     Why was this NOT concluded?")
+  (displayln "  require <file> <literal>     What facts needed? (abduction)")
   (displayln "  trace <file>                 Full reasoning trace")
   (newline)
   (displayln "Reference:")
@@ -600,6 +642,7 @@ r41 > r40
 2. `hence complete plan.dfl auth` - mark task done (adds `completed_auth`)
 3. `hence explain plan.dfl ready_auth` - show derivation with annotations
 4. `hence why-not plan.dfl ready_tests` - debug missing conclusions
+5. `hence require plan.dfl ready_tests` - what facts needed? (abduction)
 
 ## Conclusions
 
@@ -623,6 +666,7 @@ END
     [(list "block" file task reason) (cmd-block file task reason)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
+    [(list "require" file literal) (cmd-require file literal)]
     [(list "trace" file) (cmd-trace file)]
     [(list "validate" file) (cmd-validate file)]
     [(list "llm") (cmd-llm)]

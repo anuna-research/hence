@@ -117,6 +117,19 @@
       (check-true (string-contains? output "IS concluded"))))
 
    (test-suite
+    "Abductive reasoning"
+
+    (test-case "require shows needed facts for unprovable literal"
+      (define output (capture-output (λ () (cmd-require (path->string example-plan) "ready_tests"))))
+      (check-true (string-contains? output "Requirements for"))
+      (check-true (string-contains? output "completed_crud"))
+      (check-true (string-contains? output "completed_auth")))
+
+    (test-case "require indicates when literal is already provable"
+      (define output (capture-output (λ () (cmd-require (path->string example-plan) "ready_models"))))
+      (check-true (string-contains? output "already provable"))))
+
+   (test-suite
     "Trace"
 
     (test-case "trace shows full reasoning"

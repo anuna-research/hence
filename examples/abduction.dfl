@@ -1,0 +1,83 @@
+# abduction.dfl - Demonstrates abductive reasoning with `hence require`
+#
+# Scenario: Deploy a microservice to production
+# The goal is to understand what prerequisites are needed before deployment.
+
+# ═══════════════════════════════════════════════════════════════════════════
+# AGENTS
+# ═══════════════════════════════════════════════════════════════════════════
+
+f1: >> agent_dev_available
+f2: >> agent_qa_available
+# f3: >> agent_ops_available  # Ops agent not yet available
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TASKS
+# ═══════════════════════════════════════════════════════════════════════════
+
+f10: >> task_implement
+f11: >> task_test
+f12: >> task_review
+f13: >> task_deploy
+
+# Task properties
+f20: >> no_deps_implement
+
+# ═══════════════════════════════════════════════════════════════════════════
+# READINESS RULES
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Implementation has no dependencies - ready immediately
+r10: task_implement, no_deps_implement => ready_implement
+
+# Testing requires implementation complete
+r11: task_test, completed_implement => ready_test
+
+# Review requires tests passing
+r12: task_review, completed_test, tests_passed => ready_review
+
+# Deployment requires review approved AND ops available
+r13: task_deploy, completed_review, review_approved, agent_ops_available => ready_deploy
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ASSIGNMENT RULES
+# ═══════════════════════════════════════════════════════════════════════════
+
+r20: ready_implement, agent_dev_available => assignTo_implement_dev
+r21: ready_test, agent_qa_available => assignTo_test_qa
+r22: ready_review, agent_dev_available => assignTo_review_dev
+r23: ready_deploy, agent_ops_available => assignTo_deploy_ops
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TRY THESE COMMANDS:
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# See what's currently actionable:
+#   hence next examples/abduction.dfl
+#   -> Only assignTo_implement_dev is ready (implementation can start)
+#
+# What do we need for tests to be ready?
+#   hence require examples/abduction.dfl ready_test
+#   -> Need: completed_implement
+#
+# What do we need for review to be ready?
+#   hence require examples/abduction.dfl ready_review
+#   -> Need: completed_test, tests_passed
+#   (These are facts that must be added - they're not derivable)
+#
+# What do we need to deploy?
+#   hence require examples/abduction.dfl ready_deploy
+#   -> Need: completed_review, review_approved, agent_ops_available
+#
+# Note: Abduction finds MINIMAL facts to add. Facts like completed_test
+# and completed_review are "leaf" facts - they're not derivable from rules,
+# so they must be added directly (via `hence complete` or external events).
+#
+# Simulate completing implementation:
+#   hence complete examples/abduction.dfl implement
+#
+# Then check what's needed for tests again:
+#   hence require examples/abduction.dfl ready_test
+#   -> Now shows "already provable" since completed_implement exists
+#
+# ═══════════════════════════════════════════════════════════════════════════
