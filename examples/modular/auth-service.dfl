@@ -1,0 +1,50 @@
+@import "./agents.dfl" .
+
+# auth-service.dfl - Authentication Service Project
+#
+# Demonstrates modular composition with @import:
+# - Agent availability facts are derived in agents.dfl
+# - Those conclusions are imported as facts here
+# - This file defines project-specific tasks and assignment rules
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PROJECT TASKS
+# ═══════════════════════════════════════════════════════════════════════════
+
+f1: >> task_design
+f2: >> task_impl
+f3: >> task_security_review
+f4: >> task_tests
+
+# Task properties
+f10: >> no_deps_design
+f11: >> security_sensitive_impl
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TASK READINESS (dependency-based)
+# ═══════════════════════════════════════════════════════════════════════════
+
+r50: task_design, no_deps_design => ready_design
+r51: task_impl, completed_design => ready_impl
+r52: task_tests, completed_impl => ready_tests
+r53: task_security_review, completed_tests => ready_security_review
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ASSIGNMENT RULES (uses imported agent_*_available facts)
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Default assignments
+r60: ready_design, agent_architect_available => assignTo_design_architect
+r61: ready_impl, agent_coder_available => assignTo_impl_coder
+r62: ready_tests, agent_tester_available => assignTo_tests_tester
+r63: ready_security_review, agent_security_available => assignTo_review_security
+
+# Security agent can also handle security-sensitive impl
+r64: ready_impl, security_sensitive_impl, agent_security_available => assignTo_impl_security
+
+# Superiority: security beats coder for sensitive work
+r64 > r61
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DYNAMIC FACTS (added by agents as work progresses)
+# ═══════════════════════════════════════════════════════════════════════════

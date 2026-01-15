@@ -29,14 +29,14 @@
          cmd-validate)
 
 ;; ============================================================================
-;; File parsing - load DFL from file
+;; File parsing - load DFL from file (with import support)
 ;; ============================================================================
 
 (define (parse-dfl-file path)
-  "Load a DFL plan file and parse it"
+  "Load a DFL plan file and parse it (supports @import)"
   (unless (file-exists? path)
     (error 'parse-dfl-file "File not found: ~a" path))
-  (parse-dfl (file->string path)))
+  (parse-dfl-file-with-imports path))
 
 (define (load-and-reason file)
   "Load a DFL plan file and run defeasible reasoning"
