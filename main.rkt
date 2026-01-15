@@ -24,6 +24,7 @@
          cmd-assign
          cmd-complete
          cmd-block
+         cmd-unblock
          cmd-claim
          cmd-explain
          cmd-why-not
@@ -532,6 +533,102 @@
        (newline)
        (cmd-next file))]))
 
+(define (cmd-unblock file task-raw)
+  "Remove blocking fact and defeater rule from the plan file"
+  ;; Strip task_ prefix if provided (task_ is 5 characters)
+  (define task (if (string-prefix? task-raw "task_")
+                   (substring task-raw 5)
+                   task-raw))
+  (define blocked-literal (format "blocked_~a" task))
+
+  ;; Check if task is actually blocked
+  (define-values (theory conclusions) (load-and-reason file))
+  (define is-blocked?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) blocked-literal)))
+           conclusions))
+
+  (cond
+    [(not is-blocked?)
+     (printf "Task '~a' is not currently blocked.~n" task)
+     (newline)
+     (cmd-next file)]
+    [else
+     ;; Read file and filter out blocking lines
+     (define content (file->string file))
+     (define lines (string-split content "\n"))
+
+     ;; Patterns to remove:
+     ;; - f_blocked_<task>: >> blocked_<task>
+     ;; - d_blocked_<task>: blocked_<task> ~> ¬ready_<task>
+     ;; - Associated annotation blocks (---)
+     (define fact-pattern (format "f_blocked_~a:" task))
+     (define defeater-pattern (format "d_blocked_~a:" task))
+
+     ;; Filter out blocking lines and their annotations
+     ;; Block command adds:  fact, ---, description, justification, ---, defeater
+     (define filtered-lines
+       (let loop ([lines lines] [skip-mode #f] [result '()])
+         (cond
+           [(null? lines) (reverse result)]
+           [else
+            (define line (car lines))
+            (define trimmed (string-trim line))
+            (cond
+              ;; If we're in skip mode, skip until we find and skip the defeater rule
+              [skip-mode
+               (cond
+                 ;; Found the defeater rule - skip it and exit skip mode
+                 [(string-prefix? trimmed defeater-pattern)
+                  (loop (cdr lines) #f result)]
+                 ;; Skip annotation lines and closing ---
+                 [else
+                  (loop (cdr lines) #t result)])]
+              ;; Check if this is a blocking fact (standalone, no annotation)
+              [(string-prefix? trimmed fact-pattern)
+               (loop (cdr lines) #f result)]
+              ;; Check if this is a defeater (standalone, no annotation)
+              [(string-prefix? trimmed defeater-pattern)
+               (loop (cdr lines) #f result)]
+              ;; Check if this starts an annotation block for blocking defeater
+              [(equal? trimmed "---")
+               ;; Look ahead to see if this annotation leads to our defeater
+               (define is-block-annotation?
+                 (let check ([remaining (cdr lines)])
+                   (cond
+                     [(null? remaining) #f]
+                     [else
+                      (define next-trimmed (string-trim (car remaining)))
+                      (cond
+                        ;; Found our defeater pattern after annotations
+                        [(string-prefix? next-trimmed defeater-pattern) #t]
+                        ;; Skip annotation content and closing ---
+                        [(or (equal? next-trimmed "---")
+                             (string-prefix? next-trimmed "description:")
+                             (string-prefix? next-trimmed "justification:")
+                             (string-prefix? next-trimmed "@id:"))
+                         (check (cdr remaining))]
+                        ;; Something else - not our annotation block
+                        [else #f])])))
+               (if is-block-annotation?
+                   ;; Enter skip mode - skip this --- and everything until defeater
+                   (loop (cdr lines) #t result)
+                   ;; Not our annotation block - keep it
+                   (loop (cdr lines) #f (cons line result)))]
+              ;; Keep all other lines
+              [else
+               (loop (cdr lines) #f (cons line result))])])))
+
+     ;; Write filtered content back
+     (define new-content (string-join filtered-lines "\n"))
+     (display-to-file new-content file #:exists 'replace)
+
+     (printf "Removed: ~a (blocked_~a)~n" fact-pattern task)
+     (printf "Removed: ~a (defeater rule)~n" defeater-pattern)
+     (newline)
+     (cmd-next file)]))
+
 (define (display-superiority-warning theory conclusions literal-str)
   "Display warning if an assignment is superseded by superiority"
   (let ([defeats (check-superiority-defeat theory conclusions literal-str)])
@@ -898,6 +995,7 @@
   (displayln "  complete <file> <task>       Mark task complete")
   (displayln "  claim <file> <task>          Mark task as in-progress")
   (displayln "  block <file> <task> <reason> Mark task blocked")
+  (displayln "  unblock <file> <task>        Remove block from task")
   (displayln "  validate <file>              Check plan syntax")
   (newline)
   (displayln "Explanation commands:")
@@ -1094,6 +1192,7 @@ END
     [(list "complete" file task) (cmd-complete file task)]
     [(list "claim" file task) (cmd-claim file task)]
     [(list "block" file task reason) (cmd-block file task reason)]
+    [(list "unblock" file task) (cmd-unblock file task)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
     [(list "require" file literal) (cmd-require file literal)]
@@ -1113,6 +1212,8 @@ END
     [(list "block") (displayln "Error: Missing arguments.\nUsage: hence block <file> <task> <reason>") (exit 1)]
     [(list "block" _) (displayln "Error: Missing task and reason.\nUsage: hence block <file> <task> <reason>") (exit 1)]
     [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason>") (exit 1)]
+    [(list "unblock") (displayln "Error: Missing arguments.\nUsage: hence unblock <file> <task>") (exit 1)]
+    [(list "unblock" _) (displayln "Error: Missing task argument.\nUsage: hence unblock <file> <task>") (exit 1)]
     [(list "explain") (displayln "Error: Missing arguments.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "explain" _) (displayln "Error: Missing literal argument.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "why-not") (displayln "Error: Missing arguments.\nUsage: hence why-not <file> <literal>") (exit 1)]
