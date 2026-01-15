@@ -31,7 +31,12 @@
          cmd-require
          cmd-trace
          cmd-validate
-         cmd-llm)
+         cmd-llm
+         cmd-board
+         cmd-board-verbose
+         cmd-board-json
+         cmd-board-agent
+         cmd-board-agent-json)
 
 ;; ============================================================================
 ;; File parsing - load DFL from file (with import support)
@@ -181,6 +186,28 @@
 (define (extract-blocked conclusions)
   "Extract blocked conclusions"
   (extract-by-prefix conclusions "blocked"))
+
+(define (extract-all-tasks conclusions)
+  "Extract all task names from task_X facts (deduplicated)"
+  (remove-duplicates
+   (for/list ([c conclusions]
+              #:when (and (conclusion-positive? c)
+                          (string-prefix? (literal->string (conclusion-literal c)) "task_")))
+     (substring (literal->string (conclusion-literal c)) 5))))  ; Remove "task_" prefix
+
+(define (extract-claimed-tasks conclusions)
+  "Extract list of claimed task names from conclusions"
+  (for/list ([c conclusions]
+             #:when (and (conclusion-positive? c)
+                         (string-prefix? (literal->string (conclusion-literal c)) "claimed_")))
+    (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "claimed_" prefix
+
+(define (extract-blocked-tasks conclusions)
+  "Extract list of blocked task names from conclusions"
+  (for/list ([c conclusions]
+             #:when (and (conclusion-positive? c)
+                         (string-prefix? (literal->string (conclusion-literal c)) "blocked_")))
+    (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "blocked_" prefix
 
 (define (extract-task-from-ready ready-lit)
   "Extract task name from ready literal (ready_task or ready(task))"
@@ -980,6 +1007,355 @@
   (displayln (jsexpr->string (hasheq 'agent agent 'assignments assign-list))))
 
 ;; ============================================================================
+;; Board (Kanban) view
+;; ============================================================================
+
+(define (extract-block-reasons theory)
+  "Extract block reasons from defeater rule annotations (d_blocked_<task>)"
+  (define reasons (make-hash))
+  (for ([rule (theory-all-rules theory)]
+        #:when (string-prefix? (rule-label rule) "d_blocked_"))
+    (define task (substring (rule-label rule) 10))  ; Remove "d_blocked_" prefix
+    (define annots (safe-get-annotations rule))
+    (unless (safe-annotations-empty? annots)
+      (define just (safe-annotations-justification annots))
+      (define desc (safe-annotations-description annots))
+      (hash-set! reasons task (or just desc "blocked"))))
+  reasons)
+
+(define (extract-task-dependencies theory)
+  "Extract what each task depends on from readiness rules"
+  (define deps (make-hash))
+  (for ([rule (theory-all-rules theory)]
+        #:when (not (eq? (rule-rule-type rule) RULE-TYPE-FACT)))
+    (define head (rule-head rule))
+    ;; rule-head can return a list containing the literal
+    (define head-lit (if (list? head) (first head) head))
+    (define head-str (literal->string head-lit))
+    (when (string-prefix? head-str "ready_")
+      (define task (substring head-str 6))  ; Remove "ready_" prefix
+      ;; Look for completed_X prerequisites in body
+      (define body (rule-body rule))
+      (define body-lits (if (and (list? body) (not (null? body)) (list? (first body)))
+                            (first body)  ; Body is wrapped in a list
+                            body))
+      (define completed-deps
+        (for/list ([lit body-lits]
+                   #:when (and (not (list? lit))
+                               (string-prefix? (literal->string lit) "completed_")))
+          (substring (literal->string lit) 10)))  ; Remove "completed_" prefix
+      (unless (null? completed-deps)
+        (hash-set! deps task completed-deps))))
+  deps)
+
+(define (extract-assignment-details theory)
+  "Extract assignment justifications from assignment rule annotations"
+  (define details (make-hash))
+  (for ([rule (theory-all-rules theory)]
+        #:when (not (eq? (rule-rule-type rule) RULE-TYPE-FACT)))
+    (define head (rule-head rule))
+    (define head-lit (if (list? head) (first head) head))
+    (define head-str (literal->string head-lit))
+    (when (string-prefix? head-str "assignTo_")
+      (define parts (string-split (substring head-str 9) "_"))
+      (when (>= (length parts) 2)
+        (define task (string-join (drop-right parts 1) "_"))
+        (define agent (last parts))
+        (define annots (safe-get-annotations rule))
+        (define info
+          (if (safe-annotations-empty? annots)
+              (hasheq 'task task 'agent agent)
+              (let ([just (safe-annotations-justification annots)]
+                    [desc (safe-annotations-description annots)])
+                (hasheq 'task task
+                        'agent agent
+                        'justification (or just desc #f)))))
+        ;; Store by task_agent key
+        (hash-set! details (format "~a_~a" task agent) info))))
+  details)
+
+(define (categorize-tasks conclusions theory)
+  "Categorize all tasks into kanban columns: backlog, ready, in-progress, blocked, done"
+  (define all-tasks (extract-all-tasks conclusions))
+  (define ready-conclusions (extract-ready-tasks conclusions))
+  (define ready-tasks (remove-duplicates (map (λ (r) (extract-task-from-ready (conclusion-literal r))) ready-conclusions)))
+  (define claimed-tasks (remove-duplicates (extract-claimed-tasks conclusions)))
+  (define blocked-tasks (remove-duplicates (extract-blocked-tasks conclusions)))
+  (define completed-tasks (remove-duplicates (extract-completed-tasks conclusions)))
+
+  ;; Get assignments for ready tasks (filtered by superiority)
+  (define assignments (extract-assignments conclusions))
+  (define filtered-assign (filter-assignments-by-superiority assignments theory))
+  (define assign-by-task (make-hash))
+  (for ([a filtered-assign])
+    (define task (extract-task-from-assignment (conclusion-literal a)))
+    (define name (literal->string (conclusion-literal a)))
+    ;; Extract agent from assignTo_task_agent
+    (define agent (if (string-prefix? name "assignTo_")
+                      (let ([parts (string-split (substring name 9) "_")])
+                        (if (>= (length parts) 2)
+                            (last parts)
+                            #f))
+                      #f))
+    (hash-set! assign-by-task task agent))
+
+  ;; Categorize each task (priority: done > blocked > in-progress > ready > backlog)
+  (define done '())
+  (define blocked '())
+  (define in-progress '())
+  (define ready '())
+  (define backlog '())
+
+  (for ([task all-tasks])
+    (cond
+      [(member task completed-tasks)
+       (set! done (cons task done))]
+      [(member task blocked-tasks)
+       (set! blocked (cons task blocked))]
+      [(member task claimed-tasks)
+       (set! in-progress (cons (cons task (hash-ref assign-by-task task #f)) in-progress))]
+      [(member task ready-tasks)
+       (set! ready (cons (cons task (hash-ref assign-by-task task #f)) ready))]
+      [else
+       (set! backlog (cons task backlog))]))
+
+  (values (reverse backlog) (reverse ready) (reverse in-progress) (reverse blocked) (reverse done)))
+
+(define (pad-string str width)
+  "Pad string to width, truncating if necessary"
+  (define s (if (> (string-length str) width)
+                (string-append (substring str 0 (- width 2)) "..")
+                str))
+  (string-append s (make-string (max 0 (- width (string-length s))) #\space)))
+
+(define (format-task-cell task-or-pair width)
+  "Format a task for display in a cell"
+  (if (pair? task-or-pair)
+      (let ([task (car task-or-pair)]
+            [agent (cdr task-or-pair)])
+        (if agent
+            (pad-string (format "~a @~a" task agent) width)
+            (pad-string task width)))
+      (pad-string task-or-pair width)))
+
+(define (cmd-board file)
+  "Show kanban board view"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  (define col-width 14)
+  (define separator "─")
+
+  ;; Header
+  (displayln "┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐")
+  (printf "│~a│~a│~a│~a│~a│~n"
+          (pad-string "  BACKLOG" col-width)
+          (pad-string "   READY" col-width)
+          (pad-string " IN PROGRESS" col-width)
+          (pad-string "  BLOCKED" col-width)
+          (pad-string "    DONE" col-width))
+  (displayln "├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤")
+
+  ;; Find max rows
+  (define max-rows (max 1 (length backlog) (length ready) (length in-progress) (length blocked) (length done)))
+
+  ;; Print rows
+  (for ([i (in-range max-rows)])
+    (define b-task (if (< i (length backlog)) (list-ref backlog i) ""))
+    (define r-task (if (< i (length ready)) (list-ref ready i) ""))
+    (define p-task (if (< i (length in-progress)) (list-ref in-progress i) ""))
+    (define k-task (if (< i (length blocked)) (list-ref blocked i) ""))
+    (define d-task (if (< i (length done)) (list-ref done i) ""))
+    (printf "│~a│~a│~a│~a│~a│~n"
+            (format-task-cell b-task col-width)
+            (format-task-cell r-task col-width)
+            (format-task-cell p-task col-width)
+            (format-task-cell k-task col-width)
+            (format-task-cell d-task col-width)))
+
+  (displayln "└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘")
+
+  ;; Summary
+  (newline)
+  (printf "Tasks: ~a backlog, ~a ready, ~a in-progress, ~a blocked, ~a done~n"
+          (length backlog) (length ready) (length in-progress) (length blocked) (length done)))
+
+(define (display-board-details theory conclusions backlog ready in-progress blocked done)
+  "Display verbose details below the board"
+  (define block-reasons (extract-block-reasons theory))
+  (define task-deps (extract-task-dependencies theory))
+  (define assign-details (extract-assignment-details theory))
+  (define completed-tasks (remove-duplicates (extract-completed-tasks conclusions)))
+
+  ;; Blocked tasks with reasons
+  (unless (null? blocked)
+    (newline)
+    (displayln "BLOCKED:")
+    (for ([task blocked])
+      (define reason (hash-ref block-reasons task #f))
+      (if reason
+          (printf "  ~a - ~a~n" task reason)
+          (printf "  ~a~n" task))))
+
+  ;; Backlog tasks with dependencies
+  (unless (null? backlog)
+    (newline)
+    (displayln "BACKLOG (waiting on):")
+    (for ([task backlog])
+      (define deps (hash-ref task-deps task #f))
+      (if deps
+          (let ([pending (filter (λ (d) (not (member d completed-tasks))) deps)])
+            (if (null? pending)
+                (printf "  ~a - ready (no pending deps)~n" task)
+                (printf "  ~a - needs: ~a~n" task (string-join pending ", "))))
+          (printf "  ~a - (no dependency info)~n" task))))
+
+  ;; Ready/In-progress with assignment justifications
+  (define active-tasks (append ready in-progress))
+  (unless (null? active-tasks)
+    (newline)
+    (displayln "ASSIGNMENTS:")
+    (for ([task-pair active-tasks])
+      (when (pair? task-pair)
+        (define task (car task-pair))
+        (define agent (cdr task-pair))
+        (when agent
+          (define key (format "~a_~a" task agent))
+          (define info (hash-ref assign-details key #f))
+          (define just (and info (hash-ref info 'justification #f)))
+          (if just
+              (printf "  ~a → ~a - ~a~n" task agent just)
+              (printf "  ~a → ~a~n" task agent)))))))
+
+(define (cmd-board-verbose file)
+  "Show kanban board view with verbose details"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  (define col-width 14)
+
+  ;; Header
+  (displayln "┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐")
+  (printf "│~a│~a│~a│~a│~a│~n"
+          (pad-string "  BACKLOG" col-width)
+          (pad-string "   READY" col-width)
+          (pad-string " IN PROGRESS" col-width)
+          (pad-string "  BLOCKED" col-width)
+          (pad-string "    DONE" col-width))
+  (displayln "├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤")
+
+  ;; Find max rows
+  (define max-rows (max 1 (length backlog) (length ready) (length in-progress) (length blocked) (length done)))
+
+  ;; Print rows
+  (for ([i (in-range max-rows)])
+    (define b-task (if (< i (length backlog)) (list-ref backlog i) ""))
+    (define r-task (if (< i (length ready)) (list-ref ready i) ""))
+    (define p-task (if (< i (length in-progress)) (list-ref in-progress i) ""))
+    (define k-task (if (< i (length blocked)) (list-ref blocked i) ""))
+    (define d-task (if (< i (length done)) (list-ref done i) ""))
+    (printf "│~a│~a│~a│~a│~a│~n"
+            (format-task-cell b-task col-width)
+            (format-task-cell r-task col-width)
+            (format-task-cell p-task col-width)
+            (format-task-cell k-task col-width)
+            (format-task-cell d-task col-width)))
+
+  (displayln "└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘")
+
+  ;; Summary
+  (newline)
+  (printf "Tasks: ~a backlog, ~a ready, ~a in-progress, ~a blocked, ~a done~n"
+          (length backlog) (length ready) (length in-progress) (length blocked) (length done))
+
+  ;; Verbose details
+  (display-board-details theory conclusions backlog ready in-progress blocked done))
+
+(define (cmd-board-json file)
+  "Show kanban board as JSON"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  ;; Convert pairs to hashes for JSON
+  (define ready-json
+    (map (λ (r)
+           (if (pair? r)
+               (if (cdr r)
+                   (hasheq 'task (car r) 'assignee (cdr r))
+                   (hasheq 'task (car r)))
+               (hasheq 'task r)))
+         ready))
+
+  (define in-progress-json
+    (map (λ (p)
+           (if (pair? p)
+               (if (cdr p)
+                   (hasheq 'task (car p) 'agent (cdr p))
+                   (hasheq 'task (car p)))
+               (hasheq 'task p)))
+         in-progress))
+
+  (displayln (jsexpr->string
+              (hasheq 'backlog backlog
+                      'ready ready-json
+                      'in_progress in-progress-json
+                      'blocked blocked
+                      'done done))))
+
+(define (cmd-board-agent file agent)
+  "Show kanban board filtered by agent"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  ;; Filter to show only tasks relevant to this agent
+  (define agent-ready (filter (λ (r) (and (pair? r) (equal? (cdr r) agent))) ready))
+  (define agent-in-progress (filter (λ (p) (and (pair? p) (equal? (cdr p) agent))) in-progress))
+
+  (define col-width 14)
+
+  (printf "Board for agent: ~a~n" agent)
+  (displayln "┌──────────────┬──────────────┬──────────────┐")
+  (printf "│~a│~a│~a│~n"
+          (pad-string "   READY" col-width)
+          (pad-string " IN PROGRESS" col-width)
+          (pad-string "    DONE" col-width))
+  (displayln "├──────────────┼──────────────┼──────────────┤")
+
+  (define max-rows (max 1 (length agent-ready) (length agent-in-progress) (length done)))
+
+  (for ([i (in-range max-rows)])
+    (define r-task (if (< i (length agent-ready)) (list-ref agent-ready i) ""))
+    (define p-task (if (< i (length agent-in-progress)) (list-ref agent-in-progress i) ""))
+    (define d-task (if (< i (length done)) (list-ref done i) ""))
+    (printf "│~a│~a│~a│~n"
+            (format-task-cell r-task col-width)
+            (format-task-cell p-task col-width)
+            (format-task-cell d-task col-width)))
+
+  (displayln "└──────────────┴──────────────┴──────────────┘")
+  (newline)
+  (printf "Your tasks: ~a ready, ~a in-progress~n"
+          (length agent-ready) (length agent-in-progress)))
+
+(define (cmd-board-agent-json file agent)
+  "Show kanban board as JSON filtered by agent"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  ;; Filter to this agent's tasks
+  (define agent-ready (filter (λ (r) (and (pair? r) (equal? (cdr r) agent))) ready))
+  (define agent-in-progress (filter (λ (p) (and (pair? p) (equal? (cdr p) agent))) in-progress))
+
+  (define ready-json (map (λ (r) (hasheq 'task (car r))) agent-ready))
+  (define in-progress-json (map (λ (p) (hasheq 'task (car p))) agent-in-progress))
+
+  (displayln (jsexpr->string
+              (hasheq 'agent agent
+                      'ready ready-json
+                      'in_progress in-progress-json
+                      'done done))))
+
+;; ============================================================================
 ;; Main
 ;; ============================================================================
 
@@ -992,6 +1368,7 @@
   (displayln "  next <file> [--agent NAME]   Show next actions (optionally filter by agent)")
   (displayln "  status <file>                Show all conclusions")
   (displayln "  assign <file> [--agent NAME] Show agent assignments (optionally filter)")
+  (displayln "  board <file> [--agent NAME] [-v] Show kanban board view")
   (displayln "  complete <file> <task>       Mark task complete")
   (displayln "  claim <file> <task>          Mark task as in-progress")
   (displayln "  block <file> <task> <reason> Mark task blocked")
@@ -1183,6 +1560,12 @@ END
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
     [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]
     [(list "assign" file "--agent" agent "--json") (cmd-assign-agent-json file agent)]
+    [(list "board" file "--verbose") (cmd-board-verbose file)]
+    [(list "board" file "-v") (cmd-board-verbose file)]
+    [(list "board" file "--agent" agent) (cmd-board-agent file agent)]
+    [(list "board" file "--agent" agent "--json") (cmd-board-agent-json file agent)]
+    [(list "board" file "--json") (cmd-board-json file)]
+    [(list "board" file) (cmd-board file)]
     [(list "next" file "--json") (cmd-next-json file)]
     [(list "status" file "--json") (cmd-status-json file)]
     [(list "assign" file "--json") (cmd-assign-json file)]
@@ -1203,6 +1586,7 @@ END
     [(list "next") (displayln "Error: Missing file argument.\nUsage: hence next <file>") (exit 1)]
     [(list "status") (displayln "Error: Missing file argument.\nUsage: hence status <file>") (exit 1)]
     [(list "assign") (displayln "Error: Missing file argument.\nUsage: hence assign <file>") (exit 1)]
+    [(list "board") (displayln "Error: Missing file argument.\nUsage: hence board <file>") (exit 1)]
     [(list "trace") (displayln "Error: Missing file argument.\nUsage: hence trace <file>") (exit 1)]
     [(list "validate") (displayln "Error: Missing file argument.\nUsage: hence validate <file>") (exit 1)]
     [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task>") (exit 1)]

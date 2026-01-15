@@ -91,6 +91,12 @@ hence require plan.dfl ready_tests
 # Show all conclusions
 hence status plan.dfl
 
+# Kanban board view
+hence board plan.dfl
+
+# Verbose board with dependencies and block reasons
+hence board plan.dfl --verbose
+
 # DFL format reference for LLMs
 hence llm
 ```
@@ -104,6 +110,7 @@ hence llm
 | `hence next <file> [--agent NAME] [--json]` | Show next actions based on current state |
 | `hence status <file> [--json]` | Show all conclusions |
 | `hence assign <file> [--agent NAME] [--json]` | Show agent assignments |
+| `hence board <file> [--agent NAME] [-v] [--json]` | Kanban board view of task states |
 | `hence complete <file> <task>` | Add completion fact, re-reason (validates task exists) |
 | `hence claim <file> <task>` | Mark task in-progress (prevents other agents from taking it) |
 | `hence block <file> <task> <reason>` | Block task with annotated defeater rule |
@@ -202,6 +209,26 @@ This allows splitting plans into reusable modules (e.g., agent definitions, comm
 ## Example Session
 
 ```bash
+$ hence board examples/api-project.dfl -v
+┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐
+│  BACKLOG     │   READY      │ IN PROGRESS  │  BLOCKED     │    DONE      │
+├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤
+│tests         │models @coder │              │              │              │
+│crud          │auth @security│              │              │              │
+│review        │              │              │              │              │
+└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘
+
+Tasks: 3 backlog, 2 ready, 0 in-progress, 0 blocked, 0 done
+
+BACKLOG (waiting on):
+  tests - needs: crud, auth
+  crud - needs: models
+  review - needs: tests
+
+ASSIGNMENTS:
+  models → coder
+  auth → security
+
 $ hence next examples/api-project.dfl
 Next actions:
   1. assignTo_models_coder
