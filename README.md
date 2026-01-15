@@ -58,14 +58,26 @@ make install
 # What should happen next?
 hence next plan.dfl
 
+# Filter by agent (show only their assignments)
+hence next plan.dfl --agent coder
+
+# JSON output for programmatic use
+hence next plan.dfl --json
+
 # Who should handle what?
 hence assign plan.dfl
 
 # Mark task complete (adds fact, re-reasons)
 hence complete plan.dfl models
 
+# Claim a task (mark in-progress, prevents other agents from taking it)
+hence claim plan.dfl auth
+
 # Block a task (adds defeater rule to prevent assignment)
 hence block plan.dfl auth "waiting for API keys"
+
+# Unblock a task (removes block fact and defeater rule)
+hence unblock plan.dfl auth
 
 # Why was this concluded?
 hence explain plan.dfl ready_crud
@@ -89,11 +101,13 @@ hence llm
 
 | Command | Description |
 |---------|-------------|
-| `hence next <file>` | Show next actions based on current state |
-| `hence status <file>` | Show all conclusions |
+| `hence next <file> [--agent NAME] [--json]` | Show next actions based on current state |
+| `hence status <file> [--json]` | Show all conclusions |
+| `hence assign <file> [--agent NAME] [--json]` | Show agent assignments |
 | `hence complete <file> <task>` | Add completion fact, re-reason (validates task exists) |
+| `hence claim <file> <task>` | Mark task in-progress (prevents other agents from taking it) |
 | `hence block <file> <task> <reason>` | Block task with annotated defeater rule |
-| `hence assign <file>` | Show agent assignments |
+| `hence unblock <file> <task>` | Remove block fact and defeater rule |
 | `hence validate <file>` | Check plan syntax |
 
 ### Explanation
@@ -223,6 +237,14 @@ Rule r42 could derive it: [r42] task_crud, completed_models => ready_crud
     ✓ task_crud (concluded)
     ✓ completed_models (concluded)
 
+$ hence unblock examples/api-project.dfl crud
+Removed: f_blocked_crud: >> blocked_crud
+Removed: d_blocked_crud: blocked_crud ~> ¬ready_crud
+
+Next actions:
+  1. assignTo_crud_coder
+  2. assignTo_auth_security
+
 $ hence require examples/api-project.dfl ready_tests
 To make ready_tests provable, add one of these fact sets:
 
@@ -246,11 +268,12 @@ When generating a plan:
 
 When working on a plan:
 
-1. Query `hence next <file>` to see available work
-2. Claim work matching your capabilities
+1. Query `hence next <file> --agent <name> --json` to see available work for your agent
+2. Claim work with `hence claim <file> <task>` (prevents other agents from taking it)
 3. Complete work and run `hence complete <file> <task>`
 4. If blocked, run `hence block <file> <task> <reason>`
-5. Re-query to see what's next
+5. To unblock, run `hence unblock <file> <task>`
+6. Re-query to see what's next
 
 ## License
 
