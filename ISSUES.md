@@ -17,22 +17,12 @@ The `why-not` command also now shows active defeaters with their annotations.
 
 ---
 
-### 2. `complete` command doesn't validate task exists
+### 2. ~~`complete` command doesn't validate task exists~~ FIXED
 
-**Severity**: Medium
+**Status**: Fixed in commit `e17ca91`
 
-**Steps to reproduce**:
-```bash
-hence complete examples/api-project.dfl typo_task_name
-```
-
-**Expected behavior**: Error message like "Task 'typo_task_name' not found in plan" or at least a warning.
-
-**Actual behavior**: Silently adds `f_completed_typo_task_name: >> completed_typo_task_name` to the file, which has no effect.
-
-**Impact**: Typos in task names cause silent failures - the task won't actually be marked complete and dependent tasks won't become ready. An LLM agent might not realize its completion command failed.
-
-**Suggestion**: Check if `task_<name>` exists in the plan before adding the completion fact.
+The `complete` command now validates that `task_<name>` exists before adding a completion fact.
+If the task doesn't exist, it shows an error with the list of available tasks.
 
 ---
 
