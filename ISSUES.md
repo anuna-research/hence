@@ -26,20 +26,15 @@ If the task doesn't exist, it shows an error with the list of available tasks.
 
 ---
 
-### 3. Missing file argument shows misleading error
+### 3. ~~Missing file argument shows misleading error~~ FIXED
 
-**Severity**: Low
+**Status**: Fixed in commit `1604268`
 
-**Steps to reproduce**:
-```bash
-hence next
+Commands now show specific error messages when arguments are missing, e.g.:
 ```
-
-**Expected behavior**: Error like "Missing file argument. Usage: hence next <file>"
-
-**Actual behavior**: "Unknown command. Use 'hence help' for usage."
-
-**Suggestion**: Add proper argument validation with helpful error messages.
+Error: Missing file argument.
+Usage: hence next <file>
+```
 
 ---
 
