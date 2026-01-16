@@ -104,6 +104,18 @@ r_ready_space: task_improve_space_ctrl, ready_improve_space_ctrl_deps => ready_i
 r_ready_aggr: task_add_aggression, ready_add_aggression_deps => ready_add_aggression
 r_ready_surv: task_add_survival, ready_add_survival_deps => ready_add_survival
 
+# --- COMPLETION DEFEATERS: Tasks no longer ready after done ---
+d_done_analyze: completed_analyze_opponent ~> ¬ready_analyze_opponent
+d_done_offense: completed_improve_offense ~> ¬ready_improve_offense
+d_done_defense: completed_improve_defense ~> ¬ready_improve_defense
+d_done_fix: completed_fix_bugs ~> ¬ready_fix_bugs
+d_done_opt: completed_optimize ~> ¬ready_optimize
+d_done_counter: completed_counter_strategy ~> ¬ready_counter_strategy
+d_done_food: completed_improve_food_path ~> ¬ready_improve_food_path
+d_done_space: completed_improve_space_ctrl ~> ¬ready_improve_space_ctrl
+d_done_aggr: completed_add_aggression ~> ¬ready_add_aggression
+d_done_surv: completed_add_survival ~> ¬ready_add_survival
+
 # --- ASSIGNMENTS ---
 r_assign_analyze: ready_analyze_opponent, agent_self_available => assignTo_analyze_opponent_self
 r_assign_offense: ready_improve_offense, agent_self_available => assignTo_improve_offense_self
@@ -119,10 +131,29 @@ r_assign_aggr: ready_add_aggression, agent_self_available => assignTo_add_aggres
 r_assign_surv: ready_add_survival, agent_self_available => assignTo_add_survival_self
 
 # =============================================================================
-# PRIORITY RULES: Adaptive task selection via defeaters
+# TASK PRIORITY: Enforce execution order via defeaters
 # =============================================================================
-# Pattern: derived intermediate literal (defeasible) + defeater
-# This allows discoveries to block/prioritize tasks dynamically
+# Priority order: analyze > offense/defense > fix_bugs > optimize
+# Higher priority tasks block lower priority when both are ready
+
+# Analyze has highest priority - blocks everything else
+d_analyze_blocks_fix: ready_analyze_opponent ~> ¬ready_fix_bugs
+d_analyze_blocks_offense: ready_analyze_opponent ~> ¬ready_improve_offense
+d_analyze_blocks_defense: ready_analyze_opponent ~> ¬ready_improve_defense
+d_analyze_blocks_opt: ready_analyze_opponent ~> ¬ready_optimize
+
+# Offense/Defense block fix_bugs and optimize
+d_offense_blocks_fix: ready_improve_offense ~> ¬ready_fix_bugs
+d_offense_blocks_opt: ready_improve_offense ~> ¬ready_optimize
+d_defense_blocks_fix: ready_improve_defense ~> ¬ready_fix_bugs
+d_defense_blocks_opt: ready_improve_defense ~> ¬ready_optimize
+
+# fix_bugs blocks optimize
+d_fix_blocks_opt: ready_fix_bugs ~> ¬ready_optimize
+
+# =============================================================================
+# ADAPTIVE PRIORITY: React to discoveries
+# =============================================================================
 
 # If losing badly, block offense in favor of counter-strategy
 r_in_losing_mode: discovered_losing_badly => in_losing_mode
