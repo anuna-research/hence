@@ -245,6 +245,20 @@ d_unblock: verified_fix ~> ¬has_active_vulnerability
 
 This preserves the discovery as an audit trail while allowing its effect to be defeated.
 
+### Concurrency Safety
+
+All mutations (`complete`, `claim`, `block`, `unblock`, `assert`) are append-only. This enables safe concurrent writes from multiple agents without locks or coordination.
+
+POSIX guarantees atomic writes up to 4096 bytes when appending to a file. Hence discoveries are designed to stay well under this limit, so simultaneous writes from different agents will not interleave or corrupt each other.
+
+```
+Agent A: hence complete plan.dfl auth    ─┐
+Agent B: hence assert plan.dfl '...'     ─┼─► All appends preserved
+Agent C: hence claim plan.dfl deploy     ─┘
+```
+
+The plan file serves as a simple append-only log. Each command re-reads and re-reasons from the full file, so agents always see a consistent view of accumulated facts.
+
 ## Conclusions
 
 - `+D literal` - Definitely provable (from strict rules/facts)
