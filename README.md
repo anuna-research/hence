@@ -2,6 +2,12 @@
 
 A CLI tool for multi-agent LLM plan coordination using defeasible logic.
 
+## Install
+
+```bash
+curl -f https://files.anuna.io/hence/latest/install.sh | bash
+```
+
 LLM agents generate plans in DFL format. This tool reasons about next steps, assignments, and completion. Multiple agents query the same plan and accumulate facts as work progresses.
 
 ## Architecture
@@ -36,7 +42,7 @@ LLM agents generate plans in DFL format. This tool reasons about next steps, ass
                    conclusions (+D, +d)
 ```
 
-## Installation
+## Installation (from source)
 
 Requires [Racket](https://racket-lang.org/) and the spindle package:
 
