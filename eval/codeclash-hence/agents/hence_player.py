@@ -48,33 +48,61 @@ class HencePlayer(Player):
 # Round: {self.game_context.round} / {self.game_context.rounds}
 # =============================================================================
 
-# --- STRATEGIC TASKS ---
+# --- STRATEGIC TASKS (Phase 1: Foundation) ---
 f_task_analyze_opponent:   >> task_analyze_opponent
 f_task_improve_offense:    >> task_improve_offense
 f_task_improve_defense:    >> task_improve_defense
 f_task_fix_bugs:           >> task_fix_bugs
 f_task_optimize:           >> task_optimize
 
+# --- STRATEGIC TASKS (Phase 2: Iteration - unlocked by discoveries) ---
+f_task_counter_strategy:   >> task_counter_strategy
+f_task_improve_food_path:  >> task_improve_food_path
+f_task_improve_space_ctrl: >> task_improve_space_ctrl
+f_task_add_aggression:     >> task_add_aggression
+f_task_add_survival:       >> task_add_survival
+
 # --- AGENT AVAILABILITY ---
 f_agent: >> agent_self_available
 
-# --- INITIAL READINESS (round 1 baseline) ---
+# --- INITIAL READINESS ---
+# ONLY analysis is ready at start - everything else needs intel first!
 f_nodeps_analyze: >> no_deps_analyze_opponent
-f_nodeps_offense: >> no_deps_improve_offense
 
-# --- DEPENDENCIES ---
-# Bug fixes should happen before optimization
+# =============================================================================
+# DEPENDENCIES: Analyze first, then act!
+# =============================================================================
+
+# ALL improvements need analysis first (lesson learned!)
+r_offense_needs_analyze: completed_analyze_opponent -> ready_improve_offense_deps
+r_defense_needs_analyze: completed_analyze_opponent -> ready_improve_defense_deps
+
+# Bug fixes can happen anytime
+f_nodeps_fix: >> ready_fix_bugs_deps
+
+# Optimization needs bugs fixed first
 r_opt_needs_fix: completed_fix_bugs -> ready_optimize_deps
 
-# Defense improvements benefit from opponent analysis
-r_def_needs_analyze: completed_analyze_opponent -> ready_improve_defense_deps
+# Phase 2 tasks need Phase 1 + specific discoveries
+r_counter_needs_loss: discovered_lost_round, completed_analyze_opponent -> ready_counter_strategy_deps
+r_food_needs_starved: discovered_died_to_starvation, completed_improve_offense -> ready_improve_food_path_deps
+r_space_needs_trapped: discovered_died_to_trap, completed_improve_defense -> ready_improve_space_ctrl_deps
+r_aggression_needs_win: discovered_winning, completed_improve_offense -> ready_add_aggression_deps
+r_survival_needs_losing: discovered_losing_badly, completed_improve_defense -> ready_add_survival_deps
 
 # --- READINESS RULES ---
 r_ready_analyze: task_analyze_opponent, no_deps_analyze_opponent => ready_analyze_opponent
-r_ready_offense: task_improve_offense, no_deps_improve_offense => ready_improve_offense
+r_ready_offense: task_improve_offense, ready_improve_offense_deps => ready_improve_offense
 r_ready_defense: task_improve_defense, ready_improve_defense_deps => ready_improve_defense
-r_ready_fix: task_fix_bugs => ready_fix_bugs
+r_ready_fix: task_fix_bugs, ready_fix_bugs_deps => ready_fix_bugs
 r_ready_opt: task_optimize, ready_optimize_deps => ready_optimize
+
+# Phase 2 readiness
+r_ready_counter: task_counter_strategy, ready_counter_strategy_deps => ready_counter_strategy
+r_ready_food: task_improve_food_path, ready_improve_food_path_deps => ready_improve_food_path
+r_ready_space: task_improve_space_ctrl, ready_improve_space_ctrl_deps => ready_improve_space_ctrl
+r_ready_aggr: task_add_aggression, ready_add_aggression_deps => ready_add_aggression
+r_ready_surv: task_add_survival, ready_add_survival_deps => ready_add_survival
 
 # --- ASSIGNMENTS ---
 r_assign_analyze: ready_analyze_opponent, agent_self_available => assignTo_analyze_opponent_self
@@ -83,22 +111,32 @@ r_assign_defense: ready_improve_defense, agent_self_available => assignTo_improv
 r_assign_fix: ready_fix_bugs, agent_self_available => assignTo_fix_bugs_self
 r_assign_opt: ready_optimize, agent_self_available => assignTo_optimize_self
 
+# Phase 2 assignments
+r_assign_counter: ready_counter_strategy, agent_self_available => assignTo_counter_strategy_self
+r_assign_food: ready_improve_food_path, agent_self_available => assignTo_improve_food_path_self
+r_assign_space: ready_improve_space_ctrl, agent_self_available => assignTo_improve_space_ctrl_self
+r_assign_aggr: ready_add_aggression, agent_self_available => assignTo_add_aggression_self
+r_assign_surv: ready_add_survival, agent_self_available => assignTo_add_survival_self
+
 # =============================================================================
-# DISCOVERY RULES: React to findings during gameplay
+# PRIORITY RULES: Adaptive task selection via defeaters
 # =============================================================================
+# Pattern: derived intermediate literal (defeasible) + defeater
+# This allows discoveries to block/prioritize tasks dynamically
 
-# If we discover opponent is aggressive, prioritize defense
-r_prioritize_defense: discovered_opponent_aggressive => should_prioritize_defense
-r_defense_beats_offense: should_prioritize_defense, ready_improve_defense, ready_improve_offense => prefer_defense
-d_defer_offense: prefer_defense ~> ¬ready_improve_offense
+# If losing badly, block offense in favor of counter-strategy
+r_in_losing_mode: discovered_losing_badly => in_losing_mode
+d_block_offense_when_losing: in_losing_mode, ready_counter_strategy ~> ¬ready_improve_offense
 
-# If we discover a critical bug, block optimization until fixed
-r_critical_bug: discovered_critical_bug => has_blocking_bug
-d_block_opt: has_blocking_bug ~> ¬ready_optimize
+# If opponent is aggressive, prioritize defense over offense
+r_opponent_aggressive: discovered_opponent_aggressive => facing_aggression
+d_block_offense_vs_aggressor: facing_aggression, ready_improve_defense ~> ¬ready_improve_offense
 
-# If we verify fix works, unblock optimization
-r_fix_verified: verified_bug_fixed => bug_resolved
-d_unblock_opt: bug_resolved ~> ¬has_blocking_bug
+# If we have a critical bug, block optimization until fixed
+r_has_bug: discovered_critical_bug => has_active_bug
+d_block_opt_with_bug: has_active_bug ~> ¬ready_optimize
+# Bug can be "unblocked" by asserting verified_bug_fixed which defeats has_active_bug
+d_unblock_opt: verified_bug_fixed ~> ¬has_active_bug
 """
             self.plan_file.write_text(initial_plan)
             self.logger.info(f"Initialized hence plan at {self.plan_file}")
@@ -164,6 +202,83 @@ d_unblock_opt: bug_resolved ~> ¬has_blocking_bug
         """Claim a task as in-progress."""
         self._run_hence("claim", task)
 
+    def _analyze_round_results(self):
+        """Analyze previous round results and assert relevant discoveries."""
+        round_num = self.game_context.round
+        if round_num <= 1:
+            return  # No previous results to analyze
+
+        # Check metadata for round results
+        metadata_file = self.game_context.log_local / "metadata.json"
+        if not metadata_file.exists():
+            return
+
+        try:
+            metadata = json.loads(metadata_file.read_text())
+            rounds = metadata.get("rounds", [])
+
+            if not rounds:
+                return
+
+            # Get last round results
+            last_round = rounds[-1]
+            my_score = last_round.get("scores", {}).get(self.name, 0)
+
+            # Get opponent score
+            opponent_score = 0
+            for player, score in last_round.get("scores", {}).items():
+                if player != self.name:
+                    opponent_score = score
+                    break
+
+            total_games = my_score + opponent_score
+            if total_games == 0:
+                return
+
+            win_rate = my_score / total_games
+
+            self.logger.info(f"Previous round: {my_score} wins vs {opponent_score} (win rate: {win_rate:.1%})")
+
+            # Assert discoveries based on results
+            if win_rate < 0.3:
+                self.logger.info("Asserting: discovered_losing_badly")
+                self._assert_discovery("f_losing: >> discovered_losing_badly")
+                self._assert_discovery("f_lost: >> discovered_lost_round")
+            elif win_rate < 0.45:
+                self.logger.info("Asserting: discovered_lost_round")
+                self._assert_discovery("f_lost: >> discovered_lost_round")
+            elif win_rate > 0.7:
+                self.logger.info("Asserting: discovered_winning")
+                self._assert_discovery("f_winning: >> discovered_winning")
+
+            # Analyze death causes from game logs if available
+            self._analyze_death_causes()
+
+        except (json.JSONDecodeError, KeyError) as e:
+            self.logger.warning(f"Failed to analyze round results: {e}")
+
+    def _analyze_death_causes(self):
+        """Analyze how we died in previous games to inform strategy."""
+        # Check if we can read game logs
+        rounds_dir = self.game_context.log_local / "rounds"
+        round_num = self.game_context.round
+
+        if round_num <= 1:
+            return
+
+        prev_round_archive = rounds_dir / f"round_{round_num - 1}.tar.gz"
+        if not prev_round_archive.exists():
+            return
+
+        # Count death causes (simplified - would need to parse game logs)
+        # For now, assert based on round number to demonstrate adaptation
+        if round_num >= 3:
+            # After a few rounds, likely need better space control
+            self._assert_discovery("f_trap: >> discovered_died_to_trap")
+        if round_num >= 4:
+            # Food pathfinding probably needs work
+            self._assert_discovery("f_starve: >> discovered_died_to_starvation")
+
     def run(self):
         """Main agent logic using hence for planning."""
         # Get current game state
@@ -172,7 +287,10 @@ d_unblock_opt: bug_resolved ~> ¬has_blocking_bug
 
         self.logger.info(f"=== Round {round_num}: Hence-based planning ===")
 
-        # Get next actions from hence
+        # CRITICAL: Analyze previous round results and assert discoveries
+        self._analyze_round_results()
+
+        # Get next actions from hence (now informed by round result discoveries)
         next_actions = self._get_next_actions()
         self.logger.info(f"Hence suggests: {next_actions}")
 
@@ -195,13 +313,20 @@ d_unblock_opt: bug_resolved ~> ¬has_blocking_bug
             **self.config["config"].get("agent", {}),
         )
 
-        # Build task-specific prompt
+        # Build task-specific prompt (expanded for Phase 2 tasks)
         task_prompts = {
-            "analyze_opponent": "Analyze the opponent's code strategy. Look for patterns, weaknesses, and tendencies.",
-            "improve_offense": "Improve the offensive capabilities of the snake. Focus on food collection and aggressive moves.",
-            "improve_defense": "Improve defensive capabilities. Focus on avoiding collisions and surviving longer.",
-            "fix_bugs": "Look for and fix any bugs in the current implementation.",
-            "optimize": "Optimize the code for better performance and decision-making.",
+            # Phase 1: Foundation
+            "analyze_opponent": "Analyze the opponent's code strategy from game logs. Look for patterns, weaknesses, and tendencies. Document findings clearly.",
+            "improve_offense": "Improve offensive capabilities: better food collection pathfinding, aggressive positioning, head-to-head advantage exploitation.",
+            "improve_defense": "Improve defensive capabilities: collision avoidance, space awareness, trap detection, survival prioritization.",
+            "fix_bugs": "Look for and fix any bugs in the current implementation. Test edge cases.",
+            "optimize": "Optimize the code for better performance and decision-making speed.",
+            # Phase 2: Iteration
+            "counter_strategy": "Based on opponent analysis, implement specific counter-strategies. Target their weaknesses.",
+            "improve_food_path": "Improve food pathfinding algorithm. Consider A* or better heuristics. Avoid getting trapped while seeking food.",
+            "improve_space_ctrl": "Implement better space control: flood fill optimization, territory claiming, avoiding dead ends.",
+            "add_aggression": "Add aggressive tactics: chase smaller snakes, cut off opponents, control center board.",
+            "add_survival": "Add survival tactics: tail chasing when threatened, conservative food seeking, escape route planning.",
         }
 
         task_prompt = task_prompts.get(task_name, f"Work on: {task_name}")
@@ -213,11 +338,12 @@ d_unblock_opt: bug_resolved ~> ¬has_blocking_bug
             )
 
             # Assert discoveries based on what we learned
-            if "bug" in str(result).lower() or "error" in str(result).lower():
+            result_text = str(result).lower()
+            if "bug" in result_text or "error" in result_text:
                 self._assert_discovery("f_bug: >> discovered_critical_bug")
-            if "aggressive" in str(result).lower():
+            if "aggressive" in result_text or "hunter" in result_text:
                 self._assert_discovery("f_agg: >> discovered_opponent_aggressive")
-            if "fixed" in str(result).lower():
+            if "fixed" in result_text or "resolved" in result_text:
                 self._assert_discovery("f_fixed: >> verified_bug_fixed")
 
             # Mark task complete
