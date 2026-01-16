@@ -4,7 +4,7 @@
 (define deps '("base" "spindle"))
 (define build-deps '("rackunit-lib"))
 (define pkg-desc "CLI for multi-agent LLM coordination using defeasible logic")
-(define version "0.1.3")
+(define version "0.1.4")
 (define pkg-authors '("anuna"))
 (define license 'AGPL-3.0)
 

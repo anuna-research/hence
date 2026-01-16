@@ -21,7 +21,7 @@
          spindle)
 
 ;; Version (synced by release.sh from info.rkt)
-(define hence-version "0.1.3")
+(define hence-version "0.1.4")
 
 ;; Export command functions for testing
 (provide cmd-status
