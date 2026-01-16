@@ -265,6 +265,8 @@ Agent C: hence claim plan.dfl deploy     ─┘
 
 The plan file serves as a simple append-only log. Each command re-reads and re-reasons from the full file, so agents always see a consistent view of accumulated facts.
 
+The ordering of facts and rules in the file does not matter—the defeasible logic engine reasons over the entire theory at once. Conclusions depend only on what is asserted, not when or where it appears in the file.
+
 ## Conclusions
 
 - `+D literal` - Definitely provable (from strict rules/facts)
