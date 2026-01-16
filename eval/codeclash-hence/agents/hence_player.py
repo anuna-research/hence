@@ -70,25 +70,47 @@ f_agent: >> agent_self_available
 f_nodeps_analyze: >> no_deps_analyze_opponent
 
 # =============================================================================
+# COMPLETION STATUS: Use defeasible rules so completions can be undone
+# =============================================================================
+# Pattern: assert fact `done_X`, derive `completed_X` via defeasible rule
+# This allows `completed_X` to be defeated if task needs re-doing
+
+r_completed_analyze: done_analyze_opponent => completed_analyze_opponent
+r_completed_offense: done_improve_offense => completed_improve_offense
+r_completed_defense: done_improve_defense => completed_improve_defense
+r_completed_fix: done_fix_bugs => completed_fix_bugs
+r_completed_opt: done_optimize => completed_optimize
+r_completed_counter: done_counter_strategy => completed_counter_strategy
+r_completed_food: done_improve_food_path => completed_improve_food_path
+r_completed_space: done_improve_space_ctrl => completed_improve_space_ctrl
+r_completed_aggr: done_add_aggression => completed_add_aggression
+r_completed_surv: done_add_survival => completed_add_survival
+
+# Redo defeaters: if opponent changed strategy, re-analyze
+d_redo_analyze: needs_reanalysis ~> ¬completed_analyze_opponent
+
+# =============================================================================
 # DEPENDENCIES: Analyze first, then act!
 # =============================================================================
+# NOTE: Use defeasible rules (=>) here because completed_X is defeasibly derived.
+# Strict rules (->) require +D premises, but completed_X is only +d.
 
 # ALL improvements need analysis first (lesson learned!)
-r_offense_needs_analyze: completed_analyze_opponent -> ready_improve_offense_deps
-r_defense_needs_analyze: completed_analyze_opponent -> ready_improve_defense_deps
+r_offense_needs_analyze: completed_analyze_opponent => ready_improve_offense_deps
+r_defense_needs_analyze: completed_analyze_opponent => ready_improve_defense_deps
 
 # Bug fixes can happen anytime
 f_nodeps_fix: >> ready_fix_bugs_deps
 
 # Optimization needs bugs fixed first
-r_opt_needs_fix: completed_fix_bugs -> ready_optimize_deps
+r_opt_needs_fix: completed_fix_bugs => ready_optimize_deps
 
 # Phase 2 tasks need Phase 1 + specific discoveries
-r_counter_needs_loss: discovered_lost_round, completed_analyze_opponent -> ready_counter_strategy_deps
-r_food_needs_starved: discovered_died_to_starvation, completed_improve_offense -> ready_improve_food_path_deps
-r_space_needs_trapped: discovered_died_to_trap, completed_improve_defense -> ready_improve_space_ctrl_deps
-r_aggression_needs_win: discovered_winning, completed_improve_offense -> ready_add_aggression_deps
-r_survival_needs_losing: discovered_losing_badly, completed_improve_defense -> ready_add_survival_deps
+r_counter_needs_loss: discovered_lost_round, completed_analyze_opponent => ready_counter_strategy_deps
+r_food_needs_starved: discovered_died_to_starvation, completed_improve_offense => ready_improve_food_path_deps
+r_space_needs_trapped: discovered_died_to_trap, completed_improve_defense => ready_improve_space_ctrl_deps
+r_aggression_needs_win: discovered_winning, completed_improve_offense => ready_add_aggression_deps
+r_survival_needs_losing: discovered_losing_badly, completed_improve_defense => ready_add_survival_deps
 
 # --- READINESS RULES ---
 r_ready_analyze: task_analyze_opponent, no_deps_analyze_opponent => ready_analyze_opponent
@@ -226,8 +248,12 @@ d_unblock_opt: verified_bug_fixed ~> ¬has_active_bug
         self._run_hence("assert", fact, flags=["--agent", agent])
 
     def _complete_task(self, task: str):
-        """Mark a task as complete."""
-        self._run_hence("complete", task)
+        """Mark a task as complete by asserting done_X fact.
+
+        Uses done_X facts instead of completed_X so the derived
+        completed_X status can be defeated if task needs re-doing.
+        """
+        self._run_hence("assert", f"f_done_{task}: >> done_{task}")
 
     def _claim_task(self, task: str):
         """Claim a task as in-progress."""
