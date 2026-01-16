@@ -35,7 +35,7 @@ LLM agents generate plans in DFL format. This tool reasons about next steps, ass
 │                   plan.dfl                     │
 │              (append-only log)                 │
 │                                                │
-│  facts ── rules ── defeaters ── discoveries   │
+│  facts ── rules ── defeaters ── discoveries    │
 └────────────────────┬───────────────────────────┘
                      │
                      ▼
