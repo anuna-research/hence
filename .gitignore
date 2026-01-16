@@ -18,3 +18,6 @@ dist/
 # IDE
 .idea/
 .vscode/
+
+# Nested evaluation repos
+eval/codeclash/

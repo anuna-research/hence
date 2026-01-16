@@ -1,0 +1,22 @@
+diff --git a/codeclash/agents/__init__.py b/codeclash/agents/__init__.py
+index 11d326a..f6b1dad 100644
+--- a/codeclash/agents/__init__.py
++++ b/codeclash/agents/__init__.py
+@@ -2,6 +2,8 @@ from minisweagent.environments.docker import DockerEnvironment
+ 
+ from codeclash.agents.dummy_agent import Dummy
+ from codeclash.agents.minisweagent import MiniSWEAgent
++from codeclash.agents.hence_player import HencePlayer
++from codeclash.agents.todo_player import TodoPlayer
+ from codeclash.agents.player import Player
+ from codeclash.agents.utils import GameContext
+ 
+@@ -10,6 +12,8 @@ def get_agent(config: dict, game_context: GameContext, environment: DockerEnviro
+     agents = {
+         "dummy": Dummy,
+         "mini": MiniSWEAgent,
++        "hence": HencePlayer,
++        "todo": TodoPlayer,
+     }.get(config["agent"])
+     if agents is None:
+         raise ValueError(f"Unknown agent type: {config['agent']}")
