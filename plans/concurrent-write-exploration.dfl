@@ -1,0 +1,58 @@
+# =============================================================================
+# PLAN: Explore Concurrent Writes to Hence Plans
+# =============================================================================
+# Context: Multiple agents may write to the same plan file concurrently.
+#
+# Current write behavior:
+#   - complete, claim, block: append-only (display-to-file #:exists 'append)
+#   - unblock: read-filter-rewrite (display-to-file #:exists 'replace)
+#
+# Key questions:
+#   1. Are POSIX small appends atomic enough for concurrent agents?
+#   2. Can we trigger data loss with concurrent unblock operations?
+#   3. What mitigation strategies make sense?
+# =============================================================================
+
+# --- TASKS ---
+f_task_test_append:     >> task_test_append
+f_task_test_unblock:    >> task_test_unblock
+f_task_identify_fix:    >> task_identify_fix
+f_task_prototype:       >> task_prototype
+
+# --- AGENTS ---
+f_explorer: >> agent_explorer_available
+
+# --- DEPENDENCIES ---
+f_nodeps_append:  >> no_deps_test_append
+f_nodeps_unblock: >> no_deps_test_unblock
+
+r_fix_needs_tests: completed_test_append, completed_test_unblock -> ready_fix_deps
+r_proto_needs_fix: completed_identify_fix -> ready_prototype_deps
+
+# --- READINESS ---
+r_ready_append:    task_test_append, no_deps_test_append => ready_test_append
+r_ready_unblock:   task_test_unblock, no_deps_test_unblock => ready_test_unblock
+r_ready_fix:       task_identify_fix, ready_fix_deps => ready_identify_fix
+r_ready_prototype: task_prototype, ready_prototype_deps => ready_prototype
+
+# --- ASSIGNMENTS ---
+r_assign_append:    ready_test_append, agent_explorer_available => assignTo_test_append_explorer
+r_assign_unblock:   ready_test_unblock, agent_explorer_available => assignTo_test_unblock_explorer
+r_assign_fix:       ready_identify_fix, agent_explorer_available => assignTo_identify_fix_explorer
+r_assign_prototype: ready_prototype, agent_explorer_available => assignTo_prototype_explorer
+
+f_claimed_test_append: >> claimed_test_append
+
+f_completed_test_append: >> completed_test_append
+
+f_claimed_test_unblock: >> claimed_test_unblock
+
+f_completed_test_unblock: >> completed_test_unblock
+
+f_claimed_identify_fix: >> claimed_identify_fix
+
+f_completed_identify_fix: >> completed_identify_fix
+
+f_claimed_prototype: >> claimed_prototype
+
+f_completed_prototype: >> completed_prototype

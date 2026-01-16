@@ -486,25 +486,29 @@
        (cmd-next file))]))
 
 (define (cmd-block file task-raw reason)
-  "Add blocking fact and annotated defeater rule, then re-reason"
+  "Add block request fact, rule to derive blocked_, and defeater, then re-reason.
+   Uses rule-derived blocked_ so it can be defeated by unblock."
   ;; Strip task_ prefix if provided (task_ is 5 characters)
   (define task (if (string-prefix? task-raw "task_")
                    (substring task-raw 5)
                    task-raw))
-  (define fact-id (format "f_blocked_~a" task))
+  (define request-fact-id (format "f_block_request_~a" task))
+  (define block-rule-id (format "r_make_blocked_~a" task))
   (define defeater-id (format "d_blocked_~a" task))
-  ;; Build content using string-append for clarity
+  ;; Build content: request fact + rule to derive blocked_ + defeater
   (define new-content
     (string-append
      "\n"
-     fact-id ": >> blocked_" task "\n"
+     request-fact-id ": >> block_request_" task "\n"
      "---\n"
      "description: " (~s (format "Task ~a is blocked" task)) "\n"
      "justification: " (~s reason) "\n"
      "---\n"
+     block-rule-id ": block_request_" task " => blocked_" task "\n"
      defeater-id ": blocked_" task " ~> ¬ready_" task "\n"))
   (display-to-file new-content file #:exists 'append)
-  (printf "Added: ~a: >> blocked_~a~n" fact-id task)
+  (printf "Added: ~a: >> block_request_~a~n" request-fact-id task)
+  (printf "Added: ~a: block_request_~a => blocked_~a~n" block-rule-id task task)
   (printf "Added: ~a: blocked_~a ~~> ¬ready_~a (reason: ~a)~n" defeater-id task task reason)
   (newline)
   (cmd-next file))
@@ -561,98 +565,48 @@
        (cmd-next file))]))
 
 (define (cmd-unblock file task-raw)
-  "Remove blocking fact and defeater rule from the plan file"
+  "Append unblock fact and defeater to cancel the block (append-only, concurrent-safe)"
   ;; Strip task_ prefix if provided (task_ is 5 characters)
   (define task (if (string-prefix? task-raw "task_")
                    (substring task-raw 5)
                    task-raw))
   (define blocked-literal (format "blocked_~a" task))
+  (define unblocked-literal (format "unblocked_~a" task))
 
-  ;; Check if task is actually blocked
+  ;; Check current state
   (define-values (theory conclusions) (load-and-reason file))
   (define is-blocked?
     (findf (λ (c)
              (and (conclusion-positive? c)
                   (equal? (literal->string (conclusion-literal c)) blocked-literal)))
            conclusions))
+  (define already-unblocked?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) unblocked-literal)))
+           conclusions))
 
   (cond
+    [already-unblocked?
+     (printf "Task '~a' is already unblocked.~n" task)
+     (newline)
+     (cmd-next file)]
     [(not is-blocked?)
      (printf "Task '~a' is not currently blocked.~n" task)
      (newline)
      (cmd-next file)]
     [else
-     ;; Read file and filter out blocking lines
-     (define content (file->string file))
-     (define lines (string-split content "\n"))
-
-     ;; Patterns to remove:
-     ;; - f_blocked_<task>: >> blocked_<task>
-     ;; - d_blocked_<task>: blocked_<task> ~> ¬ready_<task>
-     ;; - Associated annotation blocks (---)
-     (define fact-pattern (format "f_blocked_~a:" task))
-     (define defeater-pattern (format "d_blocked_~a:" task))
-
-     ;; Filter out blocking lines and their annotations
-     ;; Block command adds:  fact, ---, description, justification, ---, defeater
-     (define filtered-lines
-       (let loop ([lines lines] [skip-mode #f] [result '()])
-         (cond
-           [(null? lines) (reverse result)]
-           [else
-            (define line (car lines))
-            (define trimmed (string-trim line))
-            (cond
-              ;; If we're in skip mode, skip until we find and skip the defeater rule
-              [skip-mode
-               (cond
-                 ;; Found the defeater rule - skip it and exit skip mode
-                 [(string-prefix? trimmed defeater-pattern)
-                  (loop (cdr lines) #f result)]
-                 ;; Skip annotation lines and closing ---
-                 [else
-                  (loop (cdr lines) #t result)])]
-              ;; Check if this is a blocking fact (standalone, no annotation)
-              [(string-prefix? trimmed fact-pattern)
-               (loop (cdr lines) #f result)]
-              ;; Check if this is a defeater (standalone, no annotation)
-              [(string-prefix? trimmed defeater-pattern)
-               (loop (cdr lines) #f result)]
-              ;; Check if this starts an annotation block for blocking defeater
-              [(equal? trimmed "---")
-               ;; Look ahead to see if this annotation leads to our defeater
-               (define is-block-annotation?
-                 (let check ([remaining (cdr lines)])
-                   (cond
-                     [(null? remaining) #f]
-                     [else
-                      (define next-trimmed (string-trim (car remaining)))
-                      (cond
-                        ;; Found our defeater pattern after annotations
-                        [(string-prefix? next-trimmed defeater-pattern) #t]
-                        ;; Skip annotation content and closing ---
-                        [(or (equal? next-trimmed "---")
-                             (string-prefix? next-trimmed "description:")
-                             (string-prefix? next-trimmed "justification:")
-                             (string-prefix? next-trimmed "@id:"))
-                         (check (cdr remaining))]
-                        ;; Something else - not our annotation block
-                        [else #f])])))
-               (if is-block-annotation?
-                   ;; Enter skip mode - skip this --- and everything until defeater
-                   (loop (cdr lines) #t result)
-                   ;; Not our annotation block - keep it
-                   (loop (cdr lines) #f (cons line result)))]
-              ;; Keep all other lines
-              [else
-               (loop (cdr lines) #f (cons line result))])])))
-
-     ;; Write filtered content back
-     (define new-content (string-join filtered-lines "\n"))
-     (display-to-file new-content file #:exists 'replace)
-
-     (printf "Removed: ~a (blocked_~a)~n" fact-pattern task)
-     (printf "Removed: ~a (defeater rule)~n" defeater-pattern)
+     ;; Append unblock fact and defeater (no read-modify-write, concurrent-safe)
+     (define unblock-fact-id (format "f_unblocked_~a" task))
+     (define cancel-defeater-id (format "d_cancel_block_~a" task))
+     (define new-content
+       (string-append
+        "\n"
+        unblock-fact-id ": >> unblocked_" task "\n"
+        cancel-defeater-id ": unblocked_" task " ~> ¬blocked_" task "\n"))
+     (display-to-file new-content file #:exists 'append)
+     (printf "Added: ~a: >> unblocked_~a~n" unblock-fact-id task)
+     (printf "Added: ~a: unblocked_~a ~~> ¬blocked_~a~n" cancel-defeater-id task task)
      (newline)
      (cmd-next file)]))
 

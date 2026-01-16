@@ -1,0 +1,244 @@
+# Agent Standup & Kanban Visualization Feature Plan
+# ================================================
+#
+# Context: Observation about needing agents to do a "standup" each morning
+# and visualizing work on a kanban board.
+#
+# This plan explores what subcommands could provide such functionality.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FEATURE 1: `hence standup` command
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Concept: A morning report showing each agent's status across the plan.
+#
+# Usage:
+#   hence standup <file> [--agent NAME] [--json]
+#
+# Output would show per-agent:
+#   - Tasks currently claimed (in-progress)
+#   - Tasks blocked (and why)
+#   - Tasks ready to pick up
+#   - Tasks completed recently (since last standup?)
+#
+# This differs from `hence status` because:
+#   - It's agent-centric, not task-centric
+#   - Groups information by "what I'm doing / stuck on / can do next"
+#   - Could track temporal state (last 24h of activity)
+
+f10: >> feature_standup
+f11: >> provides_agent_centric_view
+f12: >> shows_blocked_and_why
+f13: >> shows_ready_work
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FEATURE 2: `hence board` or `hence kanban` command
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Concept: Visualize all tasks in kanban columns
+#
+# Usage:
+#   hence board <file> [--format ascii|json|html]
+#
+# Columns:
+#   | Backlog     | Ready       | In Progress | Blocked     | Done        |
+#   |-------------|-------------|-------------|-------------|-------------|
+#   | task_tests  | task_models | task_auth   | task_review | task_setup  |
+#   | task_deploy |             | (coder)     | (needs QA)  |             |
+#
+# This maps naturally to task states already tracked:
+#   - Backlog: tasks with unmet dependencies (not ready_<task>)
+#   - Ready: ready_<task> but not claimed_<task>
+#   - In Progress: claimed_<task> but not completed_<task>
+#   - Blocked: has active defeater or blocked_<task>
+#   - Done: completed_<task>
+#
+# ASCII art output would work in terminal:
+#
+#   ┌─────────────┬─────────────┬─────────────┬─────────────┬─────────────┐
+#   │  BACKLOG    │   READY     │ IN PROGRESS │   BLOCKED   │    DONE     │
+#   ├─────────────┼─────────────┼─────────────┼─────────────┼─────────────┤
+#   │ tests       │ models      │ auth        │ review      │ setup       │
+#   │ deploy      │             │ @coder      │ needs: QA   │ config      │
+#   └─────────────┴─────────────┴─────────────┴─────────────┴─────────────┘
+
+f20: >> feature_kanban
+f21: >> columns_backlog_ready_progress_blocked_done
+f22: >> supports_ascii_output
+f23: >> supports_json_output
+f24: >> supports_html_output
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FEATURE 3: `hence timeline` or `hence history` command
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Concept: Show temporal progression of work
+#
+# Problem: DFL files are stateless - they capture current state, not history.
+#
+# Possible solutions:
+#   a) Maintain a separate log file (hence.log) that records all mutations
+#   b) Use git history of the .dfl file to reconstruct timeline
+#   c) Add timestamp facts when complete/claim/block are called
+#
+# Example with timestamps:
+#   f_ts_1: >> completed_models@2025-01-15T09:30:00
+#   f_ts_2: >> claimed_auth@2025-01-16T08:00:00
+#
+# Timeline output:
+#   2025-01-15 09:30  [coder]    completed: models
+#   2025-01-15 10:15  [coder]    claimed: auth
+#   2025-01-15 11:00  [security] blocked: auth (needs threat model)
+#   2025-01-16 08:00  [security] unblocked: auth
+
+f30: >> feature_timeline
+f31: >> requires_temporal_tracking
+f32: >> option_separate_log
+f33: >> option_git_history
+f34: >> option_timestamp_facts
+
+# ─────────────────────────────────────────────────────────────────────────────
+# IMPLEMENTATION ANALYSIS
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The kanban/board command is the most natural fit:
+#   - Uses existing state (no new tracking needed)
+#   - Maps cleanly to DFL conclusions
+#   - Provides immediate visual value
+#   - Could be implemented quickly
+#
+# Task state derivation from current DFL patterns:
+#   - BACKLOG: task_X exists, no ready_X conclusion
+#   - READY: +d ready_X, no claimed_X
+#   - IN PROGRESS: +d claimed_X, no completed_X
+#   - BLOCKED: blocked_X or active defeater on ready_X
+#   - DONE: completed_X
+#
+# Agent association can be inferred from:
+#   - claimed_X_AGENT patterns (if used)
+#   - Or from superiority-filtered assignTo_X_AGENT conclusions
+
+f40: >> kanban_most_natural_fit
+f41: >> no_new_tracking_needed
+f42: >> maps_to_existing_conclusions
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PROPOSED COMMAND: `hence board`
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Primary recommendation for kanban visualization.
+#
+# Example invocations:
+#   hence board examples/api-project.dfl              # ASCII table
+#   hence board examples/api-project.dfl --json       # JSON for integration
+#   hence board examples/api-project.dfl --format md  # Markdown table
+#
+# JSON output structure:
+# {
+#   "backlog": ["tests", "deploy"],
+#   "ready": [{"task": "models", "assignee": "coder"}],
+#   "in_progress": [{"task": "auth", "agent": "coder", "claimed_at": null}],
+#   "blocked": [{"task": "review", "reason": "needs QA agent"}],
+#   "done": ["setup", "config"]
+# }
+
+f50: >> command_hence_board
+f51: >> ascii_table_default
+f52: >> json_for_integration
+f53: >> markdown_for_docs
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PROPOSED COMMAND: `hence standup`
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Secondary recommendation for agent-centric view.
+#
+# Example:
+#   $ hence standup examples/api-project.dfl --agent coder
+#
+#   Standup for: coder
+#   ─────────────────────────────────
+#   Working on:
+#     - auth (claimed)
+#
+#   Blocked:
+#     (none)
+#
+#   Ready to pick up:
+#     - models (ready, assigned to you)
+#
+#   Waiting on others:
+#     - crud (depends on: models)
+#     - tests (depends on: crud, auth)
+
+f60: >> command_hence_standup
+f61: >> agent_centric_view
+f62: >> shows_working_blocked_ready_waiting
+f63: >> useful_for_llm_agents
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TASKS TO IMPLEMENT
+# ─────────────────────────────────────────────────────────────────────────────
+
+f100: >> task_implement_board
+f101: >> task_implement_standup
+f102: >> no_deps_board
+f103: >> standup_after_board
+
+# Board command has no dependencies - it uses existing conclusion patterns
+r100: task_implement_board, no_deps_board => ready_board
+
+# Standup builds on similar logic but is agent-centric
+r101: task_implement_standup, completed_board => ready_standup
+
+# Assignment - these are coder tasks
+r110: ready_board, agent_coder_available => assignTo_board_coder
+r111: ready_standup, agent_coder_available => assignTo_standup_coder
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ALTERNATIVE APPROACHES CONSIDERED
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# 1. External tool integration:
+#    - hence export-trello <file>
+#    - hence export-jira <file>
+#    - Pros: Leverage existing kanban tools
+#    - Cons: Adds external dependencies, breaks offline workflow
+#
+# 2. Web UI:
+#    - hence serve <file> --port 8080
+#    - Drag-and-drop kanban in browser
+#    - Pros: Rich interactivity
+#    - Cons: Significant implementation effort, scope creep
+#
+# 3. Watch mode:
+#    - hence watch <file> --board
+#    - Auto-refresh kanban as file changes
+#    - Pros: Live updates during agent work
+#    - Cons: Terminal complexity, less useful than JSON polling
+
+f70: >> considered_external_integration
+f71: >> considered_web_ui
+f72: >> considered_watch_mode
+f73: >> rejected_for_simplicity
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CONCLUSION
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Recommended additions to hence:
+#
+# 1. `hence board <file>` - Kanban visualization (HIGH PRIORITY)
+#    - ASCII table by default
+#    - --json for programmatic use
+#    - --format md for documentation
+#
+# 2. `hence standup <file> [--agent NAME]` - Agent standup report (MEDIUM)
+#    - What am I working on?
+#    - What's blocking me?
+#    - What can I pick up next?
+#    - What's waiting on dependencies?
+#
+# Both commands leverage existing DFL state without requiring new tracking.
+# They provide daily visibility while staying true to
+# the hence philosophy of stateless reasoning over a shared plan file.
