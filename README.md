@@ -79,6 +79,10 @@ hence block plan.dfl auth "waiting for API keys"
 # Unblock a task (removes block fact and defeater rule)
 hence unblock plan.dfl auth
 
+# Assert a discovery (fact, rule, defeater, or superiority)
+hence assert plan.dfl 'f1: >> discovered_issue' --agent coder
+hence assert plan.dfl 'r1: found_bug => needs_fix' --agent coder
+
 # Why was this concluded?
 hence explain plan.dfl ready_crud
 
@@ -115,6 +119,7 @@ hence llm
 | `hence claim <file> <task>` | Mark task in-progress (prevents other agents from taking it) |
 | `hence block <file> <task> <reason>` | Block task with annotated defeater rule |
 | `hence unblock <file> <task>` | Remove block fact and defeater rule |
+| `hence assert <file> <dfl> [--agent NAME] [--task NAME]` | Assert discovery with full DSL power |
 | `hence validate <file>` | Check plan syntax |
 
 ### Explanation
@@ -198,6 +203,47 @@ Import conclusions from other files:
 ```
 
 This allows splitting plans into reusable modules (e.g., agent definitions, common rules).
+
+## Discoveries
+
+Agents can assert discoveries during execution using `hence assert`. Discoveries support the full DFL power: facts, rules, defeaters, and superiority relations.
+
+```bash
+# Assert a fact
+hence assert plan.dfl 'f1: >> discovered_api_deprecated' --agent coder
+
+# Assert a rule that reacts to discoveries
+hence assert plan.dfl 'r1: discovered_issue => needs_review' --agent coder
+
+# Assert a defeater to block a task
+hence assert plan.dfl 'd1: found_vulnerability ~> ¬ready_deploy' --agent security
+```
+
+### Naming Conventions
+
+Use prefixes for discoverability and cross-agent coordination:
+
+| Prefix | Purpose | Example |
+|--------|---------|---------|
+| `discovered_` | Findings during execution | `discovered_api_deprecated` |
+| `decided_` | Design decisions made | `decided_use_redis` |
+| `blocked_by_` | Blockers identified | `blocked_by_missing_creds` |
+| `requires_` | Prerequisites found | `requires_api_key` |
+| `verified_` | Validations passed | `verified_auth_works` |
+| `failed_` | Failures observed | `failed_integration_test` |
+
+### Blocker/Unblocker Pattern
+
+Facts (`>>`) cannot be defeated. To create blockers that can be unblocked, use an intermediate derived literal:
+
+```dfl
+# Use intermediate literal that CAN be defeated
+r_has_vuln: discovered_vulnerability => has_active_vulnerability
+d_block: has_active_vulnerability ~> ¬ready_deploy
+d_unblock: verified_fix ~> ¬has_active_vulnerability
+```
+
+This preserves the discovery as an audit trail while allowing its effect to be defeated.
 
 ## Conclusions
 
@@ -297,10 +343,13 @@ When working on a plan:
 
 1. Query `hence next <file> --agent <name> --json` to see available work for your agent
 2. Claim work with `hence claim <file> <task>` (prevents other agents from taking it)
-3. Complete work and run `hence complete <file> <task>`
-4. If blocked, run `hence block <file> <task> <reason>`
-5. To unblock, run `hence unblock <file> <task>`
-6. Re-query to see what's next
+3. Assert discoveries as you work: `hence assert <file> '<dfl>' --agent <name>`
+4. Complete work and run `hence complete <file> <task>`
+5. If blocked, run `hence block <file> <task> <reason>`
+6. To unblock, run `hence unblock <file> <task>`
+7. Re-query to see what's next
+
+Discoveries accumulate in the plan file and are visible to all agents. Use the naming conventions (`discovered_`, `verified_`, `blocked_by_`, etc.) for cross-agent coordination.
 
 ## License
 
