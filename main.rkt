@@ -15,8 +15,12 @@
          racket/set
          racket/file
          racket/port
+         racket/path
          json
          spindle)
+
+;; Version (synced by release.sh from info.rkt)
+(define hence-version "0.1.2")
 
 ;; Export command functions for testing
 (provide cmd-status
@@ -1510,6 +1514,9 @@ END
     [(list "help") (show-help)]
     [(list "--help") (show-help)]
     [(list "-h") (show-help)]
+    [(list "version") (displayln hence-version)]
+    [(list "--version") (displayln hence-version)]
+    [(list "-v") (displayln hence-version)]
     [(list "next" file "--agent" agent) (cmd-next-agent file agent)]
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
     [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]

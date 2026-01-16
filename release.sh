@@ -47,9 +47,10 @@ if git rev-parse "$TAG" >/dev/null 2>&1; then
   error "Tag $TAG already exists"
 fi
 
-# Update version in info.rkt
-info "Updating version in info.rkt..."
+# Update version in info.rkt and main.rkt
+info "Updating version in info.rkt and main.rkt..."
 sed -i '' "s/(define version \"[^\"]*\")/(define version \"$VERSION\")/" info.rkt
+sed -i '' "s/(define hence-version \"[^\"]*\")/(define hence-version \"$VERSION\")/" main.rkt
 
 # Run tests
 info "Running tests..."
@@ -57,7 +58,7 @@ make test
 
 # Commit version bump
 info "Committing version bump..."
-git add info.rkt
+git add info.rkt main.rkt
 git commit -m "chore: bump version to $VERSION"
 
 # Create and push tag
