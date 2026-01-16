@@ -1,0 +1,192 @@
+# =============================================================================
+# HENCE EXPLORATION: Fact Accumulation During Agent Execution
+# =============================================================================
+# This plan explores whether hence needs a mechanism for agents to record
+# pertinent facts/discoveries during plan execution - beyond just task state.
+#
+# MOTIVATION:
+# Currently agents can: complete, claim, block, unblock tasks
+# But they cannot: record discoveries, share context, or accumulate knowledge
+#
+# QUESTIONS TO EXPLORE:
+# 1. What types of facts do agents discover during execution?
+# 2. How should facts relate to tasks, rules, or other facts?
+# 3. Should facts affect reasoning (trigger rules) or be passive metadata?
+# 4. What would the CLI interface look like?
+# 5. How do we maintain append-only safety?
+# =============================================================================
+
+# --- EXPLORATION TASKS ---
+f_task_analyze_gaps:     >> task_analyze_gaps
+f_task_design_syntax:    >> task_design_syntax
+f_task_design_cli:       >> task_design_cli
+f_task_prototype:        >> task_prototype
+f_task_evaluate:         >> task_evaluate
+
+# --- AGENTS FOR THIS EXPLORATION ---
+f_researcher:   >> agent_researcher_available
+f_architect:    >> agent_architect_available
+f_implementer:  >> agent_implementer_available
+
+# --- TASK DESCRIPTIONS (annotations) ---
+# @description task_analyze_gaps: Review current hence usage patterns and identify
+#   gaps where agents need to record facts discovered during execution. Look at
+#   real-world scenarios: code discoveries, blockers found, decisions made,
+#   context needed by downstream tasks, test results, environment observations.
+
+# @description task_design_syntax: Design DFL syntax for fact assertions by agents.
+#   Consider: fact naming conventions, annotations for metadata, relationships
+#   to tasks, whether facts can trigger rules or are just queryable state.
+
+# @description task_design_cli: Design CLI interface for fact accumulation.
+#   Options: `hence note`, `hence fact`, `hence record`, `hence learn`.
+#   Consider: querying facts, filtering by task/agent, JSON output.
+
+# @description task_prototype: Implement a minimal prototype of fact accumulation
+#   in Racket. Start with append-only fact recording, basic querying.
+
+# @description task_evaluate: Evaluate the prototype against real scenarios.
+#   Does it solve the original problem? What's missing?
+
+# --- DEPENDENCIES ---
+# analyze_gaps has no dependencies - start here
+f_nodeps_analyze: >> no_deps_analyze_gaps
+
+# design tasks depend on analysis
+r_syntax_needs_analysis: completed_analyze_gaps -> ready_design_syntax_deps
+r_cli_needs_analysis:    completed_analyze_gaps -> ready_design_cli_deps
+
+# prototype depends on both designs
+r_proto_needs_syntax: completed_design_syntax -> has_syntax_for_prototype
+r_proto_needs_cli:    completed_design_cli -> has_cli_for_prototype
+r_prototype_deps:     has_syntax_for_prototype, has_cli_for_prototype -> ready_prototype_deps
+
+# evaluate depends on prototype
+r_eval_needs_proto: completed_prototype -> ready_evaluate_deps
+
+# --- READINESS RULES ---
+r_ready_analyze:  task_analyze_gaps, no_deps_analyze_gaps => ready_analyze_gaps
+r_ready_syntax:   task_design_syntax, ready_design_syntax_deps => ready_design_syntax
+r_ready_cli:      task_design_cli, ready_design_cli_deps => ready_design_cli
+r_ready_proto:    task_prototype, ready_prototype_deps => ready_prototype
+r_ready_eval:     task_evaluate, ready_evaluate_deps => ready_evaluate
+
+# --- AGENT ASSIGNMENTS ---
+# Researcher handles: gap analysis
+r_assign_analyze: ready_analyze_gaps, agent_researcher_available => assignTo_analyze_gaps_researcher
+
+# Architect handles: design work (syntax and CLI)
+r_assign_syntax: ready_design_syntax, agent_architect_available => assignTo_design_syntax_architect
+r_assign_cli:    ready_design_cli, agent_architect_available => assignTo_design_cli_architect
+
+# Implementer handles: prototype and evaluation
+r_assign_proto: ready_prototype, agent_implementer_available => assignTo_prototype_implementer
+r_assign_eval:  ready_evaluate, agent_implementer_available => assignTo_evaluate_implementer
+
+# =============================================================================
+# DISCOVERED FACTS: Rules that react to agent discoveries
+# =============================================================================
+# These rules show how facts recorded during execution can influence the plan.
+# Agents use `hence note` to record discoveries, which then trigger these rules.
+
+# --- DISCOVERY: New subcommand is needed ---
+# If researcher discovers a new CLI command is warranted, add implementation task
+r_needs_new_cmd: discovered_needs_new_subcommand => should_implement_cli
+
+# --- DISCOVERY: Existing mechanism suffices ---
+# If researcher discovers existing tools are sufficient, skip prototype
+r_existing_ok: discovered_existing_mechanism_sufficient => can_skip_prototype
+d_skip_proto:  can_skip_prototype ~> ¬ready_prototype
+
+# --- DISCOVERY: Security concern found ---
+# If any agent discovers a security issue, block deployment-like tasks
+r_security_issue: discovered_security_concern => needs_security_review
+d_block_for_security: needs_security_review ~> ¬ready_evaluate
+
+# --- DISCOVERY: Design decision made ---
+# Facts can unlock alternative paths based on architectural choices
+r_chose_passive: discovered_chose_passive_facts => passive_fact_design
+r_chose_active:  discovered_chose_active_facts => active_fact_design
+
+# Active facts require more implementation work
+r_active_needs_more: active_fact_design => requires_rule_integration_task
+
+# --- DISCOVERY: Scope change ---
+# If scope expands, add new tasks dynamically
+r_scope_expand: discovered_scope_expansion => needs_additional_design
+
+
+f_claimed_analyze_gaps: >> claimed_analyze_gaps
+
+f_completed_analyze_gaps: >> completed_analyze_gaps
+
+f_claimed_design_syntax: >> claimed_design_syntax
+
+f_claimed_design_cli: >> claimed_design_cli
+
+f_completed_design_syntax: >> completed_design_syntax
+
+f_completed_design_cli: >> completed_design_cli
+
+# --- RECORDED DISCOVERY ---
+# Agent: researcher
+# During: analyze_gaps
+# Discovery: A new subcommand IS needed for fact accumulation
+f_discovery_1: >> discovered_needs_new_subcommand
+
+
+# --- ALTERNATIVE DISCOVERY (hypothetical) ---
+# If we had discovered existing mechanisms suffice, prototype would be skipped
+f_alt_discovery: >> discovered_existing_mechanism_sufficient
+
+
+# =============================================================================
+# FULL DSL POWER: Agent-appended rules, defeaters, and superiority
+# =============================================================================
+
+# --- DISCOVERY: Agent appends a new RULE based on findings ---
+# Researcher discovered that active facts need rule integration
+---
+@id: :discovery-rule-integration
+source: researcher
+justification: "Active facts require modifying the reasoning engine"
+---
+r_discovered_complexity: active_fact_design => requires_engine_changes
+
+# --- DISCOVERY: Agent appends a DEFEATER based on risk assessment ---
+# Security agent discovered a blocker that defeats readiness
+---
+@id: :security-finding-001
+source: security_agent
+severity: high
+justification: "Append-only writes have race condition on NFS mounts"
+---
+d_nfs_blocker: discovered_nfs_environment ~> ¬ready_prototype
+
+# --- DISCOVERY: Agent appends SUPERIORITY relation ---
+# Architect decides that security concerns trump speed
+r_fast_path: ready_prototype => ship_quickly
+r_safe_path: needs_security_review => ship_after_review
+---
+justification: "Security review takes precedence over shipping speed"
+---
+r_safe_path > r_fast_path
+
+# --- DISCOVERY: Agent appends STRICT RULE for invariant ---
+# Once we discover a legal requirement, it's non-defeasible
+r_legal_invariant: discovered_gdpr_applies -> must_have_data_controls
+
+
+# --- TRIGGER FACTS: Activate the discovered rules ---
+f_active_design: >> active_fact_design
+f_security_review: >> needs_security_review
+f_gdpr: >> discovered_gdpr_applies
+f_proto_ready: >> ready_prototype_for_test
+
+# --- DISCOVERY ---
+---
+@id: :assert_182974
+timestamp: "2026-10-16T11:43:41Z"
+agent: implementer
+---
+r_assert_implemented: discovered_needs_new_subcommand => has_assert_command

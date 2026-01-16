@@ -16,6 +16,7 @@
          racket/file
          racket/port
          racket/path
+         racket/date
          json
          spindle)
 
@@ -613,6 +614,166 @@
      (printf "Added: ~a: unblocked_~a ~~> ¬blocked_~a~n" cancel-defeater-id task task)
      (newline)
      (cmd-next file)]))
+
+;; ============================================================================
+;; Assert command - append discoveries with full DSL power
+;; ============================================================================
+
+(define (format-iso-timestamp)
+  "Generate ISO8601 timestamp string"
+  (define d (current-date))
+  (format "~a-~a-~aT~a:~a:~aZ"
+          (date-year d)
+          (~a (date-month d) #:min-width 2 #:pad-string "0")
+          (~a (date-day d) #:min-width 2 #:pad-string "0")
+          (~a (date-hour d) #:min-width 2 #:pad-string "0")
+          (~a (date-minute d) #:min-width 2 #:pad-string "0")
+          (~a (date-second d) #:min-width 2 #:pad-string "0")))
+
+(define (cmd-assert file dfl-content
+                    #:agent [agent #f]
+                    #:task [task #f]
+                    #:description [description #f]
+                    #:justification [justification #f]
+                    #:confidence [confidence #f]
+                    #:source [source #f])
+  "Assert a discovery (fact, rule, defeater, or superiority) with auto-generated metadata.
+   Validates syntax before appending. Supports full DFL power and annotations."
+  ;; Generate timestamp and unique ID
+  (define timestamp (format-iso-timestamp))
+  (define assert-id (format "assert_~a" (substring (number->string (random 1000000 9999999)) 0 6)))
+
+  ;; Build annotation block
+  (define annotation-lines
+    (filter values
+            (list (format "@id: :~a" assert-id)
+                  (format "timestamp: ~s" timestamp)
+                  (and agent (format "agent: ~a" agent))
+                  (and task (format "task: ~a" task))
+                  (and description (format "description: ~s" description))
+                  (and justification (format "justification: ~s" justification))
+                  (and confidence (format "confidence: ~a" confidence))
+                  (and source (format "dc:source: ~s" source)))))
+
+  (define annotation-block
+    (if (null? annotation-lines)
+        ""
+        (string-append "---\n"
+                       (string-join annotation-lines "\n")
+                       "\n---\n")))
+
+  ;; Build content to append
+  (define new-content
+    (string-append "\n"
+                   "# --- DISCOVERY ---\n"
+                   annotation-block
+                   dfl-content
+                   "\n"))
+
+  ;; Validate by attempting to parse the combined content
+  (define temp-file (make-temporary-file "hence-validate-~a.dfl"))
+  (define original-content (file->string file))
+  (display-to-file (string-append original-content new-content) temp-file #:exists 'replace)
+
+  (with-handlers ([exn:fail?
+                   (λ (e)
+                     (delete-file temp-file)
+                     (displayln "Error: Invalid DFL syntax in discovery.")
+                     (displayln (exn-message e))
+                     (newline)
+                     (displayln "Your input was:")
+                     (displayln dfl-content)
+                     (exit 1))])
+    ;; Try to parse - will throw if invalid
+    (load-and-reason temp-file)
+    (delete-file temp-file)
+
+    ;; Validation passed - append to actual file
+    (display-to-file new-content file #:exists 'append)
+    (printf "Added discovery (~a):~n" assert-id)
+    (displayln dfl-content)
+    (newline)
+
+    ;; Show what conclusions this affected
+    (define-values (theory conclusions) (load-and-reason file))
+    (displayln "New conclusions from this discovery:")
+    (define new-conclusions
+      (for/list ([c conclusions]
+                 #:when (and (conclusion-positive? c)
+                             (let ([lit-str (literal->string (conclusion-literal c))])
+                               (or (string-contains? dfl-content lit-str)
+                                   (and (not (conclusion-definite? c))
+                                        ;; Show defeasible conclusions that might be new
+                                        (not (string-prefix? lit-str "task_"))
+                                        (not (string-prefix? lit-str "agent_"))
+                                        (not (string-prefix? lit-str "no_deps_")))))))
+        (format "  +~a ~a"
+                (if (conclusion-definite? c) "D" "d")
+                (literal->string (conclusion-literal c)))))
+    (if (null? new-conclusions)
+        (displayln "  (discovery recorded but no new conclusions triggered)")
+        (for-each displayln (remove-duplicates new-conclusions)))
+    (newline)
+    (cmd-next file)))
+
+(define (cmd-assert-json file dfl-content
+                         #:agent [agent #f]
+                         #:task [task #f]
+                         #:description [description #f]
+                         #:justification [justification #f]
+                         #:confidence [confidence #f]
+                         #:source [source #f])
+  "JSON variant of assert command"
+  (define timestamp (format-iso-timestamp))
+  (define assert-id (format "assert_~a" (substring (number->string (random 1000000 9999999)) 0 6)))
+
+  (define annotation-lines
+    (filter values
+            (list (format "@id: :~a" assert-id)
+                  (format "timestamp: ~s" timestamp)
+                  (and agent (format "agent: ~a" agent))
+                  (and task (format "task: ~a" task))
+                  (and description (format "description: ~s" description))
+                  (and justification (format "justification: ~s" justification))
+                  (and confidence (format "confidence: ~a" confidence))
+                  (and source (format "dc:source: ~s" source)))))
+
+  (define annotation-block
+    (if (null? annotation-lines)
+        ""
+        (string-append "---\n"
+                       (string-join annotation-lines "\n")
+                       "\n---\n")))
+
+  (define new-content
+    (string-append "\n"
+                   "# --- DISCOVERY ---\n"
+                   annotation-block
+                   dfl-content
+                   "\n"))
+
+  (define temp-file (make-temporary-file "hence-validate-~a.dfl"))
+  (define original-content (file->string file))
+  (display-to-file (string-append original-content new-content) temp-file #:exists 'replace)
+
+  (with-handlers ([exn:fail?
+                   (λ (e)
+                     (delete-file temp-file)
+                     (displayln (jsexpr->string
+                                 (hasheq 'error "Invalid DFL syntax"
+                                         'message (exn-message e)
+                                         'input dfl-content)))
+                     (exit 1))])
+    (load-and-reason temp-file)
+    (delete-file temp-file)
+    (display-to-file new-content file #:exists 'append)
+    (displayln (jsexpr->string
+                (hasheq 'assert_id assert-id
+                        'timestamp timestamp
+                        'agent agent
+                        'task task
+                        'content dfl-content
+                        'status "recorded")))))
 
 (define (display-superiority-warning theory conclusions literal-str)
   "Display warning if an assignment is superseded by superiority"
@@ -1331,6 +1492,7 @@
   (displayln "  claim <file> <task>          Mark task as in-progress")
   (displayln "  block <file> <task> <reason> Mark task blocked")
   (displayln "  unblock <file> <task>        Remove block from task")
+  (displayln "  assert <file> <dfl>          Assert discovery (fact/rule/defeater)")
   (displayln "  validate <file>              Check plan syntax")
   (newline)
   (displayln "Explanation commands:")
@@ -1491,6 +1653,48 @@ justification: "Security expertise takes precedence"
 r41 > r40
 ```
 
+## Discoveries (assert command)
+
+Agents can assert discoveries during execution using `hence assert`:
+
+```bash
+hence assert plan.dfl 'f1: >> discovered_api_deprecated' --agent coder
+hence assert plan.dfl 'r1: found_bug => needs_fix' --agent coder
+hence assert plan.dfl 'd1: security_risk ~> ¬ready_deploy' --task deploy
+```
+
+Discoveries support full DFL power: facts, rules, defeaters, superiority.
+Auto-generated metadata includes timestamp and unique ID.
+
+### Naming Conventions (recommended)
+
+Use prefixes for discoverability and cross-agent coordination:
+
+| Prefix | Purpose | Example |
+|--------|---------|---------|
+| `discovered_` | Findings during execution | `discovered_api_deprecated` |
+| `decided_` | Design decisions made | `decided_use_redis` |
+| `blocked_by_` | Blockers identified | `blocked_by_missing_creds` |
+| `requires_` | Prerequisites found | `requires_api_key` |
+| `verified_` | Validations passed | `verified_auth_works` |
+| `failed_` | Failures observed | `failed_integration_test` |
+| `observed_` | Environment state | `observed_high_latency` |
+
+### Discovery Rules
+
+Plan authors can write rules that react to discovery patterns:
+
+```dfl
+# React to any security discovery
+r_security_review: discovered_security_issue => needs_security_review
+
+# Block deployment on unresolved blockers
+d_block_deploy: blocked_by_missing_creds ~> ¬ready_deploy
+
+# Unlock next phase when verification passes
+r_ready_next: verified_auth_works, completed_auth => ready_integration
+```
+
 ## Workflow
 
 1. `hence next plan.dfl` - see available actions
@@ -1537,6 +1741,13 @@ END
     [(list "claim" file task) (cmd-claim file task)]
     [(list "block" file task reason) (cmd-block file task reason)]
     [(list "unblock" file task) (cmd-unblock file task)]
+    [(list "assert" file dfl "--agent" agent "--task" task) (cmd-assert file dfl #:agent agent #:task task)]
+    [(list "assert" file dfl "--task" task "--agent" agent) (cmd-assert file dfl #:agent agent #:task task)]
+    [(list "assert" file dfl "--agent" agent) (cmd-assert file dfl #:agent agent)]
+    [(list "assert" file dfl "--task" task) (cmd-assert file dfl #:task task)]
+    [(list "assert" file dfl "--json") (cmd-assert-json file dfl)]
+    [(list "assert" file dfl "--agent" agent "--json") (cmd-assert-json file dfl #:agent agent)]
+    [(list "assert" file dfl) (cmd-assert file dfl)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
     [(list "require" file literal) (cmd-require file literal)]
@@ -1559,6 +1770,20 @@ END
     [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason>") (exit 1)]
     [(list "unblock") (displayln "Error: Missing arguments.\nUsage: hence unblock <file> <task>") (exit 1)]
     [(list "unblock" _) (displayln "Error: Missing task argument.\nUsage: hence unblock <file> <task>") (exit 1)]
+    [(list "assert") (displayln "Error: Missing arguments.\nUsage: hence assert <file> <dfl> [--agent NAME] [--task NAME]") (exit 1)]
+    [(list "assert" _) (begin
+                         (displayln "Error: Missing DFL content.\nUsage: hence assert <file> <dfl> [--agent NAME] [--task NAME]")
+                         (displayln "\nExamples:")
+                         (displayln "  hence assert plan.dfl 'f1: >> discovered_issue'")
+                         (displayln "  hence assert plan.dfl 'r1: found_bug => needs_fix' --agent coder")
+                         (displayln "  hence assert plan.dfl 'd1: security_risk ~> ¬ready_deploy' --task deploy")
+                         (displayln "\nFor annotations, include them in the DFL:")
+                         (displayln "  hence assert plan.dfl '---")
+                         (displayln "  justification: \"Found during code review\"")
+                         (displayln "  confidence: 0.9")
+                         (displayln "  ---")
+                         (displayln "  r1: found_issue => block_release'")
+                         (exit 1))]
     [(list "explain") (displayln "Error: Missing arguments.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "explain" _) (displayln "Error: Missing literal argument.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "why-not") (displayln "Error: Missing arguments.\nUsage: hence why-not <file> <literal>") (exit 1)]
