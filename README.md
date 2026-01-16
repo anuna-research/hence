@@ -13,33 +13,39 @@ LLM agents generate plans in DFL format. This tool reasons about next steps, ass
 ## Architecture
 
 ```
-                    ┌─────────────────┐
-                    │  LLM Agent      │
-                    │  (architect)    │
-                    └────────┬────────┘
-                             │ generates initial plan
-                             ▼
-                    ┌─────────────────┐
-                    │   plan.dfl      │◄───── facts accumulate
-                    │   (DFL theory)  │       as work progresses
-                    └────────┬────────┘
-                             │
-        ┌────────────────────┼────────────────────┐
-        ▼                    ▼                    ▼
-┌───────────────┐   ┌───────────────┐   ┌───────────────┐
-│ hence next    │   │hence complete │   │ hence assign  │
-│ (query)       │   │ (add fact)    │   │ (query)       │
-└───────┬───────┘   └───────┬───────┘   └───────┬───────┘
-        │                   │                   │
-        └───────────────────┼───────────────────┘
-                            ▼
-                   ┌─────────────────┐
-                   │ spindle-racket  │
-                   │ (DFL reasoner)  │
-                   └────────┬────────┘
-                            │
-                            ▼
-                   conclusions (+D, +d)
+┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│ LLM Agent   │  │ LLM Agent   │  │ LLM Agent   │
+│ (coder)     │  │ (security)  │  │ (architect) │
+└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
+       │                │                │
+       │    ┌───────────┴───────────┐    │
+       │    │                       │    │
+       ▼    ▼                       ▼    ▼
+┌─────────────────┐           ┌─────────────────┐
+│ hence next      │           │ hence complete  │
+│ hence assign    │  queries  │ hence claim     │  appends
+│ hence explain   │◄─────────►│ hence block     │─────────►
+│ hence why-not   │           │ hence assert    │
+└────────┬────────┘           └────────┬────────┘
+         │                             │
+         │    ┌────────────────────────┘
+         │    │
+         ▼    ▼
+┌────────────────────────────────────────────────┐
+│                   plan.dfl                     │
+│              (append-only log)                 │
+│                                                │
+│  facts ── rules ── defeaters ── discoveries   │
+└────────────────────┬───────────────────────────┘
+                     │
+                     ▼
+            ┌─────────────────┐
+            │ spindle-racket  │
+            │ (DFL reasoner)  │
+            └────────┬────────┘
+                     │
+                     ▼
+            conclusions (+D, +d)
 ```
 
 ## Installation (from source)
