@@ -1,0 +1,203 @@
+# Multi-Agent Demo: Real-Time Collaboration Feature
+#
+# This demo showcases 4 agents coordinating to build a real-time
+# collaborative editing feature for a document application.
+#
+# Run: hence next multi-agent-demo.dfl
+#      hence assign multi-agent-demo.dfl
+#      hence explain multi-agent-demo.dfl ready_websocket
+
+# ============================================================
+# AGENTS
+# ============================================================
+
+---
+description: "Four specialized agents available for this project"
+---
+f_agent_arch:     >> agent_architect_available
+f_agent_backend:  >> agent_backend_available
+f_agent_frontend: >> agent_frontend_available
+f_agent_qa:       >> agent_qa_available
+
+# ============================================================
+# TASKS
+# ============================================================
+
+---
+description: "Core tasks for building real-time collaboration"
+---
+f_task_design:     >> task_design
+f_task_websocket:  >> task_websocket
+f_task_sync:       >> task_sync
+f_task_ui:         >> task_ui
+f_task_conflict:   >> task_conflict
+f_task_presence:   >> task_presence
+f_task_integrate:  >> task_integrate
+f_task_test:       >> task_test
+
+# ============================================================
+# TASK PROPERTIES
+# ============================================================
+
+# Tasks with no dependencies (can start immediately)
+f_nodeps_design: >> no_deps_design
+f_nodeps_ui:     >> no_deps_ui
+
+# Task properties for routing
+f_arch_work_design:    >> architecture_work_design
+f_backend_work_ws:     >> backend_work_websocket
+f_backend_work_sync:   >> backend_work_sync
+f_backend_work_conf:   >> backend_work_conflict
+f_frontend_work_ui:    >> frontend_work_ui
+f_frontend_work_pres:  >> frontend_work_presence
+f_frontend_work_int:   >> frontend_work_integrate
+
+# ============================================================
+# DEPENDENCY RULES (strict - cannot be defeated)
+# ============================================================
+
+---
+description: "WebSocket server requires design approval first"
+---
+r_ws_needs_design: completed_design -> has_design_for_websocket
+
+---
+description: "Sync engine requires WebSocket infrastructure"
+---
+r_sync_needs_ws: completed_websocket -> has_websocket_for_sync
+
+---
+description: "Conflict resolution requires sync engine"
+---
+r_conflict_needs_sync: completed_sync -> has_sync_for_conflict
+
+---
+description: "Presence indicators require WebSocket and UI"
+---
+r_presence_needs_ws: completed_websocket -> has_websocket_for_presence
+r_presence_needs_ui: completed_ui -> has_ui_for_presence
+
+---
+description: "Integration requires all components ready"
+---
+r_int_needs_ui:       completed_ui -> has_ui_for_integrate
+r_int_needs_conflict: completed_conflict -> has_conflict_for_integrate
+r_int_needs_presence: completed_presence -> has_presence_for_integrate
+
+---
+description: "Testing requires integration complete"
+---
+r_test_needs_int: completed_integrate -> has_integration_for_test
+
+# ============================================================
+# READINESS RULES (defeasible)
+# ============================================================
+
+---
+description: "Design can start immediately"
+---
+r_ready_design: task_design, no_deps_design => ready_design
+
+---
+description: "UI work can start in parallel with design"
+---
+r_ready_ui: task_ui, no_deps_ui => ready_ui
+
+---
+description: "WebSocket ready after design approved"
+---
+r_ready_ws: task_websocket, has_design_for_websocket => ready_websocket
+
+---
+description: "Sync engine ready after WebSocket built"
+---
+r_ready_sync: task_sync, has_websocket_for_sync => ready_sync
+
+---
+description: "Conflict resolution ready after sync engine"
+---
+r_ready_conflict: task_conflict, has_sync_for_conflict => ready_conflict
+
+---
+description: "Presence ready when both WebSocket and UI done"
+---
+r_ready_presence: task_presence, has_websocket_for_presence, has_ui_for_presence => ready_presence
+
+---
+description: "Integration ready when UI, conflict, and presence complete"
+---
+r_ready_integrate: task_integrate, has_ui_for_integrate, has_conflict_for_integrate, has_presence_for_integrate => ready_integrate
+
+---
+description: "Testing ready after integration"
+---
+r_ready_test: task_test, has_integration_for_test => ready_test
+
+# ============================================================
+# ASSIGNMENT RULES (who handles what)
+# ============================================================
+
+---
+@id: :architect-design
+description: "Architect handles system design"
+justification: "Architecture expertise required for distributed system design"
+---
+r_assign_design: ready_design, architecture_work_design, agent_architect_available => assignTo_design_architect
+
+---
+@id: :backend-websocket
+description: "Backend handles WebSocket server implementation"
+---
+r_assign_ws: ready_websocket, backend_work_websocket, agent_backend_available => assignTo_websocket_backend
+
+---
+@id: :backend-sync
+description: "Backend builds the sync engine"
+---
+r_assign_sync: ready_sync, backend_work_sync, agent_backend_available => assignTo_sync_backend
+
+---
+@id: :backend-conflict
+description: "Backend implements conflict resolution (CRDT/OT)"
+---
+r_assign_conflict: ready_conflict, backend_work_conflict, agent_backend_available => assignTo_conflict_backend
+
+---
+@id: :frontend-ui
+description: "Frontend builds the editor UI components"
+---
+r_assign_ui: ready_ui, frontend_work_ui, agent_frontend_available => assignTo_ui_frontend
+
+---
+@id: :frontend-presence
+description: "Frontend implements presence indicators (cursors, avatars)"
+---
+r_assign_presence: ready_presence, frontend_work_presence, agent_frontend_available => assignTo_presence_frontend
+
+---
+@id: :frontend-integrate
+description: "Frontend integrates all components into cohesive experience"
+---
+r_assign_integrate: ready_integrate, frontend_work_integrate, agent_frontend_available => assignTo_integrate_frontend
+
+---
+@id: :qa-testing
+description: "QA handles end-to-end testing"
+justification: "Testing expertise required for complex real-time scenarios"
+---
+r_assign_test: ready_test, agent_qa_available => assignTo_test_qa
+f_completed_design: >> completed_design
+
+f_completed_ui: >> completed_ui
+
+f_completed_websocket: >> completed_websocket
+
+f_completed_sync: >> completed_sync
+
+f_completed_presence: >> completed_presence
+
+f_completed_conflict: >> completed_conflict
+
+f_completed_integrate: >> completed_integrate
+
+f_completed_test: >> completed_test

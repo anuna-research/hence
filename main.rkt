@@ -1,4 +1,7 @@
 #!/usr/bin/env racket
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
 #lang racket/base
 
 ;;; hence - CLI for multi-agent LLM plan coordination using defeasible logic
