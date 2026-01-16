@@ -1695,6 +1695,29 @@ d_block_deploy: blocked_by_missing_creds ~> ¬ready_deploy
 r_ready_next: verified_auth_works, completed_auth => ready_integration
 ```
 
+### Blocker/Unblocker Pattern
+
+Facts (`>>`) are definitely provable and cannot be defeated. To create
+blockers that can be unblocked, use an intermediate derived literal:
+
+```dfl
+# WRONG: Trying to defeat a fact doesn't work
+f1: >> discovered_vulnerability           # Fact - cannot be defeated
+d_block: discovered_vulnerability ~> ¬ready_deploy
+d_unblock: fixed ~> ¬discovered_vulnerability  # Won't work!
+
+# RIGHT: Use intermediate literal that CAN be defeated
+r_has_vuln: discovered_vulnerability => has_active_vulnerability
+d_block: has_active_vulnerability ~> ¬ready_deploy
+d_unblock: verified_fix => ¬has_active_vulnerability  # Defeats the rule
+
+# ALSO RIGHT: Strict rule overrides defeaters
+r_force: task_deploy, deps_met, verified_fix -> ready_deploy  # +D wins
+```
+
+This preserves the discovery as an audit trail while allowing its effect
+to be defeated when resolved.
+
 ## Workflow
 
 1. `hence next plan.dfl` - see available actions
