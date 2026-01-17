@@ -231,10 +231,17 @@ $ hence require plan.dfl deployed --format json
 The system SHALL support hypothetical facts to refine paths.
 
 ```bash
+# Single fact
 $ hence require plan.dfl deployed --assume tested
 
+# Multiple facts (repeated flag)
+$ hence require plan.dfl deployed --assume tested --assume approved
+
+# Multiple facts (comma-separated)
+$ hence require plan.dfl deployed --assume tested,approved,reviewed
+
 Path 1 (1 fact remaining):
-     >> approved
+     >> security_ok
    Defeated by: security_hold
 ```
 
@@ -242,6 +249,7 @@ Path 1 (1 fact remaining):
 - [ ] `--assume` adds facts to current state
 - [ ] Abduction accounts for assumed facts
 - [ ] Multiple `--assume` flags supported
+- [ ] Comma-separated list supported
 
 **Trace:** TEST-002.5
 
