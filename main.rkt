@@ -1326,7 +1326,15 @@
       (let ([hypothesis-sets (abduce theory target)])
         (if (null? hypothesis-sets)
             (printf "No valid hypotheses found. ~a may not be derivable from any rule.~n" literal-str)
-            (begin
+            (let* (;; Collect all fact sets for computing common facts
+                   [all-fact-sets (map hypothesis-set->literals hypothesis-sets)]
+                   ;; Compute common facts (intersection of all paths)
+                   [common-facts (if (= (length all-fact-sets) 1)
+                                     (first all-fact-sets)  ; Single path - all facts are "common"
+                                     (apply set-intersect (map list->set all-fact-sets)))]
+                   [common-facts-list (if (set? common-facts)
+                                          (set->list common-facts)
+                                          common-facts)])
               (printf "To make ~a provable:~n~n" literal-str)
               (for ([hs hypothesis-sets]
                     [i (in-naturals 1)])
@@ -1386,7 +1394,16 @@
                               (printf " (blocks ~a)" (defeater-info-blocks-rule d)))
                             (newline)))))
 
-                  (newline))))))))
+                  (newline)))
+
+              ;; Display common facts (only if multiple paths)
+              (when (> (length hypothesis-sets) 1)
+                (displayln "───────────────────────────────────────────────────────────────")
+                (if (null? common-facts-list)
+                    (displayln "Common to all paths: (none)")
+                    (begin
+                      (printf "Common to all paths: ~a~n"
+                              (string-join common-facts-list ", "))))))))))
 
 ;; ============================================================================
 ;; JSON output helpers
