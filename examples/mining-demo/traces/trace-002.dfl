@@ -1,0 +1,80 @@
+# Trace 002: Feature Development - Review Rejection & Fix
+# Feature required changes after code review
+
+---
+timestamp: "2026-01-11T10:00:00Z"
+agent: "product"
+---
+f1: >> task_feature_signup
+
+---
+timestamp: "2026-01-11T10:10:00Z"
+agent: "coder"
+---
+f2: >> claimed_feature_signup
+
+---
+timestamp: "2026-01-11T13:00:00Z"
+agent: "coder"
+---
+f3: >> done_feature_signup
+
+---
+timestamp: "2026-01-11T13:05:00Z"
+agent: "coder"
+---
+f4: >> ready_review
+
+---
+timestamp: "2026-01-11T14:00:00Z"
+agent: "reviewer"
+---
+f5: >> claimed_review
+
+---
+timestamp: "2026-01-11T15:00:00Z"
+agent: "reviewer"
+---
+f6: >> rejected_review
+
+---
+timestamp: "2026-01-11T15:30:00Z"
+agent: "coder"
+---
+f7: >> claimed_fixes
+
+---
+timestamp: "2026-01-11T17:00:00Z"
+agent: "coder"
+---
+f8: >> done_fixes
+
+---
+timestamp: "2026-01-11T17:05:00Z"
+agent: "coder"
+---
+f9: >> ready_review
+
+---
+timestamp: "2026-01-12T09:00:00Z"
+agent: "reviewer"
+---
+f10: >> claimed_review
+
+---
+timestamp: "2026-01-12T10:00:00Z"
+agent: "reviewer"
+---
+f11: >> approved_review
+
+---
+timestamp: "2026-01-12T10:05:00Z"
+agent: "ci"
+---
+f12: >> done_tests
+
+---
+timestamp: "2026-01-12T10:30:00Z"
+agent: "devops"
+---
+f13: >> deployed_feature

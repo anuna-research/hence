@@ -1,0 +1,44 @@
+# Feature Development Workflow
+# This is the documented/expected process for feature development
+
+# --- AGENTS ---
+f_product: >> agent_product_available
+f_coder: >> agent_coder_available
+f_reviewer: >> agent_reviewer_available
+f_ci: >> agent_ci_available
+f_devops: >> agent_devops_available
+
+# --- WORKFLOW RULES ---
+# Standard happy path rules
+
+# After task is created, coder can claim it
+r_claim_feature: task_feature => ready_claim
+r_assign_coder: ready_claim, agent_coder_available => assignTo_feature_coder
+
+# After feature is done, it's ready for review
+r_ready_review: done_feature => ready_review
+
+# Reviewer claims and reviews
+r_assign_reviewer: ready_review, agent_reviewer_available => assignTo_review_reviewer
+
+# After approval, run tests
+r_run_tests: approved_review => ready_tests
+r_assign_ci: ready_tests, agent_ci_available => assignTo_tests_ci
+
+# After tests pass, deploy
+r_deploy: done_tests => ready_deploy
+r_assign_devops: ready_deploy, agent_devops_available => assignTo_deploy_devops
+
+# --- DEFEATERS ---
+# Review rejection blocks deployment
+d_rejection_blocks: rejected_review ~> ¬ready_deploy
+
+# Test failure blocks deployment
+d_test_failure: failed_tests ~> ¬ready_deploy
+
+# --- RECOVERY RULES ---
+# After fixing issues from rejection, ready for re-review
+r_fixes_ready: done_fixes => ready_review
+
+# After hotfix, re-run tests
+r_hotfix_tests: done_hotfix => ready_tests
