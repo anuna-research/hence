@@ -265,6 +265,21 @@ d_unblock: verified_fix ~> ¬has_active_vulnerability
 
 This preserves the discovery as an audit trail while allowing its effect to be defeated.
 
+### Timestamps
+
+All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automatically add ISO8601 timestamps to appended facts. This enables:
+
+- **Process mining**: Extract temporal patterns from execution history
+- **Audit trails**: Track when each discovery was made
+- **Ordering**: Ensure events sort correctly for analysis
+
+```dfl
+---
+timestamp: "2026-01-17T14:30:00Z"
+---
+f_completed_auth: >> completed_auth
+```
+
 ### Concurrency Safety
 
 All mutations (`complete`, `claim`, `block`, `unblock`, `assert`) are append-only. This enables safe concurrent writes from multiple agents without locks or coordination.
@@ -284,6 +299,8 @@ The ordering of facts and rules in the file does not matter—the defeasible log
 ## Process Mining
 
 Learn plan patterns from execution history. Process mining extracts event logs from completed plans and discovers rules that explain observed behavior.
+
+**Note**: Process mining requires timestamped facts. All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automatically add timestamps. For initial plan facts without timestamps, the earliest timestamp in the file is used as fallback.
 
 ### Extract Event Log
 
@@ -405,20 +422,39 @@ Next actions:
   1. assignTo_auth_security
 
 $ hence why-not examples/api-project.dfl ready_crud
-This literal is not concluded.
+═══════════════════════════════════════════════════════════════
+Why not: ready_crud
+═══════════════════════════════════════════════════════════════
 
-⚠ BLOCKED by active defeater(s):
+To prove +∂ ready_crud, these conditions must hold:
 
-  d_blocked_crud: [d_blocked_crud] blocked_crud ~> ¬ready_crud
-    Description: Task crud is blocked
-    Justification: waiting for DB schema
+(1) Definitely provable (+Δ): ✗
+    Not definitely provable
 
-Checking rules that could derive it...
+  → Checking defeasible proof path...
 
-Rule r42 could derive it: [r42] task_crud, completed_models => ready_crud
-  Body literals needed:
-    ✓ task_crud (concluded)
-    ✓ completed_models (concluded)
+(2) Negation not definitely provable (-Δ ¬q): ✓
+    No strict rule derives ¬ready_crud
+
+(3) Applicable rule exists: ✓
+    Rule r42 is applicable
+
+(4) All competing rules defeated: ✗
+    Undefeated competitor: d_blocked_crud
+
+    Competing rules for ¬ready_crud:
+      ✗ d_blocked_crud: blocked_crud ~> ¬ready_crud
+        Status: APPLICABLE and NOT DEFEATED
+        Description: Task crud is blocked
+        Justification: waiting for DB schema
+
+
+═══ FAILURE POINT ═══
+A defeater is blocking this conclusion.
+
+═══ SUGGESTIONS ═══
+  1. Add superiority: r42 > d_blocked_crud
+  2. Defeat the competing rule's prerequisites
 
 $ hence unblock examples/api-project.dfl crud
 Removed: f_blocked_crud: >> blocked_crud
