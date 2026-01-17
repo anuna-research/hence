@@ -177,11 +177,57 @@
          (check-true (string-contains? step5 "assignTo_review_security"))))))))
 
 ;; =============================================================================
+;; Process Mining Tests (REQ-001)
+;; =============================================================================
+
+(define-runtime-path demo-plan "../plans/demo-multi-agent.dfl")
+
+(define mining-tests
+  (test-suite
+   "Process Mining Tests"
+
+   (test-case "extract-log produces event log from DFL"
+     (define output (capture-output
+                     (λ () (cmd-extract-log (list (path->string demo-plan))
+                                            #:format "summary"))))
+     (check-true (string-contains? output "Event Log Summary"))
+     (check-true (string-contains? output "Cases: 1")))
+
+   (test-case "learn mines rules from traces"
+     (define output (capture-output
+                     (λ () (cmd-learn (list (path->string demo-plan))
+                                      #:format "summary"))))
+     (check-true (string-contains? output "Mining Results"))
+     (check-true (string-contains? output "Rules learned:")))
+
+   (test-case "validate-rules compares learned vs existing"
+     (define output (capture-output
+                     (λ () (cmd-validate-rules (list (path->string demo-plan))
+                                               (path->string demo-plan)))))
+     (check-true (string-contains? output "Validation Report"))
+     (check-true (string-contains? output "Coverage:")))
+
+   (test-case "abstract-predicate handles naming conventions"
+     (define-values (act1 bindings1) (abstract-predicate "done_auth"))
+     (check-equal? act1 "done")
+     (check-equal? (hash-ref bindings1 "task") "auth")
+
+     (define-values (act2 bindings2) (abstract-predicate "assignTo_task_agent"))
+     (check-equal? act2 "assignTo")
+     (check-equal? (hash-ref bindings2 "task") "task")
+     (check-equal? (hash-ref bindings2 "agent") "agent")
+
+     (define-values (act3 bindings3) (abstract-predicate "simple"))
+     (check-equal? act3 "simple")
+     (check-equal? (hash-count bindings3) 0))))
+
+;; =============================================================================
 ;; Run tests
 ;; =============================================================================
 
 (module+ test
-  (run-tests hence-tests))
+  (run-tests hence-tests)
+  (run-tests mining-tests))
 
 (module+ main
   (run-tests hence-tests))

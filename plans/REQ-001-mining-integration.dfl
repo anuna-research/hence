@@ -263,3 +263,14 @@ justification: "optional enhancement - core mining functionality complete"
 ---
 r_make_blocked_validation: block_request_validation => blocked_validation
 d_blocked_validation: blocked_validation ~> ¬ready_validation
+
+f_unblocked_validation: >> unblocked_validation
+d_cancel_block_validation: unblocked_validation ~> ¬blocked_validation
+
+f_claimed_validation: >> claimed_validation
+
+f_completed_validation: >> completed_validation
+
+f_claimed_e2e_tests: >> claimed_e2e_tests
+
+f_completed_e2e_tests: >> completed_e2e_tests

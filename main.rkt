@@ -46,7 +46,12 @@
          cmd-board-verbose
          cmd-board-json
          cmd-board-agent
-         cmd-board-agent-json)
+         cmd-board-agent-json
+         ;; Process mining commands (REQ-001)
+         cmd-extract-log
+         cmd-learn
+         cmd-validate-rules
+         abstract-predicate)
 
 ;; ============================================================================
 ;; File parsing - load DFL from file (with import support)
@@ -1738,6 +1743,154 @@
      (printf "Unknown format: ~a. Use 'dfl', 'json', or 'summary'.~n" fmt)]))
 
 ;; ============================================================================
+;; Validate-rules command (REQ-001.6)
+;; ============================================================================
+
+;; Compare a learned rule against existing rules to find conflicts
+;; Returns a list of conflict descriptions
+(define (find-rule-conflicts learned-rule existing-rules)
+  (define lr-rule (learned-rule-rule learned-rule))
+  (define lr-head (rule-head lr-rule))
+  (define lr-body (rule-body lr-rule))
+
+  (for/list ([er existing-rules]
+             #:when (let ()
+                      (define er-head (rule-head er))
+                      ;; Check if heads conflict (same literal, opposite polarity)
+                      (for/or ([lh lr-head])
+                        (for/or ([eh er-head])
+                          (and (equal? (literal-name lh) (literal-name eh))
+                               (not (equal? (literal-negation? lh)
+                                            (literal-negation? eh))))))))
+    (hash 'learned-rule (rule->string lr-rule)
+          'existing-rule (rule->string er)
+          'existing-label (rule-label er)
+          'type 'head-conflict)))
+
+;; Check if a learned rule is already covered by existing rules
+(define (rule-covered? learned-rule existing-rules)
+  (define lr-rule (learned-rule-rule learned-rule))
+  (define lr-head (rule-head lr-rule))
+  (define lr-body (rule-body lr-rule))
+
+  (for/or ([er existing-rules])
+    (define er-head (rule-head er))
+    (define er-body (rule-body er))
+    ;; Check if existing rule has same head and body
+    (and (equal? (length lr-head) (length er-head))
+         (equal? (length lr-body) (length er-body))
+         (for/and ([lh lr-head])
+           (for/or ([eh er-head])
+             (and (equal? (literal-name lh) (literal-name eh))
+                  (equal? (literal-negation? lh) (literal-negation? eh)))))
+         (for/and ([lb lr-body])
+           (for/or ([eb er-body])
+             (and (equal? (literal-name lb) (literal-name eb))
+                  (equal? (literal-negation? lb) (literal-negation? eb))))))))
+
+(define (cmd-validate-rules trace-files existing-file
+                            #:format [fmt "summary"]
+                            #:min-confidence [min-conf 0.7])
+  "Validate learned rules against existing DFL rules"
+  ;; Mine rules from traces
+  (define log (dfl-files-to-event-log trace-files))
+  (define result (mine-rules log #:min-support 1 #:min-confidence 0.0))
+  (define learned-rules (mining-result-rules result))
+
+  ;; Parse existing rules
+  (define existing-theory (parse-dfl-file existing-file))
+  (define existing-rules
+    (filter (λ (r) (not (eq? (rule-rule-type r) RULE-TYPE-FACT)))
+            (theory-all-rules existing-theory)))
+
+  ;; Categorize learned rules
+  (define high-confidence-rules
+    (filter (λ (lr) (>= (learned-rule-confidence lr) min-conf)) learned-rules))
+  (define low-confidence-rules
+    (filter (λ (lr) (< (learned-rule-confidence lr) min-conf)) learned-rules))
+
+  ;; Find conflicts and coverage
+  (define conflicts
+    (append-map (λ (lr) (find-rule-conflicts lr existing-rules)) learned-rules))
+  (define covered-rules
+    (filter (λ (lr) (rule-covered? lr existing-rules)) learned-rules))
+  (define new-rules
+    (filter (λ (lr) (not (rule-covered? lr existing-rules))) learned-rules))
+
+  (case fmt
+    [("summary")
+     (displayln "Validation Report")
+     (displayln "=================")
+     (printf "Traces analyzed: ~a~n" (length (event-log-cases log)))
+     (printf "Rules learned: ~a~n" (length learned-rules))
+     (printf "Existing rules: ~a~n" (length existing-rules))
+     (newline)
+
+     (displayln "Coverage:")
+     (printf "  Already covered: ~a rules~n" (length covered-rules))
+     (printf "  New patterns: ~a rules~n" (length new-rules))
+     (newline)
+
+     (displayln "Confidence:")
+     (printf "  High confidence (≥~a): ~a rules~n"
+             (real->decimal-string min-conf 2)
+             (length high-confidence-rules))
+     (printf "  Low confidence (<~a): ~a rules (review recommended)~n"
+             (real->decimal-string min-conf 2)
+             (length low-confidence-rules))
+     (newline)
+
+     (if (null? conflicts)
+         (displayln "Conflicts: None detected")
+         (begin
+           (printf "Conflicts: ~a detected~n" (length conflicts))
+           (for ([c conflicts])
+             (printf "  ! ~a conflicts with ~a~n"
+                     (hash-ref c 'learned-rule)
+                     (hash-ref c 'existing-label)))))
+     (newline)
+
+     (unless (null? new-rules)
+       (displayln "New Rules (not in existing DFL):")
+       (for ([lr new-rules])
+         (printf "  ~a~n    support: ~a, confidence: ~a~n"
+                 (rule->string (learned-rule-rule lr))
+                 (learned-rule-support lr)
+                 (real->decimal-string (learned-rule-confidence lr) 2))))
+
+     (unless (null? low-confidence-rules)
+       (newline)
+       (displayln "Low Confidence Rules (review recommended):")
+       (for ([lr low-confidence-rules])
+         (printf "  ~a~n    support: ~a, confidence: ~a~n"
+                 (rule->string (learned-rule-rule lr))
+                 (learned-rule-support lr)
+                 (real->decimal-string (learned-rule-confidence lr) 2))))]
+
+    [("json")
+     (displayln
+      (jsexpr->string
+       (hasheq 'traces (length (event-log-cases log))
+               'learned_rules (length learned-rules)
+               'existing_rules (length existing-rules)
+               'coverage (hasheq 'covered (length covered-rules)
+                                 'new (length new-rules))
+               'confidence (hasheq 'high (length high-confidence-rules)
+                                   'low (length low-confidence-rules)
+                                   'threshold min-conf)
+               'conflicts conflicts
+               'new_rules (for/list ([lr new-rules])
+                            (hasheq 'rule (rule->string (learned-rule-rule lr))
+                                    'support (learned-rule-support lr)
+                                    'confidence (learned-rule-confidence lr)))
+               'low_confidence_rules (for/list ([lr low-confidence-rules])
+                                       (hasheq 'rule (rule->string (learned-rule-rule lr))
+                                               'support (learned-rule-support lr)
+                                               'confidence (learned-rule-confidence lr))))))]
+    [else
+     (printf "Unknown format: ~a. Use 'summary' or 'json'.~n" fmt)]))
+
+;; ============================================================================
 ;; Main
 ;; ============================================================================
 
@@ -1761,6 +1914,7 @@
   (displayln "Process mining commands:")
   (displayln "  extract-log <files...>       Extract event log from DFL files")
   (displayln "  learn <files...>             Mine rules from plan traces")
+  (displayln "  validate-rules <traces...> --against <file>  Compare learned vs existing rules")
   (newline)
   (displayln "Explanation commands:")
   (displayln "  explain <file> <literal>     Why was this concluded?")
@@ -2107,6 +2261,35 @@ END
          (begin (displayln "Error: No files specified.\nUsage: hence learn <files...> [--format dfl|json|summary]")
                 (exit 1))
          (cmd-learn file-list #:format fmt #:min-support min-sup #:min-confidence min-conf))]
+    ;; validate-rules command
+    [(list* "validate-rules" args)
+     #:when (not (null? args))
+     ;; Parse: validate-rules <traces...> --against <existing-file> [--format fmt]
+     (define-values (trace-files existing-file fmt)
+       (let loop ([remaining args] [traces '()] [existing #f] [format "summary"])
+         (cond
+           [(null? remaining) (values (reverse traces) existing format)]
+           [(equal? (first remaining) "--against")
+            (if (null? (rest remaining))
+                (values (reverse traces) existing format)
+                (loop (cddr remaining) traces (second remaining) format))]
+           [(equal? (first remaining) "--format")
+            (if (null? (rest remaining))
+                (values (reverse traces) existing format)
+                (loop (cddr remaining) traces existing (second remaining)))]
+           [(string-prefix? (first remaining) "-")
+            (values (reverse traces) existing format)]
+           [else
+            (loop (rest remaining) (cons (first remaining) traces) existing format)])))
+     (cond
+       [(null? trace-files)
+        (displayln "Error: No trace files specified.\nUsage: hence validate-rules <traces...> --against <file>")
+        (exit 1)]
+       [(not existing-file)
+        (displayln "Error: Missing --against <file>.\nUsage: hence validate-rules <traces...> --against <file>")
+        (exit 1)]
+       [else
+        (cmd-validate-rules trace-files existing-file #:format fmt)])]
     ;; Missing argument errors
     [(list "next") (displayln "Error: Missing file argument.\nUsage: hence next <file>") (exit 1)]
     [(list "status") (displayln "Error: Missing file argument.\nUsage: hence status <file>") (exit 1)]
@@ -2116,6 +2299,7 @@ END
     [(list "validate") (displayln "Error: Missing file argument.\nUsage: hence validate <file>") (exit 1)]
     [(list "extract-log") (displayln "Error: Missing file argument.\nUsage: hence extract-log <files...> [--format json|summary]") (exit 1)]
     [(list "learn") (displayln "Error: Missing file argument.\nUsage: hence learn <files...> [--format dfl|json|summary]") (exit 1)]
+    [(list "validate-rules") (displayln "Error: Missing arguments.\nUsage: hence validate-rules <traces...> --against <file>") (exit 1)]
     [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task>") (exit 1)]
     [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task>") (exit 1)]
     [(list "claim") (displayln "Error: Missing arguments.\nUsage: hence claim <file> <task>") (exit 1)]
