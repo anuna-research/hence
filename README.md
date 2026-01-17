@@ -529,6 +529,30 @@ To make ready_tests provable:
   Path 1 (1 fact):
        >> completed_crud
      Via rules: r43
+
+$ hence extract-log plans/sprint-*.dfl --format summary
+Event Log Summary
+=================
+Cases: 3
+Total events: 24
+
+Case: sprint-1.dfl (8 events)
+  2026-01-15T09:00:00Z: completed {task: models}
+  2026-01-15T10:30:00Z: completed {task: auth}
+  2026-01-15T14:00:00Z: completed {task: crud}
+  ...
+
+$ hence learn plans/sprint-*.dfl --format summary
+Mining Results
+==============
+Traces: 3
+Rules learned: 5
+Conflicts detected: 0
+Choice points: 1
+
+Learned Rules:
+  completed_models => ready_crud (support: 3, confidence: 1.00)
+  completed_crud, completed_auth => ready_tests (support: 3, confidence: 1.00)
 ```
 
 ## For LLM Agents
