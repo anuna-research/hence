@@ -111,9 +111,9 @@
 
     (test-case "why-not shows missing prerequisites"
       (define output (capture-output (λ () (cmd-why-not (path->string example-plan) "ready_tests"))))
-      (check-true (string-contains? output "not concluded"))
+      (check-true (string-contains? output "Why not:"))
       (check-true (string-contains? output "completed_crud"))
-      (check-true (string-contains? output "NOT concluded")))
+      (check-true (string-contains? output "Missing:")))
 
     (test-case "why-not indicates when literal is actually concluded"
       (define output (capture-output (λ () (cmd-why-not (path->string example-plan) "ready_models"))))
