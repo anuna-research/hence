@@ -393,3 +393,13 @@ f_completed_compute_common_facts: >> completed_compute_common_facts
 timestamp: "2026-01-17T12:30:00Z"
 ---
 f_completed_add_json_format: >> completed_add_json_format
+
+---
+timestamp: "2026-01-17T13:00:00Z"
+---
+f_completed_update_cmd_require: >> completed_update_cmd_require
+
+---
+timestamp: "2026-01-17T13:30:00Z"
+---
+f_completed_integration_tests: >> completed_integration_tests

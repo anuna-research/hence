@@ -39,6 +39,7 @@
          cmd-explain
          cmd-why-not
          cmd-require
+         cmd-require-json
          cmd-trace
          cmd-validate
          cmd-llm

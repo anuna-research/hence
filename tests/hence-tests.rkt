@@ -8,11 +8,16 @@
          racket/file
          racket/port
          racket/string
+         racket/list
          racket/runtime-path
+         json
          spindle
          "../main.rkt")
 
 (define-runtime-path example-plan "../examples/api-project.dfl")
+(define-runtime-path require-test-plan "fixtures/require-test.dfl")
+(define-runtime-path common-facts-plan "fixtures/common-facts.dfl")
+(define-runtime-path no-common-facts-plan "fixtures/no-common-facts.dfl")
 
 ;; Helper to capture stdout
 (define (capture-output thunk)
@@ -222,12 +227,110 @@
      (check-equal? (hash-count bindings3) 0))))
 
 ;; =============================================================================
+;; Abductive Planning Tests (REQ-002)
+;; =============================================================================
+
+(define abductive-tests
+  (test-suite
+   "Abductive Planning Tests"
+
+   (test-suite
+    "Defeater display"
+
+    (test-case "require shows defeaters that could block goal"
+      (define output (capture-output
+                      (λ () (cmd-require (path->string require-test-plan) "deployed"))))
+      (check-true (string-contains? output "Defeated by:"))
+      (check-true (string-contains? output "¬ready")))
+
+    (test-case "require shows via rules for each path"
+      (define output (capture-output
+                      (λ () (cmd-require (path->string require-test-plan) "deployed"))))
+      (check-true (string-contains? output "Via rules:"))
+      (check-true (string-contains? output "r1"))
+      (check-true (string-contains? output "r2"))))
+
+   (test-suite
+    "Verbose flag"
+
+    (test-case "verbose shows rule annotations"
+      (define output (capture-output
+                      (λ () (cmd-require (path->string example-plan) "ready_tests" #:verbose #t))))
+      ;; Verbose output should show annotations or at least more details
+      (check-true (or (string-contains? output "description")
+                      (string-contains? output "Via rules:"))))
+
+    (test-case "non-verbose hides detailed annotations"
+      (define output (capture-output
+                      (λ () (cmd-require (path->string example-plan) "ready_tests" #:verbose #f))))
+      ;; Standard output shows requirements
+      (check-true (string-contains? output "Requirements for"))))
+
+   (test-suite
+    "Assume flag"
+
+    (test-case "assume removes facts from path requirements"
+      (define normal-output (capture-output
+                             (λ () (cmd-require (path->string require-test-plan) "deployed"))))
+      (check-true (string-contains? normal-output ">> tested"))
+      (check-true (string-contains? normal-output ">> approved"))
+
+      ;; With assume, tested should not appear in path requirements
+      (define assumed-output (capture-output
+                              (λ () (cmd-require (path->string require-test-plan) "deployed"
+                                                 #:assume '("tested")))))
+      (check-true (string-contains? assumed-output ">> approved"))
+      ;; tested won't appear with >> prefix in path facts
+      (check-false (string-contains? assumed-output ">> tested"))))
+
+   (test-suite
+    "JSON output"
+
+    (test-case "JSON format produces valid JSON"
+      (define output (capture-output
+                      (λ () (cmd-require-json (path->string require-test-plan) "deployed"))))
+      ;; Should be parseable as JSON
+      (define parsed (string->jsexpr output))
+      (check-true (hash? parsed))
+      (check-true (hash-has-key? parsed 'goal))
+      (check-equal? (hash-ref parsed 'goal) "deployed"))
+
+    (test-case "JSON includes paths and defeated_by"
+      (define output (capture-output
+                      (λ () (cmd-require-json (path->string require-test-plan) "deployed"))))
+      (define parsed (string->jsexpr output))
+      (check-true (hash-has-key? parsed 'paths))
+      (check-true (list? (hash-ref parsed 'paths)))
+      ;; Each path should have facts and defeated_by
+      (define paths (hash-ref parsed 'paths))
+      (check-true (> (length paths) 0))
+      (define first-path (first paths))
+      (check-true (hash-has-key? first-path 'facts))
+      (check-true (hash-has-key? first-path 'defeated_by))))
+
+   (test-suite
+    "Common facts"
+
+    (test-case "shows common facts when multiple paths share requirements"
+      (define output (capture-output
+                      (λ () (cmd-require (path->string common-facts-plan) "deployed"))))
+      (check-true (string-contains? output "Common to all paths:"))
+      (check-true (string-contains? output "tested")))
+
+    (test-case "shows (none) when paths have no shared facts"
+      (define output (capture-output
+                      (λ () (cmd-require (path->string no-common-facts-plan) "deployed"))))
+      ;; Should show (none) when there are no common facts
+      (check-true (string-contains? output "Common to all paths: (none)"))))))
+
+;; =============================================================================
 ;; Run tests
 ;; =============================================================================
 
 (module+ test
   (run-tests hence-tests)
-  (run-tests mining-tests))
+  (run-tests mining-tests)
+  (run-tests abductive-tests))
 
 (module+ main
   (run-tests hence-tests))

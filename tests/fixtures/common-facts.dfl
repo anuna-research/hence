@@ -1,0 +1,3 @@
+# Two paths to deployed, both require tested
+r1: tested, approved => deployed
+r2: tested, emergency_override => deployed
