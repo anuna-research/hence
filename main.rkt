@@ -493,9 +493,11 @@
      (newline)
      (cmd-next file)]
     [else
-     ;; Task exists, not completed - add completion fact
-     (let ([fact-id (format "f_completed_~a" task)]
-           [new-fact (format "~n~a: >> completed_~a~n" (format "f_completed_~a" task) task)])
+     ;; Task exists, not completed - add completion fact with timestamp
+     (let* ([fact-id (format "f_completed_~a" task)]
+            [timestamp (format-iso-timestamp)]
+            [new-fact (format "~n---~ntimestamp: ~s~n---~n~a: >> completed_~a~n"
+                              timestamp fact-id task)])
        (display-to-file new-fact file #:exists 'append)
        (printf "Added: ~a: >> completed_~a~n" fact-id task)
        (newline)
@@ -511,15 +513,17 @@
   (define request-fact-id (format "f_block_request_~a" task))
   (define block-rule-id (format "r_make_blocked_~a" task))
   (define defeater-id (format "d_blocked_~a" task))
+  (define timestamp (format-iso-timestamp))
   ;; Build content: request fact + rule to derive blocked_ + defeater
   (define new-content
     (string-append
      "\n"
-     request-fact-id ": >> block_request_" task "\n"
      "---\n"
+     "timestamp: " (~s timestamp) "\n"
      "description: " (~s (format "Task ~a is blocked" task)) "\n"
      "justification: " (~s reason) "\n"
      "---\n"
+     request-fact-id ": >> block_request_" task "\n"
      block-rule-id ": block_request_" task " => blocked_" task "\n"
      defeater-id ": blocked_" task " ~> ¬ready_" task "\n"))
   (display-to-file new-content file #:exists 'append)
@@ -573,8 +577,10 @@
      (newline)
      (cmd-next file)]
     [else
-     (let ([fact-id (format "f_claimed_~a" task)]
-           [new-fact (format "~n~a: >> claimed_~a~n" (format "f_claimed_~a" task) task)])
+     (let* ([fact-id (format "f_claimed_~a" task)]
+            [timestamp (format-iso-timestamp)]
+            [new-fact (format "~n---~ntimestamp: ~s~n---~n~a: >> claimed_~a~n"
+                              timestamp fact-id task)])
        (display-to-file new-fact file #:exists 'append)
        (printf "Claimed: ~a~n" task)
        (newline)
@@ -615,9 +621,13 @@
      ;; Append unblock fact and defeater (no read-modify-write, concurrent-safe)
      (define unblock-fact-id (format "f_unblocked_~a" task))
      (define cancel-defeater-id (format "d_cancel_block_~a" task))
+     (define timestamp (format-iso-timestamp))
      (define new-content
        (string-append
         "\n"
+        "---\n"
+        "timestamp: " (~s timestamp) "\n"
+        "---\n"
         unblock-fact-id ": >> unblocked_" task "\n"
         cancel-defeater-id ": unblocked_" task " ~> ¬blocked_" task "\n"))
      (display-to-file new-content file #:exists 'append)
@@ -1783,6 +1793,17 @@
         (values action
                 (hash "task" (string-join rest-parts "_")))])]))
 
+;; Format seconds since epoch as ISO timestamp
+(define (seconds->iso-timestamp secs)
+  (define d (seconds->date secs))
+  (format "~a-~a-~aT~a:~a:~aZ"
+          (date-year d)
+          (~a (date-month d) #:min-width 2 #:pad-string "0")
+          (~a (date-day d) #:min-width 2 #:pad-string "0")
+          (~a (date-hour d) #:min-width 2 #:pad-string "0")
+          (~a (date-minute d) #:min-width 2 #:pad-string "0")
+          (~a (date-second d) #:min-width 2 #:pad-string "0")))
+
 ;; Convert DFL file to event log using spindle's AST
 ;; Each fact becomes an event, with annotations providing timestamp/agent
 (define (dfl-file-to-event-log file-path #:debug [debug? #f])
@@ -1794,9 +1815,24 @@
     (filter (λ (r) (eq? (rule-rule-type r) RULE-TYPE-FACT))
             (theory-all-rules theory)))
 
+  ;; Find earliest explicit timestamp to use as fallback for initial facts
+  ;; This ensures plan creation facts sort before later discoveries
+  (define explicit-timestamps
+    (filter values
+            (for/list ([r facts])
+              (annotations-ref (get-rule-annotations r) "timestamp" #f))))
+
+  (define fallback-timestamp
+    (if (null? explicit-timestamps)
+        ;; No timestamps - use file modification time
+        (seconds->iso-timestamp (file-or-directory-modify-seconds file-path))
+        ;; Use earliest timestamp (plan creation time)
+        (first (sort explicit-timestamps string<?))))
+
   (when debug?
     (printf "DEBUG: theory parser found ~a facts from ~a\n"
-            (length facts) file-path))
+            (length facts) file-path)
+    (printf "DEBUG: fallback timestamp: ~a\n" fallback-timestamp))
 
   ;; Build events from facts, extracting annotations
   (define events
@@ -1822,7 +1858,8 @@
             (for/hash ([(k v) (in-hash (annotations-entries annots))])
               (values k v))))
 
-      (make-event (or timestamp (format-iso-timestamp))
+      ;; Use explicit timestamp if available, otherwise fallback
+      (make-event (or timestamp fallback-timestamp)
                   activity
                   bindings
                   #:actor agent
