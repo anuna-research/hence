@@ -104,6 +104,15 @@ hence why-not plan.dfl ready_tests
 # What facts are needed? (abductive reasoning)
 hence require plan.dfl ready_tests
 
+# Show defeaters and rule annotations
+hence require plan.dfl ready_tests -v
+
+# Filter out known facts
+hence require plan.dfl ready_tests --assume completed_auth
+
+# JSON output for LLM consumption
+hence require plan.dfl ready_tests --format json
+
 # Show all conclusions
 hence status plan.dfl
 
@@ -140,8 +149,41 @@ hence llm
 |---------|-------------|
 | `hence explain <file> <literal>` | Show derivation chain with semantic annotations |
 | `hence why-not <file> <literal>` | Explain why not concluded (DL(∂) proof condition analysis) |
-| `hence require <file> <literal>` | What facts are needed? (abductive reasoning) |
+| `hence require <file> <literal> [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
 | `hence trace <file>` | Full reasoning trace with all derivations |
+
+#### Abductive Planning Details
+
+The `require` command performs abductive reasoning to find what facts would make a goal provable:
+
+- **Multiple paths**: When multiple rule chains can derive the goal, all paths are shown
+- **Defeater analysis**: Shows what defeaters could block each path (e.g., `¬ready` blocks `r1`)
+- **Rule provenance**: Shows which rules fire in each derivation chain (`Via rules: r1, r2`)
+- **Common facts**: When multiple paths exist, highlights facts common to all paths
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `-v`, `--verbose` | Show rule annotations (description, source, etc.) |
+| `--assume FACTS` | Filter out known facts (comma-separated or repeated) |
+| `--format json` | Output as JSON for LLM consumption |
+
+**JSON output structure:**
+```json
+{
+  "goal": "deployed",
+  "already_provable": false,
+  "paths": [
+    {
+      "facts": ["tested", "approved"],
+      "via_rules": ["r1", "r2"],
+      "defeated_by": [{"defeater": "¬ready", "blocks": "r1"}]
+    }
+  ],
+  "common_facts": ["tested"]
+}
+```
 
 ### Process Mining
 
@@ -465,11 +507,28 @@ Next actions:
   2. assignTo_auth_security
 
 $ hence require examples/api-project.dfl ready_tests
-To make ready_tests provable, add one of these fact sets:
+═══════════════════════════════════════════════════════════════
+Requirements for: ready_tests
+═══════════════════════════════════════════════════════════════
 
-  1. Add 2 facts:
+To make ready_tests provable:
+
+  Path 1 (2 facts):
        >> completed_crud
        >> completed_auth
+     Via rules: r43
+
+$ hence require examples/api-project.dfl ready_tests --assume completed_auth
+═══════════════════════════════════════════════════════════════
+Requirements for: ready_tests
+Assuming: completed_auth
+═══════════════════════════════════════════════════════════════
+
+To make ready_tests provable:
+
+  Path 1 (1 fact):
+       >> completed_crud
+     Via rules: r43
 ```
 
 ## For LLM Agents
