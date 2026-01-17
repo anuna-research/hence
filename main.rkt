@@ -1405,6 +1405,60 @@
                       (printf "Common to all paths: ~a~n"
                               (string-join common-facts-list ", "))))))))))
 
+(define (cmd-require-json file literal-str #:assume [assume-strs '()])
+  "Show requirements as JSON for LLM consumption"
+  (define theory (parse-dfl-file file))
+  (define target (simple-literal literal-str))
+
+  ;; Check if already provable
+  (define conclusions (reason theory))
+  (define already-provable
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) literal-str)))
+           conclusions))
+
+  (define result
+    (if already-provable
+        (hasheq 'goal literal-str
+                'paths '()
+                'common_facts '()
+                'already_provable #t)
+        ;; Run abductive reasoning
+        (let ([hypothesis-sets (abduce theory target)])
+          (if (null? hypothesis-sets)
+              (hasheq 'goal literal-str
+                      'paths '()
+                      'common_facts '()
+                      'already_provable #f
+                      'error "No valid hypotheses found")
+              (let* (;; Collect all fact sets
+                     [all-fact-sets (map hypothesis-set->literals hypothesis-sets)]
+                     ;; Compute common facts
+                     [common-facts (if (= (length all-fact-sets) 1)
+                                       '()  ; Single path - no "common" facts to show
+                                       (set->list (apply set-intersect (map list->set all-fact-sets))))]
+                     ;; Build paths
+                     [paths
+                      (for/list ([hs hypothesis-sets])
+                        (let* ([lits (hypothesis-set->literals hs)]
+                               [remaining-lits (filter (λ (l) (not (member l assume-strs))) lits)]
+                               [hyp-literals (map simple-literal lits)]
+                               [rules (trace-derivation-rules theory target hyp-literals)]
+                               [defeaters (find-transitive-defeaters theory target hyp-literals)])
+                          (hasheq 'facts remaining-lits
+                                  'via_rules (map rule-info-rule-label rules)
+                                  'defeated_by
+                                  (for/list ([d defeaters])
+                                    (hasheq 'defeater (literal->string (defeater-info-defeater-head d))
+                                            'blocks (or (defeater-info-blocks-rule d) ""))))))])
+                (hasheq 'goal literal-str
+                        'paths paths
+                        'common_facts common-facts
+                        'already_provable #f))))))
+
+  (displayln (jsexpr->string result)))
+
 ;; ============================================================================
 ;; JSON output helpers
 ;; ============================================================================
@@ -2549,18 +2603,30 @@ END
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
     ;; require command with optional flags
+    ;; JSON output variants (must come before generic --assume patterns)
+    [(list "require" file literal "--format" "json")
+     (cmd-require-json file literal)]
+    [(list "require" file literal "--format" "json" "--assume" assumes ...)
+     (cmd-require-json file literal #:assume (parse-assume-args assumes))]
+    ;; Verbose flags
     [(list "require" file literal "-v") (cmd-require file literal #:verbose #t)]
     [(list "require" file literal "--verbose") (cmd-require file literal #:verbose #t)]
-    [(list "require" file literal "--assume" assumes ...)
-     (cmd-require file literal #:assume (parse-assume-args assumes))]
     [(list "require" file literal "-v" "--assume" assumes ...)
      (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
     [(list "require" file literal "--verbose" "--assume" assumes ...)
      (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
-    [(list "require" file literal "--assume" assumes ... "-v")
-     (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
-    [(list "require" file literal "--assume" assumes ... "--verbose")
-     (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
+    ;; Generic assume (must come last as it's greedy)
+    [(list "require" file literal "--assume" assumes ...)
+     (let ([args (parse-assume-args assumes)])
+       ;; Check for --format json at end
+       (if (and (>= (length args) 2)
+                (equal? (list-ref args (- (length args) 2)) "--format")
+                (equal? (last args) "json"))
+           (cmd-require-json file literal #:assume (take args (- (length args) 2)))
+           ;; Check for -v or --verbose at end
+           (if (or (equal? (last args) "-v") (equal? (last args) "--verbose"))
+               (cmd-require file literal #:verbose #t #:assume (drop-right args 1))
+               (cmd-require file literal #:assume args))))]
     [(list "require" file literal) (cmd-require file literal)]
     [(list "trace" file) (cmd-trace file)]
     [(list "validate" file) (cmd-validate file)]
