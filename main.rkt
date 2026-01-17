@@ -51,7 +51,8 @@
          cmd-extract-log
          cmd-learn
          cmd-validate-rules
-         abstract-predicate)
+         abstract-predicate
+         dfl-files-to-event-log)
 
 ;; ============================================================================
 ;; File parsing - load DFL from file (with import support)
@@ -1531,88 +1532,50 @@
         (values action
                 (hash "task" (string-join rest-parts "_")))])]))
 
-;; Parse discovery blocks from DFL file content
-;; Returns a list of (fact-label timestamp agent annotations) tuples
-(define (parse-discovery-blocks content)
-  (define lines (string-split content "\n"))
-  (define discoveries '())
-  (define current-annotations (hash))
-  (define in-annotation-block? #f)
-
-  (for ([line lines])
-    (define trimmed (string-trim line))
-    (cond
-      ;; Start/end of annotation block
-      [(string=? trimmed "---")
-       (if in-annotation-block?
-           (set! in-annotation-block? #f)  ; End of block
-           (set! in-annotation-block? #t))] ; Start of block
-      ;; Inside annotation block - parse key: value
-      [in-annotation-block?
-       (define m (regexp-match #rx"^([^:]+):\\s*(.*)$" trimmed))
-       (when m
-         (define key (string-trim (second m)))
-         (define val (string-trim (third m)))
-         ;; Remove quotes if present
-         (define clean-val
-           (if (and (>= (string-length val) 2)
-                    (string-prefix? val "\"")
-                    (string-suffix? val "\""))
-               (substring val 1 (- (string-length val) 1))
-               val))
-         (set! current-annotations
-               (hash-set current-annotations key clean-val)))]
-      ;; Fact line: label: >> literal
-      [(regexp-match #rx"^([a-zA-Z][a-zA-Z0-9_]*):\\s*>>\\s*([a-zA-Z][a-zA-Z0-9_]*)$" trimmed)
-       => (λ (m)
-            (define label (second m))
-            (define literal (third m))
-            (define timestamp (hash-ref current-annotations "timestamp" #f))
-            (define agent (hash-ref current-annotations "agent" #f))
-            (set! discoveries
-                  (cons (list label literal timestamp agent current-annotations)
-                        discoveries))
-            (set! current-annotations (hash)))]))
-
-  (reverse discoveries))
-
-;; Convert DFL file to event log
-;; Each fact becomes an event, grouped by case-id (file path or plan ID)
-(define (dfl-file-to-event-log file-path)
-  (define content (file->string file-path))
-  (define discoveries (parse-discovery-blocks content))
+;; Convert DFL file to event log using spindle's AST
+;; Each fact becomes an event, with annotations providing timestamp/agent
+(define (dfl-file-to-event-log file-path #:debug [debug? #f])
   (define case-id (path->string (file-name-from-path file-path)))
 
-  ;; Also parse the theory to get all facts (including those without discovery blocks)
+  ;; Parse the theory to get all facts with their annotations
   (define theory (parse-dfl-file file-path))
-  (define all-facts
-    (for/list ([r (theory-all-rules theory)]
-               #:when (eq? (rule-rule-type r) RULE-TYPE-FACT))
+  (define facts
+    (filter (λ (r) (eq? (rule-rule-type r) RULE-TYPE-FACT))
+            (theory-all-rules theory)))
+
+  (when debug?
+    (printf "DEBUG: theory parser found ~a facts from ~a\n"
+            (length facts) file-path))
+
+  ;; Build events from facts, extracting annotations
+  (define events
+    (for/list ([r facts])
       (define head (rule-head r))
       (define lit (if (list? head) (first head) head))
-      (list (rule-label r) (literal->string lit))))
+      (define literal-str (literal->string lit))
+      (define-values (activity bindings) (abstract-predicate literal-str))
 
-  ;; Build events from discoveries (with timestamps) and remaining facts
-  (define discovery-labels (map first discoveries))
-  (define events
-    (append
-     ;; Events from discovery blocks (have timestamps)
-     (for/list ([d discoveries])
-       (match-define (list label literal timestamp agent annotations) d)
-       (define-values (activity bindings) (abstract-predicate literal))
-       (make-event (or timestamp (format-iso-timestamp))
-                   activity
-                   bindings
-                   #:actor agent
-                   #:annotations annotations))
-     ;; Events from facts without discovery blocks (use current time)
-     (for/list ([f all-facts]
-                #:when (not (member (first f) discovery-labels)))
-       (match-define (list label literal) f)
-       (define-values (activity bindings) (abstract-predicate literal))
-       (make-event (format-iso-timestamp)
-                   activity
-                   bindings))))
+      ;; Get annotations from the rule
+      (define annots (get-rule-annotations r))
+      (define timestamp (annotations-ref annots "timestamp" #f))
+      (define agent (annotations-ref annots "agent" #f))
+
+      (when debug?
+        (printf "DEBUG:   ~a: ~a @ ~a (agent: ~a)\n"
+                (rule-label r) literal-str timestamp agent))
+
+      ;; Convert annotations hash to regular hash for event
+      (define event-annots
+        (if (annotations-empty? annots)
+            (hash)
+            (for/hash ([(k v) (in-hash (annotations-entries annots))])
+              (values k v))))
+
+      (make-event (or timestamp (format-iso-timestamp))
+                  activity
+                  bindings
+                  #:actor agent
+                  #:annotations event-annots)))
 
   ;; Sort events by timestamp and create case
   (define sorted-events
@@ -1624,10 +1587,10 @@
 
 ;; Convert multiple DFL files to a single event log
 ;; Each file becomes a separate case
-(define (dfl-files-to-event-log file-paths)
+(define (dfl-files-to-event-log file-paths #:debug [debug? #f])
   (define cases
     (for/list ([path file-paths])
-      (define log (dfl-file-to-event-log path))
+      (define log (dfl-file-to-event-log path #:debug debug?))
       (first (event-log-cases log))))
 
   ;; Convert paths to strings safely
@@ -1690,14 +1653,16 @@
 (define (cmd-learn files
                    #:format [fmt "dfl"]
                    #:min-support [min-support 1]
-                   #:min-confidence [min-confidence 0.5])
+                   #:min-confidence [min-confidence 0.5]
+                   #:debug [debug? #f])
   "Mine rules from DFL plan traces"
   (define log (dfl-files-to-event-log files))
 
   ;; Run mining
   (define result (mine-rules log
                              #:min-support min-support
-                             #:min-confidence min-confidence))
+                             #:min-confidence min-confidence
+                             #:debug debug?))
 
   (case fmt
     [("dfl")
