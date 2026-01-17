@@ -139,9 +139,17 @@ hence llm
 | Command | Description |
 |---------|-------------|
 | `hence explain <file> <literal>` | Show derivation chain with semantic annotations |
-| `hence why-not <file> <literal>` | Explain why not concluded (shows active defeaters) |
+| `hence why-not <file> <literal>` | Explain why not concluded (DL(∂) proof condition analysis) |
 | `hence require <file> <literal>` | What facts are needed? (abductive reasoning) |
 | `hence trace <file>` | Full reasoning trace with all derivations |
+
+### Process Mining
+
+| Command | Description |
+|---------|-------------|
+| `hence extract-log <files...> [--format json\|summary]` | Extract event log from completed plan traces |
+| `hence learn <files...> [--format dfl\|json\|summary]` | Mine rules from plan execution history |
+| `hence validate-rules <traces...> --against <file>` | Compare learned rules against existing plan |
 
 ### Reference
 
@@ -272,6 +280,80 @@ Agent C: hence claim plan.dfl deploy     ─┘
 The plan file serves as a simple append-only log. Each command re-reads and re-reasons from the full file, so agents always see a consistent view of accumulated facts.
 
 The ordering of facts and rules in the file does not matter—the defeasible logic engine reasons over the entire theory at once. Conclusions depend only on what is asserted, not when or where it appears in the file.
+
+## Process Mining
+
+Learn plan patterns from execution history. Process mining extracts event logs from completed plans and discovers rules that explain observed behavior.
+
+### Extract Event Log
+
+Convert completed plans into a structured event log:
+
+```bash
+# Extract events from multiple plan files
+hence extract-log plans/*.dfl --format json > events.json
+
+# View summary
+hence extract-log plans/*.dfl --format summary
+# Event Log Summary
+# =================
+# Cases: 3
+# Total events: 24
+#
+# Case: plans/sprint-1.dfl (8 events)
+#   1: completed_auth {task: auth}
+#   2: completed_models {task: models}
+#   ...
+```
+
+### Learn Rules
+
+Mine defeasible rules from execution traces:
+
+```bash
+# Output learned rules as DFL
+hence learn plans/*.dfl --format dfl
+# ---
+# description: "Learned from 3 traces (support: 3, confidence: 1.00)"
+# ---
+# r_learned_1: completed_models => ready_crud
+
+# View mining summary
+hence learn plans/*.dfl --format summary
+# Mining Results
+# ==============
+# Traces: 3
+# Rules learned: 5
+# Conflicts detected: 1
+# Choice points: 2
+```
+
+### Validate Against Existing Rules
+
+Compare learned patterns against your plan template:
+
+```bash
+hence validate-rules plans/*.dfl --against template.dfl
+# Validation Report
+# =================
+# Traces analyzed: 3
+# Rules learned: 5
+# Existing rules: 12
+#
+# Coverage:
+#   Already covered: 4 rules
+#   New patterns: 1 rules
+#
+# Conflicts:
+#   ✗ Learned rule conflicts with existing r12
+#     Learned: completed_auth => ready_deploy
+#     Existing: completed_auth, security_approved => ready_deploy
+```
+
+This helps identify:
+- **New patterns**: Rules observed in practice but missing from the template
+- **Conflicts**: Learned behavior that contradicts existing rules
+- **Low confidence rules**: Patterns that vary across traces (may need defeaters)
 
 ## Conclusions
 
