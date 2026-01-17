@@ -20,8 +20,10 @@
          racket/port
          racket/path
          racket/date
+         racket/hash
          json
-         spindle)
+         spindle
+         spindle/mining)
 
 ;; Version (synced by release.sh from info.rkt)
 (define hence-version "0.1.4")
@@ -1478,6 +1480,264 @@
                       'done done))))
 
 ;; ============================================================================
+;; Process Mining Integration (REQ-001)
+;; ============================================================================
+
+;; Default naming convention patterns for predicate abstraction
+;; Maps action prefixes to activity names
+(define default-action-prefixes
+  '("task" "ready" "claimed" "blocked" "unblocked" "done" "completed"
+    "depends" "assigned" "discovered" "verified" "failed" "observed"))
+
+;; Extract activity and bindings from a predicate name using naming conventions
+;; E.g., "done_auth" -> (values "done" #hash(("task" . "auth")))
+;;       "assignTo_auth_security" -> (values "assignTo" #hash(("task" . "auth") ("agent" . "security")))
+(define (abstract-predicate name)
+  (define parts (string-split name "_"))
+  (cond
+    ;; Single part - activity only
+    [(= (length parts) 1)
+     (values name (hash))]
+    ;; Two parts: action_subject
+    [(= (length parts) 2)
+     (values (first parts)
+             (hash "task" (second parts)))]
+    ;; Three or more parts: action_subject_agent or action_subject1_subject2...
+    [else
+     (define action (first parts))
+     (define rest-parts (rest parts))
+     (cond
+       ;; assignTo pattern: assignTo_task_agent
+       [(string=? action "assignTo")
+        (values action
+                (hash "task" (string-join (drop-right rest-parts 1) "_")
+                      "agent" (last rest-parts)))]
+       ;; depends pattern: depends_task_on_other
+       [(string=? action "depends")
+        (if (and (>= (length rest-parts) 3)
+                 (equal? (second rest-parts) "on"))
+            (values action
+                    (hash "task" (first rest-parts)
+                          "dependency" (string-join (cddr rest-parts) "_")))
+            (values action
+                    (hash "task" (string-join rest-parts "_"))))]
+       ;; Default: action_subject (join remaining parts as subject)
+       [else
+        (values action
+                (hash "task" (string-join rest-parts "_")))])]))
+
+;; Parse discovery blocks from DFL file content
+;; Returns a list of (fact-label timestamp agent annotations) tuples
+(define (parse-discovery-blocks content)
+  (define lines (string-split content "\n"))
+  (define discoveries '())
+  (define current-annotations (hash))
+  (define in-annotation-block? #f)
+
+  (for ([line lines])
+    (define trimmed (string-trim line))
+    (cond
+      ;; Start/end of annotation block
+      [(string=? trimmed "---")
+       (if in-annotation-block?
+           (set! in-annotation-block? #f)  ; End of block
+           (set! in-annotation-block? #t))] ; Start of block
+      ;; Inside annotation block - parse key: value
+      [in-annotation-block?
+       (define m (regexp-match #rx"^([^:]+):\\s*(.*)$" trimmed))
+       (when m
+         (define key (string-trim (second m)))
+         (define val (string-trim (third m)))
+         ;; Remove quotes if present
+         (define clean-val
+           (if (and (>= (string-length val) 2)
+                    (string-prefix? val "\"")
+                    (string-suffix? val "\""))
+               (substring val 1 (- (string-length val) 1))
+               val))
+         (set! current-annotations
+               (hash-set current-annotations key clean-val)))]
+      ;; Fact line: label: >> literal
+      [(regexp-match #rx"^([a-zA-Z][a-zA-Z0-9_]*):\\s*>>\\s*([a-zA-Z][a-zA-Z0-9_]*)$" trimmed)
+       => (λ (m)
+            (define label (second m))
+            (define literal (third m))
+            (define timestamp (hash-ref current-annotations "timestamp" #f))
+            (define agent (hash-ref current-annotations "agent" #f))
+            (set! discoveries
+                  (cons (list label literal timestamp agent current-annotations)
+                        discoveries))
+            (set! current-annotations (hash)))]))
+
+  (reverse discoveries))
+
+;; Convert DFL file to event log
+;; Each fact becomes an event, grouped by case-id (file path or plan ID)
+(define (dfl-file-to-event-log file-path)
+  (define content (file->string file-path))
+  (define discoveries (parse-discovery-blocks content))
+  (define case-id (path->string (file-name-from-path file-path)))
+
+  ;; Also parse the theory to get all facts (including those without discovery blocks)
+  (define theory (parse-dfl-file file-path))
+  (define all-facts
+    (for/list ([r (theory-all-rules theory)]
+               #:when (eq? (rule-rule-type r) RULE-TYPE-FACT))
+      (define head (rule-head r))
+      (define lit (if (list? head) (first head) head))
+      (list (rule-label r) (literal->string lit))))
+
+  ;; Build events from discoveries (with timestamps) and remaining facts
+  (define discovery-labels (map first discoveries))
+  (define events
+    (append
+     ;; Events from discovery blocks (have timestamps)
+     (for/list ([d discoveries])
+       (match-define (list label literal timestamp agent annotations) d)
+       (define-values (activity bindings) (abstract-predicate literal))
+       (make-event (or timestamp (format-iso-timestamp))
+                   activity
+                   bindings
+                   #:actor agent
+                   #:annotations annotations))
+     ;; Events from facts without discovery blocks (use current time)
+     (for/list ([f all-facts]
+                #:when (not (member (first f) discovery-labels)))
+       (match-define (list label literal) f)
+       (define-values (activity bindings) (abstract-predicate literal))
+       (make-event (format-iso-timestamp)
+                   activity
+                   bindings))))
+
+  ;; Sort events by timestamp and create case
+  (define sorted-events
+    (sort events string<? #:key event-timestamp))
+
+  (make-event-log (list (make-case case-id sorted-events))
+                  #:metadata (hash "source" file-path
+                                   "extracted" (format-iso-timestamp))))
+
+;; Convert multiple DFL files to a single event log
+;; Each file becomes a separate case
+(define (dfl-files-to-event-log file-paths)
+  (define cases
+    (for/list ([path file-paths])
+      (define log (dfl-file-to-event-log path))
+      (first (event-log-cases log))))
+
+  ;; Convert paths to strings safely
+  (define (path-or-string->string p)
+    (if (path? p) (path->string p) p))
+
+  (make-event-log cases
+                  #:metadata (hash "sources" (map path-or-string->string file-paths)
+                                   "extracted" (format-iso-timestamp)
+                                   "trace-count" (length cases))))
+
+;; ============================================================================
+;; Extract-log command
+;; ============================================================================
+
+(define (cmd-extract-log files #:format [fmt "json"])
+  "Extract event log from DFL files"
+  (define log (dfl-files-to-event-log files))
+
+  (case fmt
+    [("json")
+     ;; Output as JSON matching spindle/mining's json->event-log format
+     (define cases-json
+       (for/list ([c (event-log-cases log)])
+         (hasheq 'id (case-id c)
+                 'events
+                 (for/list ([e (case-events c)])
+                   (hasheq 'timestamp (event-timestamp e)
+                           'activity (event-activity e)
+                           'bindings (event-bindings e)
+                           'actor (event-actor e)
+                           'annotations (event-annotations e))))))
+     (displayln (jsexpr->string
+                 (hasheq 'cases cases-json
+                         'metadata (event-log-metadata log))))]
+    [("summary")
+     ;; Output summary
+     (printf "Event Log Summary~n")
+     (printf "=================~n")
+     (printf "Cases: ~a~n" (length (event-log-cases log)))
+     (define total-events
+       (for/sum ([c (event-log-cases log)])
+         (length (case-events c))))
+     (printf "Total events: ~a~n" total-events)
+     (newline)
+     (for ([c (event-log-cases log)])
+       (printf "Case: ~a (~a events)~n" (case-id c) (length (case-events c)))
+       (for ([e (case-events c)])
+         (printf "  ~a: ~a ~a~n"
+                 (event-timestamp e)
+                 (event-activity e)
+                 (event-bindings e))))]
+    [else
+     (printf "Unknown format: ~a. Use 'json' or 'summary'.~n" fmt)]))
+
+;; ============================================================================
+;; Learn command
+;; ============================================================================
+
+(define (cmd-learn files
+                   #:format [fmt "dfl"]
+                   #:min-support [min-support 1]
+                   #:min-confidence [min-confidence 0.5])
+  "Mine rules from DFL plan traces"
+  (define log (dfl-files-to-event-log files))
+
+  ;; Run mining
+  (define result (mine-rules log
+                             #:min-support min-support
+                             #:min-confidence min-confidence))
+
+  (case fmt
+    [("dfl")
+     ;; Output as DFL
+     (display (mining-result->dfl result))]
+    [("json")
+     ;; Output as JSON
+     (displayln (mining-result->json result))]
+    [("summary")
+     ;; Output summary
+     (printf "Mining Results~n")
+     (printf "==============~n")
+     (printf "Traces: ~a~n" (length (event-log-cases log)))
+     (printf "Rules learned: ~a~n" (length (mining-result-rules result)))
+     (printf "Conflicts detected: ~a~n" (length (mining-result-conflicts result)))
+     (printf "Choice points: ~a~n" (length (mining-result-choice-points result)))
+     (newline)
+
+     (unless (null? (mining-result-rules result))
+       (displayln "Learned Rules:")
+       (for ([lr (mining-result-rules result)])
+         (printf "  ~a (support: ~a, confidence: ~a)~n"
+                 (rule->string (learned-rule-rule lr))
+                 (learned-rule-support lr)
+                 (real->decimal-string (learned-rule-confidence lr) 2))))
+
+     (unless (null? (mining-result-conflicts result))
+       (newline)
+       (displayln "Conflicts:")
+       (for ([c (mining-result-conflicts result)])
+         (printf "  ~a: ~a~n"
+                 (conflict-type c)
+                 (conflict-activities c))))
+
+     (unless (null? (mining-result-choice-points result))
+       (newline)
+       (displayln "Choice Points:")
+       (for ([cp (mining-result-choice-points result)])
+         (printf "  After ~a: ~a~n"
+                 (choice-point-predecessor cp)
+                 (choice-point-alternatives cp))))]
+    [else
+     (printf "Unknown format: ~a. Use 'dfl', 'json', or 'summary'.~n" fmt)]))
+
+;; ============================================================================
 ;; Main
 ;; ============================================================================
 
@@ -1498,6 +1758,10 @@
   (displayln "  assert <file> <dfl>          Assert discovery (fact/rule/defeater)")
   (displayln "  validate <file>              Check plan syntax")
   (newline)
+  (displayln "Process mining commands:")
+  (displayln "  extract-log <files...>       Extract event log from DFL files")
+  (displayln "  learn <files...>             Mine rules from plan traces")
+  (newline)
   (displayln "Explanation commands:")
   (displayln "  explain <file> <literal>     Why was this concluded?")
   (displayln "  why-not <file> <literal>     Why was this NOT concluded?")
@@ -1511,7 +1775,9 @@
   (displayln "  hence next project.dfl")
   (displayln "  hence explain project.dfl assignTo_auth_security")
   (displayln "  hence why-not project.dfl ready_tests")
-  (displayln "  hence complete project.dfl models"))
+  (displayln "  hence complete project.dfl models")
+  (displayln "  hence extract-log plans/*.dfl --format json")
+  (displayln "  hence learn plans/*.dfl --format dfl"))
 
 (define (cmd-llm)
   "Output DFL format reference for LLMs"
@@ -1544,6 +1810,14 @@ ATOM         ::= [a-zA-Z][a-zA-Z0-9_]*
 LABEL        ::= [a-zA-Z][a-zA-Z0-9_]*
 KEY          ::= IDENTIFIER | PREFIXED_NAME
 PREFIXED_NAME::= PREFIX ':' LOCAL_NAME
+```
+
+## Comments
+
+Use `#` for single-line comments. Everything after `#` to end of line is ignored:
+```dfl
+# This is a comment
+f1: >> task_auth  # inline comment after a statement
 ```
 
 ## Propositional Logic
@@ -1780,6 +2054,59 @@ END
     [(list "trace" file) (cmd-trace file)]
     [(list "validate" file) (cmd-validate file)]
     [(list "llm") (cmd-llm)]
+    ;; Process mining commands
+    [(list "extract-log" file "--format" fmt) (cmd-extract-log (list file) #:format fmt)]
+    [(list "extract-log" file) (cmd-extract-log (list file))]
+    [(list* "extract-log" files)
+     #:when (and (not (null? files))
+                 (not (string-prefix? (first files) "-")))
+     ;; Parse files and optional --format flag
+     (define-values (file-list fmt)
+       (let loop ([remaining files] [acc '()] [format "json"])
+         (cond
+           [(null? remaining) (values (reverse acc) format)]
+           [(equal? (first remaining) "--format")
+            (if (null? (rest remaining))
+                (values (reverse acc) format)
+                (loop (cddr remaining) acc (second remaining)))]
+           [(string-prefix? (first remaining) "-")
+            (values (reverse acc) format)]
+           [else
+            (loop (rest remaining) (cons (first remaining) acc) format)])))
+     (if (null? file-list)
+         (begin (displayln "Error: No files specified.\nUsage: hence extract-log <files...> [--format json|summary]")
+                (exit 1))
+         (cmd-extract-log file-list #:format fmt))]
+    [(list "learn" file "--format" fmt) (cmd-learn (list file) #:format fmt)]
+    [(list "learn" file) (cmd-learn (list file))]
+    [(list* "learn" files)
+     #:when (and (not (null? files))
+                 (not (string-prefix? (first files) "-")))
+     ;; Parse files and optional flags
+     (define-values (file-list fmt min-sup min-conf)
+       (let loop ([remaining files] [acc '()] [format "dfl"] [sup 1] [conf 0.5])
+         (cond
+           [(null? remaining) (values (reverse acc) format sup conf)]
+           [(equal? (first remaining) "--format")
+            (if (null? (rest remaining))
+                (loop '() acc format sup conf)
+                (loop (cddr remaining) acc (second remaining) sup conf))]
+           [(equal? (first remaining) "--min-support")
+            (if (null? (rest remaining))
+                (loop '() acc format sup conf)
+                (loop (cddr remaining) acc format (string->number (second remaining)) conf))]
+           [(equal? (first remaining) "--min-confidence")
+            (if (null? (rest remaining))
+                (loop '() acc format sup conf)
+                (loop (cddr remaining) acc format sup (string->number (second remaining))))]
+           [(string-prefix? (first remaining) "-")
+            (values (reverse acc) format sup conf)]
+           [else
+            (loop (rest remaining) (cons (first remaining) acc) format sup conf)])))
+     (if (null? file-list)
+         (begin (displayln "Error: No files specified.\nUsage: hence learn <files...> [--format dfl|json|summary]")
+                (exit 1))
+         (cmd-learn file-list #:format fmt #:min-support min-sup #:min-confidence min-conf))]
     ;; Missing argument errors
     [(list "next") (displayln "Error: Missing file argument.\nUsage: hence next <file>") (exit 1)]
     [(list "status") (displayln "Error: Missing file argument.\nUsage: hence status <file>") (exit 1)]
@@ -1787,6 +2114,8 @@ END
     [(list "board") (displayln "Error: Missing file argument.\nUsage: hence board <file>") (exit 1)]
     [(list "trace") (displayln "Error: Missing file argument.\nUsage: hence trace <file>") (exit 1)]
     [(list "validate") (displayln "Error: Missing file argument.\nUsage: hence validate <file>") (exit 1)]
+    [(list "extract-log") (displayln "Error: Missing file argument.\nUsage: hence extract-log <files...> [--format json|summary]") (exit 1)]
+    [(list "learn") (displayln "Error: Missing file argument.\nUsage: hence learn <files...> [--format dfl|json|summary]") (exit 1)]
     [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task>") (exit 1)]
     [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task>") (exit 1)]
     [(list "claim") (displayln "Error: Missing arguments.\nUsage: hence claim <file> <task>") (exit 1)]

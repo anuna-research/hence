@@ -239,3 +239,27 @@ r_assign_e2e: ready_e2e_tests, agent_coder_available => assignTo_e2e_tests_coder
 #    hence require plans/REQ-001-mining-integration.dfl ready_e2e_tests
 #
 # =============================================================================
+
+f_claimed_discovery_parser: >> claimed_discovery_parser
+
+f_claimed_naming_abstraction: >> claimed_naming_abstraction
+
+f_completed_discovery_parser: >> completed_discovery_parser
+
+f_completed_naming_abstraction: >> completed_naming_abstraction
+
+f_completed_event_extraction: >> completed_event_extraction
+
+f_completed_spindle_ffi: >> completed_spindle_ffi
+
+f_completed_extract_log_cmd: >> completed_extract_log_cmd
+
+f_completed_learn_cmd: >> completed_learn_cmd
+
+f_block_request_validation: >> block_request_validation
+---
+description: "Task validation is blocked"
+justification: "optional enhancement - core mining functionality complete"
+---
+r_make_blocked_validation: block_request_validation => blocked_validation
+d_blocked_validation: blocked_validation ~> ¬ready_validation
