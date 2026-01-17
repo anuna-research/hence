@@ -1274,13 +1274,38 @@
     (parse-dfl-file file)
     (displayln "Valid DFL plan.")))
 
-(define (cmd-require file literal-str)
+;; Helper: parse --assume arguments (handles comma-separated and multiple values)
+(define (parse-assume-args args)
+  "Parse assume arguments, supporting both comma-separated and space-separated values"
+  (apply append
+         (map (λ (arg)
+                (string-split arg ","))
+              args)))
+
+;; Helper: safely extract hash from annotations (handles various annotation types)
+(define (annotations->hash annots)
+  "Convert annotations to hash, handling struct, hash, or AST forms"
+  (cond
+    [(hash? annots) annots]
+    ;; annotations struct has entries at index 2
+    [(and (struct? annots)
+          (>= (vector-length (struct->vector annots)) 3))
+     (let ([entries (vector-ref (struct->vector annots) 2)])
+       (if (hash? entries) entries (hash)))]
+    [else (hash)]))
+
+(define (cmd-require file literal-str #:verbose [verbose? #f] #:assume [assume-strs '()])
   "Show what facts are needed for a literal to become provable (abductive reasoning)"
   (define theory (parse-dfl-file file))
   (define target (simple-literal literal-str))
 
+  ;; Parse assumed facts
+  (define assumed-literals (map simple-literal assume-strs))
+
   (displayln "═══════════════════════════════════════════════════════════════")
   (printf "Requirements for: ~a~n" literal-str)
+  (when (not (null? assume-strs))
+    (printf "Assuming: ~a~n" (string-join assume-strs ", ")))
   (displayln "═══════════════════════════════════════════════════════════════")
   (newline)
 
@@ -1302,17 +1327,66 @@
         (if (null? hypothesis-sets)
             (printf "No valid hypotheses found. ~a may not be derivable from any rule.~n" literal-str)
             (begin
-              (printf "To make ~a provable, add one of these fact sets:~n~n" literal-str)
+              (printf "To make ~a provable:~n~n" literal-str)
               (for ([hs hypothesis-sets]
                     [i (in-naturals 1)])
-                (let ([lits (hypothesis-set->literals hs)])
-                  (if (null? lits)
-                      (printf "  ~a. (no additional facts needed)~n" i)
-                      (begin
-                        (printf "  ~a. Add ~a fact~a:~n" i (length lits) (if (= 1 (length lits)) "" "s"))
-                        (for ([lit lits])
-                          (printf "       >> ~a~n" lit))
-                        (newline))))))))))
+                (let* ([lits (hypothesis-set->literals hs)]
+                       ;; Filter out assumed literals
+                       [remaining-lits (filter (λ (l) (not (member l assume-strs)))
+                                               lits)]
+                       ;; Convert string literals to literal structs for API calls
+                       [hyp-literals (map simple-literal lits)]
+                       ;; Get rule provenance
+                       [rules (trace-derivation-rules theory target hyp-literals)]
+                       ;; Get defeaters for this path
+                       [defeaters (find-transitive-defeaters theory target hyp-literals)])
+
+                  ;; Display path header
+                  (if (null? remaining-lits)
+                      (printf "  Path ~a (no additional facts needed):~n" i)
+                      (printf "  Path ~a (~a fact~a):~n" i (length remaining-lits)
+                              (if (= 1 (length remaining-lits)) "" "s")))
+
+                  ;; Display required facts
+                  (for ([lit remaining-lits])
+                    (printf "       >> ~a~n" lit))
+
+                  ;; Display rule provenance
+                  (when (not (null? rules))
+                    (printf "     Via rules: ~a~n"
+                            (string-join (map rule-info-rule-label rules) ", "))
+                    ;; Verbose: show annotations
+                    (when verbose?
+                      (for ([ri rules])
+                        (let* ([rule (rule-info-rule ri)]
+                               [annots (annotations->hash (get-rule-annotations rule))])
+                          (when (not (hash-empty? annots))
+                            (printf "       ~a:~n" (rule-info-rule-label ri))
+                            (for ([(k v) (in-hash annots)])
+                              (printf "         ~a: ~a~n" k v)))))))
+
+                  ;; Display defeaters
+                  (when (not (null? defeaters))
+                    (printf "     Defeated by:~n")
+                    (for ([d defeaters])
+                      (if verbose?
+                          ;; Verbose: show all annotations
+                          (let ([annots (annotations->hash (defeater-info-annotations d))])
+                            (printf "       - ~a" (literal->string (defeater-info-defeater-head d)))
+                            (when (defeater-info-blocks-rule d)
+                              (printf " (blocks ~a)" (defeater-info-blocks-rule d)))
+                            (newline)
+                            (when (not (hash-empty? annots))
+                              (for ([(k v) (in-hash annots)])
+                                (printf "           ~a: ~a~n" k v))))
+                          ;; Normal: just show defeater
+                          (begin
+                            (printf "       - ~a" (literal->string (defeater-info-defeater-head d)))
+                            (when (defeater-info-blocks-rule d)
+                              (printf " (blocks ~a)" (defeater-info-blocks-rule d)))
+                            (newline)))))
+
+                  (newline))))))))
 
 ;; ============================================================================
 ;; JSON output helpers
@@ -2457,6 +2531,19 @@ END
     [(list "assert" file dfl) (cmd-assert file dfl)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
+    ;; require command with optional flags
+    [(list "require" file literal "-v") (cmd-require file literal #:verbose #t)]
+    [(list "require" file literal "--verbose") (cmd-require file literal #:verbose #t)]
+    [(list "require" file literal "--assume" assumes ...)
+     (cmd-require file literal #:assume (parse-assume-args assumes))]
+    [(list "require" file literal "-v" "--assume" assumes ...)
+     (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
+    [(list "require" file literal "--verbose" "--assume" assumes ...)
+     (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
+    [(list "require" file literal "--assume" assumes ... "-v")
+     (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
+    [(list "require" file literal "--assume" assumes ... "--verbose")
+     (cmd-require file literal #:verbose #t #:assume (parse-assume-args assumes))]
     [(list "require" file literal) (cmd-require file literal)]
     [(list "trace" file) (cmd-trace file)]
     [(list "validate" file) (cmd-validate file)]
@@ -2580,8 +2667,8 @@ END
     [(list "explain" _) (displayln "Error: Missing literal argument.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "why-not") (displayln "Error: Missing arguments.\nUsage: hence why-not <file> <literal>") (exit 1)]
     [(list "why-not" _) (displayln "Error: Missing literal argument.\nUsage: hence why-not <file> <literal>") (exit 1)]
-    [(list "require") (displayln "Error: Missing arguments.\nUsage: hence require <file> <literal>") (exit 1)]
-    [(list "require" _) (displayln "Error: Missing literal argument.\nUsage: hence require <file> <literal>") (exit 1)]
+    [(list "require") (displayln "Error: Missing arguments.\nUsage: hence require <file> <literal> [-v] [--assume <facts>]") (exit 1)]
+    [(list "require" _) (displayln "Error: Missing literal argument.\nUsage: hence require <file> <literal> [-v] [--assume <facts>]") (exit 1)]
     [(list cmd file arg rest ...)
      #:when (and (string? arg) (string-prefix? arg "-"))
      (printf "Error: Unknown flag '~a' for command '~a'.~n" arg cmd)
