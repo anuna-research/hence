@@ -870,8 +870,240 @@
         (newline)
         (printf "~a is NOT concluded. Use 'hence why-not' to see why.~n" literal-str))))
 
+;; =============================================================================
+;; ENHANCED WHY-NOT: DL(∂) Proof Condition Analysis
+;; =============================================================================
+;; Based on Maher (2024) "Which are the True Defeasible Logics?"
+;;
+;; To prove +∂ q, we need:
+;;   (1) +Δ q (definitely provable), OR
+;;   (2) All of:
+;;       (a) -Δ ¬q (negation not definitely provable)
+;;       (b) Exists applicable rule for q (body satisfied)
+;;       (c) All competing rules for ¬q are defeated
+
+;; Result of checking a single proof condition
+(struct condition-result (name passed? details) #:transparent)
+
+;; Information about a rule's applicability
+(struct rule-status (rule applicable? missing-literals) #:transparent)
+
+;; Information about a competing rule
+(struct competitor-status (rule applicable? defeated? defeating-rule) #:transparent)
+
+;; Check if literal is definitely provable (+Δ)
+(define (check-definite-provable conclusions lit-str)
+  (define found
+    (findf (λ (c)
+             (and (eq? (conclusion-conclusion-type c) CONCLUSION-DEFINITE-PROVABLE)
+                  (equal? (literal->string (conclusion-literal c)) lit-str)))
+           conclusions))
+  (condition-result
+   "Definitely provable (+Δ)"
+   (and found #t)
+   (if found "Proved via strict rules/facts" "Not definitely provable")))
+
+;; Check if negation is NOT definitely provable (-Δ ¬q)
+(define (check-negation-not-definite conclusions lit-str)
+  (define neg-str (string-append "¬" lit-str))
+  (define neg-definite
+    (findf (λ (c)
+             (and (eq? (conclusion-conclusion-type c) CONCLUSION-DEFINITE-PROVABLE)
+                  (equal? (literal->string (conclusion-literal c)) neg-str)))
+           conclusions))
+  (condition-result
+   "Negation not definitely provable (-Δ ¬q)"
+   (not neg-definite)
+   (if neg-definite
+       (format "BLOCKED: ¬~a is definitely provable" lit-str)
+       (format "No strict rule derives ¬~a" lit-str))))
+
+;; Check if a literal is positively concluded
+(define (literal-concluded? conclusions lit-str)
+  (findf (λ (c)
+           (and (conclusion-positive? c)
+                (equal? (literal->string (conclusion-literal c)) lit-str)))
+         conclusions))
+
+;; Get applicable rules for a literal (with status of each)
+(define (get-rules-status theory conclusions target)
+  (define rules (theory-rules-for-literal theory target))
+  (for/list ([rule rules])
+    (define body-lits (rule-body rule))
+    (define missing
+      (filter (λ (lit)
+                (not (literal-concluded? conclusions (literal->string lit))))
+              body-lits))
+    (rule-status rule (null? missing) missing)))
+
+;; Check if applicable rule exists
+(define (check-applicable-rule-exists theory conclusions target lit-str)
+  (define statuses (get-rules-status theory conclusions target))
+  (define applicable (filter rule-status-applicable? statuses))
+  (condition-result
+   "Applicable rule exists"
+   (not (null? applicable))
+   (cond
+     [(null? statuses) (format "No rules conclude ~a" lit-str)]
+     [(null? applicable) "Rules exist but none are applicable (missing prerequisites)"]
+     [else (format "~a applicable rule(s)" (length applicable))])))
+
+;; Parse superiority string to extract superior and inferior labels
+(define (parse-superiority-string s)
+  ;; superiority->string returns "r1 > r2"
+  (define parts (string-split (superiority->string s) " > "))
+  (if (= (length parts) 2)
+      (list (first parts) (second parts))
+      '()))
+
+;; Check if a rule is defeated by superiority
+(define (rule-defeated-by? theory conclusions target-rules competitor superiorities)
+  ;; A competitor is defeated if there's a superior applicable rule for target
+  (define comp-label (rule-label competitor))
+  (define dominated-by
+    (for/first ([tr target-rules]
+                #:when (rule-status-applicable? tr))
+      (define tr-label (rule-label (rule-status-rule tr)))
+      (define is-superior?
+        (for/or ([sup superiorities])
+          (define parts (parse-superiority-string sup))
+          (and (= (length parts) 2)
+               (equal? (first parts) tr-label)
+               (equal? (second parts) comp-label))))
+      (and is-superior? (rule-status-rule tr))))
+  dominated-by)
+
+;; Get competitor (¬q) rule statuses
+(define (get-competitor-statuses theory conclusions target neg-target superiorities)
+  (define target-rules (get-rules-status theory conclusions target))
+  (define competitor-rules (theory-rules-for-literal theory neg-target))
+
+  (for/list ([comp competitor-rules])
+    (define body-lits (rule-body comp))
+    (define missing
+      (filter (λ (lit)
+                (not (literal-concluded? conclusions (literal->string lit))))
+              body-lits))
+    (define applicable? (null? missing))
+    (define defeating-rule
+      (and applicable?
+           (rule-defeated-by? theory conclusions target-rules comp superiorities)))
+    (competitor-status comp applicable? (or (not applicable?) defeating-rule) defeating-rule)))
+
+;; Check if all competitors are defeated
+(define (check-all-competitors-defeated theory conclusions target neg-target lit-str)
+  (define superiorities (theory-superiorities theory))
+  (define statuses (get-competitor-statuses theory conclusions target neg-target superiorities))
+  (define undefeated-applicable
+    (filter (λ (s) (and (competitor-status-applicable? s)
+                        (not (competitor-status-defeated? s))))
+            statuses))
+  (condition-result
+   "All competing rules defeated"
+   (null? undefeated-applicable)
+   (if (null? undefeated-applicable)
+       (if (null? statuses)
+           (format "No rules conclude ¬~a" lit-str)
+           "All competitors either not applicable or defeated")
+       (format "~a undefeated competitor(s)" (length undefeated-applicable)))))
+
+;; Display a single condition result with formatting
+(define (display-condition num result [indent ""])
+  (define status (if (condition-result-passed? result) "✓" "✗"))
+  (printf "~a(~a) ~a: ~a~n" indent num (condition-result-name result) status)
+  (printf "~a    ~a~n" indent (condition-result-details result)))
+
+;; Display detailed rule status
+(define (display-rule-details statuses conclusions [indent "    "])
+  (for ([s statuses])
+    (define rule (rule-status-rule s))
+    (define label (rule-label rule))
+    (define rule-str (rule->string rule))
+    (if (rule-status-applicable? s)
+        (printf "~a✓ ~a: ~a~n" indent label rule-str)
+        (begin
+          (printf "~a✗ ~a: ~a~n" indent label rule-str)
+          (printf "~a  Missing:~n" indent)
+          (for ([lit (rule-status-missing-literals s)])
+            (printf "~a    • ~a~n" indent (literal->string lit)))))))
+
+;; Display competitor analysis
+(define (display-competitor-details statuses [indent "    "])
+  (for ([s statuses])
+    (define rule (competitor-status-rule s))
+    (define label (rule-label rule))
+    (define rule-str (rule->string rule))
+    (cond
+      [(not (competitor-status-applicable? s))
+       (printf "~a○ ~a: ~a~n" indent label rule-str)
+       (printf "~a  (not applicable - body unsatisfied)~n" indent)]
+      [(competitor-status-defeated? s)
+       (printf "~a✓ ~a: ~a~n" indent label rule-str)
+       (define defeating (competitor-status-defeating-rule s))
+       (if defeating
+           (printf "~a  (defeated by ~a via superiority)~n" indent (rule-label defeating))
+           (printf "~a  (defeated)~n" indent))]
+      [else
+       (printf "~a✗ ~a: ~a (UNDEFEATED)~n" indent label rule-str)
+       ;; Show annotations for context
+       (let ([annots (safe-get-annotations rule)])
+         (when (not (safe-annotations-empty? annots))
+           (let ([desc (safe-annotations-description annots)])
+             (when desc (printf "~a  Description: ~a~n" indent desc)))))])))
+
+;; Generate remediation suggestions
+(define (generate-suggestions theory conclusions target neg-target lit-str)
+  (define target-rules (get-rules-status theory conclusions target))
+  (define superiorities (theory-superiorities theory))
+  (define competitor-statuses
+    (get-competitor-statuses theory conclusions target neg-target superiorities))
+
+  (define suggestions '())
+
+  ;; Suggestion 1: If no rules, need to assert as fact
+  (when (null? target-rules)
+    (set! suggestions (cons (format "Assert '~a' as a fact" lit-str) suggestions)))
+
+  ;; Suggestion 2: If rules exist but not applicable, show what's missing
+  (define missing-lits
+    (remove-duplicates
+     (apply append (map rule-status-missing-literals target-rules))
+     #:key literal->string))
+  (when (not (null? missing-lits))
+    (for ([lit missing-lits])
+      (set! suggestions
+            (cons (format "Prove or assert '~a' to enable rule" (literal->string lit))
+                  suggestions))))
+
+  ;; Suggestion 3: If undefeated competitors, suggest adding superiority or defeating them
+  (define undefeated
+    (filter (λ (s) (and (competitor-status-applicable? s)
+                        (not (competitor-status-defeated? s))))
+            competitor-statuses))
+  (when (not (null? undefeated))
+    (for ([u undefeated])
+      (define comp-label (rule-label (competitor-status-rule u)))
+      ;; Find an applicable target rule to suggest superiority
+      (define applicable-target
+        (findf rule-status-applicable? target-rules))
+      (when applicable-target
+        (set! suggestions
+              (cons (format "Add superiority: ~a > ~a"
+                           (rule-label (rule-status-rule applicable-target))
+                           comp-label)
+                    suggestions)))
+      ;; Suggest defeating the competitor's body
+      (define comp-body (rule-body (competitor-status-rule u)))
+      (for ([lit comp-body])
+        (set! suggestions
+              (cons (format "Defeat '~a' to block ~a" (literal->string lit) comp-label)
+                    suggestions)))))
+
+  (reverse suggestions))
+
+;; Main enhanced why-not function
 (define (cmd-why-not file literal-str)
-  "Explain why a literal was NOT concluded"
+  "Explain why a literal was NOT concluded - structured DL(∂) analysis"
   (define-values (theory conclusions) (load-and-reason file))
   (define target (simple-literal literal-str))
   (define neg-target (negated-literal literal-str))
@@ -888,80 +1120,99 @@
                   (equal? (literal->string (conclusion-literal c)) literal-str)))
            conclusions))
 
-  (if positive-conclusion
-      ;; Actually concluded - redirect to explain
-      (begin
-        (printf "Actually, ~a IS concluded (~a).~n~n"
-                literal-str
-                (if (eq? (conclusion-conclusion-type positive-conclusion)
-                         CONCLUSION-DEFINITE-PROVABLE) "+D" "+d"))
-        (displayln "Use 'hence explain' to see the derivation."))
-      ;; Not concluded - analyze why
-      (let ([rules-for-lit (theory-rules-for-literal theory target)]
-            ;; Find defeaters that block this literal (rules concluding ¬literal)
-            [defeaters-for-lit (theory-rules-for-literal theory neg-target)])
-        ;; Check for active defeaters first
-        (define active-defeaters
-          (filter (λ (rule)
-                    ;; A defeater is active if all body literals are concluded
-                    (andmap (λ (lit)
-                              (findf (λ (c)
-                                       (and (conclusion-positive? c)
-                                            (equal? (literal->string (conclusion-literal c))
-                                                    (literal->string lit))))
-                                     conclusions))
-                            (rule-body rule)))
-                  defeaters-for-lit))
+  (cond
+    [positive-conclusion
+     ;; Actually concluded - redirect to explain
+     (printf "Actually, ~a IS concluded (~a).~n~n"
+             literal-str
+             (if (eq? (conclusion-conclusion-type positive-conclusion)
+                      CONCLUSION-DEFINITE-PROVABLE) "+Δ" "+∂"))
+     (displayln "Use 'hence explain' to see the derivation.")]
 
-        (displayln "This literal is not concluded.")
-        (newline)
+    [else
+     ;; Not concluded - walk through proof conditions
+     (printf "To prove +∂ ~a, these conditions must hold:~n~n" literal-str)
 
-        (unless (null? active-defeaters)
-          (displayln "⚠ BLOCKED by active defeater(s):")
+     ;; Pre-compute all conditions
+     (let* ([cond1 (check-definite-provable conclusions literal-str)]
+            [cond2 (check-negation-not-definite conclusions literal-str)]
+            [cond3 (check-applicable-rule-exists theory conclusions target literal-str)]
+            [cond4 (check-all-competitors-defeated theory conclusions target neg-target literal-str)]
+            [rule-statuses (get-rules-status theory conclusions target)]
+            [superiorities (theory-superiorities theory)]
+            [comp-statuses (get-competitor-statuses theory conclusions target neg-target superiorities)])
+
+       ;; Condition 1: Definite provability (provides alternate path)
+       (display-condition 1 cond1)
+       (newline)
+
+       (cond
+         [(condition-result-passed? cond1)
+          ;; Shouldn't happen if we got here, but handle it
+          (displayln "  (Condition 1 passed - should be concluded)")]
+
+         [else
+          ;; Check remaining conditions for defeasible proof
+          (displayln "  → Checking defeasible proof path...")
           (newline)
-          (for ([defeater active-defeaters])
-            (printf "  ~a: ~a~n" (rule-label defeater) (rule->string defeater))
-            ;; Show defeater annotations
-            (let ([annots (safe-get-annotations defeater)])
-              (when (not (safe-annotations-empty? annots))
-                (let ([desc (safe-annotations-description annots)]
-                      [just (safe-annotations-justification annots)]
-                      [source (safe-annotations-source annots)])
-                  (when desc (printf "    Description: ~a~n" desc))
-                  (when just (printf "    Justification: ~a~n" just))
-                  (when source (printf "    Source: ~a~n" source)))))
-            (newline)))
 
-        (displayln "Checking rules that could derive it...")
-        (newline)
-        (if (null? rules-for-lit)
-            (begin
-              (printf "No rules can conclude ~a.~n" literal-str)
-              (displayln "This would need to be asserted as a fact."))
-            (for ([rule rules-for-lit])
-              (printf "Rule ~a could derive it: ~a~n"
-                      (rule-label rule)
-                      (rule->string rule))
-              ;; Show rule annotations if present
-              (let ([annots (safe-get-annotations rule)])
-                (when (not (safe-annotations-empty? annots))
-                  (let ([desc (safe-annotations-description annots)]
-                        [source (safe-annotations-source annots)])
-                    (when desc (printf "  Description: ~a~n" desc))
-                    (when source (printf "  Source: ~a~n" source)))))
-              (displayln "  Body literals needed:")
-              (for ([lit (rule-body rule)])
-                (let* ([lit-str (literal->string lit)]
-                       ;; Check for positive conclusion
-                       [concluded?
-                        (findf (λ (c)
-                                 (and (conclusion-positive? c)
-                                      (equal? (literal->string (conclusion-literal c)) lit-str)))
-                               conclusions)])
-                  (if concluded?
-                      (printf "    ✓ ~a (concluded)~n" lit-str)
-                      (printf "    ✗ ~a (NOT concluded)~n" lit-str))))
-              (newline))))))
+          ;; Condition 2: Negation not definite
+          (display-condition 2 cond2)
+          (newline)
+
+          (cond
+            [(not (condition-result-passed? cond2))
+             ;; Blocked by definite negation
+             (displayln "")
+             (displayln "═══ FAILURE POINT ═══")
+             (printf "~a cannot be proved because ¬~a is definitely provable.~n"
+                     literal-str literal-str)
+             (displayln "This is a strict/logical block that cannot be defeated.")]
+
+            [else
+             ;; Condition 3: Applicable rule exists
+             (display-condition 3 cond3)
+
+             ;; Show rule details
+             (unless (null? rule-statuses)
+               (newline)
+               (displayln "    Rules for this literal:")
+               (display-rule-details rule-statuses conclusions "      "))
+             (newline)
+
+             (cond
+               [(not (condition-result-passed? cond3))
+                ;; No applicable rule
+                (displayln "")
+                (displayln "═══ FAILURE POINT ═══")
+                (if (null? rule-statuses)
+                    (printf "No rules can conclude ~a.~n" literal-str)
+                    (printf "Rules exist but prerequisites are not satisfied.~n"))]
+
+               [else
+                ;; Condition 4: All competitors defeated
+                (display-condition 4 cond4)
+
+                ;; Show competitor details
+                (unless (null? comp-statuses)
+                  (newline)
+                  (displayln "    Competing rules (for ¬literal):")
+                  (display-competitor-details comp-statuses "      "))
+                (newline)
+
+                (unless (condition-result-passed? cond4)
+                  (displayln "")
+                  (displayln "═══ FAILURE POINT ═══")
+                  (displayln "An undefeated competing rule blocks this conclusion."))])])])
+
+       ;; Generate and display suggestions
+       (newline)
+       (displayln "═══ SUGGESTIONS ═══")
+       (let ([suggestions (generate-suggestions theory conclusions target neg-target literal-str)])
+         (if (null? suggestions)
+             (displayln "  (no automatic suggestions available)")
+             (for ([s suggestions] [i (in-naturals 1)])
+               (printf "  ~a. ~a~n" i s)))))]))
 
 (define (cmd-trace file)
   "Show full reasoning trace with all derivations"

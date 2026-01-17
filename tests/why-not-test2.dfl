@@ -1,0 +1,23 @@
+# Test plan with superiority defeating the blocker
+
+# Tasks
+f1: >> task_deploy
+f2: >> completed_tests
+f3: >> completed_security_review
+f4: >> found_vulnerability
+f5: >> verified_fix
+
+# Deploy ready rule
+---
+description: "Deploy is ready when prereqs complete and fix verified"
+---
+r_deploy_ready: task_deploy, completed_tests, completed_security_review, verified_fix => ready_deploy
+
+# Vulnerability blocks deployment
+---
+description: "Vulnerability blocks deployment"
+---
+d_vuln_block: found_vulnerability ~> ¬ready_deploy
+
+# Superiority: verified fix beats vulnerability
+r_deploy_ready > d_vuln_block

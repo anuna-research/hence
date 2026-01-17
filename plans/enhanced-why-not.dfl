@@ -1,0 +1,107 @@
+# Enhanced why-not Implementation Plan
+# Using hence to plan hence development
+
+# === AGENTS ===
+f_agent_claude: >> agent_claude
+f_agent_available: >> agent_claude_available
+
+# === TASKS ===
+
+# Phase 1: Analysis & Design
+f_task_analyze: >> task_analyze_current
+f_task_design: >> task_design_structure
+
+# Phase 2: Implementation
+f_task_impl_helpers: >> task_impl_helpers
+f_task_impl_conditions: >> task_impl_conditions
+f_task_impl_display: >> task_impl_display
+f_task_impl_suggestions: >> task_impl_suggestions
+
+# Phase 3: Integration
+f_task_integrate: >> task_integrate_cmd
+f_task_test: >> task_test_manual
+
+# === TASK PROPERTIES ===
+
+# No dependencies for first tasks
+f_no_deps_analyze: >> no_deps_analyze
+
+# === READINESS RULES ===
+
+---
+description: "Analyze current implementation first"
+---
+r_ready_analyze: task_analyze_current, no_deps_analyze => ready_analyze_current
+
+---
+description: "Design structure after analysis"
+---
+r_ready_design: task_design_structure, completed_analyze_current => ready_design_structure
+
+---
+description: "Implement helpers after design"
+---
+r_ready_helpers: task_impl_helpers, completed_design_structure => ready_impl_helpers
+
+---
+description: "Implement condition checks after helpers"
+---
+r_ready_conditions: task_impl_conditions, completed_impl_helpers => ready_impl_conditions
+
+---
+description: "Implement display logic after conditions"
+---
+r_ready_display: task_impl_display, completed_impl_conditions => ready_impl_display
+
+---
+description: "Implement suggestions after display"
+---
+r_ready_suggestions: task_impl_suggestions, completed_impl_display => ready_impl_suggestions
+
+---
+description: "Integrate into cmd-why-not after all impl done"
+---
+r_ready_integrate: task_integrate_cmd, completed_impl_suggestions => ready_integrate_cmd
+
+---
+description: "Test after integration"
+---
+r_ready_test: task_test_manual, completed_integrate_cmd => ready_test_manual
+
+# === ASSIGNMENTS ===
+
+---
+description: "Claude handles all tasks"
+---
+r_assign_analyze: ready_analyze_current, agent_claude_available => assignTo_analyze_current_claude
+r_assign_design: ready_design_structure, agent_claude_available => assignTo_design_structure_claude
+r_assign_helpers: ready_impl_helpers, agent_claude_available => assignTo_impl_helpers_claude
+r_assign_conditions: ready_impl_conditions, agent_claude_available => assignTo_impl_conditions_claude
+r_assign_display: ready_impl_display, agent_claude_available => assignTo_impl_display_claude
+r_assign_suggestions: ready_impl_suggestions, agent_claude_available => assignTo_impl_suggestions_claude
+r_assign_integrate: ready_integrate_cmd, agent_claude_available => assignTo_integrate_cmd_claude
+r_assign_test: ready_test_manual, agent_claude_available => assignTo_test_manual_claude
+
+f_claimed_analyze_current: >> claimed_analyze_current
+
+f_completed_analyze_current: >> completed_analyze_current
+
+f_claimed_design_structure: >> claimed_design_structure
+
+f_completed_design_structure: >> completed_design_structure
+
+f_claimed_impl_helpers: >> claimed_impl_helpers
+
+f_completed_impl_helpers: >> completed_impl_helpers
+
+f_completed_impl_conditions: >> completed_impl_conditions
+
+f_completed_impl_display: >> completed_impl_display
+
+f_completed_impl_suggestions: >> completed_impl_suggestions
+
+f_completed_integrate_cmd: >> completed_integrate_cmd
+
+f_claimed_test_manual: >> claimed_test_manual
+
+f_completed_test_manual: >> completed_test_manual
