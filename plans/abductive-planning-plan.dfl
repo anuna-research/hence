@@ -303,3 +303,83 @@ description: "Hence depends on spindle-racket defeater API being complete"
 dc:external: "spindle-racket/plans/defeater-analysis-plan.dfl"
 ---
 r_spindle_ready: completed_defeater_analysis_api => completed_spindle_defeater_api
+
+---
+timestamp: "2026-01-17T11:00:00Z"
+---
+f_completed_spindle_defeater_api: >> completed_spindle_defeater_api
+
+---
+timestamp: "2026-01-17T11:01:00Z"
+---
+f_completed_import_defeater_api: >> completed_import_defeater_api
+
+---
+timestamp: "2026-01-17T11:02:00Z"
+---
+f_completed_test_import: >> completed_test_import
+
+---
+timestamp: "2026-01-17T11:03:00Z"
+---
+f_completed_phase1_tests: >> completed_phase1_tests
+
+---
+timestamp: "2026-01-17T11:04:00Z"
+---
+f_completed_collect_defeaters_per_path: >> completed_collect_defeaters_per_path
+
+---
+timestamp: "2026-01-17T11:05:00Z"
+---
+f_completed_format_defeater_output: >> completed_format_defeater_output
+
+---
+timestamp: "2026-01-17T11:06:00Z"
+---
+f_completed_phase2_tests: >> completed_phase2_tests
+
+---
+timestamp: "2026-01-17T11:07:00Z"
+---
+f_completed_trace_rules_per_path: >> completed_trace_rules_per_path
+
+---
+timestamp: "2026-01-17T11:08:00Z"
+---
+f_completed_format_via_rules: >> completed_format_via_rules
+
+---
+timestamp: "2026-01-17T11:09:00Z"
+---
+f_completed_phase3_tests: >> completed_phase3_tests
+
+---
+timestamp: "2026-01-17T11:10:00Z"
+---
+f_completed_fetch_rule_annotations: >> completed_fetch_rule_annotations
+
+---
+timestamp: "2026-01-17T11:11:00Z"
+---
+f_completed_format_verbose_output: >> completed_format_verbose_output
+
+---
+timestamp: "2026-01-17T11:12:00Z"
+---
+f_completed_add_v_flag: >> completed_add_v_flag
+
+---
+timestamp: "2026-01-17T11:13:00Z"
+---
+f_completed_phase4_tests: >> completed_phase4_tests
+
+---
+timestamp: "2026-01-17T11:20:00Z"
+---
+f_completed_add_assume_flag: >> completed_add_assume_flag
+
+---
+timestamp: "2026-01-17T11:21:00Z"
+---
+f_completed_phase5_tests: >> completed_phase5_tests
