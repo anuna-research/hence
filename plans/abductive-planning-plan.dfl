@@ -383,3 +383,8 @@ f_completed_add_assume_flag: >> completed_add_assume_flag
 timestamp: "2026-01-17T11:21:00Z"
 ---
 f_completed_phase5_tests: >> completed_phase5_tests
+
+---
+timestamp: "2026-01-17T12:00:00Z"
+---
+f_completed_compute_common_facts: >> completed_compute_common_facts
