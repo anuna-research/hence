@@ -28,6 +28,24 @@
 ;; Version (synced by release.sh from info.rkt)
 (define hence-version "0.1.5")
 
+;; Get git describe version, falling back to hence-version
+(define (get-git-version)
+  (with-handlers ([exn:fail? (lambda (_) hence-version)])
+    (define-values (proc stdout stdin stderr)
+      (subprocess #f #f #f (find-executable-path "git") "describe" "--tags" "--always"))
+    (subprocess-wait proc)
+    (if (zero? (subprocess-status proc))
+        (string-trim (port->string stdout))
+        hence-version)))
+
+;; Display full version information
+(define (show-version)
+  (displayln (format "hence ~a" (get-git-version)))
+  (displayln "CLI for multi-agent LLM coordination using defeasible logic")
+  (displayln "Copyright (c) 2026 Anuna Research")
+  (displayln "License: AGPL-3.0-or-later")
+  (displayln "https://codeberg.org/anuna/hence"))
+
 ;; Export command functions for testing
 (provide cmd-status
          cmd-next
@@ -2576,9 +2594,9 @@ END
     [(list "help") (show-help)]
     [(list "--help") (show-help)]
     [(list "-h") (show-help)]
-    [(list "version") (displayln hence-version)]
-    [(list "--version") (displayln hence-version)]
-    [(list "-v") (displayln hence-version)]
+    [(list "version") (show-version)]
+    [(list "--version") (show-version)]
+    [(list "-v") (show-version)]
     [(list "next" file "--agent" agent) (cmd-next-agent file agent)]
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
     [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]
