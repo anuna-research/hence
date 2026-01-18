@@ -26,7 +26,7 @@
          spindle/mining)
 
 ;; Version (synced by release.sh from info.rkt)
-(define hence-version "0.1.5")
+(define hence-version "0.1.6")
 
 ;; Get git describe version, falling back to hence-version
 (define (get-git-version)
