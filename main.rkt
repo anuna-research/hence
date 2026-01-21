@@ -536,7 +536,7 @@
              (unless (set-empty? sources)
                (printf "      Sources: ~a~n" (string-join
                                               (for/list ([s (set->list sources)])
-                                                (format "~a" s))
+                                                (tsource:source->string s))
                                               ", ")))
              (unless (hash-empty? thresh)
                (printf "      Thresholds: ~a~n"
@@ -2183,6 +2183,93 @@
   (printf "Tasks: ~a backlog, ~a ready, ~a in-progress, ~a blocked, ~a done~n"
           (length backlog) (length ready) (length in-progress) (length blocked) (length done)))
 
+(define (cmd-board-tree file)
+  "Show dependency tree view of tasks"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  ;; Build status lookup
+  (define status-map (make-hash))
+  (for ([task done]) (hash-set! status-map task 'done))
+  (for ([task blocked]) (hash-set! status-map task 'blocked))
+  (for ([pair in-progress])
+    (hash-set! status-map (car pair) (cons 'in-progress (cdr pair))))
+  (for ([pair ready])
+    (hash-set! status-map (car pair) (cons 'ready (cdr pair))))
+  (for ([task backlog]) (hash-set! status-map task 'backlog))
+
+  ;; Get dependencies: task -> list of tasks it depends on
+  (define deps (extract-task-dependencies theory))
+
+  ;; Build inverse: task -> list of tasks that depend on it
+  (define dependents (make-hash))
+  (for ([(task dep-list) deps])
+    (for ([dep dep-list])
+      (hash-update! dependents dep (λ (lst) (cons task lst)) '())))
+
+  ;; All tasks
+  (define all-tasks (extract-all-tasks conclusions))
+
+  ;; Root tasks: tasks with no dependencies (or only completed dependencies)
+  (define root-tasks
+    (filter (λ (task)
+              (define task-deps (hash-ref deps task '()))
+              (or (null? task-deps)
+                  (andmap (λ (d) (eq? (hash-ref status-map d #f) 'done)) task-deps)))
+            all-tasks))
+
+  ;; Format status indicator
+  (define (format-status task)
+    (define st (hash-ref status-map task 'backlog))
+    (cond
+      [(eq? st 'done) "✓"]
+      [(eq? st 'blocked) "✗"]
+      [(and (pair? st) (eq? (car st) 'in-progress))
+       (if (cdr st) (format "▶ @~a" (cdr st)) "▶")]
+      [(and (pair? st) (eq? (car st) 'ready))
+       (if (cdr st) (format "● @~a" (cdr st)) "●")]
+      [else "○"]))
+
+  ;; Print tree recursively
+  (define printed (make-hash))
+  (define (print-tree task prefix is-last depth)
+    (define branch (if is-last "└── " "├── "))
+    (define status (format-status task))
+    (cond
+      [(hash-ref printed task #f)
+       ;; Already printed - show reference
+       (printf "~a~a~a ~a (→ see above)~n" prefix branch status task)]
+      [(>= depth 10)
+       (printf "~a~a... (max depth)~n" prefix branch)]
+      [else
+       (hash-set! printed task #t)
+       (printf "~a~a~a ~a~n" prefix branch status task)
+       ;; Get children (tasks that depend on this one)
+       (define children (hash-ref dependents task '()))
+       (define child-prefix (string-append prefix (if is-last "    " "│   ")))
+       (for ([child children]
+             [i (in-naturals)])
+         (print-tree child child-prefix (= i (sub1 (length children))) (add1 depth)))]))
+
+  ;; Print legend
+  (displayln "Legend: ✓ done  ● ready  ▶ in-progress  ✗ blocked  ○ backlog")
+  (newline)
+
+  ;; Print each root task and its dependents
+  (for ([task root-tasks]
+        [i (in-naturals)])
+    (define status (format-status task))
+    (printf "~a ~a~n" status task)
+    (define children (hash-ref dependents task '()))
+    (for ([child children]
+          [j (in-naturals)])
+      (print-tree child "" (= j (sub1 (length children))) 1)))
+
+  ;; Summary
+  (newline)
+  (printf "Tasks: ~a backlog, ~a ready, ~a in-progress, ~a blocked, ~a done~n"
+          (length backlog) (length ready) (length in-progress) (length blocked) (length done)))
+
 (define (display-board-details theory conclusions backlog ready in-progress blocked done)
   "Display verbose details below the board"
   (define block-reasons (extract-block-reasons theory))
@@ -3617,6 +3704,8 @@ HELP
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
     [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]
     [(list "assign" file "--agent" agent "--json") (cmd-assign-agent-json file agent)]
+    [(list "board" file "--tree") (cmd-board-tree file)]
+    [(list "board" file "-t") (cmd-board-tree file)]
     [(list "board" file "--verbose") (cmd-board-verbose file)]
     [(list "board" file "-v") (cmd-board-verbose file)]
     [(list "board" file "--agent" agent) (cmd-board-agent file agent)]
