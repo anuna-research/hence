@@ -8,7 +8,7 @@ A CLI tool for multi-agent LLM plan coordination using defeasible logic.
 curl -f https://files.anuna.io/hence/latest/install.sh | bash
 ```
 
-LLM agents generate plans in DFL format. This tool reasons about next steps, assignments, and completion. Multiple agents query the same plan and accumulate facts as work progresses.
+LLM agents generate plans in Spindle Lisp (SPL) format. This tool reasons about next steps, assignments, and completion. Multiple agents query the same plan and accumulate facts as work progresses.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ LLM agents generate plans in DFL format. This tool reasons about next steps, ass
          │    │
          ▼    ▼
 ┌────────────────────────────────────────────────┐
-│                   plan.dfl                     │
+│                   plan.spl                     │
 │              (append-only log)                 │
 │                                                │
 │  facts ── rules ── defeaters ── discoveries    │
@@ -68,59 +68,59 @@ make install
 
 ```bash
 # What should happen next?
-hence next plan.dfl
+hence next plan.spl
 
 # Filter by agent (show only their assignments)
-hence next plan.dfl --agent coder
+hence next plan.spl --agent coder
 
 # JSON output for programmatic use
-hence next plan.dfl --json
+hence next plan.spl --json
 
 # Who should handle what?
-hence assign plan.dfl
+hence assign plan.spl
 
 # Mark task complete (adds fact, re-reasons)
-hence complete plan.dfl models
+hence complete plan.spl models
 
 # Claim a task (mark in-progress, prevents other agents from taking it)
-hence claim plan.dfl auth
+hence claim plan.spl auth
 
 # Block a task (adds defeater rule to prevent assignment)
-hence block plan.dfl auth "waiting for API keys"
+hence block plan.spl auth "waiting for API keys"
 
 # Unblock a task (removes block fact and defeater rule)
-hence unblock plan.dfl auth
+hence unblock plan.spl auth
 
 # Assert a discovery (fact, rule, defeater, or superiority)
-hence assert plan.dfl 'f1: >> discovered_issue' --agent coder
-hence assert plan.dfl 'r1: found_bug => needs_fix' --agent coder
+hence assert plan.spl '(given discovered-issue)' --agent coder
+hence assert plan.spl '(normally r1 found-bug needs-fix)' --agent coder
 
 # Why was this concluded?
-hence explain plan.dfl ready_crud
+hence explain plan.spl ready-crud
 
 # Why was this NOT concluded?
-hence why-not plan.dfl ready_tests
+hence why-not plan.spl ready-tests
 
 # What facts are needed? (abductive reasoning)
-hence require plan.dfl ready_tests
+hence require plan.spl ready-tests
 
 # Show defeaters and rule annotations
-hence require plan.dfl ready_tests -v
+hence require plan.spl ready-tests -v
 
-# Filter out known facts
-hence require plan.dfl ready_tests --assume completed_auth
+# Assume facts when reasoning backwards (abductive)
+hence require plan.spl ready-tests --assume completed-auth
 
 # JSON output for LLM consumption
-hence require plan.dfl ready_tests --format json
+hence require plan.spl ready-tests --format json
 
 # Show all conclusions
-hence status plan.dfl
+hence status plan.spl
 
 # Kanban board view
-hence board plan.dfl
+hence board plan.spl
 
 # Verbose board with dependencies and block reasons
-hence board plan.dfl --verbose
+hence board plan.spl --verbose
 
 # Spindle Lisp format reference for LLMs (default)
 hence llm
@@ -153,6 +153,7 @@ hence llm dfl
 | `hence explain <file> <literal>` | Show derivation chain with semantic annotations |
 | `hence why-not <file> <literal>` | Explain why not concluded (DL(∂) proof condition analysis) |
 | `hence require <file> <literal> [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
+| `hence what-if <file> <facts...> [--json]` | Hypothetical reasoning - show new conclusions if facts were added |
 | `hence trace <file>` | Full reasoning trace with all derivations |
 
 #### Abductive Planning Details
@@ -169,7 +170,7 @@ The `require` command performs abductive reasoning to find what facts would make
 | Flag | Description |
 |------|-------------|
 | `-v`, `--verbose` | Show rule annotations (description, source, etc.) |
-| `--assume FACTS` | Filter out known facts (comma-separated or repeated) |
+| `--assume FACTS` | Assume facts when reasoning backwards (comma-separated or repeated) |
 | `--format json` | Output as JSON for LLM consumption |
 
 **JSON output structure:**
@@ -188,6 +189,39 @@ The `require` command performs abductive reasoning to find what facts would make
 }
 ```
 
+#### Hypothetical Reasoning (What-If)
+
+The `what-if` command performs hypothetical reasoning - showing what new conclusions would become derivable if specified facts were added:
+
+```bash
+# What if we completed models?
+hence what-if plan.spl completed-models
+
+# What if we completed multiple tasks?
+hence what-if plan.spl completed-models completed-auth
+
+# JSON output for programmatic use
+hence what-if plan.spl completed-models --json
+```
+
+**Example output:**
+```
+═══════════════════════════════════════════════════════════════
+What-If Analysis
+═══════════════════════════════════════════════════════════════
+
+Hypothetical facts:
+  + completed-models
+
+───────────────────────────────────────────────────────────────
+NEW conclusions (would become derivable):
+  +d ready-crud
+  +d assign-crud-coder
+
+───────────────────────────────────────────────────────────────
+Summary: 8 original conclusions → 10 total conclusions (2 new)
+```
+
 ### Process Mining
 
 | Command | Description |
@@ -204,86 +238,138 @@ The `require` command performs abductive reasoning to find what facts would make
 | `hence llm spl` | Spindle Lisp format reference |
 | `hence llm dfl` | DFL format reference |
 
-## Plan Format (DFL)
+## Plan Format (Spindle Lisp)
 
-LLM agents generate plans in Defeasible Logic Format. Spindle uses propositional logic, so literals are simple atoms (not predicates with arguments).
+LLM agents generate plans in Spindle Lisp (SPL) format. SPL supports both propositional atoms and first-order predicates with Datalog-style variable grounding.
 
-```dfl
-# Facts: current state
-f1: >> task_models
-f2: >> task_auth
-f3: >> agent_coder_available
-f4: >> agent_security_available
-f5: >> security_related_auth
-f6: >> no_deps_models
+```lisp
+;; Facts: current state
+(given task-models)
+(given task-auth)
+(given agent-coder-available)
+(given agent-security-available)
+(given security-related-auth)
+(given no-deps-models)
 
-# Strict rules: invariants (cannot be defeated)
-r1: goal, requires_security -> needs_review
+;; Strict rules: invariants (cannot be defeated)
+(always r1 (and goal requires-security) needs-review)
 
-# Defeasible rules: defaults (can be overridden)
-r10: task_models, agent_coder_available => assignTo_models_coder
-r11: task_auth, agent_coder_available => assignTo_auth_coder
-r12: task_auth, security_related_auth, agent_security_available => assignTo_auth_security
+;; Defeasible rules: defaults (can be overridden)
+(normally r10 (and task-models agent-coder-available) assign-models-coder)
+(normally r11 (and task-auth agent-coder-available) assign-auth-coder)
+(normally r12 (and task-auth security-related-auth agent-security-available) assign-auth-security)
 
-# Task readiness (based on dependencies)
-r20: task_models, no_deps_models => ready_models
-r21: task_crud, completed_models => ready_crud
+;; Task readiness (based on dependencies)
+(normally r20 (and task-models no-deps-models) ready-models)
+(normally r21 (and task-crud completed-models) ready-crud)
 
-# Superiority: conflict resolution
-r12 > r11   # security beats coder for auth task
+;; Superiority: conflict resolution
+(prefer r12 r11)  ; security beats coder for auth task
 ```
 
-## DFL Constructs
+## SPL Constructs
 
 | Construct | Syntax | Meaning |
 |-----------|--------|---------|
-| Fact | `f1: >> literal` | Asserts something is true |
-| Strict rule | `r1: A, B -> C` | If A and B, then C (cannot be defeated) |
-| Defeasible rule | `r1: A, B => C` | If A and B, then typically C (can be overridden) |
-| Defeater | `d1: A ~> ¬C` | If A, then block conclusion C |
-| Superiority | `r2 > r1` | Rule r2 wins over r1 in conflicts |
-| Negation | `¬literal` | Negated literal |
+| Fact | `(given literal)` | Asserts something is true |
+| Relational fact | `(given (pred arg1 arg2))` | Asserts a relation |
+| Strict rule | `(always r1 (and A B) C)` | If A and B, then C (cannot be defeated) |
+| Defeasible rule | `(normally r1 (and A B) C)` | If A and B, then typically C (can be overridden) |
+| Defeater | `(except d1 A (not C))` | If A, then block conclusion C |
+| Superiority | `(prefer r2 r1)` | Rule r2 wins over r1 in conflicts |
+| Negation | `(not literal)` | Negated literal |
+| Variable | `?x`, `?y` | Datalog-style variables (automatically grounded) |
 
-## Semantic Annotations
+### First-Order Variables
 
-Annotate rules with metadata for explainability:
+SPL supports variables with automatic Datalog-style grounding:
 
-```dfl
----
-description: "Security-sensitive tasks require security agent"
-dc:source: "policy/security-guidelines.md"
-confidence: 0.95
-justification: "Per security policy section 3.2"
----
-r20: ready_auth, security_sensitive, agent_security => assignTo_auth_security
+```lisp
+;; Relational facts
+(given (parent alice bob))
+(given (parent bob charlie))
+
+;; Rule with variables - automatically grounded
+(normally r1 (parent ?x ?y) (ancestor ?x ?y))
+(normally r2 (and (parent ?x ?y) (ancestor ?y ?z)) (ancestor ?x ?z))
 ```
 
-Annotations appear in `hence explain` output.
+### Claims with Attribution
+
+Track who asserted what and when:
+
+```lisp
+(claims agent:security
+  :at "2026-01-21T09:00:00Z"
+  :note "Security scan results"
+
+  (given scan-complete)
+  (given no-critical-vulns)
+  (normally sec1 scan-complete scanned))
+```
+
+### Metadata
+
+Annotate rules for explainability:
+
+```lisp
+(meta r20
+  (description "Security-sensitive tasks require security agent")
+  (source "policy/security-guidelines.md")
+  (confidence 0.95))
+(normally r20 (and ready-auth security-sensitive agent-security) assign-auth-security)
+```
+
+Metadata appears in `hence explain` output.
 
 ## Modular Plans
 
 Import conclusions from other files:
 
-```dfl
-@import "./agents.dfl" .
-@import "./common.dfl" as common .
+```lisp
+(import "./agents.spl")
+(import "./common.spl")
 ```
 
 This allows splitting plans into reusable modules (e.g., agent definitions, common rules).
 
+## DFL Format (Alternative)
+
+DFL (Defeasible Logic Format) is also supported for simpler propositional plans:
+
+```dfl
+# Facts
+f1: >> task_models
+f2: >> agent_coder_available
+
+# Strict rule
+r1: goal, requires_security -> needs_review
+
+# Defeasible rule
+r10: task_models, agent_coder_available => assignTo_models_coder
+
+# Defeater
+d1: blocked_deploy ~> ¬ready_deploy
+
+# Superiority
+r12 > r11
+```
+
+Run `hence llm dfl` for full DFL format reference.
+
 ## Discoveries
 
-Agents can assert discoveries during execution using `hence assert`. Discoveries support the full DFL power: facts, rules, defeaters, and superiority relations.
+Agents can assert discoveries during execution using `hence assert`. Discoveries support full SPL power: facts, rules, defeaters, and superiority relations.
 
 ```bash
 # Assert a fact
-hence assert plan.dfl 'f1: >> discovered_api_deprecated' --agent coder
+hence assert plan.spl '(given discovered-api-deprecated)' --agent coder
 
 # Assert a rule that reacts to discoveries
-hence assert plan.dfl 'r1: discovered_issue => needs_review' --agent coder
+hence assert plan.spl '(normally r1 discovered-issue needs-review)' --agent coder
 
 # Assert a defeater to block a task
-hence assert plan.dfl 'd1: found_vulnerability ~> ¬ready_deploy' --agent security
+hence assert plan.spl '(except d1 found-vulnerability (not ready-deploy))' --agent security
 ```
 
 ### Naming Conventions
@@ -292,39 +378,38 @@ Use prefixes for discoverability and cross-agent coordination:
 
 | Prefix | Purpose | Example |
 |--------|---------|---------|
-| `discovered_` | Findings during execution | `discovered_api_deprecated` |
-| `decided_` | Design decisions made | `decided_use_redis` |
-| `blocked_by_` | Blockers identified | `blocked_by_missing_creds` |
-| `requires_` | Prerequisites found | `requires_api_key` |
-| `verified_` | Validations passed | `verified_auth_works` |
-| `failed_` | Failures observed | `failed_integration_test` |
+| `discovered-` | Findings during execution | `discovered-api-deprecated` |
+| `decided-` | Design decisions made | `decided-use-redis` |
+| `blocked-by-` | Blockers identified | `blocked-by-missing-credentials` |
+| `requires-` | Prerequisites found | `requires-api-key` |
+| `verified-` | Validations passed | `verified-authentication-works` |
+| `failed-` | Failures observed | `failed-integration-test` |
 
 ### Blocker/Unblocker Pattern
 
-Facts (`>>`) cannot be defeated. To create blockers that can be unblocked, use an intermediate derived literal:
+Facts (`given`) cannot be defeated. To create blockers that can be unblocked, use an intermediate derived literal:
 
-```dfl
-# Use intermediate literal that CAN be defeated
-r_has_vuln: discovered_vulnerability => has_active_vulnerability
-d_block: has_active_vulnerability ~> ¬ready_deploy
-d_unblock: verified_fix ~> ¬has_active_vulnerability
+```lisp
+;; Use intermediate literal that CAN be defeated
+(normally r-has-vulnerability discovered-vulnerability has-active-vulnerability)
+(except d-block has-active-vulnerability (not ready-deploy))
+(except d-unblock verified-fix (not has-active-vulnerability))
 ```
 
 This preserves the discovery as an audit trail while allowing its effect to be defeated.
 
 ### Timestamps
 
-All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automatically add ISO8601 timestamps to appended facts. This enables:
+All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automatically add ISO8601 timestamps via claims blocks. This enables:
 
 - **Process mining**: Extract temporal patterns from execution history
 - **Audit trails**: Track when each discovery was made
 - **Ordering**: Ensure events sort correctly for analysis
 
-```dfl
----
-timestamp: "2026-01-17T14:30:00Z"
----
-f_completed_auth: >> completed_auth
+```lisp
+(claims system
+  :at "2026-01-17T14:30:00Z"
+  (given completed-auth))
 ```
 
 ### Concurrency Safety
@@ -355,10 +440,10 @@ Convert completed plans into a structured event log:
 
 ```bash
 # Extract events from multiple plan files
-hence extract-log plans/*.dfl --format json > events.json
+hence extract-log plans/*.spl --format json > events.json
 
 # View summary
-hence extract-log plans/*.dfl --format summary
+hence extract-log plans/*.spl --format summary
 # Event Log Summary
 # =================
 # Cases: 3
@@ -376,14 +461,14 @@ Mine defeasible rules from execution traces:
 
 ```bash
 # Output learned rules as DFL
-hence learn plans/*.dfl --format dfl
+hence learn plans/*.spl --format dfl
 # ---
 # description: "Learned from 3 traces (support: 3, confidence: 1.00)"
 # ---
 # r_learned_1: completed_models => ready_crud
 
 # View mining summary
-hence learn plans/*.dfl --format summary
+hence learn plans/*.spl --format summary
 # Mining Results
 # ==============
 # Traces: 3
@@ -397,7 +482,7 @@ hence learn plans/*.dfl --format summary
 Compare learned patterns against your plan template:
 
 ```bash
-hence validate-rules plans/*.dfl --against template.dfl
+hence validate-rules plans/*.spl --against template.spl
 # Validation Report
 # =================
 # Traces analyzed: 3
@@ -429,7 +514,7 @@ This helps identify:
 ## Example Session
 
 ```bash
-$ hence board examples/api-project.dfl -v
+$ hence board examples/api-project.spl -v
 ┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐
 │  BACKLOG     │   READY      │ IN PROGRESS  │  BLOCKED     │    DONE      │
 ├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤
@@ -449,31 +534,31 @@ ASSIGNMENTS:
   models → coder
   auth → security
 
-$ hence next examples/api-project.dfl
+$ hence next examples/api-project.spl
 Next actions:
-  1. assignTo_models_coder
-  2. assignTo_auth_security
+  1. assign-models-coder
+  2. assign-auth-security
 
-$ hence complete examples/api-project.dfl models
-Added: f_completed_models: >> completed_models
-
-Next actions:
-  1. assignTo_crud_coder
-  2. assignTo_auth_security
-
-$ hence block examples/api-project.dfl crud "waiting for DB schema"
-Added: f_blocked_crud: >> blocked_crud
-Added: d_blocked_crud: blocked_crud ~> ¬ready_crud (reason: waiting for DB schema)
+$ hence complete examples/api-project.spl models
+Added: (given completed-models)
 
 Next actions:
-  1. assignTo_auth_security
+  1. assign-crud-coder
+  2. assign-auth-security
 
-$ hence why-not examples/api-project.dfl ready_crud
+$ hence block examples/api-project.spl crud "waiting for DB schema"
+Added: (given blocked-crud)
+Added: (except d-blocked-crud blocked-crud (not ready-crud))  ; reason: waiting for DB schema
+
+Next actions:
+  1. assign-auth-security
+
+$ hence why-not examples/api-project.spl ready-crud
 ═══════════════════════════════════════════════════════════════
-Why not: ready_crud
+Why not: ready-crud
 ═══════════════════════════════════════════════════════════════
 
-To prove +∂ ready_crud, these conditions must hold:
+To prove +∂ ready-crud, these conditions must hold:
 
 (1) Definitely provable (+Δ): ✗
     Not definitely provable
@@ -481,16 +566,16 @@ To prove +∂ ready_crud, these conditions must hold:
   → Checking defeasible proof path...
 
 (2) Negation not definitely provable (-Δ ¬q): ✓
-    No strict rule derives ¬ready_crud
+    No strict rule derives ¬ready-crud
 
 (3) Applicable rule exists: ✓
     Rule r42 is applicable
 
 (4) All competing rules defeated: ✗
-    Undefeated competitor: d_blocked_crud
+    Undefeated competitor: d-blocked-crud
 
-    Competing rules for ¬ready_crud:
-      ✗ d_blocked_crud: blocked_crud ~> ¬ready_crud
+    Competing rules for ¬ready-crud:
+      ✗ d-blocked-crud: blocked-crud ~> ¬ready-crud
         Status: APPLICABLE and NOT DEFEATED
         Description: Task crud is blocked
         Justification: waiting for DB schema
@@ -500,54 +585,54 @@ To prove +∂ ready_crud, these conditions must hold:
 A defeater is blocking this conclusion.
 
 ═══ SUGGESTIONS ═══
-  1. Add superiority: r42 > d_blocked_crud
+  1. Add superiority: r42 > d-blocked-crud
   2. Defeat the competing rule's prerequisites
 
-$ hence unblock examples/api-project.dfl crud
-Removed: f_blocked_crud: >> blocked_crud
-Removed: d_blocked_crud: blocked_crud ~> ¬ready_crud
+$ hence unblock examples/api-project.spl crud
+Removed: (given blocked-crud)
+Removed: (except d-blocked-crud blocked-crud (not ready-crud))
 
 Next actions:
-  1. assignTo_crud_coder
-  2. assignTo_auth_security
+  1. assign-crud-coder
+  2. assign-auth-security
 
-$ hence require examples/api-project.dfl ready_tests
+$ hence require examples/api-project.spl ready-tests
 ═══════════════════════════════════════════════════════════════
-Requirements for: ready_tests
+Requirements for: ready-tests
 ═══════════════════════════════════════════════════════════════
 
-To make ready_tests provable:
+To make ready-tests provable:
 
-  Path 1 (2 facts):
-       >> completed_crud
-       >> completed_auth
+  Path 1 (2 facts needed):
+       (given completed-crud)
+       (given completed-auth)
      Via rules: r43
 
-$ hence require examples/api-project.dfl ready_tests --assume completed_auth
+$ hence require examples/api-project.spl ready-tests --assume completed-auth
 ═══════════════════════════════════════════════════════════════
-Requirements for: ready_tests
-Assuming: completed_auth
+Requirements for: ready-tests
+Assuming (already true): completed-auth
 ═══════════════════════════════════════════════════════════════
 
-To make ready_tests provable:
+To make ready-tests provable:
 
-  Path 1 (1 fact):
-       >> completed_crud
+  Path 1 (1 fact needed):
+       (given completed-crud)
      Via rules: r43
 
-$ hence extract-log plans/sprint-*.dfl --format summary
+$ hence extract-log plans/sprint-*.spl --format summary
 Event Log Summary
 =================
 Cases: 3
 Total events: 24
 
-Case: sprint-1.dfl (8 events)
+Case: sprint-1.spl (8 events)
   2026-01-15T09:00:00Z: completed {task: models}
   2026-01-15T10:30:00Z: completed {task: auth}
   2026-01-15T14:00:00Z: completed {task: crud}
   ...
 
-$ hence learn plans/sprint-*.dfl --format summary
+$ hence learn plans/sprint-*.spl --format summary
 Mining Results
 ==============
 Traces: 3
@@ -556,8 +641,8 @@ Conflicts detected: 0
 Choice points: 1
 
 Learned Rules:
-  completed_models => ready_crud (support: 3, confidence: 1.00)
-  completed_crud, completed_auth => ready_tests (support: 3, confidence: 1.00)
+  (normally _ completed-models ready-crud) (support: 3, confidence: 1.00)
+  (normally _ (and completed-crud completed-auth) ready-tests) (support: 3, confidence: 1.00)
 ```
 
 ## For LLM Agents
@@ -567,7 +652,7 @@ When generating a plan:
 1. Start with facts describing the goal and context
 2. Add facts for available agents
 3. Decompose into task facts
-4. Mark tasks with no dependencies using `no_deps_<task>` facts
+4. Mark tasks with no dependencies using `no-deps-<task>` facts
 5. Add strict rules for invariants
 6. Add defeasible rules for assignments (only for ready tasks)
 7. Add defeasible rules for readiness based on completed dependencies
@@ -577,13 +662,13 @@ When working on a plan:
 
 1. Query `hence next <file> --agent <name> --json` to see available work for your agent
 2. Claim work with `hence claim <file> <task>` (prevents other agents from taking it)
-3. Assert discoveries as you work: `hence assert <file> '<dfl>' --agent <name>`
+3. Assert discoveries as you work: `hence assert <file> '<spl>' --agent <name>`
 4. Complete work and run `hence complete <file> <task>`
 5. If blocked, run `hence block <file> <task> <reason>`
 6. To unblock, run `hence unblock <file> <task>`
 7. Re-query to see what's next
 
-Discoveries accumulate in the plan file and are visible to all agents. Use the naming conventions (`discovered_`, `verified_`, `blocked_by_`, etc.) for cross-agent coordination.
+Discoveries accumulate in the plan file and are visible to all agents. Use the naming conventions (`discovered-`, `verified-`, `blocked-by-`, etc.) for cross-agent coordination.
 
 ## License
 
