@@ -103,6 +103,28 @@
     [(member ext '(#".spl" #".SPL")) 'spl]
     [else 'dfl]))  ; Default to DFL for unknown extensions
 
+;; Format-aware naming helpers for lifecycle commands
+;; SPL uses kebab-case (task-auth), DFL uses snake_case (task_auth)
+(define (format-separator fmt)
+  "Get the separator character for the given format"
+  (if (eq? fmt 'spl) "-" "_"))
+
+(define (format-literal prefix task fmt)
+  "Format a literal with appropriate separator for the file format"
+  (format "~a~a~a" prefix (format-separator fmt) task))
+
+(define (strip-task-prefix task-raw fmt)
+  "Strip task prefix (task_ or task-) if present, based on format"
+  (define sep (format-separator fmt))
+  (define prefix (string-append "task" sep))
+  (if (string-prefix? task-raw prefix)
+      (substring task-raw (string-length prefix))
+      ;; Also handle the other format's prefix for user convenience
+      (let ([other-prefix (if (eq? fmt 'spl) "task_" "task-")])
+        (if (string-prefix? task-raw other-prefix)
+            (substring task-raw (string-length other-prefix))
+            task-raw))))
+
 (define (parse-dfl-file path)
   "Load a DFL or SPL plan file and parse it (supports @import, auto-detects format)"
   (unless (file-exists? path)
@@ -220,11 +242,12 @@
 ;; ============================================================================
 
 (define (literal-has-prefix? lit prefix)
-  "Check if literal name starts with prefix (supports both assignTo_ and assignTo( formats)"
+  "Check if literal name starts with prefix (supports snake_case, camelCase, and kebab-case)"
   (define name (literal-name lit))
   (or (string=? name prefix)
       (string-prefix? name (string-append prefix "("))
-      (string-prefix? name (string-append prefix "_"))))
+      (string-prefix? name (string-append prefix "_"))
+      (string-prefix? name (string-append prefix "-"))))
 
 (define (extract-by-prefix conclusions prefix)
   "Extract conclusions with literal names starting with prefix"
@@ -234,8 +257,9 @@
           conclusions))
 
 (define (extract-assignments conclusions)
-  "Extract assignTo conclusions (both assignTo_task_agent and assignTo(task, agent) formats)"
-  (extract-by-prefix conclusions "assignTo"))
+  "Extract assignment conclusions (supports assignTo_, assignTo(, assign_, and assign- formats)"
+  (append (extract-by-prefix conclusions "assignTo")
+          (extract-by-prefix conclusions "assign")))
 
 (define (extract-completed-tasks conclusions)
   "Extract list of completed task names from conclusions"
@@ -283,16 +307,18 @@
     (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "blocked_" prefix
 
 (define (extract-task-from-ready ready-lit)
-  "Extract task name from ready literal (ready_task or ready(task))"
+  "Extract task name from ready literal (ready_task, ready-task, or ready(task))"
   (define name (literal-name ready-lit))
   (cond
     [(string-prefix? name "ready_")
-     (substring name 6)]  ; Remove "ready_" prefix
+     (substring name 6)]  ; Remove "ready_" prefix (DFL)
+    [(string-prefix? name "ready-")
+     (substring name 6)]  ; Remove "ready-" prefix (SPL)
     [(regexp-match #rx"ready\\(([^)]+)\\)" name) => (λ (m) (second m))]
     [else name]))
 
 (define (extract-task-from-assignment assign-lit)
-  "Extract task name from assignment literal (assignTo_task_agent or assignTo(task, agent))"
+  "Extract task name from assignment literal (assignTo_task_agent, assign-task-agent, or assignTo(task, agent))"
   (define name (literal-name assign-lit))
   (cond
     [(string-prefix? name "assignTo_")
@@ -300,6 +326,12 @@
      (define parts (string-split (substring name 9) "_"))
      (if (>= (length parts) 2)
          (string-join (drop-right parts 1) "_")  ; Join all but last part
+         (if (>= (length parts) 1) (first parts) name))]
+    [(string-prefix? name "assign-")
+     ;; Format: assign-task-agent - extract task (all parts except the last, which is agent)
+     (define parts (string-split (substring name 7) "-"))
+     (if (>= (length parts) 2)
+         (string-join (drop-right parts 1) "-")  ; Join all but last part
          (if (>= (length parts) 1) (first parts) name))]
     [(regexp-match #rx"assignTo\\(([^,]+)," name) => (λ (m) (second m))]
     [else name]))
@@ -438,28 +470,35 @@
     (for/list ([r ready])
       (extract-task-from-ready (conclusion-literal r))))
 
-  ;; Get blocked task names
+  ;; Get blocked task names (handles both blocked_ and blocked-)
   (define blocked-tasks
     (for/list ([b blocked])
       (define name (literal-name (conclusion-literal b)))
       (cond
         [(string-prefix? name "blocked_") (substring name 8)]
+        [(string-prefix? name "blocked-") (substring name 8)]
         [(regexp-match #rx"blocked\\(([^)]+)\\)" name) => (λ (m) (second m))]
         [else name])))
 
-  ;; Get completed task names
+  ;; Get completed task names (handles both completed_ and completed-)
   (define completed-tasks
     (for/list ([c conclusions]
                #:when (and (conclusion-positive? c)
-                           (string-prefix? (literal->string (conclusion-literal c)) "completed_")))
-      (substring (literal->string (conclusion-literal c)) 10)))  ; Remove "completed_" prefix
+                           (let ([name (literal->string (conclusion-literal c))])
+                             (or (string-prefix? name "completed_")
+                                 (string-prefix? name "completed-")))))
+      (let ([name (literal->string (conclusion-literal c))])
+        (substring name 10))))  ; Remove "completed_" or "completed-" prefix (both 10 chars)
 
-  ;; Get claimed task names
+  ;; Get claimed task names (handles both claimed_ and claimed-)
   (define claimed-tasks
     (for/list ([c conclusions]
                #:when (and (conclusion-positive? c)
-                           (string-prefix? (literal->string (conclusion-literal c)) "claimed_")))
-      (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "claimed_" prefix
+                           (let ([name (literal->string (conclusion-literal c))])
+                             (or (string-prefix? name "claimed_")
+                                 (string-prefix? name "claimed-")))))
+      (let ([name (literal->string (conclusion-literal c))])
+        (substring name 8))))  ; Remove "claimed_" or "claimed-" prefix (both 8 chars)
 
   ;; Filter assignments: return those for ready tasks, exclude blocked, completed, and claimed
   ;; Then filter out conflicting assignments (keep superior ones)
@@ -660,13 +699,14 @@
 
 (define (cmd-complete file task-raw agent)
   "Add completion fact and re-reason (validates task exists, idempotent)"
-  ;; Strip task_ prefix if provided (task_ is 5 characters)
-  (define task (if (string-prefix? task-raw "task_")
-                   (substring task-raw 5)
-                   task-raw))
+  ;; Detect format first for proper naming convention
+  (define fmt (detect-format file))
+  ;; Strip task prefix if provided (handles both task_ and task-)
+  (define task (strip-task-prefix task-raw fmt))
   (define-values (theory conclusions) (load-and-reason file))
-  (define task-literal (format "task_~a" task))
-  (define completed-literal (format "completed_~a" task))
+  ;; Use format-appropriate literals for lookup
+  (define task-literal (format-literal "task" task fmt))
+  (define completed-literal (format-literal "completed" task fmt))
 
   ;; Check if task_<name> exists in conclusions
   (define task-exists?
@@ -682,6 +722,9 @@
                   (equal? (literal->string (conclusion-literal c)) completed-literal)))
            conclusions))
 
+  ;; Determine task prefix for this format
+  (define task-prefix (string-append "task" (format-separator fmt)))
+
   (cond
     [(not task-exists?)
      ;; Task doesn't exist - show error
@@ -692,7 +735,7 @@
      (let ([seen (mutable-set)])
        (for ([c conclusions]
              #:when (and (conclusion-positive? c)
-                         (string-prefix? (literal->string (conclusion-literal c)) "task_")))
+                         (string-prefix? (literal->string (conclusion-literal c)) task-prefix)))
          (let ([task-name (literal->string (conclusion-literal c))])
            (unless (set-member? seen task-name)
              (set-add! seen task-name)
@@ -757,13 +800,15 @@
 
 (define (cmd-claim file task-raw)
   "Mark task as claimed/in-progress by an agent"
-  ;; Strip task_ prefix if provided (task_ is 5 characters)
-  (define task (if (string-prefix? task-raw "task_")
-                   (substring task-raw 5)
-                   task-raw))
+  ;; Detect format first for proper naming convention
+  (define fmt (detect-format file))
+  ;; Strip task prefix if provided (handles both task_ and task-)
+  (define task (strip-task-prefix task-raw fmt))
   (define-values (theory conclusions) (load-and-reason file))
-  (define task-literal (format "task_~a" task))
-  (define claimed-literal (format "claimed_~a" task))
+  ;; Use format-appropriate literals for lookup
+  (define task-literal (format-literal "task" task fmt))
+  (define claimed-literal (format-literal "claimed" task fmt))
+  (define task-prefix (string-append "task" (format-separator fmt)))
 
   ;; Check if task exists
   (define task-exists?
@@ -788,7 +833,7 @@
      (let ([seen (mutable-set)])
        (for ([c conclusions]
              #:when (and (conclusion-positive? c)
-                         (string-prefix? (literal->string (conclusion-literal c)) "task_")))
+                         (string-prefix? (literal->string (conclusion-literal c)) task-prefix)))
          (let ([task-name (literal->string (conclusion-literal c))])
            (unless (set-member? seen task-name)
              (set-add! seen task-name)
@@ -799,23 +844,31 @@
      (newline)
      (cmd-next file)]
     [else
-     (let* ([fact-id (format "f_claimed_~a" task)]
-            [timestamp (format-iso-timestamp)]
-            [new-fact (format "~n---~ntimestamp: ~s~n---~n~a: >> claimed_~a~n"
-                              timestamp fact-id task)])
+     (let* ([timestamp (format-iso-timestamp)]
+            [new-fact
+             (if (eq? fmt 'spl)
+                 ;; SPL format with claims wrapper
+                 (format "\n(claims agent:system\n  :at ~s\n  (given claimed-~a))\n"
+                         timestamp task)
+                 ;; DFL format - simple fact with YAML header
+                 (format "\n---\ntimestamp: ~s\n---\nf_claimed_~a: >> claimed_~a\n"
+                         timestamp task task))])
        (display-to-file new-fact file #:exists 'append)
-       (printf "Claimed: ~a~n" task)
+       (if (eq? fmt 'spl)
+           (printf "Claimed: ~a (added claimed-~a)~n" task task)
+           (printf "Claimed: ~a (added claimed_~a)~n" task task))
        (newline)
        (cmd-next file))]))
 
 (define (cmd-unblock file task-raw agent)
   "Append unblock fact and defeater to cancel the block (append-only, concurrent-safe)"
-  ;; Strip task_ prefix if provided (task_ is 5 characters)
-  (define task (if (string-prefix? task-raw "task_")
-                   (substring task-raw 5)
-                   task-raw))
-  (define blocked-literal (format "blocked-~a" task))
-  (define unblocked-literal (format "unblocked-~a" task))
+  ;; Detect format first for proper naming convention
+  (define fmt (detect-format file))
+  ;; Strip task prefix if provided (handles both task_ and task-)
+  (define task (strip-task-prefix task-raw fmt))
+  ;; Use format-appropriate literals for lookup
+  (define blocked-literal (format-literal "blocked" task fmt))
+  (define unblocked-literal (format-literal "unblocked" task fmt))
 
   ;; Check current state
   (define-values (theory conclusions) (load-and-reason file))
@@ -840,15 +893,25 @@
      (newline)
      (cmd-next file)]
     [else
-     ;; Append unblock fact and defeater wrapped in claims
+     ;; Append unblock fact and defeater - format depends on file type
      (define timestamp (format-iso-timestamp))
      (define new-content
-       (format "\n(claims agent:~a\n  :at ~s\n  (given unblocked-~a)\n  (except d-cancel-block-~a unblocked-~a (not blocked-~a)))\n"
-               agent timestamp task task task task))
+       (if (eq? fmt 'spl)
+           ;; SPL format with claims wrapper
+           (format "\n(claims agent:~a\n  :at ~s\n  (given unblocked-~a)\n  (except d-cancel-block-~a unblocked-~a (not blocked-~a)))\n"
+                   agent timestamp task task task task)
+           ;; DFL format
+           (format "\n# Unblocked by ~a at ~a\n>> unblocked_~a\nd_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a\n"
+                   agent timestamp task task task task)))
      (display-to-file new-content file #:exists 'append)
-     (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
-     (printf "  (given unblocked-~a)~n" task)
-     (printf "  (except d-cancel-block-~a unblocked-~a (not blocked-~a))~n" task task task)
+     (if (eq? fmt 'spl)
+         (begin
+           (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+           (printf "  (given unblocked-~a)~n" task)
+           (printf "  (except d-cancel-block-~a unblocked-~a (not blocked-~a))~n" task task task))
+         (begin
+           (printf "Added: >> unblocked_~a  (by ~a at ~a)~n" task agent timestamp)
+           (printf "  d_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a~n" task task task)))
      (newline)
      (cmd-next file)]))
 
@@ -2565,6 +2628,14 @@
   "Extract event log from DFL files"
   (define log (dfl-files-to-event-log files))
 
+  ;; Helper to convert hash with string keys to hasheq with symbol keys for JSON
+  (define (hash->jsexpr h)
+    (if (hash? h)
+        (for/hasheq ([(k v) (in-hash h)])
+          (values (if (symbol? k) k (string->symbol k))
+                  (if (hash? v) (hash->jsexpr v) v)))
+        h))
+
   (case fmt
     [("json")
      ;; Output as JSON matching spindle/mining's json->event-log format
@@ -2575,12 +2646,12 @@
                  (for/list ([e (case-events c)])
                    (hasheq 'timestamp (event-timestamp e)
                            'activity (event-activity e)
-                           'bindings (event-bindings e)
-                           'actor (event-actor e)
-                           'annotations (event-annotations e))))))
+                           'bindings (hash->jsexpr (event-bindings e))
+                           'actor (or (event-actor e) 'null)
+                           'annotations (hash->jsexpr (event-annotations e)))))))
      (displayln (jsexpr->string
                  (hasheq 'cases cases-json
-                         'metadata (event-log-metadata log))))]
+                         'metadata (hash->jsexpr (event-log-metadata log)))))]
     [("summary")
      ;; Output summary
      (printf "Event Log Summary~n")

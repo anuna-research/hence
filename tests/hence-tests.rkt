@@ -18,6 +18,7 @@
 (define-runtime-path require-test-plan "fixtures/require-test.dfl")
 (define-runtime-path common-facts-plan "fixtures/common-facts.dfl")
 (define-runtime-path no-common-facts-plan "fixtures/no-common-facts.dfl")
+(define-runtime-path spl-lifecycle-plan "fixtures/spl-lifecycle-test.spl")
 
 ;; Helper to capture stdout
 (define (capture-output thunk)
@@ -30,6 +31,15 @@
 (define (with-temp-plan thunk)
   (define temp-file (make-temporary-file "hence-test-~a.dfl"))
   (copy-file example-plan temp-file #t)
+  (dynamic-wind
+    void
+    (λ () (thunk temp-file))
+    (λ () (delete-file temp-file))))
+
+;; Helper to create temp SPL plan file
+(define (with-temp-spl-plan thunk)
+  (define temp-file (make-temporary-file "hence-test-~a.spl"))
+  (copy-file spl-lifecycle-plan temp-file #t)
   (dynamic-wind
     void
     (λ () (thunk temp-file))
@@ -324,13 +334,99 @@
       (check-true (string-contains? output "Common to all paths: (none)"))))))
 
 ;; =============================================================================
+;; SPL Lifecycle Tests (BUG-003.1 regression)
+;; =============================================================================
+
+(define spl-lifecycle-tests
+  (test-suite
+   "SPL Lifecycle Tests (BUG-003.1 regression)"
+
+   (test-suite
+    "SPL format detection"
+
+    (test-case "SPL files use kebab-case naming"
+      ;; Verify the fixture uses kebab-case
+      (define output (capture-output (λ () (cmd-status (path->string spl-lifecycle-plan)))))
+      (check-true (string-contains? output "task-alpha"))
+      (check-true (string-contains? output "ready-alpha"))
+      (check-false (string-contains? output "task_alpha"))))
+
+   (test-suite
+    "SPL claim command"
+
+    (test-case "claim works with SPL kebab-case naming"
+      (with-temp-spl-plan
+       (λ (temp-file)
+         ;; Claim alpha task
+         (define output (capture-output (λ () (cmd-claim temp-file "alpha"))))
+         (check-true (string-contains? output "Claimed: alpha"))
+         (check-true (string-contains? output "claimed-alpha"))
+
+         ;; Verify the fact was added with kebab-case
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status "claimed-alpha"))
+         (check-false (string-contains? status "claimed_alpha"))))))
+
+   (test-suite
+    "SPL complete command"
+
+    (test-case "complete works with SPL kebab-case naming"
+      (with-temp-spl-plan
+       (λ (temp-file)
+         ;; Complete alpha task
+         (define output (capture-output (λ () (cmd-complete temp-file "alpha" "tester"))))
+         (check-true (string-contains? output "completed-alpha"))
+
+         ;; Verify the fact was added with kebab-case
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status "completed-alpha"))
+         (check-false (string-contains? status "completed_alpha")))))
+
+    (test-case "complete enables dependent tasks in SPL"
+      (with-temp-spl-plan
+       (λ (temp-file)
+         ;; Before: beta is not ready
+         (define before (capture-output (λ () (cmd-status temp-file))))
+         (check-false (string-contains? before "+d ready-beta"))
+
+         ;; Complete alpha
+         (cmd-complete temp-file "alpha" "tester")
+
+         ;; After: beta should be ready
+         (define after (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? after "+d ready-beta")))))
+
+)
+
+   (test-suite
+    "SPL full workflow"
+
+    (test-case "complete tasks in order with SPL"
+      (with-temp-spl-plan
+       (λ (temp-file)
+         ;; Step 1: alpha is ready
+         (define step1 (capture-output (λ () (cmd-next temp-file))))
+         (check-true (string-contains? step1 "assign-alpha-tester"))
+
+         ;; Step 2: complete alpha -> beta becomes ready
+         (cmd-complete temp-file "alpha" "tester")
+         (define step2 (capture-output (λ () (cmd-next temp-file))))
+         (check-true (string-contains? step2 "assign-beta-tester"))
+
+         ;; Step 3: complete beta -> gamma becomes ready
+         (cmd-complete temp-file "beta" "tester")
+         (define step3 (capture-output (λ () (cmd-next temp-file))))
+         (check-true (string-contains? step3 "assign-gamma-tester"))))))))
+
+;; =============================================================================
 ;; Run tests
 ;; =============================================================================
 
 (module+ test
   (run-tests hence-tests)
   (run-tests mining-tests)
-  (run-tests abductive-tests))
+  (run-tests abductive-tests)
+  (run-tests spl-lifecycle-tests))
 
 (module+ main
   (run-tests hence-tests))

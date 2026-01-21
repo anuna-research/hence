@@ -1,0 +1,48 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; Test fixture for SPL lifecycle command regression test (BUG-003.1)
+; Verifies that claim/complete/block/unblock work with kebab-case naming
+
+; Tasks
+(given task-alpha)
+(given task-beta)
+(given task-gamma)
+
+; No dependencies for alpha
+(given no-deps-alpha)
+
+; Beta depends on alpha
+(normally r-beta-deps completed-alpha ready-beta-deps)
+
+; Gamma depends on beta
+(normally r-gamma-deps completed-beta ready-gamma-deps)
+
+; Readiness rules
+(normally r-ready-alpha
+  (and task-alpha no-deps-alpha)
+  ready-alpha)
+
+(normally r-ready-beta
+  (and task-beta ready-beta-deps)
+  ready-beta)
+
+(normally r-ready-gamma
+  (and task-gamma ready-gamma-deps)
+  ready-gamma)
+
+; Agent
+(given agent-tester-available)
+
+; Assignment rules
+(normally r-assign-alpha
+  (and ready-alpha agent-tester-available)
+  assign-alpha-tester)
+
+(normally r-assign-beta
+  (and ready-beta agent-tester-available)
+  assign-beta-tester)
+
+(normally r-assign-gamma
+  (and ready-gamma agent-tester-available)
+  assign-gamma-tester)
