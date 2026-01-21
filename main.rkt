@@ -658,7 +658,7 @@
       (displayln "  (no assignments)")
       (for-each display-conclusion filtered)))
 
-(define (cmd-complete file task-raw)
+(define (cmd-complete file task-raw agent)
   "Add completion fact and re-reason (validates task exists, idempotent)"
   ;; Strip task_ prefix if provided (task_ is 5 characters)
   (define task (if (string-prefix? task-raw "task_")
@@ -704,43 +704,32 @@
      (newline)
      (cmd-next file)]
     [else
-     ;; Task exists, not completed - add completion fact with timestamp
-     (let* ([fact-id (format "f_completed_~a" task)]
-            [timestamp (format-iso-timestamp)]
-            [new-fact (format "~n---~ntimestamp: ~s~n---~n~a: >> completed_~a~n"
-                              timestamp fact-id task)])
-       (display-to-file new-fact file #:exists 'append)
-       (printf "Added: ~a: >> completed_~a~n" fact-id task)
+     ;; Task exists, not completed - add completion fact wrapped in claims
+     (let* ([timestamp (format-iso-timestamp)]
+            [new-content (format "\n(claims agent:~a\n  :at ~s\n  (given completed-~a))\n"
+                                 agent timestamp task)])
+       (display-to-file new-content file #:exists 'append)
+       (printf "Added: (claims agent:~a :at ~s (given completed-~a))~n" agent timestamp task)
        (newline)
        (cmd-next file))]))
 
-(define (cmd-block file task-raw reason)
-  "Add block request fact, rule to derive blocked_, and defeater, then re-reason.
-   Uses rule-derived blocked_ so it can be defeated by unblock."
+(define (cmd-block file task-raw reason agent)
+  "Add block request fact, rule to derive blocked-, and defeater, then re-reason.
+   Uses rule-derived blocked- so it can be defeated by unblock."
   ;; Strip task_ prefix if provided (task_ is 5 characters)
   (define task (if (string-prefix? task-raw "task_")
                    (substring task-raw 5)
                    task-raw))
-  (define request-fact-id (format "f_block_request_~a" task))
-  (define block-rule-id (format "r_make_blocked_~a" task))
-  (define defeater-id (format "d_blocked_~a" task))
   (define timestamp (format-iso-timestamp))
-  ;; Build content: request fact + rule to derive blocked_ + defeater
+  ;; Build content wrapped in claims: request fact + rule to derive blocked- + defeater
   (define new-content
-    (string-append
-     "\n"
-     "---\n"
-     "timestamp: " (~s timestamp) "\n"
-     "description: " (~s (format "Task ~a is blocked" task)) "\n"
-     "justification: " (~s reason) "\n"
-     "---\n"
-     request-fact-id ": >> block_request_" task "\n"
-     block-rule-id ": block_request_" task " => blocked_" task "\n"
-     defeater-id ": blocked_" task " ~> ¬ready_" task "\n"))
+    (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-request-~a)\n  (always r-make-blocked-~a block-request-~a blocked-~a)\n  (except d-blocked-~a blocked-~a (not ready-~a)))\n"
+            agent timestamp reason task task task task task task task))
   (display-to-file new-content file #:exists 'append)
-  (printf "Added: ~a: >> block_request_~a~n" request-fact-id task)
-  (printf "Added: ~a: block_request_~a => blocked_~a~n" block-rule-id task task)
-  (printf "Added: ~a: blocked_~a ~~> ¬ready_~a (reason: ~a)~n" defeater-id task task reason)
+  (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
+  (printf "  (given block-request-~a)~n" task)
+  (printf "  (always r-make-blocked-~a block-request-~a blocked-~a)~n" task task task)
+  (printf "  (except d-blocked-~a blocked-~a (not ready-~a))~n" task task task)
   (newline)
   (cmd-next file))
 
@@ -797,14 +786,14 @@
        (newline)
        (cmd-next file))]))
 
-(define (cmd-unblock file task-raw)
+(define (cmd-unblock file task-raw agent)
   "Append unblock fact and defeater to cancel the block (append-only, concurrent-safe)"
   ;; Strip task_ prefix if provided (task_ is 5 characters)
   (define task (if (string-prefix? task-raw "task_")
                    (substring task-raw 5)
                    task-raw))
-  (define blocked-literal (format "blocked_~a" task))
-  (define unblocked-literal (format "unblocked_~a" task))
+  (define blocked-literal (format "blocked-~a" task))
+  (define unblocked-literal (format "unblocked-~a" task))
 
   ;; Check current state
   (define-values (theory conclusions) (load-and-reason file))
@@ -829,21 +818,15 @@
      (newline)
      (cmd-next file)]
     [else
-     ;; Append unblock fact and defeater (no read-modify-write, concurrent-safe)
-     (define unblock-fact-id (format "f_unblocked_~a" task))
-     (define cancel-defeater-id (format "d_cancel_block_~a" task))
+     ;; Append unblock fact and defeater wrapped in claims
      (define timestamp (format-iso-timestamp))
      (define new-content
-       (string-append
-        "\n"
-        "---\n"
-        "timestamp: " (~s timestamp) "\n"
-        "---\n"
-        unblock-fact-id ": >> unblocked_" task "\n"
-        cancel-defeater-id ": unblocked_" task " ~> ¬blocked_" task "\n"))
+       (format "\n(claims agent:~a\n  :at ~s\n  (given unblocked-~a)\n  (except d-cancel-block-~a unblocked-~a (not blocked-~a)))\n"
+               agent timestamp task task task task))
      (display-to-file new-content file #:exists 'append)
-     (printf "Added: ~a: >> unblocked_~a~n" unblock-fact-id task)
-     (printf "Added: ~a: unblocked_~a ~~> ¬blocked_~a~n" cancel-defeater-id task task)
+     (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+     (printf "  (given unblocked-~a)~n" task)
+     (printf "  (except d-cancel-block-~a unblocked-~a (not blocked-~a))~n" task task task)
      (newline)
      (cmd-next file)]))
 
@@ -862,59 +845,40 @@
           (~a (date-minute d) #:min-width 2 #:pad-string "0")
           (~a (date-second d) #:min-width 2 #:pad-string "0")))
 
-(define (cmd-assert file dfl-content
-                    #:agent [agent #f]
+(define (cmd-assert file spl-content agent
                     #:task [task #f]
                     #:description [description #f]
                     #:justification [justification #f]
                     #:confidence [confidence #f]
                     #:source [source #f])
-  "Assert a discovery (fact, rule, defeater, or superiority) with auto-generated metadata.
-   Validates syntax before appending. Supports full DFL power and annotations."
-  ;; Generate timestamp and unique ID
+  "Assert a discovery (fact, rule, defeater, or superiority) wrapped in claims with metadata.
+   Validates syntax before appending. Supports full SPL power."
+  ;; Generate timestamp
   (define timestamp (format-iso-timestamp))
-  (define assert-id (format "assert_~a" (substring (number->string (random 1000000 9999999)) 0 6)))
 
-  ;; Build annotation block
-  (define annotation-lines
-    (filter values
-            (list (format "@id: :~a" assert-id)
-                  (format "timestamp: ~s" timestamp)
-                  (and agent (format "agent: ~a" agent))
-                  (and task (format "task: ~a" task))
-                  (and description (format "description: ~s" description))
-                  (and justification (format "justification: ~s" justification))
-                  (and confidence (format "confidence: ~a" confidence))
-                  (and source (format "dc:source: ~s" source)))))
+  ;; Build optional metadata attributes
+  (define note-attr (if (or description justification)
+                        (format "\n  :note ~s" (or description justification))
+                        ""))
 
-  (define annotation-block
-    (if (null? annotation-lines)
-        ""
-        (string-append "---\n"
-                       (string-join annotation-lines "\n")
-                       "\n---\n")))
-
-  ;; Build content to append
+  ;; Build content to append wrapped in claims
   (define new-content
-    (string-append "\n"
-                   "# --- DISCOVERY ---\n"
-                   annotation-block
-                   dfl-content
-                   "\n"))
+    (format "\n(claims agent:~a\n  :at ~s~a\n  ~a)\n"
+            agent timestamp note-attr spl-content))
 
   ;; Validate by attempting to parse the combined content
-  (define temp-file (make-temporary-file "hence-validate-~a.dfl"))
+  (define temp-file (make-temporary-file "hence-validate-~a.spl"))
   (define original-content (file->string file))
   (display-to-file (string-append original-content new-content) temp-file #:exists 'replace)
 
   (with-handlers ([exn:fail?
                    (λ (e)
                      (delete-file temp-file)
-                     (displayln "Error: Invalid DFL syntax in discovery.")
+                     (displayln "Error: Invalid SPL syntax in discovery.")
                      (displayln (exn-message e))
                      (newline)
                      (displayln "Your input was:")
-                     (displayln dfl-content)
+                     (displayln spl-content)
                      (exit 1))])
     ;; Try to parse - will throw if invalid
     (load-and-reason temp-file)
@@ -922,8 +886,8 @@
 
     ;; Validation passed - append to actual file
     (display-to-file new-content file #:exists 'append)
-    (printf "Added discovery (~a):~n" assert-id)
-    (displayln dfl-content)
+    (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+    (printf "  ~a~n" spl-content)
     (newline)
 
     ;; Show what conclusions this affected
@@ -933,7 +897,7 @@
       (for/list ([c conclusions]
                  #:when (and (conclusion-positive? c)
                              (let ([lit-str (literal->string (conclusion-literal c))])
-                               (or (string-contains? dfl-content lit-str)
+                               (or (string-contains? spl-content lit-str)
                                    (and (not (conclusion-definite? c))
                                         ;; Show defeasible conclusions that might be new
                                         (not (string-prefix? lit-str "task_"))
@@ -948,8 +912,7 @@
     (newline)
     (cmd-next file)))
 
-(define (cmd-assert-json file dfl-content
-                         #:agent [agent #f]
+(define (cmd-assert-json file spl-content agent
                          #:task [task #f]
                          #:description [description #f]
                          #:justification [justification #f]
@@ -957,34 +920,18 @@
                          #:source [source #f])
   "JSON variant of assert command"
   (define timestamp (format-iso-timestamp))
-  (define assert-id (format "assert_~a" (substring (number->string (random 1000000 9999999)) 0 6)))
 
-  (define annotation-lines
-    (filter values
-            (list (format "@id: :~a" assert-id)
-                  (format "timestamp: ~s" timestamp)
-                  (and agent (format "agent: ~a" agent))
-                  (and task (format "task: ~a" task))
-                  (and description (format "description: ~s" description))
-                  (and justification (format "justification: ~s" justification))
-                  (and confidence (format "confidence: ~a" confidence))
-                  (and source (format "dc:source: ~s" source)))))
+  ;; Build optional metadata attributes
+  (define note-attr (if (or description justification)
+                        (format "\n  :note ~s" (or description justification))
+                        ""))
 
-  (define annotation-block
-    (if (null? annotation-lines)
-        ""
-        (string-append "---\n"
-                       (string-join annotation-lines "\n")
-                       "\n---\n")))
-
+  ;; Build content to append wrapped in claims
   (define new-content
-    (string-append "\n"
-                   "# --- DISCOVERY ---\n"
-                   annotation-block
-                   dfl-content
-                   "\n"))
+    (format "\n(claims agent:~a\n  :at ~s~a\n  ~a)\n"
+            agent timestamp note-attr spl-content))
 
-  (define temp-file (make-temporary-file "hence-validate-~a.dfl"))
+  (define temp-file (make-temporary-file "hence-validate-~a.spl"))
   (define original-content (file->string file))
   (display-to-file (string-append original-content new-content) temp-file #:exists 'replace)
 
@@ -992,19 +939,18 @@
                    (λ (e)
                      (delete-file temp-file)
                      (displayln (jsexpr->string
-                                 (hasheq 'error "Invalid DFL syntax"
+                                 (hasheq 'error "Invalid SPL syntax"
                                          'message (exn-message e)
-                                         'input dfl-content)))
+                                         'input spl-content)))
                      (exit 1))])
     (load-and-reason temp-file)
     (delete-file temp-file)
     (display-to-file new-content file #:exists 'append)
     (displayln (jsexpr->string
-                (hasheq 'assert_id assert-id
-                        'timestamp timestamp
+                (hasheq 'timestamp timestamp
                         'agent agent
                         'task task
-                        'content dfl-content
+                        'content spl-content
                         'status "recorded")))))
 
 (define (display-superiority-warning theory conclusions literal-str)
@@ -3724,17 +3670,15 @@ HELP
     [(list "next" file) (cmd-next file)]
     [(list "status" file) (cmd-status file)]
     [(list "assign" file) (cmd-assign file)]
-    [(list "complete" file task) (cmd-complete file task)]
+    [(list "complete" file task "--agent" agent) (cmd-complete file task agent)]
     [(list "claim" file task) (cmd-claim file task)]
-    [(list "block" file task reason) (cmd-block file task reason)]
-    [(list "unblock" file task) (cmd-unblock file task)]
-    [(list "assert" file dfl "--agent" agent "--task" task) (cmd-assert file dfl #:agent agent #:task task)]
-    [(list "assert" file dfl "--task" task "--agent" agent) (cmd-assert file dfl #:agent agent #:task task)]
-    [(list "assert" file dfl "--agent" agent) (cmd-assert file dfl #:agent agent)]
-    [(list "assert" file dfl "--task" task) (cmd-assert file dfl #:task task)]
-    [(list "assert" file dfl "--json") (cmd-assert-json file dfl)]
-    [(list "assert" file dfl "--agent" agent "--json") (cmd-assert-json file dfl #:agent agent)]
-    [(list "assert" file dfl) (cmd-assert file dfl)]
+    [(list "block" file task reason "--agent" agent) (cmd-block file task reason agent)]
+    [(list "unblock" file task "--agent" agent) (cmd-unblock file task agent)]
+    [(list "assert" file spl "--agent" agent "--task" task) (cmd-assert file spl agent #:task task)]
+    [(list "assert" file spl "--task" task "--agent" agent) (cmd-assert file spl agent #:task task)]
+    [(list "assert" file spl "--agent" agent) (cmd-assert file spl agent)]
+    [(list "assert" file spl "--agent" agent "--json") (cmd-assert-json file spl agent)]
+    [(list "assert" file spl "--json" "--agent" agent) (cmd-assert-json file spl agent)]
     [(list "explain" file literal "--json") (cmd-explain file literal #:format 'json)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal "--json") (cmd-why-not file literal #:format 'json)]
@@ -3885,29 +3829,27 @@ HELP
     [(list "extract-log") (displayln "Error: Missing file argument.\nUsage: hence extract-log <files...> [--format json|summary]") (exit 1)]
     [(list "learn") (displayln "Error: Missing file argument.\nUsage: hence learn <files...> [--format dfl|json|summary]") (exit 1)]
     [(list "validate-rules") (displayln "Error: Missing arguments.\nUsage: hence validate-rules <traces...> --against <file>") (exit 1)]
-    [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task>") (exit 1)]
-    [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task>") (exit 1)]
+    [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
+    [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
+    [(list "complete" _ _) (displayln "Error: Missing --agent flag.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
     [(list "claim") (displayln "Error: Missing arguments.\nUsage: hence claim <file> <task>") (exit 1)]
     [(list "claim" _) (displayln "Error: Missing task argument.\nUsage: hence claim <file> <task>") (exit 1)]
-    [(list "block") (displayln "Error: Missing arguments.\nUsage: hence block <file> <task> <reason>") (exit 1)]
-    [(list "block" _) (displayln "Error: Missing task and reason.\nUsage: hence block <file> <task> <reason>") (exit 1)]
-    [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason>") (exit 1)]
-    [(list "unblock") (displayln "Error: Missing arguments.\nUsage: hence unblock <file> <task>") (exit 1)]
-    [(list "unblock" _) (displayln "Error: Missing task argument.\nUsage: hence unblock <file> <task>") (exit 1)]
-    [(list "assert") (displayln "Error: Missing arguments.\nUsage: hence assert <file> <dfl> [--agent NAME] [--task NAME]") (exit 1)]
+    [(list "block") (displayln "Error: Missing arguments.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
+    [(list "block" _) (displayln "Error: Missing task and reason.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
+    [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
+    [(list "block" _ _ _) (displayln "Error: Missing --agent flag.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
+    [(list "unblock") (displayln "Error: Missing arguments.\nUsage: hence unblock <file> <task> --agent <name>") (exit 1)]
+    [(list "unblock" _) (displayln "Error: Missing task argument.\nUsage: hence unblock <file> <task> --agent <name>") (exit 1)]
+    [(list "unblock" _ _) (displayln "Error: Missing --agent flag.\nUsage: hence unblock <file> <task> --agent <name>") (exit 1)]
+    [(list "assert") (displayln "Error: Missing arguments.\nUsage: hence assert <file> <spl> --agent <name>") (exit 1)]
     [(list "assert" _) (begin
-                         (displayln "Error: Missing DFL content.\nUsage: hence assert <file> <dfl> [--agent NAME] [--task NAME]")
+                         (displayln "Error: Missing SPL content.\nUsage: hence assert <file> <spl> --agent <name>")
                          (displayln "\nExamples:")
-                         (displayln "  hence assert plan.dfl 'f1: >> discovered_issue'")
-                         (displayln "  hence assert plan.dfl 'r1: found_bug => needs_fix' --agent coder")
-                         (displayln "  hence assert plan.dfl 'd1: security_risk ~> ¬ready_deploy' --task deploy")
-                         (displayln "\nFor annotations, include them in the DFL:")
-                         (displayln "  hence assert plan.dfl '---")
-                         (displayln "  justification: \"Found during code review\"")
-                         (displayln "  confidence: 0.9")
-                         (displayln "  ---")
-                         (displayln "  r1: found_issue => block_release'")
+                         (displayln "  hence assert plan.spl '(given discovered-issue)' --agent coder")
+                         (displayln "  hence assert plan.spl '(normally r1 found-bug needs-fix)' --agent coder")
+                         (displayln "  hence assert plan.spl '(except d1 security-risk (not ready-deploy))' --agent security")
                          (exit 1))]
+    [(list "assert" _ _) (displayln "Error: Missing --agent flag.\nUsage: hence assert <file> <spl> --agent <name>") (exit 1)]
     [(list "explain") (displayln "Error: Missing arguments.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "explain" _) (displayln "Error: Missing literal argument.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "why-not") (displayln "Error: Missing arguments.\nUsage: hence why-not <file> <literal>") (exit 1)]
