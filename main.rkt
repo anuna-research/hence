@@ -22,8 +22,22 @@
          racket/date
          racket/hash
          json
+         ;; Core spindle modules
          spindle
-         spindle/mining)
+         spindle/mining
+         ;; New modular imports from spindle-racket (via src/ paths)
+         (prefix-in unified: spindle/src/unified)         ; Auto-detect DFL/SPL format
+         (prefix-in lang: spindle/src/lang/main)          ; SPL (Spindle Lisp) parser
+         (prefix-in query: spindle/src/query/query)       ; Core query operations
+         (prefix-in qexplain: spindle/src/query/explain)  ; Explanation module
+         (prefix-in qwhy-not: spindle/src/query/why-not)  ; Why-not analysis
+         (prefix-in qabduction: spindle/src/query/abduction)  ; Abduction
+         (prefix-in qvalidate: spindle/src/query/validate)    ; Validation
+         (prefix-in qstructs: spindle/src/query/structs)      ; Query structs
+         (prefix-in trust: spindle/src/trust/reason)      ; Trust-weighted reasoning
+         (prefix-in tsource: spindle/src/trust/source)    ; Source identity
+         (prefix-in tstructs: spindle/src/trust/structs)  ; Trust structs
+         (prefix-in temporal: spindle/src/temporal))      ; Allen interval algebra
 
 ;; Version (synced by release.sh from info.rkt)
 (define hence-version "0.1.6")
@@ -58,6 +72,7 @@
          cmd-why-not
          cmd-require
          cmd-require-json
+         cmd-what-if
          cmd-trace
          cmd-validate
          cmd-llm
@@ -77,24 +92,46 @@
 ;; File parsing - load DFL from file (with import support)
 ;; ============================================================================
 
+;; Detect file format from extension
+(define (detect-format path)
+  "Detect file format from extension (.dfl or .spl)"
+  (define ext (path-get-extension (if (path? path) path (string->path path))))
+  (cond
+    [(not ext) 'dfl]  ; Default to DFL
+    [(member ext '(#".dfl" #".DFL")) 'dfl]
+    [(member ext '(#".spl" #".SPL")) 'spl]
+    [else 'dfl]))  ; Default to DFL for unknown extensions
+
 (define (parse-dfl-file path)
-  "Load a DFL plan file and parse it (supports @import)"
+  "Load a DFL or SPL plan file and parse it (supports @import, auto-detects format)"
   (unless (file-exists? path)
     (displayln (format "Error: File not found: ~a" path))
     (exit 1))
+  (define fmt (detect-format path))
   (with-handlers ([exn:fail? (λ (e)
                                (define msg (exn-message e))
                                (cond
                                  [(string-contains? msg "unexpected EOF")
                                   (displayln (format "Error: File is empty or incomplete: ~a" path))]
                                  [(string-contains? msg "Parse error")
-                                  (displayln (format "Error: Invalid DFL syntax in ~a" path))
+                                  (displayln (format "Error: Invalid ~a syntax in ~a"
+                                                     (if (eq? fmt 'spl) "SPL" "DFL") path))
                                   (displayln msg)]
                                  [else
                                   (displayln (format "Error: Failed to parse ~a" path))
                                   (displayln msg)])
                                (exit 1))])
-    (parse-dfl-file-with-imports path)))
+    (case fmt
+      [(spl)
+       ;; Use SPL parser for .spl files
+       (define-values (ast errors) (lang:parse-spl-file path))
+       (if (null? errors)
+           ;; Ground the theory to support first-order variables
+           (lang:ground-theory (lang:spl-ast-to-theory ast))
+           (error 'parse-dfl-file "SPL parse errors: ~a" errors))]
+      [else
+       ;; Use DFL parser for .dfl files (with import support)
+       (parse-dfl-file-with-imports path)])))
 
 (define (load-and-reason file)
   "Load a DFL plan file and run defeasible reasoning"
@@ -444,6 +481,160 @@
   "Show all conclusions"
   (define-values (theory conclusions) (load-and-reason file))
   (display-conclusions conclusions))
+
+;; =============================================================================
+;; Trust-Weighted Status Command
+;; =============================================================================
+
+(define (cmd-status-trust file #:policy-file [policy-file #f] #:format [fmt 'human])
+  "Show conclusions with trust weights using trust-weighted reasoning"
+  (define theory (parse-dfl-file file))
+
+  ;; Load trust policy (either from separate file or extract from theory)
+  (define policy-theory
+    (if policy-file
+        (parse-dfl-file policy-file)
+        theory))  ; Use same theory for simple cases
+
+  ;; Perform trust-weighted reasoning
+  (define weighted-conclusions (trust:reason-with-trust theory policy-theory))
+
+  (case fmt
+    [(json)
+     (displayln (jsexpr->string
+                 (hasheq 'conclusions
+                         (for/list ([wc weighted-conclusions])
+                           (hasheq 'literal (literal->string (tstructs:weighted-conclusion-literal wc))
+                                   'type (symbol->string
+                                          (let ([ct (tstructs:weighted-conclusion-conclusion-type wc)])
+                                            (cond
+                                              [(eq? ct CONCLUSION-DEFINITE-PROVABLE) '+D]
+                                              [(eq? ct CONCLUSION-DEFEASIBLE-PROVABLE) '+d]
+                                              [else 'unknown])))
+                                   'degree (tstructs:weighted-conclusion-degree wc)
+                                   'sources (for/list ([s (set->list (tstructs:weighted-conclusion-sources wc))])
+                                              (format "~a" s))
+                                   'thresholds (hash->list (tstructs:weighted-conclusion-above-threshold? wc)))))))]
+    [else
+     (displayln "═══ TRUST-WEIGHTED CONCLUSIONS ═══")
+     (newline)
+     (if (null? weighted-conclusions)
+         (displayln "  (no conclusions)")
+         (for ([wc weighted-conclusions])
+           (let* ([lit (tstructs:weighted-conclusion-literal wc)]
+                  [ct (tstructs:weighted-conclusion-conclusion-type wc)]
+                  [degree (tstructs:weighted-conclusion-degree wc)]
+                  [sources (tstructs:weighted-conclusion-sources wc)]
+                  [thresh (tstructs:weighted-conclusion-above-threshold? wc)]
+                  [prefix (cond
+                            [(eq? ct CONCLUSION-DEFINITE-PROVABLE) "+D"]
+                            [(eq? ct CONCLUSION-DEFEASIBLE-PROVABLE) "+d"]
+                            [else "  "])])
+             (printf "  ~a ~a~n" prefix (literal->string lit))
+             (printf "      Trust degree: ~a~n" (real->decimal-string degree 2))
+             (unless (set-empty? sources)
+               (printf "      Sources: ~a~n" (string-join
+                                              (for/list ([s (set->list sources)])
+                                                (format "~a" s))
+                                              ", ")))
+             (unless (hash-empty? thresh)
+               (printf "      Thresholds: ~a~n"
+                       (string-join
+                        (for/list ([(k v) (in-hash thresh)])
+                          (format "~a=~a" k (if v "pass" "fail")))
+                        ", "))))))
+     (newline)
+     (printf "Total: ~a weighted conclusions~n" (length weighted-conclusions))]))
+
+;; =============================================================================
+;; Temporal Query Support
+;; =============================================================================
+
+;; Parse ISO timestamp to seconds since epoch
+(define (iso-timestamp->seconds ts-str)
+  "Parse ISO8601 timestamp string to seconds since epoch"
+  (with-handlers ([exn:fail? (λ (e) #f)])
+    (match (regexp-match #px"^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})" ts-str)
+      [(list _ year month day hour minute second)
+       (let ([d (make-date (string->number second)
+                           (string->number minute)
+                           (string->number hour)
+                           (string->number day)
+                           (string->number month)
+                           (string->number year)
+                           0 0 #f 0)])
+         (date->seconds d))]
+      [_ #f])))
+
+;; Get timestamp from a rule's annotations
+(define (rule-timestamp r)
+  "Extract timestamp from rule annotations, return as seconds or #f"
+  (define annots (get-rule-annotations r))
+  (define ts-str (annotations-ref annots "timestamp" #f))
+  (and ts-str (iso-timestamp->seconds ts-str)))
+
+;; Check if a rule was asserted before a given time
+(define (rule-active-at? r time-secs)
+  "Check if a rule was asserted at or before the given time"
+  (define ts (rule-timestamp r))
+  (or (not ts)  ; No timestamp means always active
+      (<= ts time-secs)))
+
+;; Filter conclusions to those active at a given time
+(define (filter-conclusions-by-time conclusions theory time-secs)
+  "Filter conclusions to those derived from rules active at the given time"
+  (define active-rules
+    (filter (λ (r) (rule-active-at? r time-secs))
+            (theory-all-rules theory)))
+  (define active-labels (map rule-label active-rules))
+  ;; Filter conclusions - keep those whose deriving rules were active
+  (filter (λ (c)
+            (let* ([lit (conclusion-literal c)]
+                   [rules (theory-rules-for-literal theory lit)])
+              (or (null? rules)  ; Facts
+                  (ormap (λ (r) (member (rule-label r) active-labels)) rules))))
+          conclusions))
+
+(define (cmd-status-temporal file time-str #:format [fmt 'human])
+  "Show conclusions active at a specific time (supports ISO8601 or 'now')"
+  (define time-secs
+    (if (equal? time-str "now")
+        (current-seconds)
+        (or (iso-timestamp->seconds time-str)
+            (string->number time-str)
+            (begin
+              (printf "Error: Invalid time format '~a'. Use ISO8601 (YYYY-MM-DDTHH:MM:SS) or 'now'.~n" time-str)
+              (exit 1)))))
+
+  (define-values (theory conclusions) (load-and-reason file))
+  (define filtered (filter-conclusions-by-time conclusions theory time-secs))
+
+  (case fmt
+    [(json)
+     (displayln (jsexpr->string
+                 (hasheq 'query_time time-str
+                         'query_seconds time-secs
+                         'conclusions
+                         (for/list ([c filtered]
+                                    #:when (conclusion-positive? c))
+                           (hasheq 'literal (literal->string (conclusion-literal c))
+                                   'type (if (eq? (conclusion-conclusion-type c) CONCLUSION-DEFINITE-PROVABLE)
+                                             "+D" "+d"))))))]
+    [else
+     (displayln "═══ TEMPORAL QUERY ═══")
+     (printf "Active at: ~a~n" time-str)
+     (when (equal? time-str "now")
+       (printf "           (~a seconds since epoch)~n" time-secs))
+     (newline)
+     (define positive-concs (filter conclusion-positive? filtered))
+     (if (null? positive-concs)
+         (displayln "  (no conclusions)")
+         (for ([c positive-concs])
+           (let ([prefix (if (eq? (conclusion-conclusion-type c) CONCLUSION-DEFINITE-PROVABLE)
+                             "+D" "+d")])
+             (printf "  ~a ~a~n" prefix (literal->string (conclusion-literal c))))))
+     (newline)
+     (printf "Total: ~a conclusions active at ~a~n" (length positive-concs) time-str)]))
 
 (define (cmd-next file)
   "Show next actions"
@@ -831,8 +1022,8 @@
       (displayln "")
       (displayln "The assign command will NOT show this assignment."))))
 
-(define (cmd-explain file literal-str)
-  "Explain why a literal was concluded - shows derivation chain with semantic annotations"
+(define (cmd-explain file literal-str #:format [fmt 'human])
+  "Explain why a literal was concluded - uses query/explain module"
   (define-values (theory conclusions) (load-and-reason file))
   (define target (simple-literal literal-str))
 
@@ -844,60 +1035,93 @@
            conclusions))
 
   (if positive-conclusion
-      ;; Use spindle's explanation system - it will generate full explanation
-      (let ([expl (explain-literal theory target)])
-        (if (and expl
-                 (memq (explanation-conclusion-type expl)
-                       (list '+D '+d CONCLUSION-DEFINITE-PROVABLE CONCLUSION-DEFEASIBLE-PROVABLE)))
-            ;; Use natural language explanation from spindle
-            (begin
-              (display (explanation->natural-language expl))
-              (display-superiority-warning theory conclusions literal-str))
+      ;; Use the query/explain module for explanation
+      (let ([expl (qexplain:explain theory target)])
+        (if expl
+            ;; Successfully got explanation from query module
+            (case fmt
+              [(json)
+               (displayln (jsexpr->string
+                           (hasheq 'literal literal-str
+                                   'status "provable"
+                                   'sources (for/list ([s (set->list (qexplain:explanation-sources expl))])
+                                              (format "~a" s))
+                                   'derivation (derivation-node->jsexpr (qexplain:explanation-derivation expl)))))]
+              [else
+               (display (qexplain:explanation->text expl))
+               (display-superiority-warning theory conclusions literal-str)])
             ;; Fallback: generate explanation manually for positive conclusion
             (let* ([type (conclusion-conclusion-type positive-conclusion)]
                    [rules-for-lit (theory-rules-for-literal theory target)])
-              (displayln "═══ CONCLUSION ═══")
-              (printf "Conclusion: \"~a\"~n" literal-str)
-              (printf "Status: ~a~n"
-                      (if (eq? type CONCLUSION-DEFINITE-PROVABLE)
-                          "Definitely Provable (+D)"
-                          "Defeasibly Provable (+d)"))
-              (newline)
-              (displayln "═══ DERIVATION ═══")
-              (for ([rule rules-for-lit])
-                (let ([body-ok?
-                       (andmap (λ (lit)
-                                 (findf (λ (c)
-                                          (and (conclusion-positive? c)
-                                               (equal? (literal->string (conclusion-literal c))
-                                                       (literal->string lit))))
-                                        conclusions))
-                               (rule-body rule))])
-                  (when body-ok?
-                    (printf "  Via rule ~a: ~a~n" (rule-label rule) (rule->string rule))
-                    ;; Show annotations if present
-                    (let ([annots (safe-get-annotations rule)])
-                      (when (not (safe-annotations-empty? annots))
-                        (let ([desc (safe-annotations-description annots)]
-                              [source (safe-annotations-source annots)]
-                              [conf (safe-annotations-confidence annots)]
-                              [just (safe-annotations-justification annots)])
-                          (when desc (printf "    Description: ~a~n" desc))
-                          (when source (printf "    Source: ~a~n" source))
-                          (when conf (printf "    Confidence: ~a~n" conf))
-                          (when just (printf "    Justification: ~a~n" just)))))
-                    (unless (null? (rule-body rule))
-                      (displayln "  Prerequisites:")
-                      (for ([lit (rule-body rule)])
-                        (printf "    ✓ ~a~n" (literal->string lit)))))))
-              (display-superiority-warning theory conclusions literal-str))))
+              (case fmt
+                [(json)
+                 (displayln (jsexpr->string
+                             (hasheq 'literal literal-str
+                                     'status "provable"
+                                     'type (if (eq? type CONCLUSION-DEFINITE-PROVABLE) "definite" "defeasible")
+                                     'rules (for/list ([rule rules-for-lit])
+                                              (hasheq 'label (rule-label rule)
+                                                      'rule (rule->string rule))))))]
+                [else
+                 (displayln "═══ CONCLUSION ═══")
+                 (printf "Conclusion: \"~a\"~n" literal-str)
+                 (printf "Status: ~a~n"
+                         (if (eq? type CONCLUSION-DEFINITE-PROVABLE)
+                             "Definitely Provable (+D)"
+                             "Defeasibly Provable (+d)"))
+                 (newline)
+                 (displayln "═══ DERIVATION ═══")
+                 (for ([rule rules-for-lit])
+                   (let ([body-ok?
+                          (andmap (λ (lit)
+                                    (findf (λ (c)
+                                             (and (conclusion-positive? c)
+                                                  (equal? (literal->string (conclusion-literal c))
+                                                          (literal->string lit))))
+                                           conclusions))
+                                  (rule-body rule))])
+                     (when body-ok?
+                       (printf "  Via rule ~a: ~a~n" (rule-label rule) (rule->string rule))
+                       ;; Show annotations if present
+                       (let ([annots (safe-get-annotations rule)])
+                         (when (not (safe-annotations-empty? annots))
+                           (let ([desc (safe-annotations-description annots)]
+                                 [source (safe-annotations-source annots)]
+                                 [conf (safe-annotations-confidence annots)]
+                                 [just (safe-annotations-justification annots)])
+                             (when desc (printf "    Description: ~a~n" desc))
+                             (when source (printf "    Source: ~a~n" source))
+                             (when conf (printf "    Confidence: ~a~n" conf))
+                             (when just (printf "    Justification: ~a~n" just)))))
+                       (unless (null? (rule-body rule))
+                         (displayln "  Prerequisites:")
+                         (for ([lit (rule-body rule)])
+                           (printf "    ✓ ~a~n" (literal->string lit)))))))
+                 (display-superiority-warning theory conclusions literal-str)]))))
       ;; Literal not positively concluded
-      (begin
-        (displayln "═══════════════════════════════════════════════════════════════")
-        (printf "Explanation: ~a~n" literal-str)
-        (displayln "═══════════════════════════════════════════════════════════════")
-        (newline)
-        (printf "~a is NOT concluded. Use 'hence why-not' to see why.~n" literal-str))))
+      (case fmt
+        [(json)
+         (displayln (jsexpr->string
+                     (hasheq 'literal literal-str
+                             'status "not_concluded"
+                             'message "Use 'hence why-not' to see why.")))]
+        [else
+         (displayln "═══════════════════════════════════════════════════════════════")
+         (printf "Explanation: ~a~n" literal-str)
+         (displayln "═══════════════════════════════════════════════════════════════")
+         (newline)
+         (printf "~a is NOT concluded. Use 'hence why-not' to see why.~n" literal-str)])))
+
+;; Helper to convert derivation node to JSON
+(define (derivation-node->jsexpr node)
+  (if (not node)
+      'null
+      (hasheq 'literal (let ([lit (qexplain:derivation-node-literal node)])
+                         (if (literal? lit) (literal->string lit) (format "~a" lit)))
+              'rule (format "~a" (qexplain:derivation-node-rule node))
+              'source (format "~a" (qexplain:derivation-node-source node))
+              'premises (for/list ([p (qexplain:derivation-node-premises node)])
+                          (derivation-node->jsexpr p)))))
 
 ;; =============================================================================
 ;; ENHANCED WHY-NOT: DL(∂) Proof Condition Analysis
@@ -1131,16 +1355,14 @@
   (reverse suggestions))
 
 ;; Main enhanced why-not function
-(define (cmd-why-not file literal-str)
+(define (cmd-why-not file literal-str #:format [fmt 'human])
   "Explain why a literal was NOT concluded - structured DL(∂) analysis"
   (define-values (theory conclusions) (load-and-reason file))
   (define target (simple-literal literal-str))
   (define neg-target (negated-literal literal-str))
 
-  (displayln "═══════════════════════════════════════════════════════════════")
-  (printf "Why not: ~a~n" literal-str)
-  (displayln "═══════════════════════════════════════════════════════════════")
-  (newline)
+  ;; Also get query/why-not result for additional info
+  (define qwhy-result (qwhy-not:why-not theory target))
 
   ;; Check if it's actually positively concluded
   (define positive-conclusion
@@ -1149,99 +1371,155 @@
                   (equal? (literal->string (conclusion-literal c)) literal-str)))
            conclusions))
 
-  (cond
-    [positive-conclusion
-     ;; Actually concluded - redirect to explain
-     (printf "Actually, ~a IS concluded (~a).~n~n"
-             literal-str
-             (if (eq? (conclusion-conclusion-type positive-conclusion)
-                      CONCLUSION-DEFINITE-PROVABLE) "+Δ" "+∂"))
-     (displayln "Use 'hence explain' to see the derivation.")]
+  (case fmt
+    [(json)
+     ;; JSON output format
+     (if positive-conclusion
+         (displayln (jsexpr->string
+                     (hasheq 'literal literal-str
+                             'is_concluded #t
+                             'status (if (eq? (conclusion-conclusion-type positive-conclusion)
+                                              CONCLUSION-DEFINITE-PROVABLE) "+D" "+d")
+                             'message "Use 'hence explain' to see the derivation.")))
+         ;; Not concluded - compute conditions
+         (let* ([cond1 (check-definite-provable conclusions literal-str)]
+                [cond2 (check-negation-not-definite conclusions literal-str)]
+                [cond3 (check-applicable-rule-exists theory conclusions target literal-str)]
+                [cond4 (check-all-competitors-defeated theory conclusions target neg-target literal-str)]
+                [rule-statuses (get-rules-status theory conclusions target)]
+                [suggestions (generate-suggestions theory conclusions target neg-target literal-str)]
+                [blocking-info (qwhy-not:why-not-result-blocked-by qwhy-result)])
+           (displayln (jsexpr->string
+                       (hasheq 'literal literal-str
+                               'is_concluded #f
+                               'conditions
+                               (list (hasheq 'name "definitely_provable"
+                                             'passed (condition-result-passed? cond1)
+                                             'detail (condition-result-details cond1))
+                                     (hasheq 'name "negation_not_definite"
+                                             'passed (condition-result-passed? cond2)
+                                             'detail (condition-result-details cond2))
+                                     (hasheq 'name "applicable_rule_exists"
+                                             'passed (condition-result-passed? cond3)
+                                             'detail (condition-result-details cond3))
+                                     (hasheq 'name "all_competitors_defeated"
+                                             'passed (condition-result-passed? cond4)
+                                             'detail (condition-result-details cond4)))
+                               'failure_point
+                               (cond
+                                 [(not (condition-result-passed? cond2)) "negation_definitely_provable"]
+                                 [(not (condition-result-passed? cond3)) "no_applicable_rule"]
+                                 [(not (condition-result-passed? cond4)) "undefeated_competitor"]
+                                 [else "unknown"])
+                               'rules_status
+                               (for/list ([rs rule-statuses])
+                                 (hasheq 'label (rule-label (rule-status-rule rs))
+                                         'applicable (rule-status-applicable? rs)
+                                         'missing (for/list ([lit (rule-status-missing-literals rs)])
+                                                    (literal->string lit))))
+                               'suggestions suggestions
+                               'blocking_conditions (length blocking-info))))))]
 
     [else
-     ;; Not concluded - walk through proof conditions
-     (printf "To prove +∂ ~a, these conditions must hold:~n~n" literal-str)
+     ;; Human-readable output (original implementation)
+     (displayln "═══════════════════════════════════════════════════════════════")
+     (printf "Why not: ~a~n" literal-str)
+     (displayln "═══════════════════════════════════════════════════════════════")
+     (newline)
 
-     ;; Pre-compute all conditions
-     (let* ([cond1 (check-definite-provable conclusions literal-str)]
-            [cond2 (check-negation-not-definite conclusions literal-str)]
-            [cond3 (check-applicable-rule-exists theory conclusions target literal-str)]
-            [cond4 (check-all-competitors-defeated theory conclusions target neg-target literal-str)]
-            [rule-statuses (get-rules-status theory conclusions target)]
-            [superiorities (theory-superiorities theory)]
-            [comp-statuses (get-competitor-statuses theory conclusions target neg-target superiorities)])
+     (cond
+       [positive-conclusion
+        ;; Actually concluded - redirect to explain
+        (printf "Actually, ~a IS concluded (~a).~n~n"
+                literal-str
+                (if (eq? (conclusion-conclusion-type positive-conclusion)
+                         CONCLUSION-DEFINITE-PROVABLE) "+Δ" "+∂"))
+        (displayln "Use 'hence explain' to see the derivation.")]
 
-       ;; Condition 1: Definite provability (provides alternate path)
-       (display-condition 1 cond1)
-       (newline)
+       [else
+        ;; Not concluded - walk through proof conditions
+        (printf "To prove +∂ ~a, these conditions must hold:~n~n" literal-str)
 
-       (cond
-         [(condition-result-passed? cond1)
-          ;; Shouldn't happen if we got here, but handle it
-          (displayln "  (Condition 1 passed - should be concluded)")]
+        ;; Pre-compute all conditions
+        (let* ([cond1 (check-definite-provable conclusions literal-str)]
+               [cond2 (check-negation-not-definite conclusions literal-str)]
+               [cond3 (check-applicable-rule-exists theory conclusions target literal-str)]
+               [cond4 (check-all-competitors-defeated theory conclusions target neg-target literal-str)]
+               [rule-statuses (get-rules-status theory conclusions target)]
+               [superiorities (theory-superiorities theory)]
+               [comp-statuses (get-competitor-statuses theory conclusions target neg-target superiorities)])
 
-         [else
-          ;; Check remaining conditions for defeasible proof
-          (displayln "  → Checking defeasible proof path...")
-          (newline)
-
-          ;; Condition 2: Negation not definite
-          (display-condition 2 cond2)
+          ;; Condition 1: Definite provability (provides alternate path)
+          (display-condition 1 cond1)
           (newline)
 
           (cond
-            [(not (condition-result-passed? cond2))
-             ;; Blocked by definite negation
-             (displayln "")
-             (displayln "═══ FAILURE POINT ═══")
-             (printf "~a cannot be proved because ¬~a is definitely provable.~n"
-                     literal-str literal-str)
-             (displayln "This is a strict/logical block that cannot be defeated.")]
+            [(condition-result-passed? cond1)
+             ;; Shouldn't happen if we got here, but handle it
+             (displayln "  (Condition 1 passed - should be concluded)")]
 
             [else
-             ;; Condition 3: Applicable rule exists
-             (display-condition 3 cond3)
+             ;; Check remaining conditions for defeasible proof
+             (displayln "  → Checking defeasible proof path...")
+             (newline)
 
-             ;; Show rule details
-             (unless (null? rule-statuses)
-               (newline)
-               (displayln "    Rules for this literal:")
-               (display-rule-details rule-statuses conclusions "      "))
+             ;; Condition 2: Negation not definite
+             (display-condition 2 cond2)
              (newline)
 
              (cond
-               [(not (condition-result-passed? cond3))
-                ;; No applicable rule
+               [(not (condition-result-passed? cond2))
+                ;; Blocked by definite negation
                 (displayln "")
                 (displayln "═══ FAILURE POINT ═══")
-                (if (null? rule-statuses)
-                    (printf "No rules can conclude ~a.~n" literal-str)
-                    (printf "Rules exist but prerequisites are not satisfied.~n"))]
+                (printf "~a cannot be proved because ¬~a is definitely provable.~n"
+                        literal-str literal-str)
+                (displayln "This is a strict/logical block that cannot be defeated.")]
 
                [else
-                ;; Condition 4: All competitors defeated
-                (display-condition 4 cond4)
+                ;; Condition 3: Applicable rule exists
+                (display-condition 3 cond3)
 
-                ;; Show competitor details
-                (unless (null? comp-statuses)
+                ;; Show rule details
+                (unless (null? rule-statuses)
                   (newline)
-                  (displayln "    Competing rules (for ¬literal):")
-                  (display-competitor-details comp-statuses "      "))
+                  (displayln "    Rules for this literal:")
+                  (display-rule-details rule-statuses conclusions "      "))
                 (newline)
 
-                (unless (condition-result-passed? cond4)
-                  (displayln "")
-                  (displayln "═══ FAILURE POINT ═══")
-                  (displayln "An undefeated competing rule blocks this conclusion."))])])])
+                (cond
+                  [(not (condition-result-passed? cond3))
+                   ;; No applicable rule
+                   (displayln "")
+                   (displayln "═══ FAILURE POINT ═══")
+                   (if (null? rule-statuses)
+                       (printf "No rules can conclude ~a.~n" literal-str)
+                       (printf "Rules exist but prerequisites are not satisfied.~n"))]
 
-       ;; Generate and display suggestions
-       (newline)
-       (displayln "═══ SUGGESTIONS ═══")
-       (let ([suggestions (generate-suggestions theory conclusions target neg-target literal-str)])
-         (if (null? suggestions)
-             (displayln "  (no automatic suggestions available)")
-             (for ([s suggestions] [i (in-naturals 1)])
-               (printf "  ~a. ~a~n" i s)))))]))
+                  [else
+                   ;; Condition 4: All competitors defeated
+                   (display-condition 4 cond4)
+
+                   ;; Show competitor details
+                   (unless (null? comp-statuses)
+                     (newline)
+                     (displayln "    Competing rules (for ¬literal):")
+                     (display-competitor-details comp-statuses "      "))
+                   (newline)
+
+                   (unless (condition-result-passed? cond4)
+                     (displayln "")
+                     (displayln "═══ FAILURE POINT ═══")
+                     (displayln "An undefeated competing rule blocks this conclusion."))])])])
+
+          ;; Generate and display suggestions
+          (newline)
+          (displayln "═══ SUGGESTIONS ═══")
+          (let ([suggestions (generate-suggestions theory conclusions target neg-target literal-str)])
+            (if (null? suggestions)
+                (displayln "  (no automatic suggestions available)")
+                (for ([s suggestions] [i (in-naturals 1)])
+                  (printf "  ~a. ~a~n" i s)))))])]))
 
 (define (cmd-trace file)
   "Show full reasoning trace with all derivations"
@@ -1285,13 +1563,88 @@
     (printf "  ~a ~a~n" prefix lit-str))
   (newline))
 
-(define (cmd-validate file)
-  "Validate plan syntax"
+(define (cmd-validate file #:format [fmt 'human] #:strict [strict? #f])
+  "Validate plan syntax. By default, lenient mode for plans (undefined literals are warnings).
+   Use #:strict #t for strict validation where all issues are errors."
+  (define file-fmt (detect-format file))
   (with-handlers ([exn:fail? (λ (e)
-                               (printf "Invalid: ~a~n" (exn-message e))
+                               (if (eq? fmt 'json)
+                                   (displayln (jsexpr->string
+                                               (hasheq 'valid #f
+                                                       'file file
+                                                       'format (symbol->string file-fmt)
+                                                       'error (exn-message e))))
+                                   (printf "Invalid: ~a~n" (exn-message e)))
                                (exit 1))])
-    (parse-dfl-file file)
-    (displayln "Valid DFL plan.")))
+    (define theory (parse-dfl-file file))
+
+    ;; Use query/validate for comprehensive validation
+    (define result (qvalidate:validate-theory theory file))
+
+    (define all-errors (qvalidate:validation-result-errors result))
+    (define all-warnings (qvalidate:validation-result-warnings result))
+
+    ;; In lenient mode (default for plans), treat "undefined literal" errors as warnings
+    ;; since plans are dynamic and completion facts are added at runtime
+    (define-values (errors warnings)
+      (if strict?
+          (values all-errors all-warnings)
+          ;; Move undefined literal errors to warnings for lenient mode
+          (let ([undefined-literal-errors
+                 (filter (λ (e)
+                           (string-contains? (qvalidate:validation-error-message e)
+                                             "used in rule body but never defined"))
+                         all-errors)]
+                [other-errors
+                 (filter (λ (e)
+                           (not (string-contains? (qvalidate:validation-error-message e)
+                                                  "used in rule body but never defined")))
+                         all-errors)])
+            (values other-errors
+                    (append all-warnings
+                            (map (λ (e)
+                                   ;; Convert error to warning-like struct
+                                   e)
+                                 undefined-literal-errors))))))
+
+    (define valid? (null? errors))
+
+    (case fmt
+      [(json)
+       (displayln (jsexpr->string
+                   (hasheq 'valid valid?
+                           'file file
+                           'format (symbol->string file-fmt)
+                           'strict strict?
+                           'errors (length errors)
+                           'warnings (length warnings)
+                           'details
+                           (hasheq 'errors (for/list ([e errors])
+                                             (hasheq 'type (symbol->string (qvalidate:validation-error-type e))
+                                                     'message (qvalidate:validation-error-message e)))
+                                   'warnings (for/list ([w warnings])
+                                               (if (qvalidate:validation-warning? w)
+                                                   (hasheq 'type (symbol->string (qvalidate:validation-warning-type w))
+                                                           'message (qvalidate:validation-warning-message w))
+                                                   ;; Demoted error
+                                                   (hasheq 'type (symbol->string (qvalidate:validation-error-type w))
+                                                           'message (qvalidate:validation-error-message w))))))))]
+      [else
+       (if valid?
+           (printf "Valid ~a plan.~n" (if (eq? file-fmt 'spl) "SPL" "DFL"))
+           (begin
+             (printf "Invalid ~a plan:~n" (if (eq? file-fmt 'spl) "SPL" "DFL"))
+             (for ([e errors])
+               (printf "  ERROR: ~a~n" (qvalidate:validation-error-message e)))))
+       (unless (null? warnings)
+         (for ([w warnings])
+           (if (qvalidate:validation-warning? w)
+               (printf "  WARNING: ~a~n" (qvalidate:validation-warning-message w))
+               ;; Demoted error shown as warning
+               (printf "  WARNING: ~a~n" (qvalidate:validation-error-message w)))))])
+
+    (unless valid?
+      (exit 1))))
 
 ;; Helper: parse --assume arguments (handles comma-separated and multiple values)
 (define (parse-assume-args args)
@@ -1476,6 +1829,100 @@
                         'common_facts common-facts
                         'already_provable #f))))))
 
+  (displayln (jsexpr->string result)))
+
+;; ============================================================================
+;; What-If Command - Hypothetical reasoning
+;; ============================================================================
+
+(define (cmd-what-if file facts #:format [fmt 'human])
+  "Show what would be concluded if hypothetical facts were added.
+   facts: list of fact strings to add hypothetically"
+  ;; Get original conclusions
+  (define original-theory (parse-dfl-file file))
+  (define original-conclusions (reason original-theory))
+
+  ;; Create DFL content for hypothetical facts
+  (define hyp-dfl
+    (string-join
+     (for/list ([fact-str facts]
+                [i (in-naturals 1)])
+       (format "hyp_~a: >> ~a" i fact-str))
+     "\n"))
+
+  ;; Parse hypothetical facts as a separate theory
+  (define hyp-theory (parse-dfl hyp-dfl))
+
+  ;; Combine the theories by adding each rule from hyp-theory
+  (define combined-theory
+    (for/fold ([t original-theory])
+              ([r (theory-all-rules hyp-theory)])
+      (theory-add-rule t r)))
+
+  ;; Reason with combined theory
+  (define new-conclusions (reason combined-theory))
+
+  ;; Helper to check if conclusion is positive
+  (define (positive-conclusion? c)
+    (memq (conclusion-conclusion-type c)
+          (list CONCLUSION-DEFINITE-PROVABLE CONCLUSION-DEFEASIBLE-PROVABLE)))
+
+  ;; Get positive conclusions from each
+  (define original-positive
+    (filter positive-conclusion? original-conclusions))
+  (define new-positive
+    (filter positive-conclusion? new-conclusions))
+
+  ;; Find positive conclusions in new that weren't positive in original
+  (define original-positive-lits
+    (map (λ (c) (literal->string (conclusion-literal c))) original-positive))
+  (define new-only
+    (filter (λ (c)
+              (not (member (literal->string (conclusion-literal c)) original-positive-lits)))
+            new-positive))
+
+  (case fmt
+    [(json) (cmd-what-if-json file facts original-conclusions new-conclusions new-only)]
+    [else
+     (displayln "═══════════════════════════════════════════════════════════════")
+     (displayln "What-If Analysis")
+     (displayln "═══════════════════════════════════════════════════════════════")
+     (newline)
+
+     (displayln "Hypothetical facts:")
+     (for ([f facts])
+       (printf "  + ~a~n" f))
+     (newline)
+
+     (displayln "───────────────────────────────────────────────────────────────")
+     (displayln "NEW conclusions (would become derivable):")
+     (if (null? new-only)
+         (displayln "  (no new conclusions)")
+         (for ([c new-only])
+           (define lit-str (literal->string (conclusion-literal c)))
+           (define type (if (eq? (conclusion-conclusion-type c) CONCLUSION-DEFINITE-PROVABLE) "+D" "+d"))
+           (printf "  ~a ~a~n" type lit-str)))
+     (newline)
+
+     (displayln "───────────────────────────────────────────────────────────────")
+     (printf "Summary: ~a original conclusions → ~a total conclusions (~a new)~n"
+             (length original-conclusions)
+             (length new-conclusions)
+             (length new-only))]))
+
+(define (cmd-what-if-json file facts original-conclusions new-conclusions new-only)
+  "Output what-if analysis as JSON"
+  (define result
+    (hasheq 'file file
+            'hypothetical_facts facts
+            'original_count (length original-conclusions)
+            'new_count (length new-conclusions)
+            'new_conclusions
+            (map (λ (c)
+                   (hasheq 'literal (literal->string (conclusion-literal c))
+                           'type (if (eq? (conclusion-conclusion-type c) CONCLUSION-DEFINITE-PROVABLE)
+                                     "definite" "defeasible")))
+                 new-only)))
   (displayln (jsexpr->string result)))
 
 ;; ============================================================================
@@ -2319,6 +2766,8 @@
   (displayln "Commands:")
   (displayln "  next <file> [--agent NAME]   Show next actions (optionally filter by agent)")
   (displayln "  status <file>                Show all conclusions")
+  (displayln "  status <file> --trust [--policy POLICY] Show conclusions with trust weights")
+  (displayln "  status <file> --at TIME      Show conclusions active at TIME (ISO8601 or 'now')")
   (displayln "  assign <file> [--agent NAME] Show agent assignments (optionally filter)")
   (displayln "  board <file> [--agent NAME] [-v] Show kanban board view")
   (displayln "  complete <file> <task>       Mark task complete")
@@ -2326,7 +2775,8 @@
   (displayln "  block <file> <task> <reason> Mark task blocked")
   (displayln "  unblock <file> <task>        Remove block from task")
   (displayln "  assert <file> <dfl>          Assert discovery (fact/rule/defeater)")
-  (displayln "  validate <file>              Check plan syntax")
+  (displayln "  validate <file> [--strict] [--json]")
+  (displayln "                               Check plan syntax (supports .dfl and .spl)")
   (newline)
   (displayln "Process mining commands:")
   (displayln "  extract-log <files...> [--format json|summary]")
@@ -2337,20 +2787,32 @@
   (displayln "                               Compare learned vs existing rules")
   (newline)
   (displayln "Explanation commands:")
-  (displayln "  explain <file> <literal>     Why was this concluded?")
-  (displayln "  why-not <file> <literal>     Why was this NOT concluded?")
+  (displayln "  explain <file> <literal> [--json]")
+  (displayln "                               Why was this concluded?")
+  (displayln "  why-not <file> <literal> [--json]")
+  (displayln "                               Why was this NOT concluded?")
   (displayln "  require <file> <literal> [-v] [--assume FACTS] [--format json]")
   (displayln "                               What facts needed? (abduction with defeater analysis)")
+  (displayln "  what-if <file> <facts...> [--json]")
+  (displayln "                               What would be concluded if these facts were true?")
   (displayln "  trace <file>                 Full reasoning trace")
   (newline)
   (displayln "Reference:")
   (displayln "  llm                          DFL format reference for LLMs")
   (newline)
+  (displayln "File formats:")
+  (displayln "  .dfl                         Defeasible Logic format")
+  (displayln "  .spl                         Spindle Lisp format (claims, temporal, trust)")
+  (newline)
   (displayln "Examples:")
   (displayln "  hence next project.dfl")
-  (displayln "  hence explain project.dfl assignTo_auth_security")
+  (displayln "  hence status project.spl --trust")
+  (displayln "  hence status project.spl --at 2026-01-21T10:00:00")
+  (displayln "  hence explain project.dfl assignTo_auth_security --json")
   (displayln "  hence why-not project.dfl ready_tests")
   (displayln "  hence require project.dfl ready_tests -v --assume completed_auth")
+  (displayln "  hence what-if project.dfl completed_models completed_auth")
+  (displayln "  hence validate project.spl --strict --json")
   (displayln "  hence complete project.dfl models")
   (displayln "  hence extract-log plans/*.dfl --format json")
   (displayln "  hence learn plans/*.dfl --format dfl"))
@@ -2579,6 +3041,37 @@ to be defeated when resolved.
 4. `hence why-not plan.dfl ready_tests` - debug missing conclusions
 5. `hence require plan.dfl ready_tests` - what facts needed? (abduction)
 
+## Trust-Weighted Reasoning
+
+Trust-weighted reasoning allows conclusions to have trust degrees based on
+the credibility of their sources. Use `--trust` flag with status command:
+
+```bash
+hence status plan.dfl --trust              # Show weighted conclusions
+hence status plan.dfl --trust --policy trust.dfl  # Use separate trust policy
+```
+
+Trust policies define source trust values using special predicates:
+- `trusts(source, degree)` - Set trust value (0.0 to 1.0) for a source
+- `threshold(action, degree)` - Set minimum trust for an action
+
+## Temporal Queries
+
+Query conclusions that were active at a specific time:
+
+```bash
+hence status plan.dfl --at now             # Conclusions active now
+hence status plan.dfl --at 2026-01-20T10:00:00  # At specific time
+```
+
+## File Format Support
+
+Hence now supports both DFL and SPL (Spindle Lisp) formats:
+- `.dfl` files - Standard defeasible logic format
+- `.spl` files - S-expression based Spindle Lisp format
+
+The format is auto-detected from the file extension.
+
 ## Conclusions
 
 - `+D lit` - definitely provable (strict rules)
@@ -2609,6 +3102,12 @@ END
     [(list "board" file) (cmd-board file)]
     [(list "next" file "--json") (cmd-next-json file)]
     [(list "status" file "--json") (cmd-status-json file)]
+    [(list "status" file "--trust") (cmd-status-trust file)]
+    [(list "status" file "--trust" "--json") (cmd-status-trust file #:format 'json)]
+    [(list "status" file "--trust" "--policy" policy-file) (cmd-status-trust file #:policy-file policy-file)]
+    [(list "status" file "--trust" "--policy" policy-file "--json") (cmd-status-trust file #:policy-file policy-file #:format 'json)]
+    [(list "status" file "--at" time) (cmd-status-temporal file time)]
+    [(list "status" file "--at" time "--json") (cmd-status-temporal file time #:format 'json)]
     [(list "assign" file "--json") (cmd-assign-json file)]
     [(list "next" file) (cmd-next file)]
     [(list "status" file) (cmd-status file)]
@@ -2624,7 +3123,9 @@ END
     [(list "assert" file dfl "--json") (cmd-assert-json file dfl)]
     [(list "assert" file dfl "--agent" agent "--json") (cmd-assert-json file dfl #:agent agent)]
     [(list "assert" file dfl) (cmd-assert file dfl)]
+    [(list "explain" file literal "--json") (cmd-explain file literal #:format 'json)]
     [(list "explain" file literal) (cmd-explain file literal)]
+    [(list "why-not" file literal "--json") (cmd-why-not file literal #:format 'json)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
     ;; require command with optional flags
     ;; JSON output variants (must come before generic --assume patterns)
@@ -2652,7 +3153,30 @@ END
                (cmd-require file literal #:verbose #t #:assume (drop-right args 1))
                (cmd-require file literal #:assume args))))]
     [(list "require" file literal) (cmd-require file literal)]
+    ;; What-if command - hypothetical reasoning
+    [(list* "what-if" file facts)
+     #:when (and (not (null? facts)) (not (string-prefix? (first facts) "-")))
+     ;; Parse facts and optional --json flag
+     (define-values (fact-list fmt)
+       (let loop ([remaining facts] [acc '()] [format 'human])
+         (cond
+           [(null? remaining) (values (reverse acc) format)]
+           [(equal? (first remaining) "--json")
+            (loop (rest remaining) acc 'json)]
+           [(string-prefix? (first remaining) "-")
+            (values (reverse acc) format)]
+           [else
+            (loop (rest remaining) (cons (first remaining) acc) format)])))
+     (if (null? fact-list)
+         (begin (displayln "Error: No facts specified.\nUsage: hence what-if <file> <facts...> [--json]")
+                (exit 1))
+         (cmd-what-if file fact-list #:format fmt))]
+    [(list "what-if") (displayln "Error: Missing arguments.\nUsage: hence what-if <file> <facts...> [--json]") (exit 1)]
+    [(list "what-if" _) (displayln "Error: Missing facts.\nUsage: hence what-if <file> <facts...> [--json]") (exit 1)]
     [(list "trace" file) (cmd-trace file)]
+    [(list "validate" file "--strict" "--json") (cmd-validate file #:format 'json #:strict #t)]
+    [(list "validate" file "--strict") (cmd-validate file #:strict #t)]
+    [(list "validate" file "--json") (cmd-validate file #:format 'json)]
     [(list "validate" file) (cmd-validate file)]
     [(list "llm") (cmd-llm)]
     ;; Process mining commands
