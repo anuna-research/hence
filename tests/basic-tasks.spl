@@ -1,0 +1,66 @@
+;; =============================================================================
+;; BASIC TASK COORDINATION TEST PLAN (SPL Format)
+;; =============================================================================
+;; Tests basic task coordination features in Spindle Lisp syntax.
+;; This plan models a simple API project with auth, models, crud, and tests.
+
+;; -----------------------------------------------------------------------------
+;; Agents
+;; -----------------------------------------------------------------------------
+(given agent_coder_available)
+(given agent_reviewer_available)
+
+;; -----------------------------------------------------------------------------
+;; Tasks
+;; -----------------------------------------------------------------------------
+(given task_auth)
+(given task_models)
+(given task_crud)
+(given task_tests)
+
+;; -----------------------------------------------------------------------------
+;; Dependencies
+;; -----------------------------------------------------------------------------
+;; Models have no dependencies
+(given no_deps_models)
+
+;; Auth has no dependencies
+(given no_deps_auth)
+
+;; CRUD depends on models - these are blocked until models complete
+(given crud_depends_on_models)
+
+;; Tests depend on crud and auth
+(given tests_depend_on_crud)
+(given tests_depend_on_auth)
+
+;; -----------------------------------------------------------------------------
+;; Task Readiness Rules
+;; -----------------------------------------------------------------------------
+;; A task is ready when its dependencies are met
+
+;; Models ready when task exists and no deps
+(normally r_models (and task_models no_deps_models) ready_models)
+
+;; Auth ready when task exists and no deps
+(normally r_auth (and task_auth no_deps_auth) ready_auth)
+
+;; CRUD ready when models are completed
+(normally r_crud completed_models ready_crud)
+
+;; Tests ready when crud AND auth are completed
+(normally r_tests (and completed_crud completed_auth) ready_tests)
+
+;; -----------------------------------------------------------------------------
+;; Assignment Rules
+;; -----------------------------------------------------------------------------
+(normally assign_models (and ready_models agent_coder_available) assignTo_models_coder)
+(normally assign_auth (and ready_auth agent_coder_available) assignTo_auth_coder)
+(normally assign_crud (and ready_crud agent_coder_available) assignTo_crud_coder)
+(normally assign_tests (and ready_tests agent_coder_available) assignTo_tests_coder)
+
+;; -----------------------------------------------------------------------------
+;; Blocking Rules (defeaters)
+;; -----------------------------------------------------------------------------
+;; If tests are failing, block deployment
+(except block_deploy tests_failing (not ready_deploy))

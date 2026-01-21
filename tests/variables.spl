@@ -1,0 +1,35 @@
+;; =============================================================================
+;; VARIABLES TEST PLAN (SPL Format)
+;; =============================================================================
+;; Tests first-order variable support with Datalog-style grounding.
+
+;; -----------------------------------------------------------------------------
+;; Facts: Family relationships
+;; -----------------------------------------------------------------------------
+(given (parent alice bob))
+(given (parent bob charlie))
+(given (parent charlie david))
+
+;; -----------------------------------------------------------------------------
+;; Rules with variables
+;; -----------------------------------------------------------------------------
+
+;; Direct parent implies ancestor
+(normally r1 (parent ?x ?y) (ancestor ?x ?y))
+
+;; Transitive closure: ancestor of ancestor is ancestor
+(normally r2 (and (parent ?x ?y) (ancestor ?y ?z)) (ancestor ?x ?z))
+
+;; -----------------------------------------------------------------------------
+;; Additional test: task assignment with variables
+;; -----------------------------------------------------------------------------
+(given (task auth))
+(given (task models))
+(given (agent coder))
+(given (agent reviewer))
+(given (skilled coder auth))
+(given (skilled coder models))
+(given (skilled reviewer auth))
+
+;; Agent can work on task if skilled
+(normally assign (and (task ?t) (agent ?a) (skilled ?a ?t)) (can_work ?a ?t))
