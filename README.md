@@ -122,8 +122,11 @@ hence board plan.dfl
 # Verbose board with dependencies and block reasons
 hence board plan.dfl --verbose
 
-# DFL format reference for LLMs
+# Spindle Lisp format reference for LLMs (default)
 hence llm
+
+# DFL format reference for LLMs
+hence llm dfl
 ```
 
 ## Commands
@@ -197,7 +200,9 @@ The `require` command performs abductive reasoning to find what facts would make
 
 | Command | Description |
 |---------|-------------|
-| `hence llm` | DFL format reference for LLM plan generation |
+| `hence llm` | Spindle Lisp format reference for LLMs (default) |
+| `hence llm spl` | Spindle Lisp format reference |
+| `hence llm dfl` | DFL format reference |
 
 ## Plan Format (DFL)
 
