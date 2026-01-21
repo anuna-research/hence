@@ -2873,7 +2873,7 @@ Spindle Lisp is a LISP-based DSL for defeasible logic. Use `.spl` extension.
 ## Grammar Overview
 
 ```
-statement    ::= fact | rule | prefer | meta | import | provide
+statement    ::= fact | rule | prefer | meta | import | provide | claims
 fact         ::= (given atom arg*)
                | (given predicate)
 rule         ::= (always body head)          ; strict rule
@@ -2884,9 +2884,12 @@ rule         ::= (always body head)          ; strict rule
                | (except label body head)    ; labeled defeater
 prefer       ::= (prefer label label+)
 meta         ::= (meta label property+)
+claims       ::= (claims source meta* statement+)
+source       ::= IDENTIFIER LOCALNAME        ; e.g., agent:coder (no space)
 literal      ::= atom | (atom arg*) | (not literal) | modal | temporal
 modal        ::= (must literal) | (may literal) | (forbidden literal)
-temporal     ::= (during literal start end)
+temporal     ::= (during literal start end) | allen-relation
+allen        ::= (before|after|meets|... ?t1 ?t2)
 body/head    ::= literal | (and literal+)
 variable     ::= ?name
 ```
@@ -2987,6 +2990,7 @@ First label beats subsequent:
 (moment 2024)                          ; year only
 (moment 2024 6 15)                     ; year month day
 (moment 2024 6 15 14 30 0 "UTC")       ; full timestamp
+(moment "2024-06-15T14:30:00Z")        ; ISO 8601 string
 inf                                    ; positive infinity
 -inf                                   ; negative infinity
 
@@ -2996,17 +3000,29 @@ inf                                    ; positive infinity
 
 ## Allen Interval Relations
 
-Use these predicates to express temporal relationships between intervals:
+All 13 Allen interval relations for temporal reasoning:
 
 ```lisp
-(before ?t1 ?t2)      ; t1 ends before t2 starts
-(after ?t1 ?t2)       ; t1 starts after t2 ends
-(meets ?t1 ?t2)       ; t1 ends exactly when t2 starts
-(overlaps ?t1 ?t2)    ; t1 starts before t2, ends during t2
-(contains ?t1 ?t2)    ; t1 starts before t2 and ends after t2
-(starts ?t1 ?t2)      ; t1 and t2 start together, t1 ends first
-(finishes ?t1 ?t2)    ; t1 starts after t2, both end together
-(equals ?t1 ?t2)      ; t1 and t2 have same start and end
+;; Basic relations
+(before ?t1 ?t2)       ; t1 ends before t2 starts
+(after ?t1 ?t2)        ; t1 starts after t2 ends (inverse of before)
+(meets ?t1 ?t2)        ; t1 ends exactly when t2 starts
+(met-by ?t1 ?t2)       ; t1 starts exactly when t2 ends (inverse of meets)
+
+;; Overlap relations
+(overlaps ?t1 ?t2)     ; t1 starts before t2, ends during t2
+(overlapped-by ?t1 ?t2) ; t2 starts before t1, ends during t1
+
+;; Containment relations
+(contains ?t1 ?t2)     ; t1 strictly contains t2
+(within ?t1 ?t2)       ; t1 is strictly within t2 (inverse of contains)
+
+;; Boundary-sharing relations
+(starts ?t1 ?t2)       ; t1 and t2 start together, t1 ends first
+(started-by ?t1 ?t2)   ; t1 and t2 start together, t2 ends first
+(finishes ?t1 ?t2)     ; t1 starts after t2, both end together
+(finished-by ?t1 ?t2)  ; t2 starts after t1, both end together
+(equals ?t1 ?t2)       ; t1 and t2 have same start and end
 ```
 
 Example in rules:
@@ -3035,6 +3051,33 @@ Example in rules:
 (provide all)                  ; everything
 (provide conclusions)          ; computed results only
 ```
+
+## Claims (Source Attribution)
+
+Wrap statements with source identity and timestamp for audit trails:
+
+```lisp
+(claims agent:coder
+  :at "2026-01-21T14:30:00Z"
+  :note "Completing auth task"
+
+  (given completed-auth))
+
+(claims agent:security
+  :at "2026-01-21T15:00:00Z"
+  :note "Security review findings"
+
+  (given security-reviewed)
+  (normally r-sec-ok security-reviewed security-approved)
+  (except d-vuln found-vulnerability (not security-approved)))
+```
+
+Source format: `category:name` (e.g., `agent:coder`, `system:policy`)
+
+Metadata attributes:
+- `:at` - ISO 8601 timestamp
+- `:note` - Human-readable description
+- `:sig` - Optional signature
 
 ## Plan Pattern Example
 
@@ -3078,29 +3121,34 @@ Example in rules:
   (justification "Per security policy section 3.2"))
 ```
 
-## Naming Conventions
+## Naming Conventions (kebab-case)
 
 | Prefix | Purpose | Example |
 |--------|---------|---------|
 | `task-` | Task identifiers | `task-auth` |
 | `ready-` | Task readiness | `ready-auth` |
 | `completed-` | Task completion | `completed-auth` |
-| `assignTo-` | Task assignment | `assignTo-auth-coder` |
+| `blocked-` | Blocked tasks | `blocked-auth` |
+| `unblocked-` | Unblocked tasks | `unblocked-auth` |
+| `assign-to-` | Task assignment | `assign-to-auth-coder` |
 | `agent-` | Agent identifiers | `agent-coder-available` |
 | `discovered-` | Findings during execution | `discovered-api-deprecated` |
 | `decided-` | Decisions made | `decided-use-redis` |
-| `blocked-by-` | Blockers | `blocked-by-missing-creds` |
 | `verified-` | Validations | `verified-auth-works` |
 
 ## Workflow
 
 ```bash
-hence status plan.spl              # show conclusions
-hence next plan.spl                # see available actions
-hence complete plan.spl auth       # mark task done
-hence explain plan.spl ready-auth  # show derivation
-hence why-not plan.spl ready-tests # debug missing conclusions
-hence repl plan.spl                # interactive REPL
+hence status plan.spl                          # show conclusions
+hence next plan.spl                            # see available actions
+hence board plan.spl --tree                    # dependency tree view
+hence complete plan.spl auth --agent coder     # mark task done
+hence block plan.spl api "needs review" --agent pm  # block task
+hence unblock plan.spl api --agent pm          # unblock task
+hence assert plan.spl '(given found-bug)' --agent qa  # add discovery
+hence explain plan.spl ready-auth              # show derivation
+hence why-not plan.spl ready-tests             # debug missing conclusions
+hence repl plan.spl                            # interactive REPL
 ```
 
 ## Conclusions
