@@ -37,7 +37,8 @@
          (prefix-in trust: spindle/src/trust/reason)      ; Trust-weighted reasoning
          (prefix-in tsource: spindle/src/trust/source)    ; Source identity
          (prefix-in tstructs: spindle/src/trust/structs)  ; Trust structs
-         (prefix-in temporal: spindle/src/temporal))      ; Allen interval algebra
+         (prefix-in temporal: spindle/src/temporal)       ; Allen interval algebra
+         (prefix-in repl: spindle/src/query/repl))        ; Interactive REPL
 
 ;; Version (synced by release.sh from info.rkt)
 (define hence-version "0.1.6")
@@ -2797,6 +2798,9 @@
   (displayln "                               What would be concluded if these facts were true?")
   (displayln "  trace <file>                 Full reasoning trace")
   (newline)
+  (displayln "Interactive:")
+  (displayln "  repl [file]                  Start interactive REPL (optionally load file)")
+  (newline)
   (displayln "Reference:")
   (displayln "  llm                          DFL format reference for LLMs")
   (newline)
@@ -2815,7 +2819,8 @@
   (displayln "  hence validate project.spl --strict --json")
   (displayln "  hence complete project.dfl models")
   (displayln "  hence extract-log plans/*.dfl --format json")
-  (displayln "  hence learn plans/*.dfl --format dfl"))
+  (displayln "  hence learn plans/*.dfl --format dfl")
+  (displayln "  hence repl project.spl"))
 
 (define (cmd-llm)
   "Output DFL format reference for LLMs"
@@ -3081,6 +3086,265 @@ The format is auto-detected from the file extension.
 END
 ))
 
+;; ============================================================================
+;; REPL Command - Interactive reasoning shell
+;; ============================================================================
+
+;; SPL keywords that indicate a theory statement
+(define spl-keywords '(given normally strictly defeater prefer claims))
+
+;; Check if an s-expression is an SPL statement
+(define (spl-statement? expr)
+  (and (list? expr)
+       (not (null? expr))
+       (memq (car expr) spl-keywords)))
+
+;; Buffer for interactive theory building
+(define repl-theory-buffer (make-parameter '()))
+
+;; Rebuild theory from buffer (with grounding for variable support)
+(define (rebuild-interactive-theory)
+  (define statements (reverse (repl-theory-buffer)))
+  (when (not (null? statements))
+    (define spl-text (string-join (map (λ (s) (format "~a" s)) statements) "\n"))
+    (with-handlers ([exn:fail? (λ (e)
+                                  (printf "Error rebuilding theory: ~a\n" (exn-message e))
+                                  #f)])
+      ;; Parse SPL text
+      (define-values (ast errors) (lang:parse-spl-string spl-text))
+      (if (null? errors)
+          (let* ([theory (lang:spl-ast-to-theory ast)]
+                 ;; Ground the theory for variable support
+                 [grounded (lang:ground-theory theory)]
+                 ;; Reason and create entry
+                 [conclusions (reason grounded)]
+                 [tref (repl:theory-ref "interactive" (format "~a" (current-seconds)))]
+                 [entry (hasheq 'theory grounded
+                                'ref tref
+                                'conclusions conclusions)])
+            ;; Store in loaded theories
+            (hash-set! (repl:loaded-theories) "interactive" entry)
+            (repl:current-theory-name "interactive")
+            ;; Count elements
+            (define rules (theory-all-rules grounded))
+            (define facts (filter (λ (r) (eq? (rule-rule-type r) RULE-TYPE-FACT)) rules))
+            (define non-facts (filter (λ (r) (not (eq? (rule-rule-type r) RULE-TYPE-FACT))) rules))
+            (printf "Theory loaded: interactive (~a facts, ~a rules, ~a superiorities)\n"
+                    (length facts) (length non-facts) (length (theory-superiorities grounded)))
+            #t)
+          (begin
+            (printf "Parse errors: ~a\n" errors)
+            #f)))))
+
+(define (cmd-repl [file #f])
+  "Start an interactive REPL for defeasible reasoning"
+  (displayln "Hence Interactive REPL")
+  (displayln "Type (help) for available commands, (quit) to exit.")
+  (displayln "Enter SPL statements directly: (given fact), (normally label body head), etc.\n")
+
+  ;; Reset interactive theory buffer
+  (repl-theory-buffer '())
+
+  ;; Load initial file if provided
+  (when file
+    (with-handlers ([exn:fail? (λ (e)
+                                  (printf "Warning: Could not load ~a: ~a\n" file (exn-message e)))])
+      (repl:load-theory file)))
+
+  ;; REPL loop
+  (let loop ()
+    (display "hence> ")
+    (flush-output)
+    (define input (read-line))
+
+    (cond
+      [(eof-object? input)
+       (displayln "\nGoodbye!")]
+
+      [(or (equal? input "") (regexp-match #rx"^\\s*$" input))
+       (loop)]
+
+      [(member input '("quit" "exit" "(quit)" "(exit)"))
+       (displayln "Goodbye!")]
+
+      [(member input '("help" "(help)"))
+       (display-repl-help)
+       (loop)]
+
+      [else
+       ;; Try to evaluate as s-expression
+       (with-handlers ([exn:fail?
+                        (λ (e)
+                          (printf "Error: ~a\n" (exn-message e)))])
+         (define expr (read (open-input-string input)))
+         (cond
+           ;; SPL statement - add to interactive theory
+           [(spl-statement? expr)
+            (repl-theory-buffer (cons expr (repl-theory-buffer)))
+            (when (rebuild-interactive-theory)
+              (printf "Added: ~a\n" (car expr)))]
+           ;; Regular REPL command
+           [else
+            (define result (eval-repl-expr expr))
+            (when (and result (not (void? result)))
+              (displayln result))]))
+       (loop)])))
+
+(define (display-repl-help)
+  (display #<<HELP
+
+=== Hence REPL Commands ===
+
+SPL Statements (build theories interactively):
+  (given fact)                 Assert a fact
+  (given (pred arg1 arg2))     Assert a predicate fact
+  (normally label body head)   Add defeasible rule
+  (strictly label body head)   Add strict rule
+  (defeater label body head)   Add defeater rule
+  (prefer label1 label2)       Add superiority (label1 > label2)
+
+Theory Management:
+  (load-theory "file.spl")     Load a theory from file
+  (show-theory)                Show current interactive theory
+  (clear-theory)               Clear interactive theory buffer
+  (theories)                   List loaded theories
+  (current-theory)             Show current theory
+  (set-current-theory! "name") Switch to a different theory
+  (reload-theory)              Reload current theory from disk
+  (unload-theory)              Unload current theory
+  (clear-theories!)            Clear all loaded theories
+
+Queries:
+  (query 'literal)             Check if literal is provable
+  (explain 'literal)           Explain why literal holds
+  (why-not 'literal)           Explain why literal doesn't hold
+  (requires 'literal)          What facts would derive literal?
+  (status)                     Show all conclusions
+  (what-if '((given fact)) 'q) Hypothetical reasoning
+
+Shortcuts:
+  (? 'literal)                 Same as (query 'literal)
+  (! 'literal)                 Same as (explain 'literal)
+
+Other:
+  (help)                       Show this help
+  (quit) or (exit)             Exit the REPL
+
+Examples - Interactive theory building:
+  hence> (given bird)
+  hence> (given penguin)
+  hence> (normally r1 bird flies)
+  hence> (normally r2 penguin (not flies))
+  hence> (prefer r2 r1)
+  hence> (status)
+  hence> (? 'flies)
+
+Examples - Load and query:
+  hence> (load-theory "project.spl")
+  hence> (query 'ready_deploy)
+  hence> (explain 'ready_deploy)
+
+HELP
+))
+
+;; Helper to evaluate quoted expressions and literals
+(define (eval-lit lit-expr)
+  "Convert a quoted literal expression to a symbol or string for the REPL"
+  (match lit-expr
+    [(list 'quote sym) sym]  ; 'foo -> foo
+    [x x]))                  ; pass through strings, etc.
+
+(define (eval-repl-expr expr)
+  "Evaluate a REPL expression"
+  (match expr
+    ;; Theory management
+    [(list 'load-theory path) (repl:load-theory path)]
+    [(list 'load path) (repl:load-theory path)]
+    [(list 'theories) (repl:theories)]
+    [(list 'current-theory) (repl:current-theory)]
+    [(list 'set-current-theory! name) (repl:set-current-theory! name)]
+    [(list 'reload-theory) (repl:reload-theory)]
+    [(list 'reload) (repl:reload-theory)]
+    [(list 'unload-theory) (repl:unload-theory)]
+    [(list 'unload-theory name) (repl:unload-theory name)]
+    [(list 'clear-theories!) (repl:clear-theories!)]
+
+    ;; Interactive theory management
+    [(list 'show-theory)
+     (define stmts (reverse (repl-theory-buffer)))
+     (if (null? stmts)
+         (displayln "Interactive theory is empty.")
+         (begin
+           (displayln "Interactive theory:")
+           (for ([s stmts]) (printf "  ~a\n" s))))
+     (void)]
+    [(list 'clear-theory)
+     (repl-theory-buffer '())
+     (displayln "Interactive theory cleared.")
+     (void)]
+
+    ;; Queries - evaluate quoted literals
+    [(list 'query lit) (display-query-result (repl:repl-query (eval-lit lit) #:full? #t))]
+    [(list 'query lit '#:type type) (display-query-result (repl:repl-query (eval-lit lit) #:type type #:full? #t))]
+    [(list '? lit) (display-query-result (repl:repl-query (eval-lit lit) #:full? #t))]
+    [(list 'explain lit) (repl:print-explain (eval-lit lit))]
+    [(list '! lit) (repl:print-explain (eval-lit lit))]
+    [(list 'why-not lit) (repl:print-why-not (eval-lit lit))]
+    [(list 'requires lit) (repl:print-requires (eval-lit lit))]
+    [(list 'status) (repl:print-status)]
+    [(list 'validate) (display-validation-result (repl:repl-validate))]
+    [(list 'what-if claims lit) (display-what-if-result (repl:repl-what-if (eval-lit claims) (eval-lit lit)))]
+    [(list 'what-if claims) (display-what-if-result (repl:repl-what-if (eval-lit claims)))]
+
+    ;; Meta
+    [(list 'help) (display-repl-help)]
+    [(list 'quit) 'quit]
+    [(list 'exit) 'quit]
+
+    [_ (printf "Unknown command: ~a\nType (help) for available commands.\n" expr)
+       (void)]))
+
+(define (display-query-result qr)
+  "Display a query-result struct nicely"
+  (define status (repl:query-result-status qr))
+  (define lit (repl:query-result-literal qr))
+  (define lit-str (literal->string lit))
+  (case status
+    [(provable) (printf "✓ ~a is provable\n" lit-str)]
+    [(refuted) (printf "✗ ~a is refuted\n" lit-str)]
+    [(unknown) (printf "? ~a is unknown\n" lit-str)]
+    [else (printf "~a: ~a\n" lit-str status)])
+  (void))
+
+(define (display-validation-result vr)
+  "Display a validation-result struct nicely"
+  (define valid? (repl:validation-result-valid? vr))
+  (define errors (repl:validation-result-errors vr))
+  (define warnings (repl:validation-result-warnings vr))
+  (if valid?
+      (displayln "✓ Theory is valid")
+      (displayln "✗ Theory has issues"))
+  (unless (null? errors)
+    (displayln "Errors:")
+    (for ([e errors]) (printf "  - ~a\n" e)))
+  (unless (null? warnings)
+    (displayln "Warnings:")
+    (for ([w warnings]) (printf "  - ~a\n" w)))
+  (void))
+
+(define (display-what-if-result wir)
+  "Display a what-if-result struct nicely"
+  (define claims (repl:what-if-result-claims wir))
+  (define result (repl:what-if-result-result wir))
+  (define side-effects (repl:what-if-result-side-effects wir))
+  (printf "Hypothetical claims: ~a\n"
+          (string-join (map (λ (c) (format "~a" c)) claims) ", "))
+  (printf "Result: ~a\n" result)
+  (unless (null? side-effects)
+    (printf "Side effects: ~a\n"
+            (string-join (map literal->string side-effects) ", ")))
+  (void))
+
 (define (main args)
   (match args
     [(list) (show-help)]
@@ -3090,6 +3354,8 @@ END
     [(list "version") (show-version)]
     [(list "--version") (show-version)]
     [(list "-v") (show-version)]
+    [(list "repl") (cmd-repl)]
+    [(list "repl" file) (cmd-repl file)]
     [(list "next" file "--agent" agent) (cmd-next-agent file agent)]
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
     [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]
