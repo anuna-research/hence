@@ -41,7 +41,7 @@
          (prefix-in repl: spindle/src/query/repl))        ; Interactive REPL
 
 ;; Version (synced by release.sh from info.rkt)
-(define hence-version "0.1.6")
+(define hence-version "0.2.0")
 
 ;; Get git describe version, falling back to hence-version
 (define (get-git-version)
@@ -2802,7 +2802,9 @@
   (displayln "  repl [file]                  Start interactive REPL (optionally load file)")
   (newline)
   (displayln "Reference:")
-  (displayln "  llm                          DFL format reference for LLMs")
+  (displayln "  llm                          Spindle Lisp format reference for LLMs (default)")
+  (displayln "  llm spl                      Spindle Lisp format reference")
+  (displayln "  llm dfl                      DFL format reference")
   (newline)
   (displayln "File formats:")
   (displayln "  .dfl                         Defeasible Logic format")
@@ -2822,7 +2824,262 @@
   (displayln "  hence learn plans/*.dfl --format dfl")
   (displayln "  hence repl project.spl"))
 
-(define (cmd-llm)
+(define (cmd-llm [format "spl"])
+  "Output format reference for LLMs (spl or dfl)"
+  (case format
+    [("dfl") (cmd-llm-dfl)]
+    [else (cmd-llm-spl)]))
+
+(define (cmd-llm-spl)
+  "Output Spindle Lisp format reference for LLMs"
+  (display #<<END
+# Spindle Lisp (SPL) Format Reference for LLM Plan Generation
+
+Spindle Lisp is a LISP-based DSL for defeasible logic. Use `.spl` extension.
+
+## Grammar Overview
+
+```
+statement    ::= fact | rule | prefer | meta | import | provide
+fact         ::= (given atom arg*)
+               | (given predicate)
+rule         ::= (always body head)          ; strict rule
+               | (always label body head)    ; labeled strict rule
+               | (normally body head)        ; defeasible rule
+               | (normally label body head)  ; labeled defeasible rule
+               | (except body head)          ; defeater
+               | (except label body head)    ; labeled defeater
+prefer       ::= (prefer label label+)
+meta         ::= (meta label property+)
+literal      ::= atom | (atom arg*) | (not literal) | modal | temporal
+modal        ::= (must literal) | (may literal) | (forbidden literal)
+temporal     ::= (during literal start end)
+body/head    ::= literal | (and literal+)
+variable     ::= ?name
+```
+
+## Comments
+
+Use semicolon for comments:
+```lisp
+; Full line comment
+(given bird)  ; inline comment
+```
+
+## Facts
+
+```lisp
+;; Unary facts
+(given bird)
+(given penguin)
+
+;; Relations (flat, no extra parens)
+(given employed alice acme)
+(given parent alice bob)
+```
+
+## Rules
+
+```lisp
+;; Strict rule: if body then head (cannot be defeated)
+(always bird animal)
+(always r1 bird animal)          ; labeled
+
+;; Defeasible rule: if body then typically head
+(normally bird flies)
+(normally r1 bird flies)         ; labeled
+
+;; Defeater: body blocks head (doesn't conclude, only blocks)
+(except broken-wing flies)
+(except d1 broken-wing flies)    ; labeled
+```
+
+## Negation
+
+```lisp
+(not flies)
+(not (loves john mary))
+
+;; In rules
+(normally penguin (not flies))
+```
+
+## Conjunction
+
+Use `and` for multiple conditions:
+```lisp
+(normally (and bird healthy) flies)
+(normally (and (parent ?x ?y) (ancestor ?y ?z)) (ancestor ?x ?z))
+```
+
+## Variables
+
+Variables start with `?`:
+```lisp
+(normally (parent ?x ?y) (ancestor ?x ?y))
+(normally (employed ?x ?company) (pays ?company ?x))
+
+;; Wildcard (matches anything)
+_
+```
+
+## Superiority
+
+First label beats subsequent:
+```lisp
+(prefer r2 r1)           ; r2 > r1
+(prefer r3 r2 r1)        ; r3 > r2 > r1
+```
+
+## Modal Operators
+
+```lisp
+(must pay)               ; obligation
+(may access)             ; permission
+(forbidden enter)        ; prohibition
+
+;; In rules
+(normally (signed-contract ?x ?y) (must (pay ?x ?y)))
+(normally member (may access))
+```
+
+## Temporal
+
+```lisp
+;; during literal start end
+(given (during bird 1 10))
+(given (during (employed alice acme) (moment 2020) (moment 2023)))
+
+;; Time expressions
+(moment 2024)                          ; year only
+(moment 2024 6 15)                     ; year month day
+(moment 2024 6 15 14 30 0 "UTC")       ; full timestamp
+inf                                    ; positive infinity
+-inf                                   ; negative infinity
+
+;; In rules
+(normally (during bird ?t) (during flies ?t))
+```
+
+## Allen Interval Relations
+
+Use these predicates to express temporal relationships between intervals:
+
+```lisp
+(before ?t1 ?t2)      ; t1 ends before t2 starts
+(after ?t1 ?t2)       ; t1 starts after t2 ends
+(meets ?t1 ?t2)       ; t1 ends exactly when t2 starts
+(overlaps ?t1 ?t2)    ; t1 starts before t2, ends during t2
+(contains ?t1 ?t2)    ; t1 starts before t2 and ends after t2
+(starts ?t1 ?t2)      ; t1 and t2 start together, t1 ends first
+(finishes ?t1 ?t2)    ; t1 starts after t2, both end together
+(equals ?t1 ?t2)      ; t1 and t2 have same start and end
+```
+
+Example in rules:
+```lisp
+(normally (and (during event1 ?t1) (during event2 ?t2) (before ?t1 ?t2))
+          event1-precedes-event2)
+```
+
+## Metadata
+
+```lisp
+(meta r1 (confidence 0.9))
+(meta r1
+  (description "Birds normally fly")
+  (source "ornithology-handbook")
+  (confidence 0.85))
+```
+
+## Import/Provide
+
+```lisp
+(import "path/to/file.spl")
+(import "module.spl" as m)
+
+(provide bird flies r1 r2)    ; specific items
+(provide all)                  ; everything
+(provide conclusions)          ; computed results only
+```
+
+## Plan Pattern Example
+
+```lisp
+;; 1. Agent availability
+(given agent-coder-available)
+(given agent-security-available)
+
+;; 2. Tasks
+(given task-auth)
+(given task-tests)
+
+;; 3. Task properties
+(given no-deps-auth)
+(given security-sensitive-auth)
+
+;; 4. Readiness rules
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+
+(normally r-ready-tests
+  (and task-tests completed-auth)
+  ready-tests)
+
+;; 5. Assignment rules
+(normally r-assign-coder
+  (and ready-auth agent-coder-available)
+  assignTo-auth-coder)
+
+(normally r-assign-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assignTo-auth-security)
+
+;; 6. Superiority (security overrides default)
+(prefer r-assign-security r-assign-coder)
+
+;; 7. Metadata
+(meta r-assign-security
+  (description "Security-sensitive tasks require security agent")
+  (justification "Per security policy section 3.2"))
+```
+
+## Naming Conventions
+
+| Prefix | Purpose | Example |
+|--------|---------|---------|
+| `task-` | Task identifiers | `task-auth` |
+| `ready-` | Task readiness | `ready-auth` |
+| `completed-` | Task completion | `completed-auth` |
+| `assignTo-` | Task assignment | `assignTo-auth-coder` |
+| `agent-` | Agent identifiers | `agent-coder-available` |
+| `discovered-` | Findings during execution | `discovered-api-deprecated` |
+| `decided-` | Decisions made | `decided-use-redis` |
+| `blocked-by-` | Blockers | `blocked-by-missing-creds` |
+| `verified-` | Validations | `verified-auth-works` |
+
+## Workflow
+
+```bash
+hence status plan.spl              # show conclusions
+hence next plan.spl                # see available actions
+hence complete plan.spl auth       # mark task done
+hence explain plan.spl ready-auth  # show derivation
+hence why-not plan.spl ready-tests # debug missing conclusions
+hence repl plan.spl                # interactive REPL
+```
+
+## Conclusions
+
+- `+D lit` - definitely provable (strict rules)
+- `+d lit` - defeasibly provable (can be defeated but wasn't)
+- `-D lit` - definitely not provable
+- `-d lit` - defeasibly not provable
+END
+))
+
+(define (cmd-llm-dfl)
   "Output DFL format reference for LLMs"
   (display #<<END
 # DFL Format Reference for LLM Plan Generation
@@ -3445,6 +3702,8 @@ HELP
     [(list "validate" file "--json") (cmd-validate file #:format 'json)]
     [(list "validate" file) (cmd-validate file)]
     [(list "llm") (cmd-llm)]
+    [(list "llm" "dfl") (cmd-llm "dfl")]
+    [(list "llm" "spl") (cmd-llm "spl")]
     ;; Process mining commands
     [(list "extract-log" file "--format" fmt) (cmd-extract-log (list file) #:format fmt)]
     [(list "extract-log" file) (cmd-extract-log (list file))]
