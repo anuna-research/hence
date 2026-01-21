@@ -88,7 +88,7 @@
          (check-false (string-contains? before "+d ready_crud"))
 
          ;; Complete models
-         (cmd-complete temp-file "models")
+         (cmd-complete temp-file "models" "coder")
 
          ;; Now crud should be ready
          (define after (capture-output (λ () (cmd-status temp-file))))
@@ -98,7 +98,7 @@
     (test-case "block adds blocking fact"
       (with-temp-plan
        (λ (temp-file)
-         (define output (capture-output (λ () (cmd-block temp-file "models" "waiting for review"))))
+         (define output (capture-output (λ () (cmd-block temp-file "models" "waiting for review" "coder"))))
          (check-true (string-contains? output "blocked_models"))))))
 
    (test-suite
@@ -161,23 +161,23 @@
          (check-false (string-contains? step1 "assignTo_crud_coder"))
 
          ;; Step 2: complete models -> crud becomes ready
-         (cmd-complete temp-file "models")
+         (cmd-complete temp-file "models" "coder")
          (define step2 (capture-output (λ () (cmd-next temp-file))))
          (check-true (string-contains? step2 "assignTo_crud_coder"))
          (check-false (string-contains? step2 "assignTo_tests_coder"))
 
          ;; Step 3: complete auth -> still need crud for tests
-         (cmd-complete temp-file "auth")
+         (cmd-complete temp-file "auth" "security")
          (define step3 (capture-output (λ () (cmd-next temp-file))))
          (check-false (string-contains? step3 "assignTo_tests_coder"))
 
          ;; Step 4: complete crud -> tests becomes ready
-         (cmd-complete temp-file "crud")
+         (cmd-complete temp-file "crud" "coder")
          (define step4 (capture-output (λ () (cmd-next temp-file))))
          (check-true (string-contains? step4 "assignTo_tests_coder"))
 
          ;; Step 5: complete tests -> review becomes ready
-         (cmd-complete temp-file "tests")
+         (cmd-complete temp-file "tests" "coder")
          (define step5 (capture-output (λ () (cmd-next temp-file))))
          (check-true (string-contains? step5 "assignTo_review_security"))))))))
 

@@ -41,7 +41,7 @@
          (prefix-in repl: spindle/src/query/repl))        ; Interactive REPL
 
 ;; Version (synced by release.sh from info.rkt)
-(define hence-version "0.2.0")
+(define hence-version "0.2.1")
 
 ;; Get git describe version, falling back to hence-version
 (define (get-git-version)
@@ -704,12 +704,22 @@
      (newline)
      (cmd-next file)]
     [else
-     ;; Task exists, not completed - add completion fact wrapped in claims
+     ;; Task exists, not completed - add completion fact
+     ;; Format depends on file extension
      (let* ([timestamp (format-iso-timestamp)]
-            [new-content (format "\n(claims agent:~a\n  :at ~s\n  (given completed-~a))\n"
-                                 agent timestamp task)])
+            [fmt (detect-format file)]
+            [new-content
+             (if (eq? fmt 'spl)
+                 ;; SPL format with claims wrapper
+                 (format "\n(claims agent:~a\n  :at ~s\n  (given completed-~a))\n"
+                         agent timestamp task)
+                 ;; DFL format - simple fact with comment
+                 (format "\n# Completed by ~a at ~a\n>> completed_~a\n"
+                         agent timestamp task))])
        (display-to-file new-content file #:exists 'append)
-       (printf "Added: (claims agent:~a :at ~s (given completed-~a))~n" agent timestamp task)
+       (if (eq? fmt 'spl)
+           (printf "Added: (claims agent:~a :at ~s (given completed-~a))~n" agent timestamp task)
+           (printf "Added: >> completed_~a  (by ~a at ~a)~n" task agent timestamp))
        (newline)
        (cmd-next file))]))
 
@@ -721,15 +731,27 @@
                    (substring task-raw 5)
                    task-raw))
   (define timestamp (format-iso-timestamp))
-  ;; Build content wrapped in claims: request fact + rule to derive blocked- + defeater
+  (define fmt (detect-format file))
+  ;; Build content - format depends on file extension
   (define new-content
-    (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-request-~a)\n  (always r-make-blocked-~a block-request-~a blocked-~a)\n  (except d-blocked-~a blocked-~a (not ready-~a)))\n"
-            agent timestamp reason task task task task task task task))
+    (if (eq? fmt 'spl)
+        ;; SPL format with claims wrapper
+        (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-request-~a)\n  (always r-make-blocked-~a block-request-~a blocked-~a)\n  (except d-blocked-~a blocked-~a (not ready-~a)))\n"
+                agent timestamp reason task task task task task task task)
+        ;; DFL format (escape ~> as ~~> for format, use ¬ for negation)
+        (format "\n# Blocked by ~a at ~a: ~a\n>> block_request_~a\nr_make_blocked_~a: block_request_~a -> blocked_~a\nd_blocked_~a: blocked_~a ~~> ¬ready_~a\n"
+                agent timestamp reason task task task task task task task)))
   (display-to-file new-content file #:exists 'append)
-  (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
-  (printf "  (given block-request-~a)~n" task)
-  (printf "  (always r-make-blocked-~a block-request-~a blocked-~a)~n" task task task)
-  (printf "  (except d-blocked-~a blocked-~a (not ready-~a))~n" task task task)
+  (if (eq? fmt 'spl)
+      (begin
+        (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
+        (printf "  (given block-request-~a)~n" task)
+        (printf "  (always r-make-blocked-~a block-request-~a blocked-~a)~n" task task task)
+        (printf "  (except d-blocked-~a blocked-~a (not ready-~a))~n" task task task))
+      (begin
+        (printf "Added: >> block_request_~a  (by ~a at ~a: ~a)~n" task agent timestamp reason)
+        (printf "  r_make_blocked_~a: block_request_~a -> blocked_~a~n" task task task)
+        (printf "  d_blocked_~a: blocked_~a ~~> ¬ready_~a~n" task task task)))
   (newline)
   (cmd-next file))
 
