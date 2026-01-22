@@ -806,7 +806,7 @@
   (newline)
   (cmd-next file))
 
-(define (cmd-claim file task-raw)
+(define (cmd-claim file task-raw agent)
   "Mark task as claimed/in-progress by an agent"
   ;; Detect format first for proper naming convention
   (define fmt (detect-format file))
@@ -856,15 +856,15 @@
             [new-fact
              (if (eq? fmt 'spl)
                  ;; SPL format with claims wrapper
-                 (format "\n(claims agent:system\n  :at ~s\n  (given claimed-~a))\n"
-                         timestamp task)
-                 ;; DFL format - simple fact with YAML header
-                 (format "\n---\ntimestamp: ~s\n---\nf_claimed_~a: >> claimed_~a\n"
-                         timestamp task task))])
+                 (format "\n(claims agent:~a\n  :at ~s\n  (given claimed-~a))\n"
+                         agent timestamp task)
+                 ;; DFL format - simple fact with comment
+                 (format "\n# Claimed by ~a at ~a\n>> claimed_~a\n"
+                         agent timestamp task))])
        (display-to-file new-fact file #:exists 'append)
        (if (eq? fmt 'spl)
-           (printf "Claimed: ~a (added claimed-~a)~n" task task)
-           (printf "Claimed: ~a (added claimed_~a)~n" task task))
+           (printf "Claimed: ~a (added claimed-~a by agent:~a)~n" task task agent)
+           (printf "Claimed: ~a (added claimed_~a by ~a)~n" task task agent))
        (newline)
        (cmd-next file))]))
 
@@ -3822,7 +3822,8 @@ HELP
     [(list "status" file) (cmd-status file)]
     [(list "assign" file) (cmd-assign file)]
     [(list "complete" file task "--agent" agent) (cmd-complete file task agent)]
-    [(list "claim" file task) (cmd-claim file task)]
+    [(list "claim" file task "--agent" agent) (cmd-claim file task agent)]
+    [(list "claim" file task) (cmd-claim file task "system")]
     [(list "block" file task reason "--agent" agent) (cmd-block file task reason agent)]
     [(list "unblock" file task "--agent" agent) (cmd-unblock file task agent)]
     [(list "assert" file spl "--agent" agent "--task" task) (cmd-assert file spl agent #:task task)]
