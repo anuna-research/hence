@@ -262,11 +262,13 @@
           (extract-by-prefix conclusions "assign")))
 
 (define (extract-completed-tasks conclusions)
-  "Extract list of completed task names from conclusions"
+  "Extract list of completed task names from conclusions (handles completed_ and completed-)"
   (for/list ([c conclusions]
              #:when (and (conclusion-positive? c)
-                         (string-prefix? (literal->string (conclusion-literal c)) "completed_")))
-    (substring (literal->string (conclusion-literal c)) 10)))  ; Remove "completed_" prefix
+                         (let ([name (literal->string (conclusion-literal c))])
+                           (or (string-prefix? name "completed_")
+                               (string-prefix? name "completed-")))))
+    (substring (literal->string (conclusion-literal c)) 10)))  ; Remove "completed_" or "completed-" prefix (both 10 chars)
 
 (define (filter-assignments-for-completed assignments conclusions)
   "Filter out assignments for completed tasks"
@@ -285,26 +287,32 @@
   (extract-by-prefix conclusions "blocked"))
 
 (define (extract-all-tasks conclusions)
-  "Extract all task names from task_X facts (deduplicated)"
+  "Extract all task names from task_X or task-X facts (deduplicated)"
   (remove-duplicates
    (for/list ([c conclusions]
               #:when (and (conclusion-positive? c)
-                          (string-prefix? (literal->string (conclusion-literal c)) "task_")))
-     (substring (literal->string (conclusion-literal c)) 5))))  ; Remove "task_" prefix
+                          (let ([name (literal->string (conclusion-literal c))])
+                            (or (string-prefix? name "task_")
+                                (string-prefix? name "task-")))))
+     (substring (literal->string (conclusion-literal c)) 5))))  ; Remove "task_" or "task-" prefix (both 5 chars)
 
 (define (extract-claimed-tasks conclusions)
-  "Extract list of claimed task names from conclusions"
+  "Extract list of claimed task names from conclusions (handles claimed_ and claimed-)"
   (for/list ([c conclusions]
              #:when (and (conclusion-positive? c)
-                         (string-prefix? (literal->string (conclusion-literal c)) "claimed_")))
-    (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "claimed_" prefix
+                         (let ([name (literal->string (conclusion-literal c))])
+                           (or (string-prefix? name "claimed_")
+                               (string-prefix? name "claimed-")))))
+    (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "claimed_" or "claimed-" prefix (both 8 chars)
 
 (define (extract-blocked-tasks conclusions)
-  "Extract list of blocked task names from conclusions"
+  "Extract list of blocked task names from conclusions (handles blocked_ and blocked-)"
   (for/list ([c conclusions]
              #:when (and (conclusion-positive? c)
-                         (string-prefix? (literal->string (conclusion-literal c)) "blocked_")))
-    (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "blocked_" prefix
+                         (let ([name (literal->string (conclusion-literal c))])
+                           (or (string-prefix? name "blocked_")
+                               (string-prefix? name "blocked-")))))
+    (substring (literal->string (conclusion-literal c)) 8)))  ; Remove "blocked_" or "blocked-" prefix (both 8 chars)
 
 (define (extract-task-from-ready ready-lit)
   "Extract task name from ready literal (ready_task, ready-task, or ready(task))"
@@ -2124,13 +2132,15 @@
   (for ([a filtered-assign])
     (define task (extract-task-from-assignment (conclusion-literal a)))
     (define name (literal->string (conclusion-literal a)))
-    ;; Extract agent from assignTo_task_agent
-    (define agent (if (string-prefix? name "assignTo_")
-                      (let ([parts (string-split (substring name 9) "_")])
-                        (if (>= (length parts) 2)
-                            (last parts)
-                            #f))
-                      #f))
+    ;; Extract agent from assignTo_task_agent or assign-task-agent
+    (define agent (cond
+                    [(string-prefix? name "assignTo_")
+                     (let ([parts (string-split (substring name 9) "_")])
+                       (if (>= (length parts) 2) (last parts) #f))]
+                    [(string-prefix? name "assign-")
+                     (let ([parts (string-split (substring name 7) "-")])
+                       (if (>= (length parts) 2) (last parts) #f))]
+                    [else #f]))
     (hash-set! assign-by-task task agent))
 
   ;; Categorize each task (priority: done > blocked > in-progress > ready > backlog)
