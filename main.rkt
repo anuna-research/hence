@@ -2066,7 +2066,7 @@
   reasons)
 
 (define (extract-task-dependencies theory)
-  "Extract what each task depends on from readiness rules"
+  "Extract what each task depends on from readiness rules (handles both DFL and SPL naming)"
   (define deps (make-hash))
   (for ([rule (theory-all-rules theory)]
         #:when (not (eq? (rule-rule-type rule) RULE-TYPE-FACT)))
@@ -2074,9 +2074,10 @@
     ;; rule-head can return a list containing the literal
     (define head-lit (if (list? head) (first head) head))
     (define head-str (literal->string head-lit))
-    (when (string-prefix? head-str "ready_")
-      (define task (substring head-str 6))  ; Remove "ready_" prefix
-      ;; Look for completed_X prerequisites in body
+    (when (or (string-prefix? head-str "ready_")
+              (string-prefix? head-str "ready-"))
+      (define task (substring head-str 6))  ; Remove "ready_" or "ready-" prefix (both 6 chars)
+      ;; Look for completed_X or completed-X prerequisites in body
       (define body (rule-body rule))
       (define body-lits (if (and (list? body) (not (null? body)) (list? (first body)))
                             (first body)  ; Body is wrapped in a list
@@ -2084,8 +2085,10 @@
       (define completed-deps
         (for/list ([lit body-lits]
                    #:when (and (not (list? lit))
-                               (string-prefix? (literal->string lit) "completed_")))
-          (substring (literal->string lit) 10)))  ; Remove "completed_" prefix
+                               (let ([lit-str (literal->string lit)])
+                                 (or (string-prefix? lit-str "completed_")
+                                     (string-prefix? lit-str "completed-")))))
+          (substring (literal->string lit) 10)))  ; Remove "completed_" or "completed-" prefix (both 10 chars)
       (unless (null? completed-deps)
         (hash-set! deps task completed-deps))))
   deps)
