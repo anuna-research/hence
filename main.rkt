@@ -2065,32 +2065,86 @@
       (hash-set! reasons task (or just desc "blocked"))))
   reasons)
 
-(define (extract-task-dependencies theory)
-  "Extract what each task depends on from readiness rules (handles both DFL and SPL naming)"
-  (define deps (make-hash))
+(define (build-rule-graph theory)
+  "Build a dependency graph: maps each conclusion to its direct prerequisites.
+   Returns a hash: literal-string -> (list-of literal-strings)"
+  (define graph (make-hash))
   (for ([rule (theory-all-rules theory)]
         #:when (not (eq? (rule-rule-type rule) RULE-TYPE-FACT)))
     (define head (rule-head rule))
-    ;; rule-head can return a list containing the literal
     (define head-lit (if (list? head) (first head) head))
     (define head-str (literal->string head-lit))
-    (when (or (string-prefix? head-str "ready_")
-              (string-prefix? head-str "ready-"))
-      (define task (substring head-str 6))  ; Remove "ready_" or "ready-" prefix (both 6 chars)
-      ;; Look for completed_X or completed-X prerequisites in body
-      (define body (rule-body rule))
-      (define body-lits (if (and (list? body) (not (null? body)) (list? (first body)))
-                            (first body)  ; Body is wrapped in a list
-                            body))
-      (define completed-deps
-        (for/list ([lit body-lits]
-                   #:when (and (not (list? lit))
-                               (let ([lit-str (literal->string lit)])
-                                 (or (string-prefix? lit-str "completed_")
-                                     (string-prefix? lit-str "completed-")))))
-          (substring (literal->string lit) 10)))  ; Remove "completed_" or "completed-" prefix (both 10 chars)
-      (unless (null? completed-deps)
-        (hash-set! deps task completed-deps))))
+    (define body (rule-body rule))
+    (define body-lits (if (and (list? body) (not (null? body)) (list? (first body)))
+                          (first body)
+                          body))
+    (define body-strs
+      (for/list ([lit body-lits]
+                 #:when (not (list? lit)))
+        (literal->string lit)))
+    ;; Merge with existing prerequisites (multiple rules can conclude same thing)
+    (hash-update! graph head-str
+                  (λ (existing) (remove-duplicates (append existing body-strs)))
+                  '()))
+  graph)
+
+(define (trace-prerequisites graph start-literal visited)
+  "Trace backwards through rule graph to find all transitive prerequisites.
+   Returns a set of all reachable literal strings."
+  (if (set-member? visited start-literal)
+      visited
+      (let* ([new-visited (set-add visited start-literal)]
+             [direct-prereqs (hash-ref graph start-literal '())])
+        (for/fold ([v new-visited])
+                  ([prereq direct-prereqs])
+          (trace-prerequisites graph prereq v)))))
+
+(define (extract-task-dependencies theory)
+  "Extract task dependencies by tracing the actual rule graph.
+   For each task, finds all other tasks that must be completed (transitively)
+   for this task to become ready. Only considers actual tasks (task_X or task-X facts)."
+  (define graph (build-rule-graph theory))
+  (define deps (make-hash))
+
+  ;; Find all actual tasks (declared with task_ or task- facts)
+  (define actual-tasks
+    (remove-duplicates
+     (filter (λ (x) x)
+             (for/list ([rule (theory-all-rules theory)]
+                        #:when (eq? (rule-rule-type rule) RULE-TYPE-FACT))
+               (define head (rule-head rule))
+               (define head-lit (if (list? head) (first head) head))
+               (define head-str (literal->string head-lit))
+               (cond
+                 [(string-prefix? head-str "task_") (substring head-str 5)]
+                 [(string-prefix? head-str "task-") (substring head-str 5)]
+                 [else #f])))))
+
+  ;; For each task, trace from ready_task to find completed_X dependencies
+  (for ([task actual-tasks])
+    (define ready-lit-underscore (format "ready_~a" task))
+    (define ready-lit-hyphen (format "ready-~a" task))
+    (define ready-lit (cond
+                        [(hash-has-key? graph ready-lit-underscore) ready-lit-underscore]
+                        [(hash-has-key? graph ready-lit-hyphen) ready-lit-hyphen]
+                        [else #f]))
+    (when ready-lit
+      (define all-prereqs (trace-prerequisites graph ready-lit (set)))
+      ;; Extract completed_X patterns, but only for actual tasks
+      (define task-deps
+        (for/list ([prereq (set->list all-prereqs)]
+                   #:when (let ([dep-task (cond
+                                            [(string-prefix? prereq "completed_")
+                                             (substring prereq 10)]
+                                            [(string-prefix? prereq "completed-")
+                                             (substring prereq 10)]
+                                            [else #f])])
+                            (and dep-task (member dep-task actual-tasks))))
+          (cond
+            [(string-prefix? prereq "completed_") (substring prereq 10)]
+            [(string-prefix? prereq "completed-") (substring prereq 10)])))
+      (unless (null? task-deps)
+        (hash-set! deps task (remove-duplicates task-deps)))))
   deps)
 
 (define (extract-assignment-details theory)
@@ -2299,15 +2353,377 @@
   (displayln "Legend: ✓ done  ● ready  ▶ in-progress  ✗ blocked  ○ backlog")
   (newline)
 
-  ;; Print each root task and its dependents
+  ;; Extract plan name from file path
+  (define plan-name
+    (let ([base (path->string (file-name-from-path (string->path file)))])
+      (regexp-replace #rx"\\.(dfl|spl)$" base "")))
+
+  ;; Print unified tree with virtual root
+  (printf "~a~n" plan-name)
   (for ([task root-tasks]
         [i (in-naturals)])
+    (define is-last-root (= i (sub1 (length root-tasks))))
+    (define branch (if is-last-root "└── " "├── "))
     (define status (format-status task))
-    (printf "~a ~a~n" status task)
+    (printf "~a~a ~a~n" branch status task)
+    (hash-set! printed task #t)
+    ;; Get children (tasks that depend on this one)
     (define children (hash-ref dependents task '()))
+    (define child-prefix (if is-last-root "    " "│   "))
     (for ([child children]
           [j (in-naturals)])
-      (print-tree child "" (= j (sub1 (length children))) 1)))
+      (print-tree child child-prefix (= j (sub1 (length children))) 1)))
+
+  ;; Summary
+  (newline)
+  (printf "Tasks: ~a backlog, ~a ready, ~a in-progress, ~a blocked, ~a done~n"
+          (length backlog) (length ready) (length in-progress) (length blocked) (length done)))
+
+;; DAG rendering inspired by ascii-dag by Ashutosh Mahala
+;; https://github.com/AshutoshMahala/ascii-dag
+;; Implements Sugiyama layered layout with median crossing reduction
+(define (cmd-board-dag file)
+  "Show DAG with Sugiyama-style layered layout and edge routing (ascii-dag style)"
+  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+
+  ;; Build status lookup
+  (define status-map (make-hash))
+  (for ([task done]) (hash-set! status-map task 'done))
+  (for ([task blocked]) (hash-set! status-map task 'blocked))
+  (for ([pair in-progress])
+    (hash-set! status-map (car pair) (cons 'in-progress (cdr pair))))
+  (for ([pair ready])
+    (hash-set! status-map (car pair) (cons 'ready (cdr pair))))
+  (for ([task backlog]) (hash-set! status-map task 'backlog))
+
+  ;; Get dependencies: task -> list of tasks it depends on (parents)
+  (define deps (extract-task-dependencies theory))
+  (define all-tasks (extract-all-tasks conclusions))
+
+  ;; Build children map: task -> list of tasks that depend on it
+  (define children-map (make-hash))
+  (for ([task all-tasks])
+    (for ([parent (hash-ref deps task '())])
+      (hash-update! children-map parent (λ (lst) (cons task lst)) '())))
+
+  ;; Compute layers via longest-path algorithm (tasks with no deps = layer 0)
+  (define task-layer (make-hash))
+  (define (compute-layer task)
+    (cond
+      [(hash-has-key? task-layer task) (hash-ref task-layer task)]
+      [else
+       (define task-deps (hash-ref deps task '()))
+       (define layer
+         (if (null? task-deps)
+             0
+             (add1 (apply max (map compute-layer task-deps)))))
+       (hash-set! task-layer task layer)
+       layer]))
+  (for ([task all-tasks]) (compute-layer task))
+
+  ;; Group tasks by layer
+  (define layers (make-hash))
+  (for ([(task layer) task-layer])
+    (hash-update! layers layer (λ (lst) (cons task lst)) '()))
+  (define max-layer (if (hash-empty? layers) 0 (apply max (hash-keys layers))))
+
+  ;; Initial sort by name for determinism
+  (for ([layer (in-range (add1 max-layer))])
+    (hash-set! layers layer (sort (hash-ref layers layer '()) string<?)))
+
+  ;; Median-based crossing reduction (ascii-dag style)
+  ;; Top-down: order nodes by median position of their parents
+  ;; Bottom-up: order nodes by median position of their children
+  (define (median lst)
+    (if (null? lst) 0
+        (let ([sorted (sort lst <)])
+          (if (odd? (length sorted))
+              (list-ref sorted (quotient (length sorted) 2))
+              (/ (+ (list-ref sorted (sub1 (quotient (length sorted) 2)))
+                    (list-ref sorted (quotient (length sorted) 2)))
+                 2)))))
+
+  ;; Get position of task in its layer
+  (define (get-task-slot task layer-tasks)
+    (for/first ([t layer-tasks] [i (in-naturals)] #:when (equal? t task)) i))
+
+  ;; Crossing reduction passes (2 iterations like ascii-dag)
+  (for ([_ (in-range 2)])
+    ;; Top-down pass: order by median of parent positions
+    (for ([level (in-range 1 (add1 max-layer))])
+      (define parent-level-tasks (hash-ref layers (sub1 level) '()))
+      (define level-tasks (hash-ref layers level '()))
+      (define task-medians
+        (for/list ([task level-tasks])
+          (define parents (hash-ref deps task '()))
+          (define parent-positions
+            (filter-map (λ (p) (get-task-slot p parent-level-tasks)) parents))
+          (cons task (if (null? parent-positions)
+                         (get-task-slot task level-tasks)
+                         (median parent-positions)))))
+      (hash-set! layers level
+                 (map car (sort task-medians < #:key cdr))))
+
+    ;; Bottom-up pass: order by median of child positions
+    (for ([level (in-range (sub1 max-layer) -1 -1)])
+      (define child-level-tasks (hash-ref layers (add1 level) '()))
+      (define level-tasks (hash-ref layers level '()))
+      (define task-medians
+        (for/list ([task level-tasks])
+          (define children (hash-ref children-map task '()))
+          (define child-positions
+            (filter-map (λ (c) (get-task-slot c child-level-tasks)) children))
+          (cons task (if (null? child-positions)
+                         (get-task-slot task level-tasks)
+                         (median child-positions)))))
+      (hash-set! layers level
+                 (map car (sort task-medians < #:key cdr)))))
+
+  ;; Format status indicator
+  (define (format-status task)
+    (define st (hash-ref status-map task 'backlog))
+    (cond
+      [(eq? st 'done) "✓"]
+      [(eq? st 'blocked) "✗"]
+      [(and (pair? st) (eq? (car st) 'in-progress)) "▶"]
+      [(and (pair? st) (eq? (car st) 'ready)) "●"]
+      [else "○"]))
+
+  ;; Format node as boxed: [✓ task]
+  (define (format-node task)
+    (format "[~a ~a]" (format-status task) task))
+
+  ;; Calculate max node width for spacing
+  (define max-node-width
+    (apply max 8 (map (λ (t) (string-length (format-node t))) all-tasks)))
+  (define node-spacing 3)
+  (define slot-width (+ max-node-width node-spacing))
+
+  ;; Assign positions within each layer
+  (define task-pos (make-hash))
+  (define max-layer-width 0)
+  (for ([layer (in-range (add1 max-layer))])
+    (define layer-tasks (hash-ref layers layer '()))
+    (set! max-layer-width (max max-layer-width (length layer-tasks)))
+    (for ([task layer-tasks]
+          [slot (in-naturals)])
+      (hash-set! task-pos task (cons layer slot))))
+
+  ;; Calculate total width
+  (define total-width (* max-layer-width slot-width))
+
+  ;; Helper: get horizontal center position for a task (left-aligned)
+  (define (task-center task)
+    (define pos (hash-ref task-pos task))
+    (define slot (cdr pos))
+    (+ (* slot slot-width) (quotient slot-width 2)))
+
+  ;; Helper: create a mutable character vector for a line
+  (define (make-line-vec width)
+    (make-vector width #\space))
+
+  (define (vec-set! vec pos char)
+    (when (and (>= pos 0) (< pos (vector-length vec)))
+      (vector-set! vec pos char)))
+
+  (define (vec-ref vec pos)
+    (if (and (>= pos 0) (< pos (vector-length vec)))
+        (vector-ref vec pos)
+        #\space))
+
+  (define (vec->string vec)
+    (list->string (vector->list vec)))
+
+  ;; Helper: trim only trailing whitespace
+  (define (rtrim str)
+    (regexp-replace #rx"[ ]+$" str ""))
+
+  ;; Print legend
+  (displayln "Legend: ✓ done  ● ready  ▶ in-progress  ✗ blocked  ○ backlog")
+  (newline)
+
+  ;; Get edges landing in the next layer (from this layer or earlier layers)
+  (define (get-edges-to-next-layer layer)
+    (define next-layer-tasks (hash-ref layers (add1 layer) '()))
+    ;; Edges from THIS layer to next layer
+    (define direct-edges
+      (for*/list ([parent (hash-ref layers layer '())]
+                  [child (hash-ref children-map parent '())]
+                  #:when (= (hash-ref task-layer child -1) (add1 layer)))
+        (list (task-center parent) (task-center child) parent child 'direct)))
+    ;; Edges from EARLIER layers to next layer (skip-level edges landing here)
+    (define skip-edges
+      (for*/list ([earlier-layer (in-range 0 layer)]
+                  [parent (hash-ref layers earlier-layer '())]
+                  [child (hash-ref children-map parent '())]
+                  #:when (= (hash-ref task-layer child -1) (add1 layer)))
+        (list (task-center parent) (task-center child) parent child 'skip)))
+    (append direct-edges skip-edges))
+
+  ;; Get pass-through positions (edges that skip this gap entirely)
+  (define (get-pass-through-positions layer)
+    (for*/list ([earlier-layer (in-range 0 (add1 layer))]
+                [parent (hash-ref layers earlier-layer '())]
+                [child (hash-ref children-map parent '())]
+                #:when (> (hash-ref task-layer child -1) (add1 layer)))
+      (task-center parent)))
+
+  ;; Draw connections between layers (ascii-dag style with skip-level support)
+  (define (draw-layer-connections layer)
+    (define edges (get-edges-to-next-layer layer))
+    (define pass-through (remove-duplicates (get-pass-through-positions layer)))
+
+    (when (or (not (null? edges)) (not (null? pass-through)))
+      ;; Separate direct edges (from this layer) and skip edges (from earlier)
+      (define direct-edges (filter (λ (e) (eq? (fifth e) 'direct)) edges))
+      (define skip-edges (filter (λ (e) (eq? (fifth e) 'skip)) edges))
+
+      (define direct-from (remove-duplicates (map first direct-edges)))
+      (define skip-from (remove-duplicates (map first skip-edges)))
+      (define all-from (remove-duplicates (append direct-from skip-from)))
+      (define all-to (remove-duplicates (map second edges)))
+      (define all-positions (remove-duplicates (append all-from all-to pass-through)))
+
+      ;; Check if all direct edges are straight vertical (from = to)
+      (define all-edges-straight
+        (and (null? skip-edges)
+             (andmap (λ (e) (= (first e) (second e))) direct-edges)))
+
+      (cond
+        [(null? all-positions)
+         (void)]  ; nothing to draw
+
+        [(and all-edges-straight (null? pass-through))
+         ;; Simple case: all straight, no pass-throughs
+         (define line1 (make-line-vec total-width))
+         (define line2 (make-line-vec total-width))
+         (for ([from direct-from])
+           (vec-set! line1 from #\│)
+           (vec-set! line2 from #\↓))
+         (displayln (rtrim (vec->string line1)))
+         (displayln (rtrim (vec->string line2)))]
+
+        [all-edges-straight
+         ;; Straight edges with pass-throughs: two lines only
+         (define line1 (make-line-vec total-width))
+         (define line2 (make-line-vec total-width))
+         ;; Pass-throughs first (so arrows can overwrite)
+         (for ([pos pass-through])
+           (vec-set! line1 pos #\│)
+           (vec-set! line2 pos #\│))
+         ;; Then direct edges (arrows take precedence)
+         (for ([from direct-from])
+           (vec-set! line1 from #\│)
+           (vec-set! line2 from #\↓))
+         (displayln (rtrim (vec->string line1)))
+         (displayln (rtrim (vec->string line2)))]
+
+        [else
+         ;; Complex case: need horizontal routing
+         ;; Only include sources and targets in the bar span (not pass-through-only positions)
+         (define bar-positions (remove-duplicates (append all-from all-to)))
+         (define min-pos (if (null? bar-positions) 0 (apply min bar-positions)))
+         (define max-pos (if (null? bar-positions) 0 (apply max bar-positions)))
+
+         ;; Line 1: Vertical drops from sources + pass-through
+         (define line1 (make-line-vec total-width))
+         (for ([from direct-from])
+           (vec-set! line1 from #\│))
+         (for ([pos pass-through])
+           (vec-set! line1 pos #\│))
+         (for ([from skip-from])
+           (vec-set! line1 from #\│))
+         (displayln (rtrim (vec->string line1)))
+
+         ;; Line 2: Horizontal routing bar with proper corners
+         (define line2 (make-line-vec total-width))
+
+         ;; Draw horizontal line across the bar span (only between sources and targets)
+         (when (and (not (null? bar-positions)) (not (= min-pos max-pos)))
+           (for ([pos (in-range min-pos (add1 max-pos))])
+             (vec-set! line2 pos #\─)))
+
+         ;; Place proper junction characters
+         (for ([pos all-positions])
+           (define is-direct-source (member pos direct-from))
+           (define is-skip-source (member pos skip-from))
+           (define is-source (or is-direct-source is-skip-source))
+           (define is-target (member pos all-to))
+           (define is-pass-through (member pos pass-through))
+           (define in-bar-span (and (>= pos min-pos) (<= pos max-pos)))
+           (define is-left-edge (= pos min-pos))
+           (define is-right-edge (= pos max-pos))
+
+           (define char
+             (cond
+               ;; Pass-through only (continues down without connecting here)
+               [(and is-pass-through (not is-source) (not is-target))
+                (cond
+                  [(not in-bar-span) #\│]  ; outside bar, just vertical
+                  [(and is-left-edge is-right-edge) #\│]
+                  [else #\┼])]  ; crosses the bar
+               ;; Both source and target at same position
+               [(and is-source is-target)
+                (cond
+                  [(and is-left-edge is-right-edge) #\│]
+                  [is-left-edge #\├]
+                  [is-right-edge #\┤]
+                  [else #\┼])]
+               ;; Target with pass-through at same position (up, horizontal, down continues)
+               [(and is-target is-pass-through)
+                (cond
+                  [(and is-left-edge is-right-edge) #\│]
+                  [is-left-edge #\├]   ; up + right + down
+                  [is-right-edge #\┤]  ; up + left + down
+                  [else #\┼])]
+               ;; Source only (line comes from above)
+               [is-source
+                (cond
+                  [(and is-left-edge is-right-edge) #\│]
+                  [is-left-edge #\└]
+                  [is-right-edge #\┘]
+                  [else #\┴])]
+               ;; Target only (line goes down)
+               [is-target
+                (cond
+                  [(and is-left-edge is-right-edge) #\│]
+                  [is-left-edge #\┌]
+                  [is-right-edge #\┐]
+                  [else #\┬])]
+               [else #\─]))
+           (vec-set! line2 pos char))
+
+         (displayln (rtrim (vec->string line2)))
+
+         ;; Line 3: Arrows pointing to targets + pass-through continues
+         (define line3 (make-line-vec total-width))
+         (for ([to all-to])
+           (vec-set! line3 to #\↓))
+         (for ([pos pass-through])
+           (when (not (member pos all-to))
+             (vec-set! line3 pos #\│)))
+         (displayln (rtrim (vec->string line3)))])))
+
+  ;; Draw each layer and its connections
+  (for ([layer (in-range (add1 max-layer))])
+    (define layer-tasks (hash-ref layers layer '()))
+
+    ;; Draw the node row (left-aligned)
+    (define node-line (make-line-vec total-width))
+    (for ([task layer-tasks]
+          [slot (in-naturals)])
+      (define node-str (format-node task))
+      (define center (+ (* slot slot-width) (quotient slot-width 2)))
+      (define start (- center (quotient (string-length node-str) 2)))
+      (for ([c node-str]
+            [i (in-naturals)])
+        (vec-set! node-line (+ start i) c)))
+    (displayln (rtrim (vec->string node-line)))
+
+    ;; Draw edges to next layer (if not the last layer)
+    (when (< layer max-layer)
+      (draw-layer-connections layer)))
 
   ;; Summary
   (newline)
@@ -3806,6 +4222,8 @@ HELP
     [(list "assign" file "--agent" agent "--json") (cmd-assign-agent-json file agent)]
     [(list "board" file "--tree") (cmd-board-tree file)]
     [(list "board" file "-t") (cmd-board-tree file)]
+    [(list "board" file "--dag") (cmd-board-dag file)]
+    [(list "board" file "-d") (cmd-board-dag file)]
     [(list "board" file "--verbose") (cmd-board-verbose file)]
     [(list "board" file "-v") (cmd-board-verbose file)]
     [(list "board" file "--agent" agent) (cmd-board-agent file agent)]

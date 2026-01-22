@@ -1,0 +1,345 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; FIX --DAG IMPLEMENTATION: Port ascii-dag Layout Engine to Hence
+; =============================================================================
+; Goal: Replace the current cmd-board-dag implementation in main.rkt with
+; a cleaner implementation that copies the approach from ../ascii-dag
+;
+; Current Issues:
+;   - Custom Sugiyama layout is ~300+ lines of complex Racket code
+;   - Edge routing has bugs with complex diamond/skip-level patterns
+;   - Hard to maintain and extend
+;
+; Solution: Copy ascii-dag's proven approach:
+;   - Layered layout via longest-path algorithm
+;   - Median heuristic for crossing reduction
+;   - Grid-based routing with side-channel for skip-level edges
+;   - Proper corner character selection (┌┐└┘┬┴├┤┼)
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-coder-available)
+(given agent-reviewer-available)
+
+; --- TASKS ---
+; Phase 1: Analysis
+(given task-analyze-current-dag)
+(given task-study-ascii-dag-layout)
+(given task-study-ascii-dag-render)
+(given task-identify-bugs)
+
+; Phase 2: Implementation
+(given task-impl-layering)
+(given task-impl-crossing-reduction)
+(given task-impl-node-positioning)
+(given task-impl-edge-routing)
+(given task-impl-box-drawing)
+
+; Phase 3: Testing
+(given task-test-linear-chain)
+(given task-test-diamond)
+(given task-test-wide-fan)
+(given task-test-skip-level)
+(given task-test-real-plans)
+
+; Phase 4: Cleanup
+(given task-remove-old-code)
+(given task-update-help)
+
+; --- DEPENDENCIES ---
+; Phase 1 tasks have no dependencies (can start immediately)
+(given no-deps-analyze-current-dag)
+(given no-deps-study-ascii-dag-layout)
+(given no-deps-study-ascii-dag-render)
+
+; identify-bugs depends on analyzing current implementation
+(normally r-deps-identify-bugs
+  completed-analyze-current-dag
+  ready-identify-bugs-deps)
+
+; --- Phase 2 depends on Phase 1 completion ---
+(normally r-deps-phase2
+  (and completed-analyze-current-dag
+       completed-study-ascii-dag-layout
+       completed-study-ascii-dag-render
+       completed-identify-bugs)
+  ready-phase2)
+
+; Implementation task order (some can be parallel)
+(normally r-deps-crossing-reduction
+  completed-impl-layering
+  ready-impl-crossing-reduction-deps)
+
+(normally r-deps-node-positioning
+  completed-impl-crossing-reduction
+  ready-impl-node-positioning-deps)
+
+(normally r-deps-edge-routing
+  completed-impl-node-positioning
+  ready-impl-edge-routing-deps)
+
+(normally r-deps-box-drawing
+  completed-impl-edge-routing
+  ready-impl-box-drawing-deps)
+
+; --- Phase 3 depends on Phase 2 completion ---
+(normally r-deps-phase3
+  (and completed-impl-layering
+       completed-impl-crossing-reduction
+       completed-impl-node-positioning
+       completed-impl-edge-routing
+       completed-impl-box-drawing)
+  ready-phase3)
+
+; --- Phase 4 depends on Phase 3 completion ---
+(normally r-deps-phase4
+  (and completed-test-linear-chain
+       completed-test-diamond
+       completed-test-wide-fan
+       completed-test-skip-level
+       completed-test-real-plans)
+  ready-phase4)
+
+; --- READINESS RULES ---
+; Phase 1: Analysis (ready immediately)
+(normally r-ready-analyze-current-dag
+  (and task-analyze-current-dag no-deps-analyze-current-dag)
+  ready-analyze-current-dag)
+
+(normally r-ready-study-ascii-dag-layout
+  (and task-study-ascii-dag-layout no-deps-study-ascii-dag-layout)
+  ready-study-ascii-dag-layout)
+
+(normally r-ready-study-ascii-dag-render
+  (and task-study-ascii-dag-render no-deps-study-ascii-dag-render)
+  ready-study-ascii-dag-render)
+
+(normally r-ready-identify-bugs
+  (and task-identify-bugs ready-identify-bugs-deps)
+  ready-identify-bugs)
+
+; Phase 2: Implementation
+(normally r-ready-impl-layering
+  (and task-impl-layering ready-phase2)
+  ready-impl-layering)
+
+(normally r-ready-impl-crossing-reduction
+  (and task-impl-crossing-reduction ready-phase2 ready-impl-crossing-reduction-deps)
+  ready-impl-crossing-reduction)
+
+(normally r-ready-impl-node-positioning
+  (and task-impl-node-positioning ready-phase2 ready-impl-node-positioning-deps)
+  ready-impl-node-positioning)
+
+(normally r-ready-impl-edge-routing
+  (and task-impl-edge-routing ready-phase2 ready-impl-edge-routing-deps)
+  ready-impl-edge-routing)
+
+(normally r-ready-impl-box-drawing
+  (and task-impl-box-drawing ready-phase2 ready-impl-box-drawing-deps)
+  ready-impl-box-drawing)
+
+; Phase 3: Testing
+(normally r-ready-test-linear-chain
+  (and task-test-linear-chain ready-phase3)
+  ready-test-linear-chain)
+
+(normally r-ready-test-diamond
+  (and task-test-diamond ready-phase3)
+  ready-test-diamond)
+
+(normally r-ready-test-wide-fan
+  (and task-test-wide-fan ready-phase3)
+  ready-test-wide-fan)
+
+(normally r-ready-test-skip-level
+  (and task-test-skip-level ready-phase3)
+  ready-test-skip-level)
+
+(normally r-ready-test-real-plans
+  (and task-test-real-plans ready-phase3)
+  ready-test-real-plans)
+
+; Phase 4: Cleanup
+(normally r-ready-remove-old-code
+  (and task-remove-old-code ready-phase4)
+  ready-remove-old-code)
+
+(normally r-ready-update-help
+  (and task-update-help ready-phase4)
+  ready-update-help)
+
+; --- ASSIGNMENT RULES ---
+; Analysis tasks
+(normally r-assign-analyze-current
+  (and ready-analyze-current-dag agent-coder-available)
+  assign-to-analyze-current-dag-coder)
+
+(normally r-assign-study-layout
+  (and ready-study-ascii-dag-layout agent-coder-available)
+  assign-to-study-ascii-dag-layout-coder)
+
+(normally r-assign-study-render
+  (and ready-study-ascii-dag-render agent-coder-available)
+  assign-to-study-ascii-dag-render-coder)
+
+(normally r-assign-identify-bugs
+  (and ready-identify-bugs agent-coder-available)
+  assign-to-identify-bugs-coder)
+
+; Implementation tasks
+(normally r-assign-impl-layering
+  (and ready-impl-layering agent-coder-available)
+  assign-to-impl-layering-coder)
+
+(normally r-assign-impl-crossing
+  (and ready-impl-crossing-reduction agent-coder-available)
+  assign-to-impl-crossing-reduction-coder)
+
+(normally r-assign-impl-positioning
+  (and ready-impl-node-positioning agent-coder-available)
+  assign-to-impl-node-positioning-coder)
+
+(normally r-assign-impl-routing
+  (and ready-impl-edge-routing agent-coder-available)
+  assign-to-impl-edge-routing-coder)
+
+(normally r-assign-impl-box
+  (and ready-impl-box-drawing agent-coder-available)
+  assign-to-impl-box-drawing-coder)
+
+; Testing tasks
+(normally r-assign-test-chain
+  (and ready-test-linear-chain agent-coder-available)
+  assign-to-test-linear-chain-coder)
+
+(normally r-assign-test-diamond
+  (and ready-test-diamond agent-coder-available)
+  assign-to-test-diamond-coder)
+
+(normally r-assign-test-fan
+  (and ready-test-wide-fan agent-coder-available)
+  assign-to-test-wide-fan-coder)
+
+(normally r-assign-test-skip
+  (and ready-test-skip-level agent-coder-available)
+  assign-to-test-skip-level-coder)
+
+(normally r-assign-test-real
+  (and ready-test-real-plans agent-reviewer-available)
+  assign-to-test-real-plans-reviewer)
+
+; Cleanup tasks
+(normally r-assign-remove-old
+  (and ready-remove-old-code agent-coder-available)
+  assign-to-remove-old-code-coder)
+
+(normally r-assign-update-help
+  (and ready-update-help agent-coder-available)
+  assign-to-update-help-coder)
+
+; --- METADATA ---
+(meta task-analyze-current-dag
+  (description "Analyze cmd-board-dag in main.rkt lines 2382-2700")
+  (file "main.rkt")
+  (lines "2382-2700"))
+
+(meta task-study-ascii-dag-layout
+  (description "Study ascii-dag/src/layout.rs - Sugiyama algorithm implementation")
+  (file "../ascii-dag/src/layout.rs")
+  (reference "Layering, crossing reduction, coordinate assignment"))
+
+(meta task-study-ascii-dag-render
+  (description "Study ascii-dag/src/render/ - ASCII rendering with box drawing")
+  (file "../ascii-dag/src/render/")
+  (reference "scanline.rs, ascii.rs"))
+
+(meta task-identify-bugs
+  (description "Document specific bugs in current implementation")
+  (acceptance "List of failing patterns with expected vs actual output"))
+
+(meta task-impl-layering
+  (description "Port longest-path layering algorithm from ascii-dag")
+  (acceptance "Tasks correctly assigned to layers based on dependencies"))
+
+(meta task-impl-crossing-reduction
+  (description "Port median heuristic for crossing reduction")
+  (acceptance "Nodes within layers ordered to minimize edge crossings"))
+
+(meta task-impl-node-positioning
+  (description "Calculate x/y positions for centered layout")
+  (acceptance "Nodes centered within their layer, proper spacing"))
+
+(meta task-impl-edge-routing
+  (description "Port edge routing with side-channel for skip-level edges")
+  (acceptance "Skip-level edges route around nodes, not through them"))
+
+(meta task-impl-box-drawing
+  (description "Correct box-drawing character selection")
+  (acceptance "Proper corners (┌┐└┘), T-junctions (┬┴├┤), crosses (┼)"))
+
+(meta task-test-linear-chain
+  (description "Test A -> B -> C linear chain")
+  (acceptance "Vertical layout with proper arrows"))
+
+(meta task-test-diamond
+  (description "Test diamond: A -> B,C -> D")
+  (acceptance "Split and merge edges render correctly"))
+
+(meta task-test-wide-fan
+  (description "Test fan-out: A -> B,C,D,E,F")
+  (acceptance "Wide horizontal bar connects all children"))
+
+(meta task-test-skip-level
+  (description "Test skip-level: A -> B -> C, A -> C")
+  (acceptance "Direct A->C edge routes via side-channel"))
+
+(meta task-test-real-plans
+  (description "Test with actual .spl and .dfl plan files")
+  (acceptance "plans/*.spl render without visual artifacts"))
+
+(meta task-remove-old-code
+  (description "Remove unused helper functions after refactor")
+  (acceptance "No dead code, clean diff"))
+
+(meta task-update-help
+  (description "Update hence help text if needed")
+  (acceptance "Help text accurate for --dag flag"))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:32Z"
+  (given completed-analyze-current-dag))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:32Z"
+  (given completed-study-ascii-dag-layout))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:33Z"
+  (given completed-study-ascii-dag-render))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:33Z"
+  (given completed-identify-bugs))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:33Z"
+  (given completed-impl-layering))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:34Z"
+  (given completed-impl-crossing-reduction))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:34Z"
+  (given completed-impl-node-positioning))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:34Z"
+  (given completed-impl-edge-routing))
+
+(claims agent:coder
+  :at "2026-10-22T15:34:34Z"
+  (given completed-impl-box-drawing))
