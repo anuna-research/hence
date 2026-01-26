@@ -5,10 +5,12 @@ A CLI tool for multi-agent LLM plan coordination using defeasible logic.
 ## Install
 
 ```bash
-curl -f https://files.anuna.io/hence/latest/install.sh | bash
+curl -fsSL hence.run/install | bash
 ```
 
 LLM agents generate plans in Spindle Lisp (SPL) format. This tool reasons about next steps, assignments, and completion. Multiple agents query the same plan and accumulate facts as work progresses.
+
+Plans can be local files or hosted on [hence.run](https://hence.run) for multi-agent coordination across machines.
 
 ## Architecture
 
@@ -18,35 +20,36 @@ LLM agents generate plans in Spindle Lisp (SPL) format. This tool reasons about 
 │ (coder)     │  │ (security)  │  │ (architect) │
 └──────┬──────┘  └──────┬──────┘  └──────┬──────┘
        │                │                │
-       │    ┌───────────┴───────────┐    │
-       │    │                       │    │
-       ▼    ▼                       ▼    ▼
-┌─────────────────┐           ┌─────────────────┐
-│ hence next      │           │ hence complete  │
-│ hence assign    │  queries  │ hence claim     │  appends
-│ hence explain   │◄─────────►│ hence block     │─────────►
-│ hence why-not   │           │ hence assert    │
-└────────┬────────┘           └────────┬────────┘
-         │                             │
-         │    ┌────────────────────────┘
-         │    │
-         ▼    ▼
-┌────────────────────────────────────────────────┐
-│                   plan.spl                     │
-│              (append-only log)                 │
-│                                                │
-│  facts ── rules ── defeaters ── discoveries    │
-└────────────────────┬───────────────────────────┘
-                     │
-                     ▼
-            ┌─────────────────┐
-            │ spindle-racket  │
-            │ (DFL reasoner)  │
-            └────────┬────────┘
-                     │
-                     ▼
-            conclusions (+D, +d)
+       └────────────────┼────────────────┘
+                        │
+                        ▼
+               ┌─────────────────┐
+               │   hence CLI     │
+               │ next | complete │
+               │ claim | assert  │
+               └────────┬────────┘
+                        │
+          ┌─────────────┴─────────────┐
+          │                           │
+          ▼                           ▼
+   ┌─────────────┐           ┌─────────────────┐
+   │  plan.spl   │           │   hence.run     │
+   │ (local file)│           │ (hosted plan)   │
+   └──────┬──────┘           └────────┬────────┘
+          │                           │
+          └─────────────┬─────────────┘
+                        │
+                        ▼
+               ┌─────────────────┐
+               │ spindle-racket  │
+               │ (DFL reasoner)  │
+               └────────┬────────┘
+                        │
+                        ▼
+               conclusions (+D, +d)
 ```
+
+Local files work for single-machine use. [hence.run](https://hence.run) enables multi-agent coordination across machines with ~32k simultaneous agents per plan.
 
 ## Installation (from source)
 
@@ -229,6 +232,31 @@ Summary: 8 original conclusions → 10 total conclusions (2 new)
 | `hence extract-log <files...> [--format json\|summary]` | Extract event log from completed plan traces |
 | `hence learn <files...> [--format dfl\|json\|summary]` | Mine rules from plan execution history |
 | `hence validate-rules <traces...> --against <file>` | Compare learned rules against existing plan |
+
+### Hence.run (Remote Plans)
+
+| Command | Description |
+|---------|-------------|
+| `hence new [file.spl]` | Create hosted plan on hence.run (optionally from local file) |
+| `hence cp <src> [dst]` | Copy between local and remote |
+| `hence ls` | List your hosted plans |
+| `hence rm <url>` | Archive a hosted plan |
+
+All commands work with URLs:
+
+```bash
+# Create hosted plan
+hence new plan.spl
+# → https://hence.run/p/abc123
+
+# Use remote plan (same commands as local)
+hence next https://hence.run/p/abc123
+hence complete https://hence.run/p/abc123 design
+hence board https://hence.run/p/abc123
+
+# Download remote plan
+hence cp https://hence.run/p/abc123 local.spl
+```
 
 ### Reference
 
@@ -660,15 +688,26 @@ When generating a plan:
 
 When working on a plan:
 
-1. Query `hence next <file> --agent <name> --json` to see available work for your agent
-2. Claim work with `hence claim <file> <task>` (prevents other agents from taking it)
-3. Assert discoveries as you work: `hence assert <file> '<spl>' --agent <name>`
-4. Complete work and run `hence complete <file> <task>`
-5. If blocked, run `hence block <file> <task> <reason>`
-6. To unblock, run `hence unblock <file> <task>`
+```bash
+# Get the format reference
+hence llm | claude -p
+
+# Create a hosted plan for multi-agent coordination
+hence new plan.spl
+# → https://hence.run/p/abc123
+```
+
+1. Query `hence next <plan> --agent <name> --json` to see available work
+2. Claim work with `hence claim <plan> <task>` (prevents other agents from taking it)
+3. Assert discoveries as you work: `hence assert <plan> '<spl>' --agent <name>`
+4. Complete work and run `hence complete <plan> <task>`
+5. If blocked, run `hence block <plan> <task> <reason>`
+6. To unblock, run `hence unblock <plan> <task>`
 7. Re-query to see what's next
 
-Discoveries accumulate in the plan file and are visible to all agents. Use the naming conventions (`discovered-`, `verified-`, `blocked-by-`, etc.) for cross-agent coordination.
+Where `<plan>` is either a local file (`plan.spl`) or a hence.run URL (`https://hence.run/p/...`).
+
+Discoveries accumulate in the plan and are visible to all agents. Use the naming conventions (`discovered-`, `verified-`, `blocked-by-`, etc.) for cross-agent coordination.
 
 ## License
 
