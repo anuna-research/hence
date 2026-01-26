@@ -877,7 +877,10 @@
       (append-to-remote append-token forms priv-key)
       (printf "Uploaded ~a claims~n" (length forms)))
 
-    (displayln (hash-ref urls 'append))))
+    ;; Output all URLs with labels
+    (printf "append: ~a  (share with agents)~n" (hash-ref urls 'append))
+    (printf "read:   ~a  (share with viewers)~n" (hash-ref urls 'read))
+    (printf "admin:  ~a  (keep private)~n" (hash-ref urls 'admin))))
 
 ;; Helper to convert underscore naming to kebab-case (DFL -> SPL)
 (define (dfl-to-spl-name name)
@@ -995,32 +998,51 @@
        (displayln "  hence cp local.spl https://hence.run/p/...")
        (exit 1)])))
 
-(define (cmd-ls)
-  "List hosted plans with stored admin capabilities."
+(define (cmd-ls #:verbose [verbose? #f])
+  "List hosted plans with stored admin capabilities.
+   With #:verbose #t, shows all capability URLs (append, read, admin)."
   (define plans (list-stored-plans))
   (if (null? plans)
       (displayln "No hosted plans stored.")
-      (begin
-        (printf "~a~a~a~n"
-                (~a "PLAN" #:min-width 40)
-                (~a "CREATED" #:min-width 24)
-                "URL")
-        (printf "~a~n" (make-string 80 #\-))
-        (for ([(id caps) (in-hash (make-immutable-hash plans))])
-          (define created (hash-ref caps 'created #f))
-          (define created-str
-            (if created
-                (let ([d (seconds->date created)])
-                  (format "~a-~a-~a"
-                          (date-year d)
-                          (~a (date-month d) #:min-width 2 #:pad-string "0")
-                          (~a (date-day d) #:min-width 2 #:pad-string "0")))
-                "unknown"))
-          (define append-token (hash-ref caps 'append ""))
-          (printf "~a~a~a~n"
-                  (~a id #:min-width 40)
-                  (~a created-str #:min-width 24)
-                  (format "https://hence.run/p/~a" append-token))))))
+      (if verbose?
+          ;; Verbose mode: show all capability URLs
+          (for ([(id caps) (in-hash (make-immutable-hash plans))])
+            (define created (hash-ref caps 'created #f))
+            (define created-str
+              (if created
+                  (let ([d (seconds->date created)])
+                    (format "~a-~a-~a"
+                            (date-year d)
+                            (~a (date-month d) #:min-width 2 #:pad-string "0")
+                            (~a (date-day d) #:min-width 2 #:pad-string "0")))
+                  "unknown"))
+            (printf "~a (created ~a)~n" id created-str)
+            (printf "  append: https://hence.run/p/~a~n" (hash-ref caps 'append ""))
+            (printf "  read:   https://hence.run/p/~a~n" (hash-ref caps 'read ""))
+            (printf "  admin:  https://hence.run/p/~a~n" (hash-ref caps 'admin ""))
+            (newline))
+          ;; Normal mode: compact table
+          (begin
+            (printf "~a~a~a~n"
+                    (~a "PLAN" #:min-width 40)
+                    (~a "CREATED" #:min-width 24)
+                    "URL")
+            (printf "~a~n" (make-string 80 #\-))
+            (for ([(id caps) (in-hash (make-immutable-hash plans))])
+              (define created (hash-ref caps 'created #f))
+              (define created-str
+                (if created
+                    (let ([d (seconds->date created)])
+                      (format "~a-~a-~a"
+                              (date-year d)
+                              (~a (date-month d) #:min-width 2 #:pad-string "0")
+                              (~a (date-day d) #:min-width 2 #:pad-string "0")))
+                    "unknown"))
+              (define append-token (hash-ref caps 'append ""))
+              (printf "~a~a~a~n"
+                      (~a id #:min-width 40)
+                      (~a created-str #:min-width 24)
+                      (format "https://hence.run/p/~a" append-token)))))))
 
 (define (cmd-rm url)
   "Archive a hosted plan (requires admin capability)."
@@ -4874,6 +4896,8 @@ HELP
     [(list "cp" src) (cmd-cp src)]
     [(list "cp" src dst) (cmd-cp src dst)]
     [(list "ls") (cmd-ls)]
+    [(list "ls" "-v") (cmd-ls #:verbose #t)]
+    [(list "ls" "--verbose") (cmd-ls #:verbose #t)]
     [(list "rm" url) (cmd-rm url)]
     [(list "next" file "--agent" agent) (cmd-next-agent file agent)]
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
