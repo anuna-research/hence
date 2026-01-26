@@ -10,7 +10,7 @@ steps:
       - apt-get update --allow-releaseinfo-change && apt-get install -y zip build-essential libffi-dev curl gcc g++ make autoconf libtool
 
       # Install Racket packages
-      - raco pkg install --auto spindle
+      - raco pkg install --auto spindle crypto
 
       # Create directories
       - mkdir -p dist
@@ -46,7 +46,7 @@ steps:
           echo "Successfully set up cross-compiler environment for macOS x86_64"
 
           echo "Installing project dependencies..."
-          if timeout 8m raco cross --workspace /tmp/macos-x86_64 --host x86_64-linux --target x86_64-macosx --version 8.16 --vm bc pkg install --auto spindle; then
+          if timeout 8m raco cross --workspace /tmp/macos-x86_64 --host x86_64-linux --target x86_64-macosx --version 8.16 --vm bc pkg install --auto spindle crypto; then
             echo "Successfully installed dependencies for macOS x86_64"
 
             find . -type d -name compiled | xargs rm -rf
@@ -86,7 +86,7 @@ steps:
             echo "Successfully set up cross-compiler environment for macOS ARM64"
 
             echo "Installing project dependencies..."
-            if timeout 8m raco cross --workspace /tmp/macos-arm64-cs --host x86_64-linux --target aarch64-macosx --version 8.16 --vm cs pkg install --auto spindle; then
+            if timeout 8m raco cross --workspace /tmp/macos-arm64-cs --host x86_64-linux --target aarch64-macosx --version 8.16 --vm cs pkg install --auto spindle crypto; then
               echo "Successfully installed dependencies for macOS ARM64"
 
               cd /tmp/clean-arm64-build
