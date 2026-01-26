@@ -13,13 +13,15 @@ Enable `hence` CLI to work with hosted plans on hence.run, using capability URLs
 
 | Component | Status | Location |
 |-----------|--------|----------|
-| URL detection in CLI | PENDING | `main.rkt` |
-| `hence new` command | PENDING | `main.rkt` |
-| `hence cp` command | PENDING | `main.rkt` |
-| `hence ls` command | PENDING | `main.rkt` |
-| `hence rm` command | PENDING | `main.rkt` |
-| Ed25519 signing for remote append | PENDING | `main.rkt` |
-| Local credential storage | PENDING | `~/.config/hence/` |
+| URL detection in CLI | DONE | `main.rkt:165-185` |
+| `hence new` command | DONE | `main.rkt:793-830` |
+| `hence cp` command | DONE | `main.rkt:879-930` |
+| `hence ls` command | DONE | `main.rkt:932-960` |
+| `hence rm` command | DONE | `main.rkt:962-995` |
+| Ed25519 signing for remote append | DONE | `main.rkt:243-300` |
+| Local credential storage | DONE | `~/.config/hence/` |
+| Route read commands (next/board/explain) | DONE | `main.rkt:159-163` |
+| Route write commands (complete/claim/block/assert) | DONE | `main.rkt:1173-1255, 1289-1386, 1257-1287, 1458-1555` |
 
 ---
 
