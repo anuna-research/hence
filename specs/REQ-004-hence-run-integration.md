@@ -164,24 +164,117 @@ hence new plan.spl
 
 ## API Contract
 
-### hence.run Endpoints Used
+**Base URL:** `https://hence.run`
+**OpenAPI Spec:** `hence-run/worker/openapi.yaml`
 
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/create` | POST | Create new plan, get capabilities |
-| `/p/{token}/log` | GET | Fetch all claims |
-| `/p/{token}/append` | POST | Append signed claim |
-| `/p/{token}/metrics` | GET | Plan stats (admin only) |
-| `/p/{token}/archive` | POST | Delete plan (admin only) |
-| `/p/{token}` | WS | Real-time updates |
+### Endpoints
+
+| Endpoint | Method | Scope | Purpose |
+|----------|--------|-------|---------|
+| `/create` | POST | — | Create new plan, get capabilities |
+| `/p/new` | POST | — | Alias for /create |
+| `/p/{token}/log` | GET | read | Fetch all log entries |
+| `/p/{token}/append` | POST | append | Append signed claims |
+| `/p/{token}/metrics` | GET | admin | Plan usage stats |
+| `/p/{token}/archive` | POST | admin | Archive and delete plan |
+| `/p/{token}` | WS | read | Real-time sync via WebSocket |
+
+### Capability Token Format
+
+Tokens are base64url-encoded, 76 characters (57 bytes):
+```
+plan_id (16 bytes) + scope (1 byte) + expiry (8 bytes) + hmac (32 bytes)
+```
+
+Scope values: `0x00` = read, `0x01` = append, `0x02` = admin
+
+### POST /create Response
+
+```json
+{
+  "plan_id": "uuid",
+  "capabilities": {
+    "admin": "base64url...",   // no expiry
+    "append": "base64url...",  // 7 day expiry
+    "read": "base64url..."     // 30 day expiry
+  },
+  "urls": {
+    "admin": "https://hence.run/p/{admin_token}",
+    "append": "https://hence.run/p/{append_token}",
+    "read": "https://hence.run/p/{read_token}"
+  }
+}
+```
+
+### POST /p/{token}/append Request
+
+```json
+{
+  "payload": {
+    "type": "append",
+    "forms": ["(given completed-design)", "(given task-impl)"]
+  },
+  "sig": "base64url Ed25519 signature of JSON.stringify(payload)",
+  "pubkey": "base64url Ed25519 public key (32 bytes)"
+}
+```
+
+### POST /p/{token}/append Response
+
+```json
+{
+  "seq": 42,
+  "ts": "2026-01-26T03:46:28Z",
+  "agent": "ed25519:abc12345"
+}
+```
+
+### GET /p/{token}/log Response
+
+```json
+{
+  "entries": [
+    {
+      "seq": 1,
+      "ts": "2026-01-26T03:40:00Z",
+      "agent": "ed25519:abc12345",
+      "forms": ["(given task-design)"],
+      "sig": "base64url..."
+    }
+  ],
+  "total": 1
+}
+```
+
+### WebSocket Messages
+
+| Message Type | Direction | Purpose |
+|--------------|-----------|---------|
+| `sync` | client→server | Request missed entries, submit pending |
+| `sync_ack` | server→client | Confirm pending, send missed entries |
+| `entry` | server→client | Broadcast new entry to all clients |
+| `ping`/`pong` | both | Keep-alive |
+| `error` | server→client | Error notification |
+
+### Error Codes
+
+| Code | HTTP | Description |
+|------|------|-------------|
+| `INVALID_PAYLOAD` | 400 | Malformed request body |
+| `INVALID_FORMS` | 400 | Invalid Spindle Lisp syntax |
+| `INVALID_SIGNATURE` | 401 | Ed25519 signature verification failed |
+| `FORBIDDEN` | 403 | Token invalid, expired, or insufficient scope |
+| `PLAN_NOT_FOUND` | 404 | Plan does not exist |
+| `PLAN_ARCHIVED` | 410 | Plan has been archived |
+| `RATE_LIMITED` | 429 | Too many requests |
 
 ### Capability Scopes
 
-| Scope | Can Do |
-|-------|--------|
-| `read` | GET /log |
-| `append` | GET /log, POST /append |
-| `admin` | All above + /metrics, /archive |
+| Scope | Value | Permissions |
+|-------|-------|-------------|
+| `read` | 0x00 | GET /log, WS connect |
+| `append` | 0x01 | read + POST /append |
+| `admin` | 0x02 | append + GET /metrics, POST /archive |
 
 ---
 
