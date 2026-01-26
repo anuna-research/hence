@@ -295,6 +295,23 @@ hence next https://hence.run/p/abc123 --offline
 
 ## Test Scenarios
 
+### Equivalence Tests
+
+Run `tests/remote-equivalence.sh` to verify local and remote plans produce identical reasoning:
+
+```bash
+./tests/remote-equivalence.sh
+# Creates hosted plan, runs commands against both, compares outputs
+```
+
+Tests:
+- `hence next` - same conclusions
+- `hence status` - same conclusions
+- `hence assign` - same assignments
+- `hence board` - same board view
+- `hence explain` - same derivation chains
+- Mutation: `complete` then `next` - same state transition
+
 ### TEST-004-001: Create and Use Remote Plan
 
 ```bash
