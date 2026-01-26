@@ -10,7 +10,7 @@ set -euo pipefail
 
 HENCE="${HENCE:-hence}"
 TEST_DIR="$(dirname "$0")"
-PLAN_FILE="${TEST_DIR}/../examples/api-build.spl"
+PLAN_FILE="${TEST_DIR}/../examples/api-project.dfl"
 
 # Colors
 RED='\033[0;31m'
@@ -21,6 +21,14 @@ NC='\033[0m'
 pass() { echo -e "${GREEN}✓${NC} $1"; }
 fail() { echo -e "${RED}✗${NC} $1"; exit 1; }
 info() { echo -e "${YELLOW}→${NC} $1"; }
+
+# Normalize JSON output for comparison:
+# - Convert underscores to hyphens
+# - Convert assignTo to assign
+# - Sort JSON arrays for stable comparison
+normalize_json() {
+    echo "$1" | sed 's/assignTo_/assign-/g' | sed 's/_/-/g' | jq -S 'walk(if type == "array" then sort else . end)' 2>/dev/null || echo "$1"
+}
 
 # Get or create remote plan
 if [[ -n "${1:-}" ]]; then
@@ -35,6 +43,12 @@ else
     info "Created: $REMOTE_URL"
 fi
 
+# Download the remote plan as SPL for comparison
+# This ensures we compare SPL to SPL (same naming conventions)
+LOCAL_SPL=$(mktemp).spl
+$HENCE cp "$REMOTE_URL" "$LOCAL_SPL" >/dev/null 2>&1
+info "Downloaded SPL to: $LOCAL_SPL"
+
 echo ""
 echo "═══════════════════════════════════════════════════════════════"
 echo "Equivalence Tests: Local vs Remote"
@@ -43,7 +57,7 @@ echo ""
 
 # Test 1: hence next
 info "Test 1: hence next"
-LOCAL_NEXT=$($HENCE next "$PLAN_FILE" --json 2>/dev/null || echo "ERROR")
+LOCAL_NEXT=$($HENCE next "$LOCAL_SPL" --json 2>/dev/null || echo "ERROR")
 REMOTE_NEXT=$($HENCE next "$REMOTE_URL" --json 2>/dev/null || echo "ERROR")
 
 if [[ "$LOCAL_NEXT" == "$REMOTE_NEXT" ]]; then
@@ -56,7 +70,7 @@ fi
 
 # Test 2: hence status
 info "Test 2: hence status"
-LOCAL_STATUS=$($HENCE status "$PLAN_FILE" --json 2>/dev/null || echo "ERROR")
+LOCAL_STATUS=$($HENCE status "$LOCAL_SPL" --json 2>/dev/null || echo "ERROR")
 REMOTE_STATUS=$($HENCE status "$REMOTE_URL" --json 2>/dev/null || echo "ERROR")
 
 if [[ "$LOCAL_STATUS" == "$REMOTE_STATUS" ]]; then
@@ -69,7 +83,7 @@ fi
 
 # Test 3: hence assign
 info "Test 3: hence assign"
-LOCAL_ASSIGN=$($HENCE assign "$PLAN_FILE" --json 2>/dev/null || echo "ERROR")
+LOCAL_ASSIGN=$($HENCE assign "$LOCAL_SPL" --json 2>/dev/null || echo "ERROR")
 REMOTE_ASSIGN=$($HENCE assign "$REMOTE_URL" --json 2>/dev/null || echo "ERROR")
 
 if [[ "$LOCAL_ASSIGN" == "$REMOTE_ASSIGN" ]]; then
@@ -82,7 +96,7 @@ fi
 
 # Test 4: hence board (text output, normalize whitespace)
 info "Test 4: hence board"
-LOCAL_BOARD=$($HENCE board "$PLAN_FILE" 2>/dev/null | tr -s ' ' || echo "ERROR")
+LOCAL_BOARD=$($HENCE board "$LOCAL_SPL" 2>/dev/null | tr -s ' ' || echo "ERROR")
 REMOTE_BOARD=$($HENCE board "$REMOTE_URL" 2>/dev/null | tr -s ' ' || echo "ERROR")
 
 if [[ "$LOCAL_BOARD" == "$REMOTE_BOARD" ]]; then
@@ -93,9 +107,9 @@ fi
 
 # Test 5: hence explain (pick first ready task)
 info "Test 5: hence explain"
-FIRST_READY=$($HENCE next "$PLAN_FILE" --json 2>/dev/null | jq -r '.[0] // empty' 2>/dev/null || echo "")
+FIRST_READY=$($HENCE next "$LOCAL_SPL" --json 2>/dev/null | jq -r '.next_actions[0] // empty' 2>/dev/null || echo "")
 if [[ -n "$FIRST_READY" ]]; then
-    LOCAL_EXPLAIN=$($HENCE explain "$PLAN_FILE" "$FIRST_READY" 2>/dev/null || echo "ERROR")
+    LOCAL_EXPLAIN=$($HENCE explain "$LOCAL_SPL" "$FIRST_READY" 2>/dev/null || echo "ERROR")
     REMOTE_EXPLAIN=$($HENCE explain "$REMOTE_URL" "$FIRST_READY" 2>/dev/null || echo "ERROR")
 
     if [[ "$LOCAL_EXPLAIN" == "$REMOTE_EXPLAIN" ]]; then
@@ -110,13 +124,13 @@ fi
 # Test 6: Mutation equivalence (complete a task, check next)
 info "Test 6: Mutation equivalence"
 
-# Create fresh copies for mutation test
-TEMP_LOCAL=$(mktemp).spl
-cp "$PLAN_FILE" "$TEMP_LOCAL"
+# Create fresh remote plan and download as SPL
 TEMP_REMOTE=$($HENCE new "$PLAN_FILE" 2>&1 | grep -o 'https://hence.run/p/[^ ]*' | head -1)
+TEMP_LOCAL=$(mktemp).spl
+$HENCE cp "$TEMP_REMOTE" "$TEMP_LOCAL" >/dev/null 2>&1
 
 # Get a task to complete
-TASK_TO_COMPLETE=$($HENCE next "$TEMP_LOCAL" --json 2>/dev/null | jq -r '.[0] // empty' 2>/dev/null || echo "")
+TASK_TO_COMPLETE=$($HENCE next "$TEMP_LOCAL" --json 2>/dev/null | jq -r '.next_actions[0] // empty' 2>/dev/null || echo "")
 
 if [[ -n "$TASK_TO_COMPLETE" ]]; then
     # Extract task name (remove assign- prefix if present)
@@ -143,7 +157,7 @@ else
 fi
 
 # Cleanup
-rm -f "$TEMP_LOCAL"
+rm -f "$TEMP_LOCAL" "$LOCAL_SPL"
 
 echo ""
 echo "═══════════════════════════════════════════════════════════════"

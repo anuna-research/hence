@@ -638,13 +638,13 @@
   (define name (literal-name assign-lit))
   (cond
     [(string-prefix? name "assignTo_")
-     ;; Format: assignTo_task_agent - extract task (all parts except the last, which is agent)
+     ;; Format: assignTo_task_agent (DFL) - extract task (all parts except the last, which is agent)
      (define parts (string-split (substring name 9) "_"))
      (if (>= (length parts) 2)
          (string-join (drop-right parts 1) "_")  ; Join all but last part
          (if (>= (length parts) 1) (first parts) name))]
     [(string-prefix? name "assign-")
-     ;; Format: assign-task-agent - extract task (all parts except the last, which is agent)
+     ;; Format: assign-task-agent (SPL) - extract task (all parts except the last, which is agent)
      (define parts (string-split (substring name 7) "-"))
      (if (>= (length parts) 2)
          (string-join (drop-right parts 1) "-")  ; Join all but last part
@@ -775,8 +775,8 @@
              (car (first non-inferior)))]))
     (cons chosen result)))
 
-(define (extract-next-actions conclusions)
-  "Determine next actions from assignments and ready tasks"
+(define (extract-next-actions theory conclusions)
+  "Determine next actions from assignments and ready tasks, using proper superiority filtering"
   (define assignments (extract-assignments conclusions))
   (define ready (extract-ready-tasks conclusions))
   (define blocked (extract-blocked conclusions))
@@ -817,17 +817,19 @@
         (substring name 8))))  ; Remove "claimed_" or "claimed-" prefix (both 8 chars)
 
   ;; Filter assignments: return those for ready tasks, exclude blocked, completed, and claimed
-  ;; Then filter out conflicting assignments (keep superior ones)
-  (filter-conflicting-assignments
-   (if (null? ready)
-       assignments
-       (filter (λ (a)
-                 (define task (extract-task-from-assignment (conclusion-literal a)))
-                 (and (member task ready-tasks)
-                      (not (member task blocked-tasks))
-                      (not (member task completed-tasks))
-                      (not (member task claimed-tasks))))
-               assignments))))
+  (define filtered-by-task
+    (if (null? ready)
+        assignments
+        (filter (λ (a)
+                  (define task (extract-task-from-assignment (conclusion-literal a)))
+                  (and (member task ready-tasks)
+                       (not (member task blocked-tasks))
+                       (not (member task completed-tasks))
+                       (not (member task claimed-tasks))))
+                assignments)))
+
+  ;; Apply proper superiority filtering
+  (filter-assignments-by-superiority filtered-by-task theory))
 
 ;; ============================================================================
 ;; Commands
@@ -836,6 +838,15 @@
 ;; =============================================================================
 ;; Hence.run Commands (REQ-004)
 ;; =============================================================================
+
+;; Helper to convert a superiority to SPL format
+(define (superiority->spl-string sup)
+  "Convert a superiority relation to SPL format (prefer r1 r2)"
+  (define str (superiority->string sup))  ; Returns "r1 > r2"
+  (define parts (string-split str " > "))
+  (if (= (length parts) 2)
+      (format "(prefer ~a ~a)" (dfl-to-spl-name (first parts)) (dfl-to-spl-name (second parts)))
+      (format "; invalid superiority: ~a" str)))
 
 (define (cmd-new [file #f])
   "Create a new hosted plan on hence.run.
@@ -852,9 +863,13 @@
             ;; Parse the file and extract forms as strings
             (define theory (parse-dfl-file file))
             (define all-rules (theory-all-rules theory))
-            ;; Convert rules back to SPL strings
-            (for/list ([r all-rules])
-              (rule->spl-string r)))
+            (define superiorities (theory-superiorities theory))
+            ;; Convert rules and superiorities to SPL strings
+            (append
+             (for/list ([r all-rules])
+               (rule->spl-string r))
+             (for/list ([s superiorities])
+               (superiority->spl-string s))))
           '()))
 
     ;; Create plan on hence.run
@@ -884,8 +899,14 @@
 
 ;; Helper to convert underscore naming to kebab-case (DFL -> SPL)
 (define (dfl-to-spl-name name)
-  "Convert DFL underscore naming to SPL kebab-case (task_models -> task-models)"
-  (string-replace name "_" "-"))
+  "Convert DFL naming to SPL kebab-case (assignTo_models_coder -> assign-models-coder)"
+  ;; Handle assignTo_ specially - convert to assign-
+  (define converted
+    (if (string-prefix? name "assignTo_")
+        (string-append "assign-" (substring name 9))
+        name))
+  ;; Replace remaining underscores with hyphens
+  (string-replace converted "_" "-"))
 
 ;; Helper to convert a literal to SPL format (handles negation and naming)
 (define (literal->spl-string lit)
@@ -1247,7 +1268,7 @@
   "Show next actions"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (displayln "Next actions:")
-  (define next (extract-next-actions conclusions))
+  (define next (extract-next-actions theory conclusions))
   (if (null? next)
       (displayln "  (no actions available)")
       (for ([a next] [i (in-naturals 1)])
@@ -2639,7 +2660,7 @@
 (define (cmd-next-json file)
   "Show next actions as JSON"
   (define-values (theory conclusions _fmt) (load-and-reason file))
-  (define next (extract-next-actions conclusions))
+  (define next (extract-next-actions theory conclusions))
   (define actions (map (λ (a) (literal->string (conclusion-literal a))) next))
   (displayln (jsexpr->string (hasheq 'next_actions actions))))
 
@@ -2671,7 +2692,7 @@
 (define (cmd-next-agent file agent)
   "Show next actions filtered by agent"
   (define-values (theory conclusions _fmt) (load-and-reason file))
-  (define next (extract-next-actions conclusions))
+  (define next (extract-next-actions theory conclusions))
   (define filtered (filter-by-agent next agent))
   (printf "Next actions for ~a:~n" agent)
   (if (null? filtered)
@@ -2694,7 +2715,7 @@
 (define (cmd-next-agent-json file agent)
   "Show next actions for agent as JSON"
   (define-values (theory conclusions _fmt) (load-and-reason file))
-  (define next (extract-next-actions conclusions))
+  (define next (extract-next-actions theory conclusions))
   (define filtered (filter-by-agent next agent))
   (define actions (map (λ (a) (literal->string (conclusion-literal a))) filtered))
   (displayln (jsexpr->string (hasheq 'agent agent 'next_actions actions))))
@@ -4625,7 +4646,7 @@ END
 ;; ============================================================================
 
 ;; SPL keywords that indicate a theory statement
-(define spl-keywords '(given normally strictly defeater prefer claims))
+(define spl-keywords '(given normally always except prefer claims))
 
 ;; Check if an s-expression is an SPL statement
 (define (spl-statement? expr)
@@ -4733,8 +4754,8 @@ SPL Statements (build theories interactively):
   (given fact)                 Assert a fact
   (given (pred arg1 arg2))     Assert a predicate fact
   (normally label body head)   Add defeasible rule
-  (strictly label body head)   Add strict rule
-  (defeater label body head)   Add defeater rule
+  (always label body head)     Add strict rule
+  (except label body head)     Add defeater rule
   (prefer label1 label2)       Add superiority (label1 > label2)
 
 Theory Management:
