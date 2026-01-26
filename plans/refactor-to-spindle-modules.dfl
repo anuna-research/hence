@@ -1,0 +1,471 @@
+# Hence CLI Refactoring Plan
+# Goal: Refactor hence to use new spindle-racket modules:
+# - Query module (query operations, explain, why-not, abduction)
+# - CLI module (command-line interface utilities)
+# - Spindle Lisp (SPL format support)
+# - Temporal reasoning (Allen interval algebra)
+# - Trust weighted reasoning (source credibility)
+
+# ============================================================
+# AGENTS
+# ============================================================
+f_agent_coder: >> agent_coder_available
+f_agent_reviewer: >> agent_reviewer_available
+
+# ============================================================
+# PHASE 1: RESEARCH & ANALYSIS
+# ============================================================
+
+---
+description: "Analyze current hence/main.rkt structure and dependencies"
+---
+f_task_analyze_hence: >> task_analyze_hence
+
+---
+description: "Study spindle-racket query module exports"
+---
+f_task_study_query: >> task_study_query
+
+---
+description: "Study spindle-racket CLI module capabilities"
+---
+f_task_study_cli: >> task_study_cli
+
+---
+description: "Study spindle-racket trust module APIs"
+---
+f_task_study_trust: >> task_study_trust
+
+---
+description: "Study spindle-racket temporal module APIs"
+---
+f_task_study_temporal: >> task_study_temporal
+
+---
+description: "Study spindle lisp (SPL) parser integration"
+---
+f_task_study_spl: >> task_study_spl
+
+# Phase 1 readiness - all independent research tasks
+r_ready_analyze: task_analyze_hence => ready_analyze_hence
+r_ready_study_query: task_study_query => ready_study_query
+r_ready_study_cli: task_study_cli => ready_study_cli
+r_ready_study_trust: task_study_trust => ready_study_trust
+r_ready_study_temporal: task_study_temporal => ready_study_temporal
+r_ready_study_spl: task_study_spl => ready_study_spl
+
+# ============================================================
+# PHASE 2: REFACTOR REQUIRE STATEMENTS
+# ============================================================
+
+---
+description: "Update hence require statements to use new module paths"
+---
+f_task_update_requires: >> task_update_requires
+
+---
+description: "Depends on completing research tasks"
+---
+r_ready_requires: task_update_requires, completed_analyze_hence, completed_study_query, completed_study_cli => ready_update_requires
+
+# ============================================================
+# PHASE 3: REFACTOR QUERY OPERATIONS
+# ============================================================
+
+---
+description: "Refactor explain command to use query/explain module"
+---
+f_task_refactor_explain: >> task_refactor_explain
+
+---
+description: "Refactor why-not command to use query/why-not module"
+---
+f_task_refactor_why_not: >> task_refactor_why_not
+
+---
+description: "Refactor require command to use query/abduction module"
+---
+f_task_refactor_require: >> task_refactor_require
+
+---
+description: "Refactor validate command to use query/validate module"
+---
+f_task_refactor_validate: >> task_refactor_validate
+
+# Query refactoring depends on updated requires
+r_ready_explain: task_refactor_explain, completed_update_requires => ready_refactor_explain
+r_ready_why_not: task_refactor_why_not, completed_update_requires => ready_refactor_why_not
+r_ready_require: task_refactor_require, completed_update_requires => ready_refactor_require
+r_ready_validate: task_refactor_validate, completed_update_requires => ready_refactor_validate
+
+# ============================================================
+# PHASE 4: ADD SPL (SPINDLE LISP) SUPPORT
+# ============================================================
+
+---
+description: "Add file format detection for .spl files"
+---
+f_task_format_detect: >> task_format_detect
+
+---
+description: "Use unified.rkt for auto format parsing"
+---
+f_task_use_unified: >> task_use_unified
+
+---
+description: "Update CLI help to document SPL support"
+---
+f_task_update_help_spl: >> task_update_help_spl
+
+# SPL support depends on research and requires update
+r_ready_format_detect: task_format_detect, completed_study_spl, completed_update_requires => ready_format_detect
+r_ready_use_unified: task_use_unified, completed_format_detect => ready_use_unified
+r_ready_help_spl: task_update_help_spl, completed_use_unified => ready_update_help_spl
+
+# ============================================================
+# PHASE 5: ADD TRUST-WEIGHTED REASONING
+# ============================================================
+
+---
+description: "Add trust degree tracking for agent assertions"
+---
+f_task_trust_tracking: >> task_trust_tracking
+
+---
+description: "Implement trust-weighted conclusions in status"
+---
+f_task_trust_status: >> task_trust_status
+
+---
+description: "Add trust threshold enforcement for critical actions"
+---
+f_task_trust_threshold: >> task_trust_threshold
+
+---
+description: "Update CLI with trust-related flags"
+---
+f_task_trust_cli_flags: >> task_trust_cli_flags
+
+# Trust features depend on research and requires
+r_ready_trust_tracking: task_trust_tracking, completed_study_trust, completed_update_requires => ready_trust_tracking
+r_ready_trust_status: task_trust_status, completed_trust_tracking => ready_trust_status
+r_ready_trust_threshold: task_trust_threshold, completed_trust_status => ready_trust_threshold
+r_ready_trust_cli: task_trust_cli_flags, completed_trust_threshold => ready_trust_cli_flags
+
+# ============================================================
+# PHASE 6: ADD TEMPORAL REASONING
+# ============================================================
+
+---
+description: "Add temporal constraint support in rules"
+---
+f_task_temporal_constraints: >> task_temporal_constraints
+
+---
+description: "Implement deadline and timeout detection"
+---
+f_task_deadline_detection: >> task_deadline_detection
+
+---
+description: "Add temporal query operations"
+---
+f_task_temporal_queries: >> task_temporal_queries
+
+# Temporal features depend on research and requires
+r_ready_temporal_constraints: task_temporal_constraints, completed_study_temporal, completed_update_requires => ready_temporal_constraints
+r_ready_deadline: task_deadline_detection, completed_temporal_constraints => ready_deadline_detection
+r_ready_temporal_queries: task_temporal_queries, completed_deadline_detection => ready_temporal_queries
+
+# ============================================================
+# PHASE 7: TESTING & VALIDATION
+# ============================================================
+
+---
+description: "Run existing test suite"
+---
+f_task_run_tests: >> task_run_tests
+
+---
+description: "Test with example plans"
+---
+f_task_test_examples: >> task_test_examples
+
+---
+description: "Validate backward compatibility"
+---
+f_task_validate_compat: >> task_validate_compat
+
+# Testing depends on all feature work being done
+r_ready_run_tests: task_run_tests, completed_trust_cli_flags, completed_temporal_queries, completed_update_help_spl, completed_refactor_validate => ready_run_tests
+r_ready_examples: task_test_examples, completed_run_tests => ready_test_examples
+r_ready_compat: task_validate_compat, completed_test_examples => ready_validate_compat
+
+# ============================================================
+# PHASE 8: DOCUMENTATION
+# ============================================================
+
+---
+description: "Update hence llm reference for new features"
+---
+f_task_update_llm: >> task_update_llm
+
+---
+description: "Update README with new capabilities"
+---
+f_task_update_readme: >> task_update_readme
+
+# Documentation depends on testing
+r_ready_update_llm: task_update_llm, completed_validate_compat => ready_update_llm
+r_ready_readme: task_update_readme, completed_update_llm => ready_update_readme
+
+# ============================================================
+# ASSIGNMENTS
+# ============================================================
+
+# Phase 1 assignments (parallel research)
+r_assign_analyze: ready_analyze_hence, agent_coder_available => assignTo_analyze_hence_coder
+r_assign_study_query: ready_study_query, agent_coder_available => assignTo_study_query_coder
+r_assign_study_cli: ready_study_cli, agent_coder_available => assignTo_study_cli_coder
+r_assign_study_trust: ready_study_trust, agent_coder_available => assignTo_study_trust_coder
+r_assign_study_temporal: ready_study_temporal, agent_coder_available => assignTo_study_temporal_coder
+r_assign_study_spl: ready_study_spl, agent_coder_available => assignTo_study_spl_coder
+
+# Implementation assignments
+r_assign_requires: ready_update_requires, agent_coder_available => assignTo_update_requires_coder
+r_assign_explain: ready_refactor_explain, agent_coder_available => assignTo_refactor_explain_coder
+r_assign_why_not: ready_refactor_why_not, agent_coder_available => assignTo_refactor_why_not_coder
+r_assign_require: ready_refactor_require, agent_coder_available => assignTo_refactor_require_coder
+r_assign_validate: ready_refactor_validate, agent_coder_available => assignTo_refactor_validate_coder
+
+# SPL support assignments
+r_assign_format: ready_format_detect, agent_coder_available => assignTo_format_detect_coder
+r_assign_unified: ready_use_unified, agent_coder_available => assignTo_use_unified_coder
+r_assign_help_spl: ready_update_help_spl, agent_coder_available => assignTo_update_help_spl_coder
+
+# Trust feature assignments
+r_assign_trust_track: ready_trust_tracking, agent_coder_available => assignTo_trust_tracking_coder
+r_assign_trust_status: ready_trust_status, agent_coder_available => assignTo_trust_status_coder
+r_assign_trust_thresh: ready_trust_threshold, agent_coder_available => assignTo_trust_threshold_coder
+r_assign_trust_cli: ready_trust_cli_flags, agent_coder_available => assignTo_trust_cli_flags_coder
+
+# Temporal feature assignments
+r_assign_temporal_const: ready_temporal_constraints, agent_coder_available => assignTo_temporal_constraints_coder
+r_assign_deadline: ready_deadline_detection, agent_coder_available => assignTo_deadline_detection_coder
+r_assign_temporal_query: ready_temporal_queries, agent_coder_available => assignTo_temporal_queries_coder
+
+# Testing assignments
+r_assign_run_tests: ready_run_tests, agent_coder_available => assignTo_run_tests_coder
+r_assign_examples: ready_test_examples, agent_coder_available => assignTo_test_examples_coder
+r_assign_compat: ready_validate_compat, agent_reviewer_available => assignTo_validate_compat_reviewer
+
+# Documentation assignments
+r_assign_llm: ready_update_llm, agent_coder_available => assignTo_update_llm_coder
+r_assign_readme: ready_update_readme, agent_coder_available => assignTo_update_readme_coder
+
+# --- DISCOVERY ---
+---
+@id: :assert_976018
+timestamp: "2026-10-21T11:37:50Z"
+agent: coder
+---
+f_done_analyze: >> completed_analyze_hence
+
+# --- DISCOVERY ---
+---
+@id: :assert_106027
+timestamp: "2026-10-21T11:37:11Z"
+agent: coder
+---
+f_done_query: >> completed_study_query
+
+# --- DISCOVERY ---
+---
+@id: :assert_600489
+timestamp: "2026-10-21T11:39:58Z"
+agent: coder
+---
+f_done_cli: >> completed_study_cli
+
+# --- DISCOVERY ---
+---
+@id: :assert_962562
+timestamp: "2026-10-21T11:40:10Z"
+agent: coder
+---
+f_done_trust: >> completed_study_trust
+
+# --- DISCOVERY ---
+---
+@id: :assert_109874
+timestamp: "2026-10-21T11:40:50Z"
+agent: coder
+---
+f_done_temporal: >> completed_study_temporal
+
+# --- DISCOVERY ---
+---
+@id: :assert_478712
+timestamp: "2026-10-21T11:40:90Z"
+agent: coder
+---
+f_done_spl: >> completed_study_spl
+
+# --- DISCOVERY ---
+---
+@id: :assert_173407
+timestamp: "2026-10-21T11:41:29Z"
+agent: coder
+---
+f_done_requires: >> completed_update_requires
+
+# --- DISCOVERY ---
+---
+@id: :assert_455832
+timestamp: "2026-10-21T11:42:41Z"
+agent: coder
+---
+f_done_validate: >> completed_refactor_validate
+
+# --- DISCOVERY ---
+---
+@id: :assert_928447
+timestamp: "2026-10-21T11:44:48Z"
+agent: coder
+---
+f_done_explain: >> completed_refactor_explain
+
+# --- DISCOVERY ---
+---
+@id: :assert_374312
+timestamp: "2026-10-21T11:46:16Z"
+agent: coder
+---
+f_done_why_not: >> completed_refactor_why_not
+
+# --- DISCOVERY ---
+---
+@id: :assert_331138
+timestamp: "2026-10-21T11:46:21Z"
+agent: coder
+---
+f_done_format: >> completed_format_detect
+
+# --- DISCOVERY ---
+---
+@id: :assert_816187
+timestamp: "2026-10-21T11:47:54Z"
+agent: coder
+---
+f_done_trust: >> completed_trust_tracking
+
+# --- DISCOVERY ---
+---
+@id: :assert_354454
+timestamp: "2026-10-21T11:47:58Z"
+agent: coder
+---
+f_done_trust_status: >> completed_trust_status
+
+# --- DISCOVERY ---
+---
+@id: :assert_571351
+timestamp: "2026-10-21T11:48:10Z"
+agent: coder
+---
+f_done_trust_thresh: >> completed_trust_threshold
+
+# --- DISCOVERY ---
+---
+@id: :assert_577609
+timestamp: "2026-10-21T11:48:70Z"
+agent: coder
+---
+f_done_trust_cli: >> completed_trust_cli_flags
+
+# --- DISCOVERY ---
+---
+@id: :assert_313304
+timestamp: "2026-10-21T11:49:24Z"
+agent: coder
+---
+f_done_temp_const: >> completed_temporal_constraints
+
+# --- DISCOVERY ---
+---
+@id: :assert_929079
+timestamp: "2026-10-21T11:49:34Z"
+agent: coder
+---
+f_done_deadline: >> completed_deadline_detection
+
+# --- DISCOVERY ---
+---
+@id: :assert_500736
+timestamp: "2026-10-21T11:49:38Z"
+agent: coder
+---
+f_done_temp_query: >> completed_temporal_queries
+
+# --- DISCOVERY ---
+---
+@id: :assert_658243
+timestamp: "2026-10-21T11:52:20Z"
+agent: coder
+---
+f_done_run_tests: >> completed_run_tests
+
+# --- DISCOVERY ---
+---
+@id: :assert_803178
+timestamp: "2026-10-21T11:53:44Z"
+agent: coder
+---
+f_done_test_examples: >> completed_test_examples
+
+# --- DISCOVERY ---
+---
+@id: :assert_459817
+timestamp: "2026-10-21T11:54:10Z"
+agent: reviewer
+---
+f_done_compat: >> completed_validate_compat
+
+# --- DISCOVERY ---
+---
+@id: :assert_190184
+timestamp: "2026-10-21T11:54:11Z"
+agent: coder
+---
+f_done_update_llm: >> completed_update_llm
+
+# --- DISCOVERY ---
+---
+@id: :assert_894242
+timestamp: "2026-10-21T11:54:20Z"
+agent: coder
+---
+f_done_readme: >> completed_update_readme
+
+# --- DISCOVERY ---
+---
+@id: :assert_125113
+timestamp: "2026-10-21T11:54:39Z"
+agent: coder
+---
+f_done_help_spl: >> completed_update_help_spl
+
+# --- DISCOVERY ---
+---
+@id: :assert_428571
+timestamp: "2026-10-21T11:54:42Z"
+agent: coder
+---
+f_done_refactor_req: >> completed_refactor_require
+
+# --- DISCOVERY ---
+---
+@id: :assert_899598
+timestamp: "2026-10-21T11:54:46Z"
+agent: coder
+---
+f_done_use_unified: >> completed_use_unified

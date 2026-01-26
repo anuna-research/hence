@@ -1,0 +1,423 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; EVALUATION: Hence vs Other Planners on SWE-bench
+; =============================================================================
+; Goal: Compare planning approaches on an established benchmark (SWE-bench)
+; where existing results provide baselines for comparison.
+;
+; Key insight: Warp showed +2% improvement by adding task lists to their agent.
+; Question: Can defeasible logic planning (hence) do even better?
+;
+; Approach: Implement Plan-and-Execute architecture with swappable planners:
+;   1. no-planner: Pure ReAct (baseline)
+;   2. simple-todo: Linear task list (Warp-style)
+;   3. hence: Defeasible logic with dependencies, defeaters, reasoning
+;
+; Benchmark: SWE-bench Lite (300 tasks) - established, has leaderboard
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-researcher-available)
+(given agent-implementer-available)
+(given agent-evaluator-available)
+
+; =============================================================================
+; PHASE 1: RESEARCH - Understand SWE-bench integration points
+; =============================================================================
+
+(given task-study-swebench-harness)
+(given task-study-sweagent-architecture)
+(given task-identify-planner-insertion-point)
+
+(given no-deps-study-harness)
+(given no-deps-study-architecture)
+(given no-deps-identify-insertion)
+
+(normally r-ready-study-harness
+  (and task-study-swebench-harness no-deps-study-harness)
+  ready-study-swebench-harness)
+
+(normally r-ready-study-architecture
+  (and task-study-sweagent-architecture no-deps-study-architecture)
+  ready-study-sweagent-architecture)
+
+(normally r-ready-identify-insertion
+  (and task-identify-planner-insertion-point no-deps-identify-insertion)
+  ready-identify-planner-insertion-point)
+
+(meta r-ready-study-harness
+  (description "Study SWE-bench evaluation harness")
+  (deliverable "How to run evaluation, input/output format, Docker setup")
+  (acceptance "Can run sample evaluation locally"))
+
+(meta r-ready-study-architecture
+  (description "Study SWE-agent or similar agent architecture")
+  (deliverable "Understand ReAct loop, tool calls, state management")
+  (acceptance "Identify where planning decisions are made"))
+
+(meta r-ready-identify-insertion
+  (description "Identify where planner can be inserted in agent loop")
+  (deliverable "Architecture diagram with planner API boundary")
+  (acceptance "Clear interface for swapping planners"))
+
+; --- Phase 1 Assignments ---
+(normally r-assign-study-harness
+  (and ready-study-swebench-harness agent-researcher-available)
+  assign-to-study-swebench-harness-researcher)
+
+(normally r-assign-study-architecture
+  (and ready-study-sweagent-architecture agent-researcher-available)
+  assign-to-study-sweagent-architecture-researcher)
+
+(normally r-assign-identify-insertion
+  (and ready-identify-planner-insertion-point agent-researcher-available)
+  assign-to-identify-planner-insertion-point-researcher)
+
+; =============================================================================
+; PHASE 2: DESIGN - Design planner interface and implementations
+; =============================================================================
+
+(given task-design-planner-interface)
+(given task-design-no-planner)
+(given task-design-simple-todo)
+(given task-design-hence-adapter)
+
+; Dependencies: research complete
+(normally r-design-deps
+  (and completed-study-swebench-harness
+       completed-study-sweagent-architecture
+       completed-identify-planner-insertion-point)
+  ready-design-phase)
+
+(normally r-ready-design-interface
+  (and task-design-planner-interface ready-design-phase)
+  ready-design-planner-interface)
+
+(normally r-ready-design-no-planner
+  (and task-design-no-planner ready-design-phase)
+  ready-design-no-planner)
+
+(normally r-ready-design-simple-todo
+  (and task-design-simple-todo ready-design-phase)
+  ready-design-simple-todo)
+
+(normally r-ready-design-hence-adapter
+  (and task-design-hence-adapter ready-design-phase)
+  ready-design-hence-adapter)
+
+(meta r-ready-design-interface
+  (description "Design common planner interface")
+  (deliverable "Interface: initPlan, getNextAction, recordOutcome, whyBlocked")
+  (acceptance "All planners can implement this interface"))
+
+(meta r-ready-design-no-planner
+  (description "Design no-planner baseline")
+  (deliverable "Null planner that defers all decisions to LLM")
+  (acceptance "Pure ReAct behavior"))
+
+(meta r-ready-design-simple-todo
+  (description "Design simple todo planner")
+  (deliverable "Linear list: addTask, getNext, markDone")
+  (acceptance "Matches Warp's task list approach"))
+
+(meta r-ready-design-hence-adapter
+  (description "Design hence adapter")
+  (deliverable "Adapter calling hence CLI: next, complete, block, why-not")
+  (acceptance "Full hence reasoning available"))
+
+; --- Phase 2 Assignments ---
+(normally r-assign-design-interface
+  (and ready-design-planner-interface agent-implementer-available)
+  assign-to-design-planner-interface-implementer)
+
+(normally r-assign-design-no-planner
+  (and ready-design-no-planner agent-implementer-available)
+  assign-to-design-no-planner-implementer)
+
+(normally r-assign-design-simple-todo
+  (and ready-design-simple-todo agent-implementer-available)
+  assign-to-design-simple-todo-implementer)
+
+(normally r-assign-design-hence-adapter
+  (and ready-design-hence-adapter agent-implementer-available)
+  assign-to-design-hence-adapter-implementer)
+
+; =============================================================================
+; PHASE 3: IMPLEMENT - Build the evaluation system
+; =============================================================================
+
+(given task-implement-planner-interface)
+(given task-implement-no-planner)
+(given task-implement-simple-todo)
+(given task-implement-hence-adapter)
+(given task-implement-agent-harness)
+
+; Dependencies: design complete
+(normally r-impl-deps
+  (and completed-design-planner-interface
+       completed-design-no-planner
+       completed-design-simple-todo
+       completed-design-hence-adapter)
+  ready-implement-phase)
+
+(normally r-ready-impl-interface
+  (and task-implement-planner-interface ready-implement-phase)
+  ready-implement-planner-interface)
+
+(normally r-ready-impl-no-planner
+  (and task-implement-no-planner completed-implement-planner-interface)
+  ready-implement-no-planner)
+
+(normally r-ready-impl-simple-todo
+  (and task-implement-simple-todo completed-implement-planner-interface)
+  ready-implement-simple-todo)
+
+(normally r-ready-impl-hence-adapter
+  (and task-implement-hence-adapter completed-implement-planner-interface)
+  ready-implement-hence-adapter)
+
+(normally r-ready-impl-agent-harness
+  (and task-implement-agent-harness
+       completed-implement-no-planner
+       completed-implement-simple-todo
+       completed-implement-hence-adapter)
+  ready-implement-agent-harness)
+
+(meta r-ready-impl-interface
+  (description "Implement planner interface")
+  (deliverable "TypeScript interface with contract tests")
+  (acceptance "Tests verify interface behavior"))
+
+(meta r-ready-impl-no-planner
+  (description "Implement no-planner baseline")
+  (deliverable "NullPlanner class returning empty actions")
+  (acceptance "Agent runs in pure ReAct mode"))
+
+(meta r-ready-impl-simple-todo
+  (description "Implement simple todo planner")
+  (deliverable "SimpleTodoPlanner with linear task list")
+  (acceptance "LLM can add/complete tasks"))
+
+(meta r-ready-impl-hence-adapter
+  (description "Implement hence adapter")
+  (deliverable "HencePlanner calling hence CLI")
+  (acceptance "Hence reasoning drives agent actions"))
+
+(meta r-ready-impl-agent-harness
+  (description "Implement agent harness for SWE-bench")
+  (deliverable "Agent that accepts planner, runs on SWE-bench tasks")
+  (acceptance "Can run end-to-end on sample task"))
+
+; --- Phase 3 Assignments ---
+(normally r-assign-impl-interface
+  (and ready-implement-planner-interface agent-implementer-available)
+  assign-to-implement-planner-interface-implementer)
+
+(normally r-assign-impl-no-planner
+  (and ready-implement-no-planner agent-implementer-available)
+  assign-to-implement-no-planner-implementer)
+
+(normally r-assign-impl-simple-todo
+  (and ready-implement-simple-todo agent-implementer-available)
+  assign-to-implement-simple-todo-implementer)
+
+(normally r-assign-impl-hence-adapter
+  (and ready-implement-hence-adapter agent-implementer-available)
+  assign-to-implement-hence-adapter-implementer)
+
+(normally r-assign-impl-agent-harness
+  (and ready-implement-agent-harness agent-implementer-available)
+  assign-to-implement-agent-harness-implementer)
+
+; =============================================================================
+; PHASE 4: EVALUATE - Run on SWE-bench Lite
+; =============================================================================
+
+(given task-select-task-subset)
+(given task-run-no-planner-eval)
+(given task-run-simple-todo-eval)
+(given task-run-hence-eval)
+(given task-compare-results)
+
+; Dependencies: implementation complete
+(normally r-eval-deps
+  completed-implement-agent-harness
+  ready-evaluate-phase)
+
+(normally r-ready-select-subset
+  (and task-select-task-subset ready-evaluate-phase)
+  ready-select-task-subset)
+
+; Evaluations can run in parallel after subset selection
+(normally r-ready-run-no-planner
+  (and task-run-no-planner-eval completed-select-task-subset)
+  ready-run-no-planner-eval)
+
+(normally r-ready-run-simple-todo
+  (and task-run-simple-todo-eval completed-select-task-subset)
+  ready-run-simple-todo-eval)
+
+(normally r-ready-run-hence
+  (and task-run-hence-eval completed-select-task-subset)
+  ready-run-hence-eval)
+
+(normally r-ready-compare
+  (and task-compare-results
+       completed-run-no-planner-eval
+       completed-run-simple-todo-eval
+       completed-run-hence-eval)
+  ready-compare-results)
+
+(meta r-ready-select-subset
+  (description "Select SWE-bench Lite subset for evaluation")
+  (deliverable "50-100 tasks, stratified by difficulty")
+  (acceptance "Representative sample, manageable compute cost"))
+
+(meta r-ready-run-no-planner
+  (description "Run no-planner baseline")
+  (deliverable "Results JSON: resolution rate, steps, errors")
+  (acceptance "Results saved with full logs"))
+
+(meta r-ready-run-simple-todo
+  (description "Run simple-todo planner")
+  (deliverable "Results JSON: resolution rate, steps, task lists")
+  (acceptance "Results saved with task list snapshots"))
+
+(meta r-ready-run-hence
+  (description "Run hence planner")
+  (deliverable "Results JSON: resolution rate, steps, plan files")
+  (acceptance "Results saved with plan file snapshots"))
+
+(meta r-ready-compare
+  (description "Compare results across planners")
+  (deliverable "Statistical comparison table")
+  (acceptance "Significance tests, confidence intervals"))
+
+; --- Phase 4 Assignments ---
+(normally r-assign-select-subset
+  (and ready-select-task-subset agent-evaluator-available)
+  assign-to-select-task-subset-evaluator)
+
+(normally r-assign-run-no-planner
+  (and ready-run-no-planner-eval agent-evaluator-available)
+  assign-to-run-no-planner-eval-evaluator)
+
+(normally r-assign-run-simple-todo
+  (and ready-run-simple-todo-eval agent-evaluator-available)
+  assign-to-run-simple-todo-eval-evaluator)
+
+(normally r-assign-run-hence
+  (and ready-run-hence-eval agent-evaluator-available)
+  assign-to-run-hence-eval-evaluator)
+
+(normally r-assign-compare
+  (and ready-compare-results agent-evaluator-available)
+  assign-to-compare-results-evaluator)
+
+; =============================================================================
+; PHASE 5: PUBLISH - Share findings
+; =============================================================================
+
+(given task-write-report)
+(given task-create-repro-package)
+
+; Dependencies: comparison complete
+(normally r-publish-deps
+  completed-compare-results
+  ready-publish-phase)
+
+(normally r-ready-write-report
+  (and task-write-report ready-publish-phase)
+  ready-write-report)
+
+(normally r-ready-repro-package
+  (and task-create-repro-package completed-write-report)
+  ready-create-repro-package)
+
+(meta r-ready-write-report
+  (description "Write evaluation report")
+  (deliverable "Blog post / paper with methodology and findings")
+  (acceptance "Clear conclusions, reproducible methodology"))
+
+(meta r-ready-repro-package
+  (description "Create reproducibility package")
+  (deliverable "Docker, scripts, data to reproduce results")
+  (acceptance "Third party can verify"))
+
+; --- Phase 5 Assignments ---
+(normally r-assign-write-report
+  (and ready-write-report agent-researcher-available)
+  assign-to-write-report-researcher)
+
+(normally r-assign-repro-package
+  (and ready-create-repro-package agent-implementer-available)
+  assign-to-create-repro-package-implementer)
+
+; =============================================================================
+; DEFEATERS - What could block progress
+; =============================================================================
+
+; SWE-bench setup too complex
+(except d-setup-too-complex
+  discovered-swebench-setup-prohibitive
+  (not ready-implement-phase))
+
+; Hence overhead makes agent too slow
+(except d-hence-too-slow
+  discovered-hence-latency-prohibitive
+  (not ready-run-hence-eval))
+
+; No significant difference between planners
+(except d-no-difference
+  discovered-no-significant-difference
+  (not ready-publish-phase))
+
+(claims agent:researcher
+  :at "2026-10-22T13:31:57Z"
+  (given claimed-study-swebench-harness))
+
+(claims agent:researcher
+  :at "2026-10-22T13:32:59Z"
+  (given discovered-swebench-harness-api))
+
+(claims agent:researcher
+  :at "2026-10-22T13:33:00Z"
+  (given completed-study-swebench-harness))
+
+(claims agent:researcher
+  :at "2026-10-22T13:35:13Z"
+  (given claimed-study-sweagent-architecture))
+
+(claims agent:researcher
+  :at "2026-10-22T13:35:13Z"
+  (given claimed-identify-planner-insertion-point))
+
+(claims agent:researcher
+  :at "2026-10-22T13:35:20Z"
+  (given discovered-sweagent-thought-command-loop))
+
+(claims agent:researcher
+  :at "2026-10-22T13:35:20Z"
+  (given completed-study-sweagent-architecture))
+
+(claims agent:researcher
+  :at "2026-10-22T13:35:25Z"
+  (given discovered-insertion-point-before-thought))
+
+(claims agent:researcher
+  :at "2026-10-22T13:35:26Z"
+  (given completed-identify-planner-insertion-point))
+
+(claims agent:implementer
+  :at "2026-10-22T13:39:27Z"
+  (given claimed-design-planner-interface))
+
+(claims agent:implementer
+  :at "2026-10-22T13:39:27Z"
+  (given discovered-planner-interface-design))
+
+(claims agent:implementer
+  :at "2026-10-22T13:39:27Z"
+  (given completed-design-planner-interface))

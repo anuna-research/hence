@@ -1,0 +1,337 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; HENCE CLI EVALUATION: Self-Evaluating the Hence Planning Tool
+; =============================================================================
+; Goal: Use hence to coordinate an evaluation of hence itself, producing a
+; specification document following the USDD Agent Protocol format.
+;
+; Methodology: Test all major CLI commands across typical workflows:
+;   - Task management (status, next, board)
+;   - Task lifecycle (claim, complete, block, unblock)
+;   - Assertions (assert)
+;   - Reasoning (explain, why-not, require, what-if, trace)
+;   - Validation (validate)
+;   - Process mining (extract-log, learn)
+;   - Interactive (repl)
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-evaluator-available)
+(given agent-analyst-available)
+(given agent-author-available)
+
+; --- TASKS ---
+(given task-test-status)
+(given task-test-next)
+(given task-test-board)
+(given task-test-claim-complete)
+(given task-test-block-unblock)
+(given task-test-assert)
+(given task-test-explain)
+(given task-test-why-not)
+(given task-test-require)
+(given task-test-what-if)
+(given task-test-validate)
+(given task-test-extract-log)
+(given task-test-learn)
+(given task-analyze-results)
+(given task-write-spec)
+
+; --- TASK GROUPS ---
+; Core status commands (no dependencies)
+(given no-deps-test-status)
+(given no-deps-test-next)
+(given no-deps-test-board)
+
+; Lifecycle commands depend on understanding status
+(normally r-lifecycle-deps
+  completed-test-status
+  ready-lifecycle-deps)
+
+; Explanation commands depend on lifecycle understanding
+(normally r-explain-deps
+  (and completed-test-claim-complete completed-test-assert)
+  ready-explain-deps)
+
+; Mining commands are independent (can run early)
+(given no-deps-test-extract-log)
+(given no-deps-test-learn)
+
+; Validation is independent
+(given no-deps-test-validate)
+
+; Analysis needs all test results
+(normally r-analyze-deps
+  (and completed-test-status
+       completed-test-next
+       completed-test-board
+       completed-test-claim-complete
+       completed-test-block-unblock
+       completed-test-assert
+       completed-test-explain
+       completed-test-why-not
+       completed-test-require
+       completed-test-what-if
+       completed-test-validate
+       completed-test-extract-log
+       completed-test-learn)
+  ready-analyze-results-deps)
+
+; Spec writing needs analysis
+(normally r-spec-deps
+  completed-analyze-results
+  ready-write-spec-deps)
+
+; --- READINESS RULES ---
+; Core status commands are ready immediately
+(normally r-ready-status
+  (and task-test-status no-deps-test-status)
+  ready-test-status)
+
+(normally r-ready-next
+  (and task-test-next no-deps-test-next)
+  ready-test-next)
+
+(normally r-ready-board
+  (and task-test-board no-deps-test-board)
+  ready-test-board)
+
+; Lifecycle commands need status understanding
+(normally r-ready-claim-complete
+  (and task-test-claim-complete ready-lifecycle-deps)
+  ready-test-claim-complete)
+
+(normally r-ready-block-unblock
+  (and task-test-block-unblock ready-lifecycle-deps)
+  ready-test-block-unblock)
+
+(normally r-ready-assert
+  (and task-test-assert ready-lifecycle-deps)
+  ready-test-assert)
+
+; Explanation commands need lifecycle done
+(normally r-ready-explain
+  (and task-test-explain ready-explain-deps)
+  ready-test-explain)
+
+(normally r-ready-why-not
+  (and task-test-why-not ready-explain-deps)
+  ready-test-why-not)
+
+(normally r-ready-require
+  (and task-test-require ready-explain-deps)
+  ready-test-require)
+
+(normally r-ready-what-if
+  (and task-test-what-if ready-explain-deps)
+  ready-test-what-if)
+
+; Independent commands
+(normally r-ready-validate
+  (and task-test-validate no-deps-test-validate)
+  ready-test-validate)
+
+(normally r-ready-extract-log
+  (and task-test-extract-log no-deps-test-extract-log)
+  ready-test-extract-log)
+
+(normally r-ready-learn
+  (and task-test-learn no-deps-test-learn)
+  ready-test-learn)
+
+; Final tasks
+(normally r-ready-analyze
+  (and task-analyze-results ready-analyze-results-deps)
+  ready-analyze-results)
+
+(normally r-ready-spec
+  (and task-write-spec ready-write-spec-deps)
+  ready-write-spec)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-status
+  (and ready-test-status agent-evaluator-available)
+  assign-to-test-status-evaluator)
+
+(normally r-assign-next
+  (and ready-test-next agent-evaluator-available)
+  assign-to-test-next-evaluator)
+
+(normally r-assign-board
+  (and ready-test-board agent-evaluator-available)
+  assign-to-test-board-evaluator)
+
+(normally r-assign-claim-complete
+  (and ready-test-claim-complete agent-evaluator-available)
+  assign-to-test-claim-complete-evaluator)
+
+(normally r-assign-block-unblock
+  (and ready-test-block-unblock agent-evaluator-available)
+  assign-to-test-block-unblock-evaluator)
+
+(normally r-assign-assert
+  (and ready-test-assert agent-evaluator-available)
+  assign-to-test-assert-evaluator)
+
+(normally r-assign-explain
+  (and ready-test-explain agent-evaluator-available)
+  assign-to-test-explain-evaluator)
+
+(normally r-assign-why-not
+  (and ready-test-why-not agent-evaluator-available)
+  assign-to-test-why-not-evaluator)
+
+(normally r-assign-require
+  (and ready-test-require agent-evaluator-available)
+  assign-to-test-require-evaluator)
+
+(normally r-assign-what-if
+  (and ready-test-what-if agent-evaluator-available)
+  assign-to-test-what-if-evaluator)
+
+(normally r-assign-validate
+  (and ready-test-validate agent-evaluator-available)
+  assign-to-test-validate-evaluator)
+
+(normally r-assign-extract-log
+  (and ready-test-extract-log agent-evaluator-available)
+  assign-to-test-extract-log-evaluator)
+
+(normally r-assign-learn
+  (and ready-test-learn agent-evaluator-available)
+  assign-to-test-learn-evaluator)
+
+(normally r-assign-analyze
+  (and ready-analyze-results agent-analyst-available)
+  assign-to-analyze-results-analyst)
+
+(normally r-assign-spec
+  (and ready-write-spec agent-author-available)
+  assign-to-write-spec-author)
+
+; --- METADATA ---
+(meta r-ready-status
+  (description "Test hence status command shows all conclusions")
+  (acceptance "Output includes +D and +d conclusions"))
+
+(meta r-ready-next
+  (description "Test hence next shows actionable items")
+  (acceptance "Output shows ready tasks with optional agent filter"))
+
+(meta r-ready-board
+  (description "Test hence board shows kanban view")
+  (acceptance "Board displays tasks in todo/in-progress/done columns"))
+
+(meta r-ready-claim-complete
+  (description "Test claim and complete lifecycle commands")
+  (acceptance "Task state changes reflected in status"))
+
+(meta r-ready-block-unblock
+  (description "Test block/unblock commands")
+  (acceptance "Blocked tasks show reason, unblock clears it"))
+
+(meta r-ready-explain
+  (description "Test explain shows reasoning chain")
+  (acceptance "Derivation tree shows rules used"))
+
+(meta r-ready-why-not
+  (description "Test why-not explains missing conclusions")
+  (acceptance "Shows which preconditions failed"))
+
+(meta r-ready-require
+  (description "Test abductive reasoning")
+  (acceptance "Shows facts needed to derive goal"))
+
+(meta r-ready-validate
+  (description "Test syntax validation")
+  (acceptance "Reports errors with line numbers"))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:39:18Z"
+  (given completed-test-status))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:39:36Z"
+  :note "waiting for more traces"
+  (given block-request-test-learn)
+  (always r-make-blocked-test-learn block-request-test-learn blocked-test-learn)
+  (except d-blocked-test-learn blocked-test-learn (not ready-test-learn)))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:40:34Z"
+  (given unblocked-test-learn)
+  (except d-cancel-block-test-learn unblocked-test-learn (not blocked-test-learn)))
+
+(claims agent:system
+  :at "2026-10-22T12:40:52Z"
+  (given claimed-test-next))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:41:36Z"
+  (given discovered-cli-works))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:11Z"
+  (given completed-test-next))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:11Z"
+  (given completed-test-board))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:11Z"
+  (given completed-test-validate))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:12Z"
+  (given completed-test-extract-log))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:12Z"
+  (given completed-test-learn))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:12Z"
+  (given completed-test-claim-complete))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:13Z"
+  (given completed-test-block-unblock))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:13Z"
+  (given completed-test-assert))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:18Z"
+  (given completed-test-explain))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:18Z"
+  (given completed-test-why-not))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:19Z"
+  (given completed-test-require))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:42:19Z"
+  (given completed-test-what-if))
+
+(claims agent:analyst
+  :at "2026-10-22T12:42:35Z"
+  (given completed-analyze-results))
+
+(claims agent:author
+  :at "2026-10-22T12:44:18Z"
+  (given completed-write-spec))
+
+(claims agent:evaluator
+  :at "2026-10-22T12:50:35Z"
+  (given claimed-test-status))
+
+(claims agent:analyst
+  :at "2026-10-22T12:51:43Z"
+  (given claimed-analyze-results))
