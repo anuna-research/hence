@@ -4,7 +4,7 @@
 #lang info
 
 (define collection "hence")
-(define deps '("base" "spindle"))
+(define deps '("base" "spindle" "crypto"))
 (define build-deps '("rackunit-lib"))
 (define pkg-desc "CLI for multi-agent LLM coordination using defeasible logic")
 (define version "0.2.4")
