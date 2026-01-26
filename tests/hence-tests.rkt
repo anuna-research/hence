@@ -358,7 +358,7 @@
       (with-temp-spl-plan
        (λ (temp-file)
          ;; Claim alpha task
-         (define output (capture-output (λ () (cmd-claim temp-file "alpha"))))
+         (define output (capture-output (λ () (cmd-claim temp-file "alpha" "system"))))
          (check-true (string-contains? output "Claimed: alpha"))
          (check-true (string-contains? output "claimed-alpha"))
 

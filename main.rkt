@@ -156,11 +156,319 @@
        ;; Use DFL parser for .dfl files (with import support)
        (parse-dfl-file-with-imports path)])))
 
-(define (load-and-reason file)
-  "Load a DFL plan file and run defeasible reasoning"
-  (define theory (parse-dfl-file file))
+;; ============================================================================
+;; Hence.run Integration (REQ-004) - URL Detection (early definitions)
+;; ============================================================================
+
+(define hence-run-base-url "https://hence.run")
+
+(define (hence-run-url? str)
+  "Check if string is a hence.run URL"
+  (and (string? str)
+       (or (string-prefix? str "https://hence.run/")
+           (string-prefix? str "http://hence.run/"))))
+
+(define (extract-token-from-url url)
+  "Extract the capability token from a hence.run URL like https://hence.run/p/{token}"
+  (define match (regexp-match #rx"hence\\.run/p/([A-Za-z0-9_-]+)" url))
+  (and match (second match)))
+
+;; Forward declaration - will be defined after HTTP client
+;; Returns (values theory format) for remote URLs
+(define load-remote-plan #f)
+
+(define (load-and-reason file-or-url)
+  "Load a DFL plan file or remote URL and run defeasible reasoning.
+   Returns (values theory conclusions format)."
+  (define-values (theory fmt)
+    (if (hence-run-url? file-or-url)
+        (load-remote-plan file-or-url)
+        (values (parse-dfl-file file-or-url) (detect-format file-or-url))))
   (define conclusions (reason theory))
-  (values theory conclusions))
+  (values theory conclusions fmt))
+
+;; ============================================================================
+;; Hence.run Integration (REQ-004) - Config and Infrastructure
+;; ============================================================================
+
+(define (plan-path-or-url? str)
+  "Determine if argument is a URL or local file path. Returns 'url or 'file"
+  (if (hence-run-url? str) 'url 'file))
+
+;; --- Config Directory ---
+
+(define hence-config-dir
+  (build-path (find-system-path 'home-dir) ".config" "hence"))
+
+(define hence-plans-file
+  (build-path hence-config-dir "plans.json"))
+
+(define hence-identity-file
+  (build-path hence-config-dir "identity.json"))
+
+(define (ensure-config-directory!)
+  "Create ~/.config/hence/ directory if it doesn't exist"
+  (unless (directory-exists? hence-config-dir)
+    (make-directory* hence-config-dir))
+  hence-config-dir)
+
+(define (load-plans-json)
+  "Load plans.json or return empty hash if not exists"
+  (with-handlers ([exn:fail? (lambda (_) (hasheq))])
+    (if (file-exists? hence-plans-file)
+        (call-with-input-file hence-plans-file read-json)
+        (hasheq))))
+
+(define (save-plans-json! plans)
+  "Save plans hash to plans.json"
+  (ensure-config-directory!)
+  (call-with-output-file hence-plans-file
+    (lambda (out) (write-json plans out))
+    #:exists 'replace))
+
+(define (store-plan-capabilities! plan-id caps)
+  "Store capabilities for a plan in plans.json
+   caps is a hash with 'admin, 'append, 'read tokens and 'created timestamp"
+  (define plans (load-plans-json))
+  (define updated (hash-set plans (string->symbol plan-id) caps))
+  (save-plans-json! updated))
+
+(define (get-plan-capabilities plan-id)
+  "Get stored capabilities for a plan, or #f if not found"
+  (define plans (load-plans-json))
+  (hash-ref plans (string->symbol plan-id) #f))
+
+(define (remove-plan-capabilities! plan-id)
+  "Remove a plan from stored capabilities"
+  (define plans (load-plans-json))
+  (define updated (hash-remove plans (string->symbol plan-id)))
+  (save-plans-json! updated))
+
+(define (list-stored-plans)
+  "List all stored plans with their capabilities"
+  (hash->list (load-plans-json)))
+
+;; --- Identity Management (Ed25519) ---
+
+(require crypto
+         crypto/libcrypto
+         net/base64)
+
+;; Base64url encoding/decoding (RFC 4648)
+(define (bytes->base64url bs)
+  "Encode bytes as base64url (URL-safe, no padding)"
+  (define b64 (bytes->string/utf-8 (base64-encode bs #"")))
+  (string-replace (string-replace b64 "+" "-") "/" "_"))
+
+(define (base64url->bytes str)
+  "Decode base64url string to bytes"
+  (define b64 (string-replace (string-replace str "-" "+") "_" "/"))
+  ;; Add padding if needed
+  (define padded (string-append b64 (make-string (modulo (- 4 (modulo (string-length b64) 4)) 4) #\=)))
+  (base64-decode (string->bytes/utf-8 padded)))
+
+;; Get Ed25519 implementation from libcrypto
+(define (get-ed25519-impl)
+  (get-pk 'eddsa (list libcrypto-factory)))
+
+(define (generate-ed25519-keypair)
+  "Generate a new Ed25519 keypair. Returns private-key object."
+  (generate-private-key (get-ed25519-impl) '((curve ed25519))))
+
+;; Extract raw 32-byte public key from SubjectPublicKeyInfo DER format
+;; Ed25519 SPKI is: 30 2a 30 05 06 03 2b 65 70 03 21 00 <32 bytes>
+(define (extract-raw-public-key spki-der)
+  "Extract raw 32-byte Ed25519 public key from SubjectPublicKeyInfo DER"
+  (if (= (bytes-length spki-der) 44)
+      (subbytes spki-der 12 44)  ; Skip 12-byte header
+      (error 'extract-raw-public-key "Invalid SPKI length: ~a" (bytes-length spki-der))))
+
+(define (load-or-create-identity!)
+  "Load identity from identity.json or create new one.
+   Returns private-key object (can derive public key from it)."
+  (ensure-config-directory!)
+  (if (file-exists? hence-identity-file)
+      ;; Load existing from DER format
+      (let* ([data (call-with-input-file hence-identity-file read-json)]
+             [priv-der (base64url->bytes (hash-ref data 'privateKey))])
+        (datum->pk-key priv-der 'PrivateKeyInfo (list libcrypto-factory)))
+      ;; Generate new
+      (let* ([priv-key (generate-ed25519-keypair)]
+             [priv-der (pk-key->datum priv-key 'PrivateKeyInfo)]
+             [pub-key (pk-key->public-only-key priv-key)]
+             [pub-der (pk-key->datum pub-key 'SubjectPublicKeyInfo)]
+             [pub-raw (extract-raw-public-key pub-der)])
+        (call-with-output-file hence-identity-file
+          (lambda (out)
+            (write-json (hasheq 'privateKey (bytes->base64url priv-der)
+                                'publicKey (bytes->base64url pub-raw))  ; Store raw key
+                        out))
+          #:exists 'replace)
+        (printf "Generated new identity: ~a~n" (substring (bytes->base64url pub-raw) 0 8))
+        priv-key)))
+
+(define (sign-message priv-key message-bytes)
+  "Sign a message with Ed25519 private key. Returns signature bytes."
+  (pk-sign priv-key message-bytes))
+
+(define (get-public-key-bytes priv-key)
+  "Get raw 32-byte public key from private key"
+  (define spki-der (pk-key->datum (pk-key->public-only-key priv-key) 'SubjectPublicKeyInfo))
+  (extract-raw-public-key spki-der))
+
+(define (get-public-key-id priv-key)
+  "Get short identifier for public key"
+  (define pub-bytes (get-public-key-bytes priv-key))
+  (string-append "ed25519:" (substring (bytes->base64url pub-bytes) 0 8)))
+
+;; Canonicalize JSON for signing (sorted keys)
+(define (canonicalize-json obj)
+  "Canonicalize a hash for signing - sorted keys, no extra whitespace"
+  (cond
+    [(hash? obj)
+     (define sorted-keys (sort (hash-keys obj) symbol<?))
+     (string-append "{"
+                    (string-join
+                     (for/list ([k sorted-keys])
+                       (format "~s:~a" (symbol->string k) (canonicalize-json (hash-ref obj k))))
+                     ",")
+                    "}")]
+    [(list? obj)
+     (string-append "["
+                    (string-join (map canonicalize-json obj) ",")
+                    "]")]
+    [(string? obj) (format "~s" obj)]
+    [(number? obj) (format "~a" obj)]
+    [(boolean? obj) (if obj "true" "false")]
+    [(eq? obj 'null) "null"]
+    [else (format "~s" obj)]))
+
+;; --- HTTP Client ---
+;; Using curl as subprocess because Cloudflare Workers has compatibility issues
+;; with Racket's native HTTP client (TLS/SNI related)
+
+(require racket/system
+         racket/port)
+
+;; Make HTTPS request using curl. Returns (values status-code json-body)
+(define (https-request method host path #:headers [headers '()] #:body [body #f])
+  "Make HTTPS request via curl. Returns (values status-code json-body)"
+  (define url (format "https://~a~a" host path))
+  (define curl-args
+    (append
+     (list "curl" "-s" "-w" "\n%{http_code}" "-X" method)
+     (list "-H" "Accept: application/json")
+     (if body
+         (list "-H" "Content-Type: application/json" "-d" body)
+         '())
+     (list url)))
+
+  (define-values (proc stdout stdin stderr)
+    (apply subprocess #f #f #f (find-executable-path "curl") (cdr curl-args)))
+
+  (close-output-port stdin)
+  (define output (port->string stdout))
+  (define err-output (port->string stderr))
+  (close-input-port stdout)
+  (close-input-port stderr)
+  (subprocess-wait proc)
+
+  ;; Parse output: body followed by newline and status code
+  (define lines (string-split output "\n"))
+  (define status-code
+    (if (null? lines)
+        500
+        (or (string->number (last lines)) 500)))
+  (define body-str
+    (if (<= (length lines) 1)
+        ""
+        (string-join (take lines (- (length lines) 1)) "\n")))
+
+  (define json-body
+    (with-handlers ([exn:fail? (lambda (e) (hasheq 'error (exn-message e)))])
+      (if (string=? body-str "")
+          (hasheq)
+          (read-json (open-input-string body-str)))))
+
+  (values status-code json-body))
+
+(define (hence-run-get endpoint token)
+  "GET request to hence.run API. Returns parsed JSON or raises error."
+  (define path (format "/p/~a~a" token endpoint))
+  (define-values (status body) (https-request "GET" "hence.run" path))
+  (cond
+    [(= status 200) body]
+    [(= status 403) (error 'hence-run-get "Forbidden: Token invalid, expired, or insufficient scope")]
+    [(= status 404) (error 'hence-run-get "Plan not found")]
+    [(= status 410) (error 'hence-run-get "Plan has been archived")]
+    [(= status 429) (error 'hence-run-get "Rate limited. Try again later.")]
+    [else (error 'hence-run-get "HTTP ~a: ~a" status body)]))
+
+(define (hence-run-post endpoint token payload)
+  "POST request to hence.run API. Returns parsed JSON or raises error."
+  (define path (format "/p/~a~a" token endpoint))
+  (define-values (status body)
+    (https-request "POST" "hence.run" path #:body (jsexpr->string payload)))
+  (cond
+    [(or (= status 200) (= status 201)) body]
+    [(= status 400)
+     (define code (hash-ref body 'code "INVALID_PAYLOAD"))
+     (error 'hence-run-post "Bad request (~a): ~a" code (hash-ref body 'message ""))]
+    [(= status 401) (error 'hence-run-post "Invalid signature")]
+    [(= status 403) (error 'hence-run-post "This URL doesn't have append permission")]
+    [(= status 404) (error 'hence-run-post "Plan not found")]
+    [(= status 410) (error 'hence-run-post "Plan has been archived")]
+    [(= status 429) (error 'hence-run-post "Rate limited. Try again later.")]
+    [else (error 'hence-run-post "HTTP ~a: ~a" status body)]))
+
+(define (hence-run-create #:initial-forms [forms '()])
+  "Create a new plan on hence.run. Returns response with capabilities."
+  (define payload (if (null? forms)
+                      (hasheq)
+                      (hasheq 'forms forms)))
+  (define-values (status body)
+    (https-request "POST" "hence.run" "/create" #:body (jsexpr->string payload)))
+  (cond
+    [(or (= status 200) (= status 201)) body]
+    [(= status 429) (error 'hence-run-create "Rate limited. Try again later.")]
+    [else (error 'hence-run-create "HTTP ~a: ~a" status body)]))
+
+(define (fetch-remote-log token)
+  "Fetch log entries from a remote plan. Returns list of form strings."
+  (define resp (hence-run-get "/log" token))
+  (define entries (hash-ref resp 'entries '()))
+  ;; Flatten all forms from all entries
+  (apply append (map (lambda (e) (hash-ref e 'forms '())) entries)))
+
+(define (append-to-remote token forms priv-key)
+  "Append forms to a remote plan with Ed25519 signature."
+  (define payload (hasheq 'forms forms 'type "append"))  ; Sorted: forms < type
+  ;; Sign the canonicalized JSON (sorted keys, no whitespace)
+  (define canonical-json (canonicalize-json payload))
+  (define sig (sign-message priv-key (string->bytes/utf-8 canonical-json)))
+  (define pub-bytes (get-public-key-bytes priv-key))
+  (hence-run-post "/append" token
+                  (hasheq 'payload payload
+                          'sig (bytes->base64url sig)
+                          'pubkey (bytes->base64url pub-bytes))))
+
+;; --- Remote Plan Operations ---
+
+;; Set the forward-declared load-remote-plan function
+(set! load-remote-plan
+      (lambda (url)
+        "Load a plan from hence.run URL. Returns (values theory format).
+         Remote plans always use SPL format."
+        (define token (extract-token-from-url url))
+        (unless token
+          (error 'load-remote-plan "Invalid hence.run URL: ~a" url))
+        (define forms (fetch-remote-log token))
+        ;; Parse forms as SPL and build theory
+        (define combined-spl (string-join forms "\n"))
+        (define-values (ast errors) (lang:parse-spl-string combined-spl))
+        (if (null? errors)
+            (values (lang:ground-theory (lang:spl-ast-to-theory ast)) 'spl)
+            (error 'load-remote-plan "Parse errors in remote plan: ~a" errors))))
 
 ;; ============================================================================
 ;; Conclusion helpers
@@ -525,9 +833,238 @@
 ;; Commands
 ;; ============================================================================
 
+;; =============================================================================
+;; Hence.run Commands (REQ-004)
+;; =============================================================================
+
+(define (cmd-new [file #f])
+  "Create a new hosted plan on hence.run.
+   If file is provided, upload its claims to the new plan."
+  (with-handlers ([exn:fail? (lambda (e)
+                               (displayln (format "Error: ~a" (exn-message e)))
+                               (exit 1))])
+    ;; Get forms from file if provided
+    (define forms
+      (if file
+          (let ()
+            (unless (file-exists? file)
+              (error 'cmd-new "File not found: ~a" file))
+            ;; Parse the file and extract forms as strings
+            (define theory (parse-dfl-file file))
+            (define all-rules (theory-all-rules theory))
+            ;; Convert rules back to SPL strings
+            (for/list ([r all-rules])
+              (rule->spl-string r)))
+          '()))
+
+    ;; Create plan on hence.run
+    (define resp (hence-run-create))
+    (define plan-id (hash-ref resp 'plan_id))
+    (define caps (hash-ref resp 'capabilities))
+    (define urls (hash-ref resp 'urls))
+
+    ;; Store capabilities locally
+    (store-plan-capabilities! plan-id
+                              (hasheq 'admin (hash-ref caps 'admin)
+                                      'append (hash-ref caps 'append)
+                                      'read (hash-ref caps 'read)
+                                      'created (current-seconds)))
+
+    ;; If we have forms, append them to the plan
+    (when (not (null? forms))
+      (define append-token (hash-ref caps 'append))
+      (define priv-key (load-or-create-identity!))
+      (append-to-remote append-token forms priv-key)
+      (printf "Uploaded ~a claims~n" (length forms)))
+
+    (displayln (hash-ref urls 'append))))
+
+;; Helper to convert underscore naming to kebab-case (DFL -> SPL)
+(define (dfl-to-spl-name name)
+  "Convert DFL underscore naming to SPL kebab-case (task_models -> task-models)"
+  (string-replace name "_" "-"))
+
+;; Helper to convert a literal to SPL format (handles negation and naming)
+(define (literal->spl-string lit)
+  "Convert a literal to SPL string, using (not ...) for negation and kebab-case naming"
+  (define str (literal->string lit))
+  ;; Check for negation symbols and convert to SPL format
+  (cond
+    [(string-prefix? str "¬")
+     (format "(not ~a)" (dfl-to-spl-name (substring str 1)))]
+    [(string-prefix? str "-")  ; alternate negation prefix
+     (format "(not ~a)" (dfl-to-spl-name (substring str 1)))]
+    [else (dfl-to-spl-name str)]))
+
+;; Helper to convert a rule back to SPL string format
+(define (rule->spl-string rule)
+  "Convert a rule struct back to SPL string representation"
+  ;; rule-head returns a list of literals, get the first one
+  (define head-raw (rule-head rule))
+  (define head (if (list? head-raw) (first head-raw) head-raw))
+  (define body (rule-body rule))
+  ;; Convert label to kebab-case for SPL
+  (define label (dfl-to-spl-name (rule-label rule)))
+  (define rtype (rule-rule-type rule))
+
+  (cond
+    ;; Fact (no body)
+    [(eq? rtype RULE-TYPE-FACT)
+     (format "(given ~a)" (literal->spl-string head))]
+    ;; Strict rule: a, b -> c  (SPL uses 'always' for strict rules)
+    [(eq? rtype RULE-TYPE-STRICT)
+     (if (null? body)
+         (format "(given ~a)" (literal->spl-string head))
+         (format "(always ~a ~a ~a)"
+                 label
+                 (if (= 1 (length body))
+                     (literal->spl-string (first body))
+                     (format "(and ~a)" (string-join (map literal->spl-string body) " ")))
+                 (literal->spl-string head)))]
+    ;; Defeasible rule: a, b => c
+    [(eq? rtype RULE-TYPE-DEFEASIBLE)
+     (format "(normally ~a ~a ~a)"
+             label
+             (if (null? body)
+                 "true"
+                 (if (= 1 (length body))
+                     (literal->spl-string (first body))
+                     (format "(and ~a)" (string-join (map literal->spl-string body) " "))))
+             (literal->spl-string head))]
+    ;; Defeater: a, b ~> c
+    [(eq? rtype RULE-TYPE-DEFEATER)
+     (format "(except ~a ~a ~a)"
+             label
+             (if (null? body)
+                 "true"
+                 (if (= 1 (length body))
+                     (literal->spl-string (first body))
+                     (format "(and ~a)" (string-join (map literal->spl-string body) " "))))
+             (literal->spl-string head))]
+    [else (format "; unknown rule type: ~a" rule)]))
+
+(define (cmd-cp src [dst #f])
+  "Copy plans between local and remote.
+   Remote -> Local: hence cp https://hence.run/p/... [local.spl]
+   Local -> Remote: hence cp local.spl https://hence.run/p/..."
+  (with-handlers ([exn:fail? (lambda (e)
+                               (displayln (format "Error: ~a" (exn-message e)))
+                               (exit 1))])
+    (define src-is-url? (hence-run-url? src))
+    (define dst-is-url? (and dst (hence-run-url? dst)))
+
+    (cond
+      ;; Remote -> Local
+      [src-is-url?
+       (define token (extract-token-from-url src))
+       (define forms (fetch-remote-log token))
+       (define output-file
+         (or dst
+             (string-append (or token "plan") ".spl")))
+       ;; Write forms to file
+       (call-with-output-file output-file
+         (lambda (out)
+           (for ([form forms])
+             (displayln form out)))
+         #:exists 'replace)
+       (printf "Copied ~a claims to ~a~n" (length forms) output-file)]
+
+      ;; Local -> Remote
+      [(and (not src-is-url?) dst-is-url?)
+       (unless (file-exists? src)
+         (error 'cmd-cp "File not found: ~a" src))
+       (define token (extract-token-from-url dst))
+       ;; Load local file
+       (define theory (parse-dfl-file src))
+       (define forms (for/list ([r (theory-all-rules theory)])
+                       (rule->spl-string r)))
+       ;; Get identity for signing
+       (define priv-key (load-or-create-identity!))
+       ;; Append to remote
+       (append-to-remote token forms priv-key)
+       (printf "Appended ~a claims~n" (length forms))]
+
+      ;; Local -> Local (just copy file)
+      [(and (not src-is-url?) (not dst-is-url?) dst)
+       (copy-file src dst #t)
+       (printf "Copied ~a to ~a~n" src dst)]
+
+      [else
+       (displayln "Usage: hence cp <src> [dst]")
+       (displayln "  hence cp https://hence.run/p/... [local.spl]")
+       (displayln "  hence cp local.spl https://hence.run/p/...")
+       (exit 1)])))
+
+(define (cmd-ls)
+  "List hosted plans with stored admin capabilities."
+  (define plans (list-stored-plans))
+  (if (null? plans)
+      (displayln "No hosted plans stored.")
+      (begin
+        (printf "~a~a~a~n"
+                (~a "PLAN" #:min-width 40)
+                (~a "CREATED" #:min-width 24)
+                "URL")
+        (printf "~a~n" (make-string 80 #\-))
+        (for ([(id caps) (in-hash (make-immutable-hash plans))])
+          (define created (hash-ref caps 'created #f))
+          (define created-str
+            (if created
+                (let ([d (seconds->date created)])
+                  (format "~a-~a-~a"
+                          (date-year d)
+                          (~a (date-month d) #:min-width 2 #:pad-string "0")
+                          (~a (date-day d) #:min-width 2 #:pad-string "0")))
+                "unknown"))
+          (define append-token (hash-ref caps 'append ""))
+          (printf "~a~a~a~n"
+                  (~a id #:min-width 40)
+                  (~a created-str #:min-width 24)
+                  (format "https://hence.run/p/~a" append-token))))))
+
+(define (cmd-rm url)
+  "Archive a hosted plan (requires admin capability)."
+  (with-handlers ([exn:fail? (lambda (e)
+                               (displayln (format "Error: ~a" (exn-message e)))
+                               (exit 1))])
+    (define token (extract-token-from-url url))
+    (unless token
+      (error 'cmd-rm "Invalid hence.run URL: ~a" url))
+
+    ;; Try to find admin token in stored capabilities
+    ;; The token in the URL might be read/append, we need admin
+    (define plans (list-stored-plans))
+    (define admin-token
+      (or
+       ;; Check if the URL token itself is admin
+       token
+       ;; Try to find in stored plans
+       (for/or ([(id caps) (in-hash (make-immutable-hash plans))])
+         (define stored-admin (hash-ref caps 'admin #f))
+         (and stored-admin
+              (or (equal? token (hash-ref caps 'append #f))
+                  (equal? token (hash-ref caps 'read #f)))
+              stored-admin))))
+
+    ;; POST to /archive
+    (hence-run-post "/archive" admin-token (hasheq))
+
+    ;; Remove from local storage if we have it stored
+    (for ([(id caps) (in-hash (make-immutable-hash plans))])
+      (when (or (equal? token (hash-ref caps 'admin #f))
+                (equal? token (hash-ref caps 'append #f))
+                (equal? token (hash-ref caps 'read #f)))
+        (remove-plan-capabilities! (symbol->string id))))
+
+    (displayln "Archived")))
+
+;; =============================================================================
+;; Standard Commands
+;; =============================================================================
+
 (define (cmd-status file)
   "Show all conclusions"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (display-conclusions conclusions))
 
 ;; =============================================================================
@@ -654,7 +1191,7 @@
               (printf "Error: Invalid time format '~a'. Use ISO8601 (YYYY-MM-DDTHH:MM:SS) or 'now'.~n" time-str)
               (exit 1)))))
 
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define filtered (filter-conclusions-by-time conclusions theory time-secs))
 
   (case fmt
@@ -686,7 +1223,7 @@
 
 (define (cmd-next file)
   "Show next actions"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (displayln "Next actions:")
   (define next (extract-next-actions conclusions))
   (if (null? next)
@@ -696,7 +1233,7 @@
 
 (define (cmd-assign file)
   "Show agent assignments (excludes completed tasks, filters by superiority)"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (displayln "Agent assignments:")
   (define assignments (extract-assignments conclusions))
   (define filtered-completed (filter-assignments-for-completed assignments conclusions))
@@ -707,11 +1244,13 @@
 
 (define (cmd-complete file task-raw agent)
   "Add completion fact and re-reason (validates task exists, idempotent)"
-  ;; Detect format first for proper naming convention
-  (define fmt (detect-format file))
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
+  ;; Detect format (SPL for remote, detect from extension for local)
+  (define fmt (if is-remote? 'spl (detect-format file)))
   ;; Strip task prefix if provided (handles both task_ and task-)
   (define task (strip-task-prefix task-raw fmt))
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   ;; Use format-appropriate literals for lookup
   (define task-literal (format-literal "task" task fmt))
   (define completed-literal (format-literal "completed" task fmt))
@@ -756,63 +1295,96 @@
      (cmd-next file)]
     [else
      ;; Task exists, not completed - add completion fact
-     ;; Format depends on file extension
-     (let* ([timestamp (format-iso-timestamp)]
-            [fmt (detect-format file)]
-            [new-content
-             (if (eq? fmt 'spl)
-                 ;; SPL format with claims wrapper
-                 (format "\n(claims agent:~a\n  :at ~s\n  (given completed-~a))\n"
-                         agent timestamp task)
-                 ;; DFL format - simple fact with comment
-                 (format "\n# Completed by ~a at ~a\n>> completed_~a\n"
-                         agent timestamp task))])
-       (display-to-file new-content file #:exists 'append)
-       (if (eq? fmt 'spl)
-           (printf "Added: (claims agent:~a :at ~s (given completed-~a))~n" agent timestamp task)
-           (printf "Added: >> completed_~a  (by ~a at ~a)~n" task agent timestamp))
-       (newline)
-       (cmd-next file))]))
+     (define timestamp (format-iso-timestamp))
+     (cond
+       [is-remote?
+        ;; Remote: sign and POST to /append
+        (define token (extract-token-from-url file))
+        (define priv-key (load-or-create-identity!))
+        (define form (format "(given completed-~a)" task))
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (displayln (format "Error: ~a" (exn-message e)))
+                                     (exit 1))])
+          (append-to-remote token (list form) priv-key))
+        (printf "Completed: ~a~n" task)
+        (newline)
+        (cmd-next file)]
+       [else
+        ;; Local: append to file
+        (define new-content
+          (if (eq? fmt 'spl)
+              ;; SPL format with claims wrapper
+              (format "\n(claims agent:~a\n  :at ~s\n  (given completed-~a))\n"
+                      agent timestamp task)
+              ;; DFL format - simple fact with comment
+              (format "\n# Completed by ~a at ~a\n>> completed_~a\n"
+                      agent timestamp task)))
+        (display-to-file new-content file #:exists 'append)
+        (if (eq? fmt 'spl)
+            (printf "Added: (claims agent:~a :at ~s (given completed-~a))~n" agent timestamp task)
+            (printf "Added: >> completed_~a  (by ~a at ~a)~n" task agent timestamp))
+        (newline)
+        (cmd-next file)])]))
 
 (define (cmd-block file task-raw reason agent)
   "Add block request fact, rule to derive blocked-, and defeater, then re-reason.
    Uses rule-derived blocked- so it can be defeated by unblock."
-  ;; Strip task_ prefix if provided (task_ is 5 characters)
-  (define task (if (string-prefix? task-raw "task_")
-                   (substring task-raw 5)
-                   task-raw))
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
+  ;; Detect format (SPL for remote, detect from extension for local)
+  (define fmt (if is-remote? 'spl (detect-format file)))
+  ;; Strip task prefix if provided (handles both task_ and task-)
+  (define task (strip-task-prefix task-raw fmt))
   (define timestamp (format-iso-timestamp))
-  (define fmt (detect-format file))
-  ;; Build content - format depends on file extension
-  (define new-content
-    (if (eq? fmt 'spl)
-        ;; SPL format with claims wrapper
-        (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-request-~a)\n  (always r-make-blocked-~a block-request-~a blocked-~a)\n  (except d-blocked-~a blocked-~a (not ready-~a)))\n"
-                agent timestamp reason task task task task task task task)
-        ;; DFL format (escape ~> as ~~> for format, use ¬ for negation)
-        (format "\n# Blocked by ~a at ~a: ~a\n>> block_request_~a\nr_make_blocked_~a: block_request_~a -> blocked_~a\nd_blocked_~a: blocked_~a ~~> ¬ready_~a\n"
-                agent timestamp reason task task task task task task task)))
-  (display-to-file new-content file #:exists 'append)
-  (if (eq? fmt 'spl)
-      (begin
-        (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
-        (printf "  (given block-request-~a)~n" task)
-        (printf "  (always r-make-blocked-~a block-request-~a blocked-~a)~n" task task task)
-        (printf "  (except d-blocked-~a blocked-~a (not ready-~a))~n" task task task))
-      (begin
-        (printf "Added: >> block_request_~a  (by ~a at ~a: ~a)~n" task agent timestamp reason)
-        (printf "  r_make_blocked_~a: block_request_~a -> blocked_~a~n" task task task)
-        (printf "  d_blocked_~a: blocked_~a ~~> ¬ready_~a~n" task task task)))
-  (newline)
-  (cmd-next file))
+  (cond
+    [is-remote?
+     ;; Remote: sign and POST to /append (always SPL format)
+     (define token (extract-token-from-url file))
+     (define priv-key (load-or-create-identity!))
+     (define forms (list
+                    (format "(given block-request-~a)" task)
+                    (format "(always r-make-blocked-~a block-request-~a blocked-~a)" task task task)
+                    (format "(except d-blocked-~a blocked-~a (not ready-~a))" task task task)))
+     (with-handlers ([exn:fail? (lambda (e)
+                                  (displayln (format "Error: ~a" (exn-message e)))
+                                  (exit 1))])
+       (append-to-remote token forms priv-key))
+     (printf "Blocked: ~a (reason: ~a)~n" task reason)
+     (newline)
+     (cmd-next file)]
+    [else
+     ;; Local: append to file
+     (define new-content
+       (if (eq? fmt 'spl)
+           ;; SPL format with claims wrapper
+           (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-request-~a)\n  (always r-make-blocked-~a block-request-~a blocked-~a)\n  (except d-blocked-~a blocked-~a (not ready-~a)))\n"
+                   agent timestamp reason task task task task task task task)
+           ;; DFL format (escape ~> as ~~> for format, use ¬ for negation)
+           (format "\n# Blocked by ~a at ~a: ~a\n>> block_request_~a\nr_make_blocked_~a: block_request_~a -> blocked_~a\nd_blocked_~a: blocked_~a ~~> ¬ready_~a\n"
+                   agent timestamp reason task task task task task task task)))
+     (display-to-file new-content file #:exists 'append)
+     (if (eq? fmt 'spl)
+         (begin
+           (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
+           (printf "  (given block-request-~a)~n" task)
+           (printf "  (always r-make-blocked-~a block-request-~a blocked-~a)~n" task task task)
+           (printf "  (except d-blocked-~a blocked-~a (not ready-~a))~n" task task task))
+         (begin
+           (printf "Added: >> block_request_~a  (by ~a at ~a: ~a)~n" task agent timestamp reason)
+           (printf "  r_make_blocked_~a: block_request_~a -> blocked_~a~n" task task task)
+           (printf "  d_blocked_~a: blocked_~a ~~> ¬ready_~a~n" task task task)))
+     (newline)
+     (cmd-next file)]))
 
 (define (cmd-claim file task-raw agent)
   "Mark task as claimed/in-progress by an agent"
-  ;; Detect format first for proper naming convention
-  (define fmt (detect-format file))
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
+  ;; Detect format (SPL for remote, detect from extension for local)
+  (define fmt (if is-remote? 'spl (detect-format file)))
   ;; Strip task prefix if provided (handles both task_ and task-)
   (define task (strip-task-prefix task-raw fmt))
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   ;; Use format-appropriate literals for lookup
   (define task-literal (format-literal "task" task fmt))
   (define claimed-literal (format-literal "claimed" task fmt))
@@ -852,26 +1424,43 @@
      (newline)
      (cmd-next file)]
     [else
-     (let* ([timestamp (format-iso-timestamp)]
-            [new-fact
-             (if (eq? fmt 'spl)
-                 ;; SPL format with claims wrapper
-                 (format "\n(claims agent:~a\n  :at ~s\n  (given claimed-~a))\n"
-                         agent timestamp task)
-                 ;; DFL format - simple fact with comment
-                 (format "\n# Claimed by ~a at ~a\n>> claimed_~a\n"
-                         agent timestamp task))])
-       (display-to-file new-fact file #:exists 'append)
-       (if (eq? fmt 'spl)
-           (printf "Claimed: ~a (added claimed-~a by agent:~a)~n" task task agent)
-           (printf "Claimed: ~a (added claimed_~a by ~a)~n" task task agent))
-       (newline)
-       (cmd-next file))]))
+     (define timestamp (format-iso-timestamp))
+     (cond
+       [is-remote?
+        ;; Remote: sign and POST to /append
+        (define token (extract-token-from-url file))
+        (define priv-key (load-or-create-identity!))
+        (define form (format "(given claimed-~a)" task))
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (displayln (format "Error: ~a" (exn-message e)))
+                                     (exit 1))])
+          (append-to-remote token (list form) priv-key))
+        (printf "Claimed: ~a~n" task)
+        (newline)
+        (cmd-next file)]
+       [else
+        ;; Local: append to file
+        (define new-fact
+          (if (eq? fmt 'spl)
+              ;; SPL format with claims wrapper
+              (format "\n(claims agent:~a\n  :at ~s\n  (given claimed-~a))\n"
+                      agent timestamp task)
+              ;; DFL format - simple fact with comment
+              (format "\n# Claimed by ~a at ~a\n>> claimed_~a\n"
+                      agent timestamp task)))
+        (display-to-file new-fact file #:exists 'append)
+        (if (eq? fmt 'spl)
+            (printf "Claimed: ~a (added claimed-~a by agent:~a)~n" task task agent)
+            (printf "Claimed: ~a (added claimed_~a by ~a)~n" task task agent))
+        (newline)
+        (cmd-next file)])]))
 
 (define (cmd-unblock file task-raw agent)
   "Append unblock fact and defeater to cancel the block (append-only, concurrent-safe)"
-  ;; Detect format first for proper naming convention
-  (define fmt (detect-format file))
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
+  ;; Detect format (SPL for remote, detect from extension for local)
+  (define fmt (if is-remote? 'spl (detect-format file)))
   ;; Strip task prefix if provided (handles both task_ and task-)
   (define task (strip-task-prefix task-raw fmt))
   ;; Use format-appropriate literals for lookup
@@ -879,7 +1468,7 @@
   (define unblocked-literal (format-literal "unblocked" task fmt))
 
   ;; Check current state
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define is-blocked?
     (findf (λ (c)
              (and (conclusion-positive? c)
@@ -901,27 +1490,43 @@
      (newline)
      (cmd-next file)]
     [else
-     ;; Append unblock fact and defeater - format depends on file type
      (define timestamp (format-iso-timestamp))
-     (define new-content
-       (if (eq? fmt 'spl)
-           ;; SPL format with claims wrapper
-           (format "\n(claims agent:~a\n  :at ~s\n  (given unblocked-~a)\n  (except d-cancel-block-~a unblocked-~a (not blocked-~a)))\n"
-                   agent timestamp task task task task)
-           ;; DFL format
-           (format "\n# Unblocked by ~a at ~a\n>> unblocked_~a\nd_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a\n"
-                   agent timestamp task task task task)))
-     (display-to-file new-content file #:exists 'append)
-     (if (eq? fmt 'spl)
-         (begin
-           (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
-           (printf "  (given unblocked-~a)~n" task)
-           (printf "  (except d-cancel-block-~a unblocked-~a (not blocked-~a))~n" task task task))
-         (begin
-           (printf "Added: >> unblocked_~a  (by ~a at ~a)~n" task agent timestamp)
-           (printf "  d_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a~n" task task task)))
-     (newline)
-     (cmd-next file)]))
+     (cond
+       [is-remote?
+        ;; Remote: sign and POST to /append
+        (define token (extract-token-from-url file))
+        (define priv-key (load-or-create-identity!))
+        (define forms (list
+                       (format "(given unblocked-~a)" task)
+                       (format "(except d-cancel-block-~a unblocked-~a (not blocked-~a))" task task task)))
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (displayln (format "Error: ~a" (exn-message e)))
+                                     (exit 1))])
+          (append-to-remote token forms priv-key))
+        (printf "Unblocked: ~a~n" task)
+        (newline)
+        (cmd-next file)]
+       [else
+        ;; Local: append to file
+        (define new-content
+          (if (eq? fmt 'spl)
+              ;; SPL format with claims wrapper
+              (format "\n(claims agent:~a\n  :at ~s\n  (given unblocked-~a)\n  (except d-cancel-block-~a unblocked-~a (not blocked-~a)))\n"
+                      agent timestamp task task task task)
+              ;; DFL format
+              (format "\n# Unblocked by ~a at ~a\n>> unblocked_~a\nd_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a\n"
+                      agent timestamp task task task task)))
+        (display-to-file new-content file #:exists 'append)
+        (if (eq? fmt 'spl)
+            (begin
+              (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+              (printf "  (given unblocked-~a)~n" task)
+              (printf "  (except d-cancel-block-~a unblocked-~a (not blocked-~a))~n" task task task))
+            (begin
+              (printf "Added: >> unblocked_~a  (by ~a at ~a)~n" task agent timestamp)
+              (printf "  d_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a~n" task task task)))
+        (newline)
+        (cmd-next file)])]))
 
 ;; ============================================================================
 ;; Assert command - append discoveries with full DSL power
@@ -946,64 +1551,98 @@
                     #:source [source #f])
   "Assert a discovery (fact, rule, defeater, or superiority) wrapped in claims with metadata.
    Validates syntax before appending. Supports full SPL power."
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
   ;; Generate timestamp
   (define timestamp (format-iso-timestamp))
 
-  ;; Build optional metadata attributes
-  (define note-attr (if (or description justification)
-                        (format "\n  :note ~s" (or description justification))
-                        ""))
+  (cond
+    [is-remote?
+     ;; Remote: validate locally then POST to /append
+     (define token (extract-token-from-url file))
+     ;; Fetch current log for validation
+     (define current-forms (fetch-remote-log token))
+     (define combined-spl (string-join (append current-forms (list spl-content)) "\n"))
 
-  ;; Build content to append wrapped in claims
-  (define new-content
-    (format "\n(claims agent:~a\n  :at ~s~a\n  ~a)\n"
-            agent timestamp note-attr spl-content))
+     ;; Validate by parsing
+     (with-handlers ([exn:fail?
+                      (λ (e)
+                        (displayln "Error: Invalid SPL syntax in discovery.")
+                        (displayln (exn-message e))
+                        (newline)
+                        (displayln "Your input was:")
+                        (displayln spl-content)
+                        (exit 1))])
+       (define-values (ast errors) (lang:parse-spl-string combined-spl))
+       (unless (null? errors)
+         (error 'cmd-assert "Parse errors: ~a" errors)))
 
-  ;; Validate by attempting to parse the combined content
-  (define temp-file (make-temporary-file "hence-validate-~a.spl"))
-  (define original-content (file->string file))
-  (display-to-file (string-append original-content new-content) temp-file #:exists 'replace)
+     ;; Validation passed - POST to /append
+     (define priv-key (load-or-create-identity!))
+     (with-handlers ([exn:fail? (lambda (e)
+                                  (displayln (format "Error: ~a" (exn-message e)))
+                                  (exit 1))])
+       (append-to-remote token (list spl-content) priv-key))
+     (printf "Added: ~a~n" spl-content)
+     (newline)
+     (cmd-next file)]
+    [else
+     ;; Local file handling
+     ;; Build optional metadata attributes
+     (define note-attr (if (or description justification)
+                           (format "\n  :note ~s" (or description justification))
+                           ""))
 
-  (with-handlers ([exn:fail?
-                   (λ (e)
-                     (delete-file temp-file)
-                     (displayln "Error: Invalid SPL syntax in discovery.")
-                     (displayln (exn-message e))
-                     (newline)
-                     (displayln "Your input was:")
-                     (displayln spl-content)
-                     (exit 1))])
-    ;; Try to parse - will throw if invalid
-    (load-and-reason temp-file)
-    (delete-file temp-file)
+     ;; Build content to append wrapped in claims
+     (define new-content
+       (format "\n(claims agent:~a\n  :at ~s~a\n  ~a)\n"
+               agent timestamp note-attr spl-content))
 
-    ;; Validation passed - append to actual file
-    (display-to-file new-content file #:exists 'append)
-    (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
-    (printf "  ~a~n" spl-content)
-    (newline)
+     ;; Validate by attempting to parse the combined content
+     (define temp-file (make-temporary-file "hence-validate-~a.spl"))
+     (define original-content (file->string file))
+     (display-to-file (string-append original-content new-content) temp-file #:exists 'replace)
 
-    ;; Show what conclusions this affected
-    (define-values (theory conclusions) (load-and-reason file))
-    (displayln "New conclusions from this discovery:")
-    (define new-conclusions
-      (for/list ([c conclusions]
-                 #:when (and (conclusion-positive? c)
-                             (let ([lit-str (literal->string (conclusion-literal c))])
-                               (or (string-contains? spl-content lit-str)
-                                   (and (not (conclusion-definite? c))
-                                        ;; Show defeasible conclusions that might be new
-                                        (not (string-prefix? lit-str "task_"))
-                                        (not (string-prefix? lit-str "agent_"))
-                                        (not (string-prefix? lit-str "no_deps_")))))))
-        (format "  +~a ~a"
-                (if (conclusion-definite? c) "D" "d")
-                (literal->string (conclusion-literal c)))))
-    (if (null? new-conclusions)
-        (displayln "  (discovery recorded but no new conclusions triggered)")
-        (for-each displayln (remove-duplicates new-conclusions)))
-    (newline)
-    (cmd-next file)))
+     (with-handlers ([exn:fail?
+                      (λ (e)
+                        (delete-file temp-file)
+                        (displayln "Error: Invalid SPL syntax in discovery.")
+                        (displayln (exn-message e))
+                        (newline)
+                        (displayln "Your input was:")
+                        (displayln spl-content)
+                        (exit 1))])
+       ;; Try to parse - will throw if invalid
+       (load-and-reason temp-file)
+       (delete-file temp-file)
+
+       ;; Validation passed - append to actual file
+       (display-to-file new-content file #:exists 'append)
+       (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+       (printf "  ~a~n" spl-content)
+       (newline)
+
+       ;; Show what conclusions this affected
+       (define-values (theory conclusions _fmt) (load-and-reason file))
+       (displayln "New conclusions from this discovery:")
+       (define new-conclusions
+         (for/list ([c conclusions]
+                    #:when (and (conclusion-positive? c)
+                                (let ([lit-str (literal->string (conclusion-literal c))])
+                                  (or (string-contains? spl-content lit-str)
+                                      (and (not (conclusion-definite? c))
+                                           ;; Show defeasible conclusions that might be new
+                                           (not (string-prefix? lit-str "task_"))
+                                           (not (string-prefix? lit-str "agent_"))
+                                           (not (string-prefix? lit-str "no_deps_")))))))
+           (format "  +~a ~a"
+                   (if (conclusion-definite? c) "D" "d")
+                   (literal->string (conclusion-literal c)))))
+       (if (null? new-conclusions)
+           (displayln "  (discovery recorded but no new conclusions triggered)")
+           (for-each displayln (remove-duplicates new-conclusions)))
+       (newline)
+       (cmd-next file))]))
 
 (define (cmd-assert-json file spl-content agent
                          #:task [task #f]
@@ -1064,7 +1703,7 @@
 
 (define (cmd-explain file literal-str #:format [fmt 'human])
   "Explain why a literal was concluded - uses query/explain module"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define target (simple-literal literal-str))
 
   ;; Check if literal is positively concluded (+D or +d)
@@ -1397,7 +2036,7 @@
 ;; Main enhanced why-not function
 (define (cmd-why-not file literal-str #:format [fmt 'human])
   "Explain why a literal was NOT concluded - structured DL(∂) analysis"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define target (simple-literal literal-str))
   (define neg-target (negated-literal literal-str))
 
@@ -1563,7 +2202,7 @@
 
 (define (cmd-trace file)
   "Show full reasoning trace with all derivations"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
 
   (displayln "═══════════════════════════════════════════════════════════════")
   (displayln "Full Reasoning Trace")
@@ -1977,19 +2616,19 @@
 
 (define (cmd-next-json file)
   "Show next actions as JSON"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define next (extract-next-actions conclusions))
   (define actions (map (λ (a) (literal->string (conclusion-literal a))) next))
   (displayln (jsexpr->string (hasheq 'next_actions actions))))
 
 (define (cmd-status-json file)
   "Show all conclusions as JSON"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (displayln (jsexpr->string (conclusions->json conclusions))))
 
 (define (cmd-assign-json file)
   "Show agent assignments as JSON (excludes completed tasks, filters by superiority)"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define assignments (extract-assignments conclusions))
   (define filtered-completed (filter-assignments-for-completed assignments conclusions))
   (define filtered (filter-assignments-by-superiority filtered-completed theory))
@@ -2009,7 +2648,7 @@
 
 (define (cmd-next-agent file agent)
   "Show next actions filtered by agent"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define next (extract-next-actions conclusions))
   (define filtered (filter-by-agent next agent))
   (printf "Next actions for ~a:~n" agent)
@@ -2020,7 +2659,7 @@
 
 (define (cmd-assign-agent file agent)
   "Show agent assignments filtered by agent (excludes completed tasks, filters by superiority)"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define assignments (extract-assignments conclusions))
   (define filtered-completed (filter-assignments-for-completed assignments conclusions))
   (define filtered-superiority (filter-assignments-by-superiority filtered-completed theory))
@@ -2032,7 +2671,7 @@
 
 (define (cmd-next-agent-json file agent)
   "Show next actions for agent as JSON"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define next (extract-next-actions conclusions))
   (define filtered (filter-by-agent next agent))
   (define actions (map (λ (a) (literal->string (conclusion-literal a))) filtered))
@@ -2040,7 +2679,7 @@
 
 (define (cmd-assign-agent-json file agent)
   "Show agent assignments as JSON filtered by agent (excludes completed tasks, filters by superiority)"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define assignments (extract-assignments conclusions))
   (define filtered-completed (filter-assignments-for-completed assignments conclusions))
   (define filtered-superiority (filter-assignments-by-superiority filtered-completed theory))
@@ -2241,7 +2880,7 @@
 
 (define (cmd-board file)
   "Show kanban board view"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   (define col-width 14)
@@ -2283,7 +2922,7 @@
 
 (define (cmd-board-tree file)
   "Show dependency tree view of tasks"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   ;; Build status lookup
@@ -2384,7 +3023,7 @@
 ;; Implements Sugiyama layered layout with median crossing reduction
 (define (cmd-board-dag file)
   "Show DAG with Sugiyama-style layered layout and edge routing (ascii-dag style)"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   ;; Build status lookup
@@ -2779,7 +3418,7 @@
 
 (define (cmd-board-verbose file)
   "Show kanban board view with verbose details"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   (define col-width 14)
@@ -2823,7 +3462,7 @@
 
 (define (cmd-board-json file)
   "Show kanban board as JSON"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   ;; Convert pairs to hashes for JSON
@@ -2854,7 +3493,7 @@
 
 (define (cmd-board-agent file agent)
   "Show kanban board filtered by agent"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   ;; Filter to show only tasks relevant to this agent
@@ -2889,7 +3528,7 @@
 
 (define (cmd-board-agent-json file agent)
   "Show kanban board as JSON filtered by agent"
-  (define-values (theory conclusions) (load-and-reason file))
+  (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
 
   ;; Filter to this agent's tasks
@@ -3317,7 +3956,7 @@
 (define (show-help)
   (displayln "hence - Multi-agent LLM plan coordination using defeasible logic")
   (newline)
-  (displayln "Usage: hence <command> <file> [args...]")
+  (displayln "Usage: hence <command> <file|url> [args...]")
   (newline)
   (displayln "Commands:")
   (displayln "  next <file> [--agent NAME]   Show next actions (optionally filter by agent)")
@@ -3333,6 +3972,12 @@
   (displayln "  assert <file> <dfl>          Assert discovery (fact/rule/defeater)")
   (displayln "  validate <file> [--strict] [--json]")
   (displayln "                               Check plan syntax (supports .dfl and .spl)")
+  (newline)
+  (displayln "Hence.run commands (remote plans):")
+  (displayln "  new [file]                   Create hosted plan on hence.run")
+  (displayln "  cp <src> [dst]               Copy between local/remote")
+  (displayln "  ls                           List stored hosted plans")
+  (displayln "  rm <url>                     Archive hosted plan")
   (newline)
   (displayln "Process mining commands:")
   (displayln "  extract-log <files...> [--format json|summary]")
@@ -3377,7 +4022,14 @@
   (displayln "  hence complete project.dfl models")
   (displayln "  hence extract-log plans/*.dfl --format json")
   (displayln "  hence learn plans/*.dfl --format dfl")
-  (displayln "  hence repl project.spl"))
+  (displayln "  hence repl project.spl")
+  (newline)
+  (displayln "Hence.run examples:")
+  (displayln "  hence new plan.spl                          # Upload plan to hence.run")
+  (displayln "  hence next https://hence.run/p/...          # Query remote plan")
+  (displayln "  hence complete https://hence.run/p/... auth # Mark remote task done")
+  (displayln "  hence cp https://hence.run/p/... local.spl  # Download remote plan")
+  (displayln "  hence ls                                    # List stored plans"))
 
 (define (cmd-llm [format "spl"])
   "Output format reference for LLMs (spl or dfl)"
@@ -4216,6 +4868,13 @@ HELP
     [(list "-v") (show-version)]
     [(list "repl") (cmd-repl)]
     [(list "repl" file) (cmd-repl file)]
+    ;; Hence.run commands (REQ-004)
+    [(list "new") (cmd-new)]
+    [(list "new" file) (cmd-new file)]
+    [(list "cp" src) (cmd-cp src)]
+    [(list "cp" src dst) (cmd-cp src dst)]
+    [(list "ls") (cmd-ls)]
+    [(list "rm" url) (cmd-rm url)]
     [(list "next" file "--agent" agent) (cmd-next-agent file agent)]
     [(list "next" file "--agent" agent "--json") (cmd-next-agent-json file agent)]
     [(list "assign" file "--agent" agent) (cmd-assign-agent file agent)]
