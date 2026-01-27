@@ -71,6 +71,7 @@
          cmd-claim
          cmd-explain
          cmd-why-not
+         cmd-describe
          cmd-require
          cmd-require-json
          cmd-what-if
@@ -1905,6 +1906,217 @@
               'source (format "~a" (qexplain:derivation-node-source node))
               'premises (for/list ([p (qexplain:derivation-node-premises node)])
                           (derivation-node->jsexpr p)))))
+
+;; =============================================================================
+;; DESCRIBE COMMAND: Show rule definition and all meta/annotations
+;; =============================================================================
+
+;; Helper to get meta statements from AST for a given label
+(define (get-ast-meta-for-label file label-str)
+  "Parse file and find meta statement for given label, returns hash or #f"
+  (define file-fmt (detect-format file))
+  (if (eq? file-fmt 'spl)
+      (let-values ([(ast errors) (lang:parse-spl-file file)])
+        (if (null? errors)
+            (let* ([statements (lang:ast-theory-get-statements ast)]
+                   [meta-stmts (filter lang:ast-meta-stmt? statements)]
+                   [matching (findf (λ (m) (equal? (lang:ast-meta-stmt-label m) label-str))
+                                    meta-stmts)])
+              (if matching
+                  ;; Convert properties list to hash (properties are cons pairs: (key . value))
+                  ;; Use symbols as keys for JSON compatibility
+                  (let ([props (lang:ast-meta-stmt-properties matching)])
+                    (for/hash ([p props])
+                      (values (if (symbol? (car p)) (car p) (string->symbol (car p)))
+                              (cdr p))))
+                  #f))
+            #f))
+      #f))
+
+;; Helper to describe a single label (returns hash for JSON or displays for human)
+(define (describe-one-label theory conclusions file label-str ast-meta-cache file-fmt)
+  "Describe a single rule, fact, or literal. Returns a hash with the result."
+  ;; Choose format function based on file type
+  (define format-rule (if (eq? file-fmt 'spl) rule->spl-string rule->string))
+
+  ;; Find rules with matching label (non-facts)
+  (define matching-rules
+    (filter (λ (r) (and (equal? (rule-label r) label-str)
+                        (not (eq? (rule-rule-type r) RULE-TYPE-FACT))))
+            (theory-all-rules theory)))
+
+  ;; Find facts with matching head literal
+  (define matching-facts
+    (filter (λ (r) (and (eq? (rule-rule-type r) RULE-TYPE-FACT)
+                        (not (null? (rule-head r)))
+                        (equal? (literal->string (first (rule-head r))) label-str)))
+            (theory-all-rules theory)))
+
+  ;; Check if this is a concluded literal (derived through rules)
+  (define concluded-literal
+    (findf (λ (c) (equal? (literal->string (conclusion-literal c)) label-str))
+           conclusions))
+
+  ;; Find rules that conclude this literal (for derived literals)
+  (define rules-concluding-literal
+    (if (and (null? matching-rules) (null? matching-facts) concluded-literal)
+        (filter (λ (r) (and (not (eq? (rule-rule-type r) RULE-TYPE-FACT))
+                            (not (null? (rule-head r)))
+                            (equal? (literal->string (first (rule-head r))) label-str)))
+                (theory-all-rules theory))
+        '()))
+
+  ;; Determine what we found (priority: rule label > fact > literal)
+  (define found-type
+    (cond
+      [(not (null? matching-rules)) 'rule]
+      [(not (null? matching-facts)) 'fact]
+      [(not (null? rules-concluding-literal)) 'literal]
+      [concluded-literal 'literal]
+      [else #f]))
+
+  (define matches
+    (cond
+      [(eq? found-type 'rule) matching-rules]
+      [(eq? found-type 'fact) matching-facts]
+      [(eq? found-type 'literal) rules-concluding-literal]
+      [else '()]))
+
+  ;; Get meta from AST (use cache if available)
+  (define ast-meta
+    (if ast-meta-cache
+        (hash-ref ast-meta-cache label-str #f)
+        (get-ast-meta-for-label file label-str)))
+
+  ;; Merge rule annotations with AST meta
+  (define (get-combined-meta rule)
+    (define rule-annots (annotations->hash (get-rule-annotations rule)))
+    (if ast-meta
+        (hash-union ast-meta rule-annots #:combine (λ (a _b) a))
+        rule-annots))
+
+  ;; Build result hash
+  (cond
+    ;; Rule or fact with definitions
+    [(and found-type (not (null? matches)))
+     (hasheq 'label label-str
+             'type (symbol->string found-type)
+             (if (eq? found-type 'rule) 'rules
+                 (if (eq? found-type 'fact) 'facts 'derivations))
+             (for/list ([item matches])
+               (hasheq 'definition (format-rule item)
+                       'meta (get-combined-meta item))))]
+    ;; Literal with just meta (no specific rule found)
+    [ast-meta
+     (hasheq 'label label-str
+             'type "literal"
+             'meta ast-meta)]
+    ;; Not found
+    [else
+     (hasheq 'label label-str
+             'error "Not found")]))
+
+;; Build AST meta cache for all labels in one pass
+(define (build-ast-meta-cache file)
+  "Parse file once and return hash of label -> meta hash"
+  (define file-fmt (detect-format file))
+  (if (eq? file-fmt 'spl)
+      (let-values ([(ast errors) (lang:parse-spl-file file)])
+        (if (null? errors)
+            (let* ([statements (lang:ast-theory-get-statements ast)]
+                   [meta-stmts (filter lang:ast-meta-stmt? statements)])
+              (for/hash ([m meta-stmts])
+                (values (lang:ast-meta-stmt-label m)
+                        (for/hash ([p (lang:ast-meta-stmt-properties m)])
+                          (values (if (symbol? (car p)) (car p) (string->symbol (car p)))
+                                  (cdr p))))))
+            (hash)))
+      (hash)))
+
+(define (cmd-describe file labels #:format [fmt 'human])
+  "Describe rules, facts, or literals - show definitions and all meta/annotations"
+  ;; Load theory once
+  (define-values (theory conclusions file-fmt) (load-and-reason file))
+
+  ;; Build meta cache once
+  (define ast-meta-cache (build-ast-meta-cache file))
+
+  ;; Helper to display meta hash
+  (define (display-meta meta)
+    (if (hash-empty? meta)
+        (displayln "Meta: (none)")
+        (begin
+          (displayln "Meta:")
+          (let ([desc (hash-ref meta 'description #f)]
+                [source (hash-ref meta 'source #f)]
+                [conf (hash-ref meta 'confidence #f)]
+                [just (hash-ref meta 'justification #f)]
+                [accept (hash-ref meta 'acceptance #f)])
+            (when desc (printf "  description: ~a~n" desc))
+            (when source (printf "  source: ~a~n" source))
+            (when conf (printf "  confidence: ~a~n" conf))
+            (when just (printf "  justification: ~a~n" just))
+            (when accept (printf "  acceptance: ~a~n" accept)))
+          (for ([(k v) (in-hash meta)])
+            (unless (member k '(description source confidence justification acceptance))
+              (printf "  ~a: ~a~n" k v))))))
+
+  ;; Helper to display one result (human format)
+  (define (display-one-result result)
+    (define label-str (hash-ref result 'label))
+    (define found-type (hash-ref result 'type #f))
+    (define error (hash-ref result 'error #f))
+
+    (when error
+      (printf "~a: not found~n~n" label-str)
+      (void))
+
+    (unless error
+      (define type-label
+        (cond
+          [(equal? found-type "rule") "Label"]
+          [(equal? found-type "fact") "Fact"]
+          [else "Literal"]))
+      (printf "~a: ~a~n" type-label label-str)
+      (newline)
+
+      (define items
+        (or (hash-ref result 'rules #f)
+            (hash-ref result 'facts #f)
+            (hash-ref result 'derivations #f)))
+
+      (cond
+        [items
+         (for ([item items])
+           (printf "~a: ~a~n"
+                   (cond
+                     [(equal? found-type "rule") "Rule"]
+                     [(equal? found-type "fact") "Definition"]
+                     [else "Derived by"])
+                   (hash-ref item 'definition))
+           (newline)
+           (display-meta (hash-ref item 'meta (hash))))]
+        [(hash-ref result 'meta #f)
+         (display-meta (hash-ref result 'meta))]
+        [else
+         (displayln "Meta: (none)")])))
+
+  ;; Process all labels
+  (define results
+    (for/list ([label labels])
+      (describe-one-label theory conclusions file label ast-meta-cache file-fmt)))
+
+  ;; Output
+  (case fmt
+    [(json)
+     (if (= (length labels) 1)
+         (displayln (jsexpr->string (first results)))
+         (displayln (jsexpr->string results)))]
+    [else
+     (for ([result results]
+           [i (in-naturals)])
+       (when (> i 0) (displayln "---") (newline))
+       (display-one-result result))]))
 
 ;; =============================================================================
 ;; ENHANCED WHY-NOT: DL(∂) Proof Condition Analysis
@@ -4096,6 +4308,8 @@
   (displayln "                               Why was this concluded?")
   (displayln "  why-not <file> <literal> [--json]")
   (displayln "                               Why was this NOT concluded?")
+  (displayln "  describe <file> <labels...> [--json]")
+  (displayln "                               Show rule/fact definitions and meta/annotations")
   (displayln "  require <file> <literal> [-v] [--assume FACTS] [--format json]")
   (displayln "                               What facts needed? (abduction with defeater analysis)")
   (displayln "  what-if <file> <facts...> [--json]")
@@ -4120,6 +4334,7 @@
   (displayln "  hence status project.spl --at 2026-01-21T10:00:00")
   (displayln "  hence explain project.dfl assignTo_auth_security --json")
   (displayln "  hence why-not project.dfl ready_tests")
+  (displayln "  hence describe project.spl r-ready-auth --json")
   (displayln "  hence require project.dfl ready_tests -v --assume completed_auth")
   (displayln "  hence what-if project.dfl completed_models completed_auth")
   (displayln "  hence validate project.spl --strict --json")
@@ -5021,6 +5236,25 @@ HELP
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal "--json") (cmd-why-not file literal #:format 'json)]
     [(list "why-not" file literal) (cmd-why-not file literal)]
+    ;; describe command
+    ;; describe command - accepts multiple labels
+    [(list* "describe" file labels)
+     #:when (and (not (null? labels)) (not (string-prefix? (first labels) "-")))
+     ;; Parse labels and optional --json flag
+     (define-values (label-list fmt)
+       (let loop ([remaining labels] [acc '()] [format 'human])
+         (cond
+           [(null? remaining) (values (reverse acc) format)]
+           [(equal? (first remaining) "--json")
+            (loop (rest remaining) acc 'json)]
+           [(string-prefix? (first remaining) "-")
+            (values (reverse acc) format)]
+           [else
+            (loop (rest remaining) (cons (first remaining) acc) format)])))
+     (if (null? label-list)
+         (begin (displayln "Error: No labels specified.\nUsage: hence describe <file> <labels...> [--json]")
+                (exit 1))
+         (cmd-describe file label-list #:format fmt))]
     ;; require command with optional flags
     ;; JSON output variants (must come before generic --assume patterns)
     [(list "require" file literal "--format" "json")
@@ -5192,6 +5426,8 @@ HELP
     [(list "explain" _) (displayln "Error: Missing literal argument.\nUsage: hence explain <file> <literal>") (exit 1)]
     [(list "why-not") (displayln "Error: Missing arguments.\nUsage: hence why-not <file> <literal>") (exit 1)]
     [(list "why-not" _) (displayln "Error: Missing literal argument.\nUsage: hence why-not <file> <literal>") (exit 1)]
+    [(list "describe") (displayln "Error: Missing arguments.\nUsage: hence describe <file> <labels...> [--json]") (exit 1)]
+    [(list "describe" _) (displayln "Error: Missing label argument.\nUsage: hence describe <file> <labels...> [--json]") (exit 1)]
     [(list "require") (displayln "Error: Missing arguments.\nUsage: hence require <file> <literal> [-v] [--assume <facts>]") (exit 1)]
     [(list "require" _) (displayln "Error: Missing literal argument.\nUsage: hence require <file> <literal> [-v] [--assume <facts>]") (exit 1)]
     [(list cmd file arg rest ...)

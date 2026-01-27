@@ -419,6 +419,117 @@
          (check-true (string-contains? step3 "assign-gamma-tester"))))))))
 
 ;; =============================================================================
+;; Describe Command Tests
+;; =============================================================================
+
+(define-runtime-path describe-test-plan "fixtures/describe-test.spl")
+
+(define describe-tests
+  (test-suite
+   "Describe Command Tests"
+
+   (test-suite
+    "Basic describe functionality"
+
+    (test-case "describe shows rule with meta"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-ready-auth")))))
+      (check-true (string-contains? output "Label: r-ready-auth"))
+      (check-true (string-contains? output "(normally r-ready-auth"))
+      (check-true (string-contains? output "description: Auth task becomes ready"))
+      (check-true (string-contains? output "acceptance: Auth should be assignable")))
+
+    (test-case "describe shows fact"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("task-auth")))))
+      (check-true (string-contains? output "Fact: task-auth"))
+      (check-true (string-contains? output "(given task-auth)")))
+
+    (test-case "describe shows derived literal"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("ready-auth")))))
+      (check-true (string-contains? output "Literal: ready-auth"))
+      (check-true (string-contains? output "Derived by:"))
+      (check-true (string-contains? output "r-ready-auth")))
+
+    (test-case "describe shows rule without meta as (none)"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-assign-auth")))))
+      (check-true (string-contains? output "Label: r-assign-auth"))
+      (check-true (string-contains? output "Meta: (none)"))))
+
+   (test-suite
+    "Multiple labels"
+
+    (test-case "describe accepts multiple labels"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-ready-auth" "task-auth" "r-assign-auth")))))
+      (check-true (string-contains? output "Label: r-ready-auth"))
+      (check-true (string-contains? output "Fact: task-auth"))
+      (check-true (string-contains? output "Label: r-assign-auth"))
+      ;; Should have separators between entries
+      (check-true (string-contains? output "---"))))
+
+   (test-suite
+    "JSON output"
+
+    (test-case "describe JSON for single label"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-ready-auth")
+                                          #:format 'json))))
+      (define parsed (string->jsexpr output))
+      (check-true (hash? parsed))
+      (check-equal? (hash-ref parsed 'label) "r-ready-auth")
+      (check-equal? (hash-ref parsed 'type) "rule")
+      (check-true (hash-has-key? parsed 'rules)))
+
+    (test-case "describe JSON for multiple labels returns array"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-ready-auth" "task-auth")
+                                          #:format 'json))))
+      (define parsed (string->jsexpr output))
+      (check-true (list? parsed))
+      (check-equal? (length parsed) 2))
+
+    (test-case "describe JSON includes meta"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-ready-api")
+                                          #:format 'json))))
+      (define parsed (string->jsexpr output))
+      (define rules (hash-ref parsed 'rules))
+      (define meta (hash-ref (first rules) 'meta))
+      (check-equal? (hash-ref meta 'description) "API task depends on auth completion")
+      (check-equal? (hash-ref meta 'source) "requirements.md")))
+
+   (test-suite
+    "SPL syntax"
+
+    (test-case "describe uses SPL syntax for .spl files"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("r-ready-auth")))))
+      ;; Should show SPL syntax, not DFL
+      (check-true (string-contains? output "(normally r-ready-auth"))
+      (check-false (string-contains? output "=>"))))
+
+   (test-suite
+    "Error handling"
+
+    (test-case "describe shows not found for unknown label"
+      (define output (capture-output
+                      (λ () (cmd-describe (path->string describe-test-plan)
+                                          '("nonexistent-label")))))
+      (check-true (string-contains? output "not found"))))))
+
+;; =============================================================================
 ;; Run tests
 ;; =============================================================================
 
@@ -426,7 +537,8 @@
   (run-tests hence-tests)
   (run-tests mining-tests)
   (run-tests abductive-tests)
-  (run-tests spl-lifecycle-tests))
+  (run-tests spl-lifecycle-tests)
+  (run-tests describe-tests))
 
 (module+ main
   (run-tests hence-tests))
