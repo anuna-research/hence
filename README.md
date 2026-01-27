@@ -147,6 +147,10 @@ hence explain plan.spl ready-crud
 # Why was this NOT concluded?
 hence why-not plan.spl ready-tests
 
+# Inspect a rule, fact, or literal (show definition and meta)
+hence describe plan.spl r-ready-auth
+hence describe plan.spl r-ready-auth task-models --json
+
 # What facts are needed? (abductive reasoning)
 hence require plan.spl ready-tests
 
@@ -198,9 +202,61 @@ hence llm dfl
 |---------|-------------|
 | `hence explain <file> <literal>` | Show derivation chain with semantic annotations |
 | `hence why-not <file> <literal>` | Explain why not concluded (DL(∂) proof condition analysis) |
+| `hence describe <file> <labels...> [--json]` | Inspect rules/facts/literals - show definitions and meta |
 | `hence require <file> <literal> [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
 | `hence what-if <file> <facts...> [--json]` | Hypothetical reasoning - show new conclusions if facts were added |
 | `hence trace <file>` | Full reasoning trace with all derivations |
+
+#### Describe Command Details
+
+The `describe` command inspects rules, facts, and literals in a plan:
+
+- **Rules**: Shows the full rule definition and all meta annotations
+- **Facts**: Shows the fact declaration
+- **Derived literals**: Shows which rules derive the literal
+
+```bash
+# Inspect a single rule with its meta
+hence describe plan.spl r-ready-auth
+
+# Inspect multiple items at once
+hence describe plan.spl r-ready-auth task-models ready-api
+
+# JSON output for programmatic use
+hence describe plan.spl r-ready-auth --json
+```
+
+**Example output:**
+```
+Label: r-ready-auth
+Rule:
+  (normally r-ready-auth
+    (and task-auth no-deps-auth)
+    ready-auth)
+Meta:
+  description: Auth task becomes ready when dependencies met
+  acceptance: Auth should be assignable
+```
+
+**JSON output structure:**
+```json
+{
+  "label": "r-ready-auth",
+  "type": "rule",
+  "rules": [
+    {
+      "label": "r-ready-auth",
+      "body": "(and task-auth no-deps-auth)",
+      "head": "ready-auth",
+      "kind": "defeasible",
+      "meta": {
+        "description": "Auth task becomes ready when dependencies met",
+        "acceptance": "Auth should be assignable"
+      }
+    }
+  ]
+}
+```
 
 #### Abductive Planning Details
 
@@ -623,6 +679,15 @@ Added: (except d-blocked-crud blocked-crud (not ready-crud))  ; reason: waiting 
 
 Next actions:
   1. assign-auth-security
+
+$ hence describe examples/api-project.spl r42
+Label: r42
+Rule:
+  (normally r42
+    (and task-crud completed-models)
+    ready-crud)
+Meta:
+  description: CRUD task ready after models complete
 
 $ hence why-not examples/api-project.spl ready-crud
 ═══════════════════════════════════════════════════════════════

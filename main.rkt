@@ -2019,19 +2019,34 @@
 ;; Build AST meta cache for all labels in one pass
 (define (build-ast-meta-cache file)
   "Parse file once and return hash of label -> meta hash"
-  (define file-fmt (detect-format file))
-  (if (eq? file-fmt 'spl)
-      (let-values ([(ast errors) (lang:parse-spl-file file)])
-        (if (null? errors)
-            (let* ([statements (lang:ast-theory-get-statements ast)]
-                   [meta-stmts (filter lang:ast-meta-stmt? statements)])
-              (for/hash ([m meta-stmts])
-                (values (lang:ast-meta-stmt-label m)
-                        (for/hash ([p (lang:ast-meta-stmt-properties m)])
-                          (values (if (symbol? (car p)) (car p) (string->symbol (car p)))
-                                  (cdr p))))))
-            (hash)))
-      (hash)))
+  (define (extract-meta-from-ast ast)
+    (let* ([statements (lang:ast-theory-get-statements ast)]
+           [meta-stmts (filter lang:ast-meta-stmt? statements)])
+      (for/hash ([m meta-stmts])
+        (values (lang:ast-meta-stmt-label m)
+                (for/hash ([p (lang:ast-meta-stmt-properties m)])
+                  (values (if (symbol? (car p)) (car p) (string->symbol (car p)))
+                          (cdr p)))))))
+  (cond
+    ;; Remote URL - fetch forms and parse as SPL
+    [(hence-run-url? file)
+     (define token (extract-token-from-url file))
+     (if token
+         (let* ([forms (fetch-remote-log token)]
+                [combined-spl (string-join forms "\n")])
+           (define-values (ast errors) (lang:parse-spl-string combined-spl))
+           (if (null? errors)
+               (extract-meta-from-ast ast)
+               (hash)))
+         (hash))]
+    ;; Local SPL file
+    [(eq? (detect-format file) 'spl)
+     (let-values ([(ast errors) (lang:parse-spl-file file)])
+       (if (null? errors)
+           (extract-meta-from-ast ast)
+           (hash)))]
+    ;; DFL files don't have meta
+    [else (hash)]))
 
 (define (cmd-describe file labels #:format [fmt 'human])
   "Describe rules, facts, or literals - show definitions and all meta/annotations"
