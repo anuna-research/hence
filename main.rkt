@@ -854,22 +854,13 @@
   (with-handlers ([exn:fail? (lambda (e)
                                (displayln (format "Error: ~a" (exn-message e)))
                                (exit 1))])
-    ;; Get forms from file if provided
+    ;; Get forms from file if provided (preserving meta statements)
     (define forms
       (if file
-          (let ()
+          (begin
             (unless (file-exists? file)
               (error 'cmd-new "File not found: ~a" file))
-            ;; Parse the file and extract forms as strings
-            (define theory (parse-dfl-file file))
-            (define all-rules (theory-all-rules theory))
-            (define superiorities (theory-superiorities theory))
-            ;; Convert rules and superiorities to SPL strings
-            (append
-             (for/list ([r all-rules])
-               (rule->spl-string r))
-             (for/list ([s superiorities])
-               (superiority->spl-string s))))
+            (file->spl-forms file))
           '()))
 
     ;; Create plan on hence.run
@@ -966,6 +957,76 @@
                      (format "(and ~a)" (string-join (map literal->spl-string body) " "))))
              (literal->spl-string head))]
     [else (format "; unknown rule type: ~a" rule)]))
+
+;; Helper to convert a meta property to SPL string
+(define (meta-property->spl-string prop)
+  "Convert a meta property (cons pair of key . value) to SPL string"
+  (cond
+    [(pair? prop)
+     (define key (car prop))
+     (define val (cdr prop))
+     ;; Key might be string (from parser) - remove quotes if present
+     (define key-str (if (string? key) key (~a key)))
+     (cond
+       [(string? val) (format "(~a ~s)" key-str val)]
+       [(number? val) (format "(~a ~a)" key-str val)]
+       [(boolean? val) (format "(~a ~a)" key-str (if val "true" "false"))]
+       [else (format "(~a ~s)" key-str (~a val))])]
+    [else (format "~s" prop)]))
+
+;; Helper to convert an AST meta statement to SPL string
+(define (ast-meta->spl-string meta-stmt)
+  "Convert an ast-meta-stmt to SPL string representation"
+  (define label (lang:ast-meta-stmt-label meta-stmt))
+  (define props (lang:ast-meta-stmt-properties meta-stmt))
+  (define props-str (string-join (map meta-property->spl-string props) "\n  "))
+  (format "(meta ~a\n  ~a)" (dfl-to-spl-name label) props-str))
+
+;; Helper to convert any AST statement to SPL string
+(define (ast-statement->spl-string stmt)
+  "Convert any AST statement type to SPL string"
+  (cond
+    [(lang:ast-meta-stmt? stmt)
+     (ast-meta->spl-string stmt)]
+    ;; Other AST types are handled after conversion to runtime
+    [else #f]))
+
+;; Extract all SPL forms from a file, preserving meta statements
+(define (file->spl-forms file)
+  "Parse file and return all statements as SPL strings, including meta"
+  (define fmt (detect-format file))
+  (cond
+    [(eq? fmt 'spl)
+     ;; For SPL files, parse to AST and extract all statements
+     (define-values (ast errors) (lang:parse-spl-file file))
+     (when (not (null? errors))
+       (error 'file->spl-forms "SPL parse errors: ~a" errors))
+     (define statements (lang:ast-theory-get-statements ast))
+     ;; Convert theory for rules/superiorities, but also keep AST meta
+     (define theory (lang:ground-theory (lang:spl-ast-to-theory ast)))
+     (define all-rules (theory-all-rules theory))
+     (define superiorities (theory-superiorities theory))
+     ;; Collect meta statements from AST
+     (define meta-stmts
+       (filter lang:ast-meta-stmt? statements))
+     ;; Combine: rules + superiorities + meta
+     (append
+      (for/list ([r all-rules])
+        (rule->spl-string r))
+      (for/list ([s superiorities])
+        (superiority->spl-string s))
+      (for/list ([m meta-stmts])
+        (ast-meta->spl-string m)))]
+    [else
+     ;; For DFL files, parse to theory (no meta support in DFL)
+     (define theory (parse-dfl-file file))
+     (define all-rules (theory-all-rules theory))
+     (define superiorities (theory-superiorities theory))
+     (append
+      (for/list ([r all-rules])
+        (rule->spl-string r))
+      (for/list ([s superiorities])
+        (superiority->spl-string s)))]))
 
 (define (cmd-cp src [dst #f])
   "Copy plans between local and remote.
