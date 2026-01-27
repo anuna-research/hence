@@ -4,9 +4,31 @@ A CLI tool for multi-agent LLM plan coordination using defeasible logic.
 
 ## Install
 
+### From Binary (recommended)
+
+Download and install the standalone binary (no dependencies required):
+
 ```bash
-curl -fsSL hence.run/install | bash
+curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
 ```
+
+This installs to `~/.local/bin` by default. To install elsewhere:
+
+```bash
+INSTALL_DIR=/usr/local/bin LIB_DIR=/usr/local/lib curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
+```
+
+### Manual Binary Install
+
+1. Download the archive for your platform from [releases](https://files.anuna.io/hence/latest/)
+2. Extract: `tar -xzf hence-*.tar.gz`
+3. The extracted directory contains both `bin/` and `lib/` - both are needed
+4. Copy preserving structure:
+   ```bash
+   # Install to ~/.local (binary looks for ../lib relative to itself)
+   cp -r hence-dist/bin/hence ~/.local/bin/hence
+   cp -r hence-dist/lib/plt ~/.local/lib/
+   ```
 
 LLM agents generate plans in Spindle Lisp (SPL) format. This tool reasons about next steps, assignments, and completion. Multiple agents query the same plan and accumulate facts as work progresses.
 
@@ -53,18 +75,39 @@ Local files work for single-machine use. [hence.run](https://hence.run) enables 
 
 ## Installation (from source)
 
-Requires [Racket](https://racket-lang.org/) and the spindle package:
+Requires [Racket](https://racket-lang.org/) (8.x or later).
 
 ```bash
-# Install spindle
-raco pkg install spindle
+# Clone the repository
+git clone https://codeberg.org/anuna/hence.git
+cd hence
 
-# Install hence
-cd ~/Code/hence
-raco pkg install
+# Install Racket dependencies (spindle and crypto)
+raco pkg install --auto
 
-# Build and install to PATH
-make install
+# Option 1: Build standalone distribution (no Racket needed at runtime)
+make distribute
+./hence-dist/bin/hence --help
+
+# Option 2: Build for development (requires Racket at runtime)
+make build
+./hence --help
+```
+
+To install system-wide:
+
+```bash
+# Standalone install (no Racket required to run)
+sudo make install-dist
+
+# Or development install (requires Racket)
+sudo make install
+```
+
+Install to a custom location:
+
+```bash
+make install-dist PREFIX=~/.local
 ```
 
 ## Usage

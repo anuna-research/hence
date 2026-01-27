@@ -198,12 +198,15 @@ steps:
           if [[ "$OS" == "macos" && "$ARCH" == "arm64" ]]; then
             ARCHIVE_NAME="hence-macos-arm64.tar.gz"
             DIST_DIR="hence-arm-dist"
+            BIN_NAME="hence-arm"
           elif [[ "$OS" == "macos" && "$ARCH" == "x86_64" ]]; then
             ARCHIVE_NAME="hence-macos-x86_64.tar.gz"
             DIST_DIR="hence-intel-dist"
+            BIN_NAME="hence-intel"
           else
             ARCHIVE_NAME="hence-linux-$${ARCH}.tar.gz"
             DIST_DIR="hence-dist"
+            BIN_NAME="hence"
           fi
 
           DOWNLOAD_URL="$BASE_URL/v$VERSION/$ARCHIVE_NAME"
@@ -221,10 +224,29 @@ steps:
           info "Extracting archive..."
           tar -xzf "$ARCHIVE_FILE" -C "$TMP_DIR"
 
+          # Install directory structure (binary + runtime libs)
+          # The distribution includes lib/plt/ which the binary needs at runtime
+          LIB_DIR="$${LIB_DIR:-$$HOME/.local/lib}"
           mkdir -p "$INSTALL_DIR"
-          cp "$TMP_DIR/$DIST_DIR/bin/hence"* "$INSTALL_DIR/$TOOL_NAME"
+          mkdir -p "$LIB_DIR"
+
+          # Copy the runtime library structure
+          if [ -d "$TMP_DIR/$DIST_DIR/lib/plt" ]; then
+            info "Installing runtime libraries to $LIB_DIR/plt..."
+            rm -rf "$LIB_DIR/plt/$BIN_NAME" 2>/dev/null || true
+            cp -r "$TMP_DIR/$DIST_DIR/lib/plt" "$LIB_DIR/"
+          fi
+
+          # Copy and rename binary
+          cp "$TMP_DIR/$DIST_DIR/bin/$BIN_NAME" "$INSTALL_DIR/$TOOL_NAME"
           chmod +x "$INSTALL_DIR/$TOOL_NAME"
           info "Binary installed to $INSTALL_DIR/$TOOL_NAME"
+
+          # Verify the installation works
+          if ! "$INSTALL_DIR/$TOOL_NAME" --help >/dev/null 2>&1; then
+            warn "Installation may be incomplete. If you see 'failed to start' errors,"
+            warn "ensure $LIB_DIR is at ../lib relative to $INSTALL_DIR"
+          fi
 
           if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
             warn "$INSTALL_DIR is not in your PATH"
@@ -272,20 +294,34 @@ steps:
 
         ### Manual Installation
 
+        The distribution includes both binary and runtime libraries. Both must be installed.
+
         #### Linux
         1. Download the Linux archive
         2. Extract: \`tar -xzf hence-linux-\$(uname -m).tar.gz\`
-        3. Install: \`sudo cp hence-dist/bin/hence /usr/local/bin/\`
+        3. Install:
+           \`\`\`bash
+           sudo cp hence-dist/bin/hence /usr/local/bin/
+           sudo cp -r hence-dist/lib/plt /usr/local/lib/
+           \`\`\`
 
         #### macOS (Intel)
         1. Download the macOS Intel archive
         2. Extract: \`tar -xzf hence-macos-x86_64.tar.gz\`
-        3. Install: \`sudo cp hence-intel-dist/bin/hence /usr/local/bin/\`
+        3. Install:
+           \`\`\`bash
+           sudo cp hence-intel-dist/bin/hence-intel /usr/local/bin/hence
+           sudo cp -r hence-intel-dist/lib/plt /usr/local/lib/
+           \`\`\`
 
         #### macOS (Apple Silicon)
         1. Download the macOS ARM archive
         2. Extract: \`tar -xzf hence-macos-arm64.tar.gz\`
-        3. Install: \`sudo cp hence-arm-dist/bin/hence /usr/local/bin/\`
+        3. Install:
+           \`\`\`bash
+           sudo cp hence-arm-dist/bin/hence-arm /usr/local/bin/hence
+           sudo cp -r hence-arm-dist/lib/plt /usr/local/lib/
+           \`\`\`
 
         ### Usage
 
