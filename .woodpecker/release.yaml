@@ -237,10 +237,25 @@ steps:
             cp -r "$TMP_DIR/$DIST_DIR/lib/plt" "$LIB_DIR/"
           fi
 
-          # Copy and rename binary
-          cp "$TMP_DIR/$DIST_DIR/bin/$BIN_NAME" "$INSTALL_DIR/$TOOL_NAME"
-          chmod +x "$INSTALL_DIR/$TOOL_NAME"
-          info "Binary installed to $INSTALL_DIR/$TOOL_NAME"
+          # Copy binary and create wrapper for macOS (to fix OpenSSL library loading)
+          if [[ "$OS" == "macos" ]]; then
+            # Install actual binary with underscore prefix
+            cp "$TMP_DIR/$DIST_DIR/bin/$BIN_NAME" "$INSTALL_DIR/_$TOOL_NAME"
+            chmod +x "$INSTALL_DIR/_$TOOL_NAME"
+
+            # Create wrapper script that sets library path
+            cat > "$INSTALL_DIR/$TOOL_NAME" << WRAPPER_EOF
+#!/bin/bash
+export DYLD_LIBRARY_PATH="\$HOME/.local/lib/plt/$BIN_NAME/exts/ert/r0:\$DYLD_LIBRARY_PATH"
+exec "\$HOME/.local/bin/_$TOOL_NAME" "\$@"
+WRAPPER_EOF
+            chmod +x "$INSTALL_DIR/$TOOL_NAME"
+            info "Binary installed to $INSTALL_DIR/$TOOL_NAME (with library path wrapper)"
+          else
+            cp "$TMP_DIR/$DIST_DIR/bin/$BIN_NAME" "$INSTALL_DIR/$TOOL_NAME"
+            chmod +x "$INSTALL_DIR/$TOOL_NAME"
+            info "Binary installed to $INSTALL_DIR/$TOOL_NAME"
+          fi
 
           # Verify the installation works
           if ! "$INSTALL_DIR/$TOOL_NAME" --help >/dev/null 2>&1; then
