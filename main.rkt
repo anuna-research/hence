@@ -69,6 +69,7 @@
          cmd-block
          cmd-unblock
          cmd-claim
+         cmd-unclaim
          cmd-explain
          cmd-why-not
          cmd-describe
@@ -1557,6 +1558,79 @@
         (if (eq? fmt 'spl)
             (printf "Claimed: ~a (added claimed-~a by agent:~a)~n" task task agent)
             (printf "Claimed: ~a (added claimed_~a by ~a)~n" task task agent))
+        (newline)
+        (cmd-next file)])]))
+
+(define (cmd-unclaim file task-raw agent)
+  "Append unclaim fact and defeater to release a claimed task (append-only, concurrent-safe)"
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
+  ;; Detect format (SPL for remote, detect from extension for local)
+  (define fmt (if is-remote? 'spl (detect-format file)))
+  ;; Strip task prefix if provided (handles both task_ and task-)
+  (define task (strip-task-prefix task-raw fmt))
+  ;; Use format-appropriate literals for lookup
+  (define claimed-literal (format-literal "claimed" task fmt))
+  (define unclaimed-literal (format-literal "unclaimed" task fmt))
+
+  ;; Check current state
+  (define-values (theory conclusions _fmt) (load-and-reason file))
+  (define is-claimed?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) claimed-literal)))
+           conclusions))
+  (define already-unclaimed?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) unclaimed-literal)))
+           conclusions))
+
+  (cond
+    [already-unclaimed?
+     (printf "Task '~a' is already unclaimed.~n" task)
+     (newline)
+     (cmd-next file)]
+    [(not is-claimed?)
+     (printf "Task '~a' is not currently claimed.~n" task)
+     (newline)
+     (cmd-next file)]
+    [else
+     (define timestamp (format-iso-timestamp))
+     (cond
+       [is-remote?
+        ;; Remote: sign and POST to /append
+        (define token (extract-token-from-url file))
+        (define priv-key (load-or-create-identity!))
+        (define forms (list
+                       (format "(given unclaimed-~a)" task)
+                       (format "(except d-cancel-claim-~a unclaimed-~a (not claimed-~a))" task task task)))
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (displayln (format "Error: ~a" (exn-message e)))
+                                     (exit 1))])
+          (append-to-remote token forms priv-key))
+        (printf "Unclaimed: ~a~n" task)
+        (newline)
+        (cmd-next file)]
+       [else
+        ;; Local: append to file
+        (define new-content
+          (if (eq? fmt 'spl)
+              ;; SPL format with claims wrapper
+              (format "\n(claims agent:~a\n  :at ~s\n  (given unclaimed-~a)\n  (except d-cancel-claim-~a unclaimed-~a (not claimed-~a)))\n"
+                      agent timestamp task task task task)
+              ;; DFL format
+              (format "\n# Unclaimed by ~a at ~a\n>> unclaimed_~a\nd_cancel_claim_~a: unclaimed_~a ~~> ¬claimed_~a\n"
+                      agent timestamp task task task task)))
+        (display-to-file new-content file #:exists 'append)
+        (if (eq? fmt 'spl)
+            (begin
+              (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+              (printf "  (given unclaimed-~a)~n" task)
+              (printf "  (except d-cancel-claim-~a unclaimed-~a (not claimed-~a))~n" task task task))
+            (begin
+              (printf "Added: >> unclaimed_~a  (by ~a at ~a)~n" task agent timestamp)
+              (printf "  d_cancel_claim_~a: unclaimed_~a ~~> ¬claimed_~a~n" task task task)))
         (newline)
         (cmd-next file)])]))
 
@@ -4298,6 +4372,7 @@
   (displayln "  board <file> [--agent NAME] [-v] Show kanban board view")
   (displayln "  complete <file> <task>       Mark task complete")
   (displayln "  claim <file> <task>          Mark task as in-progress")
+  (displayln "  unclaim <file> <task>        Release claimed task")
   (displayln "  block <file> <task> <reason> Mark task blocked")
   (displayln "  unblock <file> <task>        Remove block from task")
   (displayln "  assert <file> <dfl>          Assert discovery (fact/rule/defeater)")
@@ -5240,6 +5315,8 @@ HELP
     [(list "complete" file task "--agent" agent) (cmd-complete file task agent)]
     [(list "claim" file task "--agent" agent) (cmd-claim file task agent)]
     [(list "claim" file task) (cmd-claim file task "system")]
+    [(list "unclaim" file task "--agent" agent) (cmd-unclaim file task agent)]
+    [(list "unclaim" file task) (cmd-unclaim file task "system")]
     [(list "block" file task reason "--agent" agent) (cmd-block file task reason agent)]
     [(list "unblock" file task "--agent" agent) (cmd-unblock file task agent)]
     [(list "assert" file spl "--agent" agent "--task" task) (cmd-assert file spl agent #:task task)]
@@ -5421,6 +5498,8 @@ HELP
     [(list "complete" _ _) (displayln "Error: Missing --agent flag.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
     [(list "claim") (displayln "Error: Missing arguments.\nUsage: hence claim <file> <task>") (exit 1)]
     [(list "claim" _) (displayln "Error: Missing task argument.\nUsage: hence claim <file> <task>") (exit 1)]
+    [(list "unclaim") (displayln "Error: Missing arguments.\nUsage: hence unclaim <file> <task>") (exit 1)]
+    [(list "unclaim" _) (displayln "Error: Missing task argument.\nUsage: hence unclaim <file> <task>") (exit 1)]
     [(list "block") (displayln "Error: Missing arguments.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
     [(list "block" _) (displayln "Error: Missing task and reason.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
     [(list "block" _ _) (displayln "Error: Missing reason argument.\nUsage: hence block <file> <task> <reason> --agent <name>") (exit 1)]
