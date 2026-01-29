@@ -19,6 +19,7 @@
 (define-runtime-path common-facts-plan "fixtures/common-facts.dfl")
 (define-runtime-path no-common-facts-plan "fixtures/no-common-facts.dfl")
 (define-runtime-path spl-lifecycle-plan "fixtures/spl-lifecycle-test.spl")
+(define-runtime-path chain-cancellation-plan "fixtures/chain-cancellation-test.spl")
 
 ;; Helper to capture stdout
 (define (capture-output thunk)
@@ -40,6 +41,15 @@
 (define (with-temp-spl-plan thunk)
   (define temp-file (make-temporary-file "hence-test-~a.spl"))
   (copy-file spl-lifecycle-plan temp-file #t)
+  (dynamic-wind
+    void
+    (λ () (thunk temp-file))
+    (λ () (delete-file temp-file))))
+
+;; Helper to create temp SPL plan file for chain cancellation tests
+(define (with-chain-cancellation-plan thunk)
+  (define temp-file (make-temporary-file "hence-chain-test-~a.spl"))
+  (copy-file chain-cancellation-plan temp-file #t)
   (dynamic-wind
     void
     (λ () (thunk temp-file))
@@ -359,10 +369,12 @@
        (λ (temp-file)
          ;; Claim alpha task
          (define output (capture-output (λ () (cmd-claim temp-file "alpha" "system"))))
-         (check-true (string-contains? output "Claimed: alpha"))
+         ;; New chain pattern uses claim-v1-alpha
+         (check-true (string-contains? output "claim-v1-alpha"))
+         ;; And derives claimed-alpha via chain
          (check-true (string-contains? output "claimed-alpha"))
 
-         ;; Verify the fact was added with kebab-case
+         ;; Verify claimed-alpha is derived with kebab-case
          (define status (capture-output (λ () (cmd-status temp-file))))
          (check-true (string-contains? status "claimed-alpha"))
          (check-false (string-contains? status "claimed_alpha"))))))
@@ -530,6 +542,222 @@
       (check-true (string-contains? output "not found"))))))
 
 ;; =============================================================================
+;; Chain Cancellation Tests (Block/Unblock and Claim/Unclaim Cycles)
+;; =============================================================================
+
+(define chain-cancellation-tests
+  (test-suite
+   "Chain Cancellation Pattern Tests"
+
+   (test-suite
+    "Block/Unblock Cycles"
+
+    (test-case "block v1 adds chain pattern rules"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (define output (capture-output (λ () (cmd-block temp-file "auth" "needs review" "dev"))))
+         ;; Should use chain pattern: state rule + chain rule
+         (check-true (string-contains? output "r-state-v1-auth"))
+         (check-true (string-contains? output "state-blocked-v1-auth"))
+         (check-true (string-contains? output "r-chain-v1-auth"))
+         (check-true (string-contains? output "blocked-auth")))))
+
+    (test-case "block v1 results in blocked-auth being concluded"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "needs review" "dev")
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status "+d blocked-auth")))))
+
+    (test-case "unblock v2 cancels block v1 state"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "needs review" "dev")
+         (define output (capture-output (λ () (cmd-unblock temp-file "auth" "dev"))))
+         ;; Should cancel v1's state
+         (check-true (string-contains? output "r-cancel-v1-auth"))
+         (check-true (string-contains? output "(not state-blocked-v1-auth)"))
+         ;; Should have unblocked rule
+         (check-true (string-contains? output "r-unblocked-v2-auth"))
+         (check-true (string-contains? output "(not blocked-auth)")))))
+
+    (test-case "unblock v2 results in blocked-auth being refuted"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "needs review" "dev")
+         (cmd-unblock temp-file "auth" "dev")
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         ;; blocked-auth should NOT be concluded (should be refuted)
+         (check-false (string-contains? status "+d blocked-auth"))
+         ;; ¬state-blocked-v1 should be concluded (negation of the state)
+         (check-true (string-contains? status "¬state-blocked-v1-auth")))))
+
+    (test-case "block v3 re-blocks after unblock v2"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "first block" "dev")
+         (cmd-unblock temp-file "auth" "dev")
+         (define output (capture-output (λ () (cmd-block temp-file "auth" "second block" "dev"))))
+         ;; Should cancel v2's state
+         (check-true (string-contains? output "r-cancel-v2-auth"))
+         (check-true (string-contains? output "(not state-unblocked-v2-auth)"))
+         ;; Should have new chain rule that beats v2's unblocked rule
+         (check-true (string-contains? output "r-chain-v3-auth"))
+         (check-true (string-contains? output "(prefer r-chain-v3-auth r-unblocked-v2-auth)")))))
+
+    (test-case "block v3 results in blocked-auth being concluded again"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "first block" "dev")
+         (cmd-unblock temp-file "auth" "dev")
+         (cmd-block temp-file "auth" "second block" "dev")
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         ;; blocked-auth should be concluded again
+         (check-true (string-contains? status "+d blocked-auth")))))
+
+    (test-case "full block/unblock/block/unblock cycle works"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         ;; v1: block
+         (cmd-block temp-file "auth" "first block" "dev")
+         (define status1 (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status1 "+d blocked-auth"))
+
+         ;; v2: unblock
+         (cmd-unblock temp-file "auth" "dev")
+         (define status2 (capture-output (λ () (cmd-status temp-file))))
+         (check-false (string-contains? status2 "+d blocked-auth"))
+
+         ;; v3: block
+         (cmd-block temp-file "auth" "second block" "dev")
+         (define status3 (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status3 "+d blocked-auth"))
+
+         ;; v4: unblock
+         (cmd-unblock temp-file "auth" "dev")
+         (define status4 (capture-output (λ () (cmd-status temp-file))))
+         (check-false (string-contains? status4 "+d blocked-auth")))))
+
+    (test-case "double block is rejected"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "first block" "dev")
+         (define output (capture-output (λ () (cmd-block temp-file "auth" "second block" "dev"))))
+         (check-true (string-contains? output "already blocked")))))
+
+    (test-case "double unblock is rejected"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "first block" "dev")
+         (cmd-unblock temp-file "auth" "dev")
+         (define output (capture-output (λ () (cmd-unblock temp-file "auth" "dev"))))
+         (check-true (string-contains? output "already unblocked"))))))
+
+   (test-suite
+    "Claim/Unclaim Cycles"
+
+    (test-case "claim v1 adds chain pattern rules"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (define output (capture-output (λ () (cmd-claim temp-file "auth" "dev"))))
+         ;; Should use chain pattern: state rule + chain rule
+         (check-true (string-contains? output "r-state-v1-auth"))
+         (check-true (string-contains? output "state-claimed-v1-auth"))
+         (check-true (string-contains? output "r-chain-v1-auth"))
+         (check-true (string-contains? output "claimed-auth")))))
+
+    (test-case "claim v1 results in claimed-auth being concluded"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status "+d claimed-auth")))))
+
+    (test-case "unclaim v2 cancels claim v1 state"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (define output (capture-output (λ () (cmd-unclaim temp-file "auth" "dev"))))
+         ;; Should cancel v1's state
+         (check-true (string-contains? output "r-cancel-v1-auth"))
+         (check-true (string-contains? output "(not state-claimed-v1-auth)"))
+         ;; Should have unclaimed rule
+         (check-true (string-contains? output "r-unclaimed-v2-auth"))
+         (check-true (string-contains? output "(not claimed-auth)")))))
+
+    (test-case "unclaim v2 results in claimed-auth being refuted"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (cmd-unclaim temp-file "auth" "dev")
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         ;; claimed-auth should NOT be concluded (should be refuted)
+         (check-false (string-contains? status "+d claimed-auth"))
+         ;; ¬state-claimed-v1 should be concluded (negation of the state)
+         (check-true (string-contains? status "¬state-claimed-v1-auth")))))
+
+    (test-case "claim v3 re-claims after unclaim v2"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (cmd-unclaim temp-file "auth" "dev")
+         (define output (capture-output (λ () (cmd-claim temp-file "auth" "dev"))))
+         ;; Should cancel v2's state
+         (check-true (string-contains? output "r-cancel-v2-auth"))
+         (check-true (string-contains? output "(not state-unclaimed-v2-auth)"))
+         ;; Should have new chain rule that beats v2's unclaimed rule
+         (check-true (string-contains? output "r-chain-v3-auth"))
+         (check-true (string-contains? output "(prefer r-chain-v3-auth r-unclaimed-v2-auth)")))))
+
+    (test-case "claim v3 results in claimed-auth being concluded again"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (cmd-unclaim temp-file "auth" "dev")
+         (cmd-claim temp-file "auth" "dev")
+         (define status (capture-output (λ () (cmd-status temp-file))))
+         ;; claimed-auth should be concluded again
+         (check-true (string-contains? status "+d claimed-auth")))))
+
+    (test-case "full claim/unclaim/claim/unclaim cycle works"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         ;; v1: claim
+         (cmd-claim temp-file "auth" "dev")
+         (define status1 (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status1 "+d claimed-auth"))
+
+         ;; v2: unclaim
+         (cmd-unclaim temp-file "auth" "dev")
+         (define status2 (capture-output (λ () (cmd-status temp-file))))
+         (check-false (string-contains? status2 "+d claimed-auth"))
+
+         ;; v3: claim
+         (cmd-claim temp-file "auth" "dev")
+         (define status3 (capture-output (λ () (cmd-status temp-file))))
+         (check-true (string-contains? status3 "+d claimed-auth"))
+
+         ;; v4: unclaim
+         (cmd-unclaim temp-file "auth" "dev")
+         (define status4 (capture-output (λ () (cmd-status temp-file))))
+         (check-false (string-contains? status4 "+d claimed-auth")))))
+
+    (test-case "double claim is rejected"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (define output (capture-output (λ () (cmd-claim temp-file "auth" "dev"))))
+         (check-true (string-contains? output "already claimed")))))
+
+    (test-case "double unclaim is rejected"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-claim temp-file "auth" "dev")
+         (cmd-unclaim temp-file "auth" "dev")
+         (define output (capture-output (λ () (cmd-unclaim temp-file "auth" "dev"))))
+         (check-true (string-contains? output "already unclaimed"))))))))
+
+;; =============================================================================
 ;; Run tests
 ;; =============================================================================
 
@@ -538,7 +766,9 @@
   (run-tests mining-tests)
   (run-tests abductive-tests)
   (run-tests spl-lifecycle-tests)
-  (run-tests describe-tests))
+  (run-tests describe-tests)
+  (run-tests chain-cancellation-tests))
 
 (module+ main
-  (run-tests hence-tests))
+  (run-tests hence-tests)
+  (run-tests chain-cancellation-tests))

@@ -1432,9 +1432,77 @@
         (newline)
         (cmd-next file)])]))
 
+;; Helper to find all block/unblock versions for a task
+(define (find-block-versions conclusions task fmt)
+  "Find all version numbers for block-v* and unblock-v* facts for a task.
+   Returns (values max-version last-action block-versions unblock-versions)."
+  (define sep (format-separator fmt))
+  ;; Use ^ to anchor at start, preventing "unblock-v" from matching "block-v"
+  (define block-pattern (regexp (format "^block-v([0-9]+)~a~a$" sep (regexp-quote task))))
+  (define unblock-pattern (regexp (format "^unblock-v([0-9]+)~a~a$" sep (regexp-quote task))))
+  (define max-ver 0)
+  (define last-action #f)
+  (define block-versions '())
+  (define unblock-versions '())
+  (for ([c conclusions])
+    (when (conclusion-positive? c)
+      (define lit-str (literal->string (conclusion-literal c)))
+      (define block-match (regexp-match block-pattern lit-str))
+      (define unblock-match (regexp-match unblock-pattern lit-str))
+      (when block-match
+        (define ver (string->number (cadr block-match)))
+        (set! block-versions (cons ver block-versions))
+        (when (> ver max-ver)
+          (set! max-ver ver)
+          (set! last-action 'block)))
+      (when unblock-match
+        (define ver (string->number (cadr unblock-match)))
+        (set! unblock-versions (cons ver unblock-versions))
+        (when (> ver max-ver)
+          (set! max-ver ver)
+          (set! last-action 'unblock)))))
+  (values max-ver last-action block-versions unblock-versions))
+
+;; Helper to find all claim/unclaim versions for a task
+(define (find-claim-versions conclusions task fmt)
+  "Find all version numbers for claim-v* and unclaim-v* facts for a task.
+   Returns (values max-version last-action claim-versions unclaim-versions)."
+  (define sep (format-separator fmt))
+  ;; Use ^ to anchor at start, preventing "unclaim-v" from matching "claim-v"
+  (define claim-pattern (regexp (format "^claim-v([0-9]+)~a~a$" sep (regexp-quote task))))
+  (define unclaim-pattern (regexp (format "^unclaim-v([0-9]+)~a~a$" sep (regexp-quote task))))
+  (define max-ver 0)
+  (define last-action #f)
+  (define claim-versions '())
+  (define unclaim-versions '())
+  (for ([c conclusions])
+    (when (conclusion-positive? c)
+      (define lit-str (literal->string (conclusion-literal c)))
+      (define claim-match (regexp-match claim-pattern lit-str))
+      (define unclaim-match (regexp-match unclaim-pattern lit-str))
+      (when claim-match
+        (define ver (string->number (cadr claim-match)))
+        (set! claim-versions (cons ver claim-versions))
+        (when (> ver max-ver)
+          (set! max-ver ver)
+          (set! last-action 'claim)))
+      (when unclaim-match
+        (define ver (string->number (cadr unclaim-match)))
+        (set! unclaim-versions (cons ver unclaim-versions))
+        (when (> ver max-ver)
+          (set! max-ver ver)
+          (set! last-action 'unclaim)))))
+  (values max-ver last-action claim-versions unclaim-versions))
+
 (define (cmd-block file task-raw reason agent)
-  "Add block request fact, rule to derive blocked-, and defeater, then re-reason.
-   Uses rule-derived blocked- so it can be defeated by unblock."
+  "Add versioned block using chain cancellation pattern.
+   Uses state intermediates to avoid weak teammate problem in defeasible logic.
+   Pattern:
+   - r-state-vN: block-vN => state-blocked-vN
+   - r-chain-vN: state-blocked-vN => blocked (derived via chain)
+   - r-cancel-vM: block-vN => (not state-unblocked-vM) (cancels previous unblock state)
+   - prefer r-cancel-vM r-state-vM (cancel beats state rule)
+   - prefer r-chain-vN r-unblocked-vM (chain beats previous unblocked rule)"
   ;; Check if target is a URL or local file
   (define is-remote? (hence-run-url? file))
   ;; Detect format (SPL for remote, detect from extension for local)
@@ -1442,20 +1510,48 @@
   ;; Strip task prefix if provided (handles both task_ and task-)
   (define task (strip-task-prefix task-raw fmt))
   (define timestamp (format-iso-timestamp))
+
+  ;; Find current max version and all versions
+  (define-values (theory conclusions _fmt) (load-and-reason file))
+  (define-values (max-ver last-action block-versions unblock-versions)
+    (find-block-versions conclusions task fmt))
+  (define new-ver (add1 max-ver))
+  (define sep (if (eq? fmt 'spl) "-" "_"))
+
+  ;; Check if already blocked by latest action
+  (when (eq? last-action 'block)
+    (printf "Task '~a' is already blocked (v~a).~n" task max-ver)
+    (newline)
+    (cmd-next file))
+
+  ;; Find the most recent unblock version (if any)
+  (define prev-unblock-ver (if (null? unblock-versions) #f (apply max unblock-versions)))
+
   (cond
     [is-remote?
      ;; Remote: sign and POST to /append (always SPL format)
      (define token (extract-token-from-url file))
      (define priv-key (load-or-create-identity!))
-     (define forms (list
-                    (format "(given block-request-~a)" task)
-                    (format "(always r-make-blocked-~a block-request-~a blocked-~a)" task task task)
-                    (format "(except d-blocked-~a blocked-~a (not ready-~a))" task task task)))
+     (define forms
+       (if prev-unblock-ver
+           ;; Has previous unblock - use chain cancellation pattern
+           (list
+            (format "(given block-v~a-~a)" new-ver task)
+            (format "(normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)" new-ver task new-ver task new-ver task)
+            (format "(normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)" new-ver task new-ver task task)
+            (format "(normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))" prev-unblock-ver task new-ver task prev-unblock-ver task)
+            (format "(prefer r-cancel-v~a-~a r-state-v~a-~a)" prev-unblock-ver task prev-unblock-ver task)
+            (format "(prefer r-chain-v~a-~a r-unblocked-v~a-~a)" new-ver task prev-unblock-ver task))
+           ;; First block - simple chain pattern
+           (list
+            (format "(given block-v~a-~a)" new-ver task)
+            (format "(normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)" new-ver task new-ver task new-ver task)
+            (format "(normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)" new-ver task new-ver task task))))
      (with-handlers ([exn:fail? (lambda (e)
                                   (displayln (format "Error: ~a" (exn-message e)))
                                   (exit 1))])
        (append-to-remote token forms priv-key))
-     (printf "Blocked: ~a (reason: ~a)~n" task reason)
+     (printf "Blocked: ~a v~a (reason: ~a)~n" task new-ver reason)
      (newline)
      (cmd-next file)]
     [else
@@ -1463,27 +1559,70 @@
      (define new-content
        (if (eq? fmt 'spl)
            ;; SPL format with claims wrapper
-           (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-request-~a)\n  (always r-make-blocked-~a block-request-~a blocked-~a)\n  (except d-blocked-~a blocked-~a (not ready-~a)))\n"
-                   agent timestamp reason task task task task task task task)
-           ;; DFL format (escape ~> as ~~> for format, use ¬ for negation)
-           (format "\n# Blocked by ~a at ~a: ~a\n>> block_request_~a\nr_make_blocked_~a: block_request_~a -> blocked_~a\nd_blocked_~a: blocked_~a ~~> ¬ready_~a\n"
-                   agent timestamp reason task task task task task task task)))
+           (if prev-unblock-ver
+               ;; Has previous unblock - use chain cancellation pattern
+               (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-v~a-~a)\n  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)\n  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)\n  (normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))\n  (prefer r-cancel-v~a-~a r-state-v~a-~a)\n  (prefer r-chain-v~a-~a r-unblocked-v~a-~a))\n"
+                       agent timestamp reason
+                       new-ver task
+                       new-ver task new-ver task new-ver task
+                       new-ver task new-ver task task
+                       prev-unblock-ver task new-ver task prev-unblock-ver task
+                       prev-unblock-ver task prev-unblock-ver task
+                       new-ver task prev-unblock-ver task)
+               ;; First block - simple chain pattern
+               (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-v~a-~a)\n  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)\n  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a))\n"
+                       agent timestamp reason
+                       new-ver task
+                       new-ver task new-ver task new-ver task
+                       new-ver task new-ver task task))
+           ;; DFL format
+           (if prev-unblock-ver
+               ;; Has previous unblock - use chain cancellation pattern
+               (format "\n# Blocked by ~a at ~a: ~a\n>> block_v~a_~a\nr_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a\nr_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a\nr_cancel_v~a_~a: block_v~a_~a => ~state_unblocked_v~a_~a\nr_cancel_v~a_~a > r_state_v~a_~a\nr_chain_v~a_~a > r_unblocked_v~a_~a\n"
+                       agent timestamp reason
+                       new-ver task
+                       new-ver task new-ver task new-ver task
+                       new-ver task new-ver task task
+                       prev-unblock-ver task new-ver task prev-unblock-ver task
+                       prev-unblock-ver task prev-unblock-ver task
+                       new-ver task prev-unblock-ver task)
+               ;; First block - simple chain pattern
+               (format "\n# Blocked by ~a at ~a: ~a\n>> block_v~a_~a\nr_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a\nr_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a\n"
+                       agent timestamp reason
+                       new-ver task
+                       new-ver task new-ver task new-ver task
+                       new-ver task new-ver task task))))
      (display-to-file new-content file #:exists 'append)
      (if (eq? fmt 'spl)
          (begin
            (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
-           (printf "  (given block-request-~a)~n" task)
-           (printf "  (always r-make-blocked-~a block-request-~a blocked-~a)~n" task task task)
-           (printf "  (except d-blocked-~a blocked-~a (not ready-~a))~n" task task task))
+           (printf "  (given block-v~a-~a)~n" new-ver task)
+           (printf "  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)~n" new-ver task new-ver task new-ver task)
+           (printf "  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)~n" new-ver task new-ver task task)
+           (when prev-unblock-ver
+             (printf "  (normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))~n" prev-unblock-ver task new-ver task prev-unblock-ver task)
+             (printf "  (prefer r-cancel-v~a-~a r-state-v~a-~a)~n" prev-unblock-ver task prev-unblock-ver task)
+             (printf "  (prefer r-chain-v~a-~a r-unblocked-v~a-~a)~n" new-ver task prev-unblock-ver task)))
          (begin
-           (printf "Added: >> block_request_~a  (by ~a at ~a: ~a)~n" task agent timestamp reason)
-           (printf "  r_make_blocked_~a: block_request_~a -> blocked_~a~n" task task task)
-           (printf "  d_blocked_~a: blocked_~a ~~> ¬ready_~a~n" task task task)))
+           (printf "Added: >> block_v~a_~a  (by ~a at ~a: ~a)~n" new-ver task agent timestamp reason)
+           (printf "  r_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a~n" new-ver task new-ver task new-ver task)
+           (printf "  r_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a~n" new-ver task new-ver task task)
+           (when prev-unblock-ver
+             (printf "  r_cancel_v~a_~a: block_v~a_~a => ~state_unblocked_v~a_~a~n" prev-unblock-ver task new-ver task prev-unblock-ver task)
+             (printf "  r_cancel_v~a_~a > r_state_v~a_~a~n" prev-unblock-ver task prev-unblock-ver task)
+             (printf "  r_chain_v~a_~a > r_unblocked_v~a_~a~n" new-ver task prev-unblock-ver task))))
      (newline)
      (cmd-next file)]))
 
 (define (cmd-claim file task-raw agent)
-  "Mark task as claimed/in-progress by an agent"
+  "Add versioned claim using chain cancellation pattern.
+   Uses state intermediates to avoid weak teammate problem in defeasible logic.
+   Pattern:
+   - r-state-vN: claim-vN => state-claimed-vN
+   - r-chain-vN: state-claimed-vN => claimed (derived via chain)
+   - r-cancel-vM: claim-vN => (not state-unclaimed-vM) (cancels previous unclaim state)
+   - prefer r-cancel-vM r-state-vM (cancel beats state rule)
+   - prefer r-chain-vN r-unclaimed-vM (chain beats previous unclaimed rule)"
   ;; Check if target is a URL or local file
   (define is-remote? (hence-run-url? file))
   ;; Detect format (SPL for remote, detect from extension for local)
@@ -1491,6 +1630,8 @@
   ;; Strip task prefix if provided (handles both task_ and task-)
   (define task (strip-task-prefix task-raw fmt))
   (define-values (theory conclusions _fmt) (load-and-reason file))
+  (define timestamp (format-iso-timestamp))
+
   ;; Use format-appropriate literals for lookup
   (define task-literal (format-literal "task" task fmt))
   (define claimed-literal (format-literal "claimed" task fmt))
@@ -1503,12 +1644,13 @@
                   (equal? (literal->string (conclusion-literal c)) task-literal)))
            conclusions))
 
-  ;; Check if already claimed
-  (define already-claimed?
-    (findf (λ (c)
-             (and (conclusion-positive? c)
-                  (equal? (literal->string (conclusion-literal c)) claimed-literal)))
-           conclusions))
+  ;; Find current max version and all versions
+  (define-values (max-ver last-action claim-versions unclaim-versions)
+    (find-claim-versions conclusions task fmt))
+  (define new-ver (add1 max-ver))
+
+  ;; Find the most recent unclaim version (if any)
+  (define prev-unclaim-ver (if (null? unclaim-versions) #f (apply max unclaim-versions)))
 
   (cond
     [(not task-exists?)
@@ -1525,8 +1667,138 @@
              (set-add! seen task-name)
              (printf "  ~a~n" task-name)))))
      (exit 1)]
-    [already-claimed?
-     (printf "Task '~a' is already claimed.~n" task)
+    [(eq? last-action 'claim)
+     (printf "Task '~a' is already claimed (v~a).~n" task max-ver)
+     (newline)
+     (cmd-next file)]
+    [else
+     (cond
+       [is-remote?
+        ;; Remote: sign and POST to /append (always SPL format)
+        (define token (extract-token-from-url file))
+        (define priv-key (load-or-create-identity!))
+        (define forms
+          (if prev-unclaim-ver
+              ;; Has previous unclaim - use chain cancellation pattern
+              (list
+               (format "(given claim-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a claim-v~a-~a state-claimed-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-chain-v~a-~a state-claimed-v~a-~a claimed-~a)" new-ver task new-ver task task)
+               (format "(normally r-cancel-v~a-~a claim-v~a-~a (not state-unclaimed-v~a-~a))" prev-unclaim-ver task new-ver task prev-unclaim-ver task)
+               (format "(prefer r-cancel-v~a-~a r-state-v~a-~a)" prev-unclaim-ver task prev-unclaim-ver task)
+               (format "(prefer r-chain-v~a-~a r-unclaimed-v~a-~a)" new-ver task prev-unclaim-ver task))
+              ;; First claim - simple chain pattern
+              (list
+               (format "(given claim-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a claim-v~a-~a state-claimed-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-chain-v~a-~a state-claimed-v~a-~a claimed-~a)" new-ver task new-ver task task))))
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (displayln (format "Error: ~a" (exn-message e)))
+                                     (exit 1))])
+          (append-to-remote token forms priv-key))
+        (printf "Claimed: ~a v~a~n" task new-ver)
+        (newline)
+        (cmd-next file)]
+       [else
+        ;; Local: append to file
+        (define new-content
+          (if (eq? fmt 'spl)
+              ;; SPL format with claims wrapper
+              (if prev-unclaim-ver
+                  ;; Has previous unclaim - use chain cancellation pattern
+                  (format "\n(claims agent:~a\n  :at ~s\n  (given claim-v~a-~a)\n  (normally r-state-v~a-~a claim-v~a-~a state-claimed-v~a-~a)\n  (normally r-chain-v~a-~a state-claimed-v~a-~a claimed-~a)\n  (normally r-cancel-v~a-~a claim-v~a-~a (not state-unclaimed-v~a-~a))\n  (prefer r-cancel-v~a-~a r-state-v~a-~a)\n  (prefer r-chain-v~a-~a r-unclaimed-v~a-~a))\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task
+                          prev-unclaim-ver task new-ver task prev-unclaim-ver task
+                          prev-unclaim-ver task prev-unclaim-ver task
+                          new-ver task prev-unclaim-ver task)
+                  ;; First claim - simple chain pattern
+                  (format "\n(claims agent:~a\n  :at ~s\n  (given claim-v~a-~a)\n  (normally r-state-v~a-~a claim-v~a-~a state-claimed-v~a-~a)\n  (normally r-chain-v~a-~a state-claimed-v~a-~a claimed-~a))\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))
+              ;; DFL format
+              (if prev-unclaim-ver
+                  ;; Has previous unclaim - use chain cancellation pattern
+                  (format "\n# Claimed by ~a at ~a\n>> claim_v~a_~a\nr_state_v~a_~a: claim_v~a_~a => state_claimed_v~a_~a\nr_chain_v~a_~a: state_claimed_v~a_~a => claimed_~a\nr_cancel_v~a_~a: claim_v~a_~a => ~state_unclaimed_v~a_~a\nr_cancel_v~a_~a > r_state_v~a_~a\nr_chain_v~a_~a > r_unclaimed_v~a_~a\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task
+                          prev-unclaim-ver task new-ver task prev-unclaim-ver task
+                          prev-unclaim-ver task prev-unclaim-ver task
+                          new-ver task prev-unclaim-ver task)
+                  ;; First claim - simple chain pattern
+                  (format "\n# Claimed by ~a at ~a\n>> claim_v~a_~a\nr_state_v~a_~a: claim_v~a_~a => state_claimed_v~a_~a\nr_chain_v~a_~a: state_claimed_v~a_~a => claimed_~a\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))))
+        (display-to-file new-content file #:exists 'append)
+        (if (eq? fmt 'spl)
+            (begin
+              (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+              (printf "  (given claim-v~a-~a)~n" new-ver task)
+              (printf "  (normally r-state-v~a-~a claim-v~a-~a state-claimed-v~a-~a)~n" new-ver task new-ver task new-ver task)
+              (printf "  (normally r-chain-v~a-~a state-claimed-v~a-~a claimed-~a)~n" new-ver task new-ver task task)
+              (when prev-unclaim-ver
+                (printf "  (normally r-cancel-v~a-~a claim-v~a-~a (not state-unclaimed-v~a-~a))~n" prev-unclaim-ver task new-ver task prev-unclaim-ver task)
+                (printf "  (prefer r-cancel-v~a-~a r-state-v~a-~a)~n" prev-unclaim-ver task prev-unclaim-ver task)
+                (printf "  (prefer r-chain-v~a-~a r-unclaimed-v~a-~a)~n" new-ver task prev-unclaim-ver task)))
+            (begin
+              (printf "Added: >> claim_v~a_~a  (by ~a at ~a)~n" new-ver task agent timestamp)
+              (printf "  r_state_v~a_~a: claim_v~a_~a => state_claimed_v~a_~a~n" new-ver task new-ver task new-ver task)
+              (printf "  r_chain_v~a_~a: state_claimed_v~a_~a => claimed_~a~n" new-ver task new-ver task task)
+              (when prev-unclaim-ver
+                (printf "  r_cancel_v~a_~a: claim_v~a_~a => ~state_unclaimed_v~a_~a~n" prev-unclaim-ver task new-ver task prev-unclaim-ver task)
+                (printf "  r_cancel_v~a_~a > r_state_v~a_~a~n" prev-unclaim-ver task prev-unclaim-ver task)
+                (printf "  r_chain_v~a_~a > r_unclaimed_v~a_~a~n" new-ver task prev-unclaim-ver task))))
+        (newline)
+        (cmd-next file)])]))
+
+(define (cmd-unclaim file task-raw agent)
+  "Add versioned unclaim using chain cancellation pattern.
+   Uses state intermediates to avoid weak teammate problem in defeasible logic.
+   Pattern:
+   - r-state-vN: unclaim-vN => state-unclaimed-vN
+   - r-cancel-vM: unclaim-vN => (not state-claimed-vM) (cancels previous claim state)
+   - prefer r-cancel-vM r-state-vM (cancel beats state rule)
+   - r-unclaimed-vN: unclaim-vN => (not claimed)
+   - prefer r-unclaimed-vN r-chain-vM (unclaimed beats previous chain rule)"
+  ;; Check if target is a URL or local file
+  (define is-remote? (hence-run-url? file))
+  ;; Detect format (SPL for remote, detect from extension for local)
+  (define fmt (if is-remote? 'spl (detect-format file)))
+  ;; Strip task prefix if provided (handles both task_ and task-)
+  (define task (strip-task-prefix task-raw fmt))
+  ;; Use format-appropriate literals for lookup
+  (define claimed-literal (format-literal "claimed" task fmt))
+
+  ;; Check current state and find all versions
+  (define-values (theory conclusions _fmt) (load-and-reason file))
+  (define-values (max-ver last-action claim-versions unclaim-versions)
+    (find-claim-versions conclusions task fmt))
+  (define new-ver (add1 max-ver))
+
+  (define is-claimed?
+    (findf (λ (c)
+             (and (conclusion-positive? c)
+                  (equal? (literal->string (conclusion-literal c)) claimed-literal)))
+           conclusions))
+
+  ;; Find the most recent claim version (if any)
+  (define prev-claim-ver (if (null? claim-versions) #f (apply max claim-versions)))
+
+  (cond
+    [(eq? last-action 'unclaim)
+     (printf "Task '~a' is already unclaimed (v~a).~n" task max-ver)
+     (newline)
+     (cmd-next file)]
+    [(and (not is-claimed?) (= max-ver 0))
+     (printf "Task '~a' is not currently claimed.~n" task)
      (newline)
      (cmd-next file)]
     [else
@@ -1536,28 +1808,87 @@
         ;; Remote: sign and POST to /append
         (define token (extract-token-from-url file))
         (define priv-key (load-or-create-identity!))
-        (define form (format "(given claimed-~a)" task))
+        (define forms
+          (if prev-claim-ver
+              ;; Has previous claim - use chain cancellation pattern
+              (list
+               (format "(given unclaim-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a unclaim-v~a-~a state-unclaimed-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-cancel-v~a-~a unclaim-v~a-~a (not state-claimed-v~a-~a))" prev-claim-ver task new-ver task prev-claim-ver task)
+               (format "(prefer r-cancel-v~a-~a r-state-v~a-~a)" prev-claim-ver task prev-claim-ver task)
+               (format "(normally r-unclaimed-v~a-~a unclaim-v~a-~a (not claimed-~a))" new-ver task new-ver task task)
+               (format "(prefer r-unclaimed-v~a-~a r-chain-v~a-~a)" new-ver task prev-claim-ver task))
+              ;; No previous claim (shouldn't happen in normal flow, but handle it)
+              (list
+               (format "(given unclaim-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a unclaim-v~a-~a state-unclaimed-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-unclaimed-v~a-~a unclaim-v~a-~a (not claimed-~a))" new-ver task new-ver task task))))
         (with-handlers ([exn:fail? (lambda (e)
                                      (displayln (format "Error: ~a" (exn-message e)))
                                      (exit 1))])
-          (append-to-remote token (list form) priv-key))
-        (printf "Claimed: ~a~n" task)
+          (append-to-remote token forms priv-key))
+        (printf "Unclaimed: ~a v~a~n" task new-ver)
         (newline)
         (cmd-next file)]
        [else
         ;; Local: append to file
-        (define new-fact
+        (define new-content
           (if (eq? fmt 'spl)
               ;; SPL format with claims wrapper
-              (format "\n(claims agent:~a\n  :at ~s\n  (given claimed-~a))\n"
-                      agent timestamp task)
-              ;; DFL format - simple fact with comment
-              (format "\n# Claimed by ~a at ~a\n>> claimed_~a\n"
-                      agent timestamp task)))
-        (display-to-file new-fact file #:exists 'append)
+              (if prev-claim-ver
+                  ;; Has previous claim - use chain cancellation pattern
+                  (format "\n(claims agent:~a\n  :at ~s\n  (given unclaim-v~a-~a)\n  (normally r-state-v~a-~a unclaim-v~a-~a state-unclaimed-v~a-~a)\n  (normally r-cancel-v~a-~a unclaim-v~a-~a (not state-claimed-v~a-~a))\n  (prefer r-cancel-v~a-~a r-state-v~a-~a)\n  (normally r-unclaimed-v~a-~a unclaim-v~a-~a (not claimed-~a))\n  (prefer r-unclaimed-v~a-~a r-chain-v~a-~a))\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          prev-claim-ver task new-ver task prev-claim-ver task
+                          prev-claim-ver task prev-claim-ver task
+                          new-ver task new-ver task task
+                          new-ver task prev-claim-ver task)
+                  ;; No previous claim
+                  (format "\n(claims agent:~a\n  :at ~s\n  (given unclaim-v~a-~a)\n  (normally r-state-v~a-~a unclaim-v~a-~a state-unclaimed-v~a-~a)\n  (normally r-unclaimed-v~a-~a unclaim-v~a-~a (not claimed-~a)))\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))
+              ;; DFL format
+              (if prev-claim-ver
+                  ;; Has previous claim - use chain cancellation pattern
+                  (format "\n# Unclaimed by ~a at ~a\n>> unclaim_v~a_~a\nr_state_v~a_~a: unclaim_v~a_~a => state_unclaimed_v~a_~a\nr_cancel_v~a_~a: unclaim_v~a_~a => ~state_claimed_v~a_~a\nr_cancel_v~a_~a > r_state_v~a_~a\nr_unclaimed_v~a_~a: unclaim_v~a_~a => ~claimed_~a\nr_unclaimed_v~a_~a > r_chain_v~a_~a\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          prev-claim-ver task new-ver task prev-claim-ver task
+                          prev-claim-ver task prev-claim-ver task
+                          new-ver task new-ver task task
+                          new-ver task prev-claim-ver task)
+                  ;; No previous claim
+                  (format "\n# Unclaimed by ~a at ~a\n>> unclaim_v~a_~a\nr_state_v~a_~a: unclaim_v~a_~a => state_unclaimed_v~a_~a\nr_unclaimed_v~a_~a: unclaim_v~a_~a => ~claimed_~a\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))))
+        (display-to-file new-content file #:exists 'append)
         (if (eq? fmt 'spl)
-            (printf "Claimed: ~a (added claimed-~a by agent:~a)~n" task task agent)
-            (printf "Claimed: ~a (added claimed_~a by ~a)~n" task task agent))
+            (begin
+              (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
+              (printf "  (given unclaim-v~a-~a)~n" new-ver task)
+              (printf "  (normally r-state-v~a-~a unclaim-v~a-~a state-unclaimed-v~a-~a)~n" new-ver task new-ver task new-ver task)
+              (when prev-claim-ver
+                (printf "  (normally r-cancel-v~a-~a unclaim-v~a-~a (not state-claimed-v~a-~a))~n" prev-claim-ver task new-ver task prev-claim-ver task)
+                (printf "  (prefer r-cancel-v~a-~a r-state-v~a-~a)~n" prev-claim-ver task prev-claim-ver task))
+              (printf "  (normally r-unclaimed-v~a-~a unclaim-v~a-~a (not claimed-~a))~n" new-ver task new-ver task task)
+              (when prev-claim-ver
+                (printf "  (prefer r-unclaimed-v~a-~a r-chain-v~a-~a)~n" new-ver task prev-claim-ver task)))
+            (begin
+              (printf "Added: >> unclaim_v~a_~a  (by ~a at ~a)~n" new-ver task agent timestamp)
+              (printf "  r_state_v~a_~a: unclaim_v~a_~a => state_unclaimed_v~a_~a~n" new-ver task new-ver task new-ver task)
+              (when prev-claim-ver
+                (printf "  r_cancel_v~a_~a: unclaim_v~a_~a => ~state_claimed_v~a_~a~n" prev-claim-ver task new-ver task prev-claim-ver task)
+                (printf "  r_cancel_v~a_~a > r_state_v~a_~a~n" prev-claim-ver task prev-claim-ver task))
+              (printf "  r_unclaimed_v~a_~a: unclaim_v~a_~a => ~claimed_~a~n" new-ver task new-ver task task)
+              (when prev-claim-ver
+                (printf "  r_unclaimed_v~a_~a > r_chain_v~a_~a~n" new-ver task prev-claim-ver task))))
         (newline)
         (cmd-next file)])]))
 
@@ -1635,7 +1966,14 @@
         (cmd-next file)])]))
 
 (define (cmd-unblock file task-raw agent)
-  "Append unblock fact and defeater to cancel the block (append-only, concurrent-safe)"
+  "Add versioned unblock using chain cancellation pattern.
+   Uses state intermediates to avoid weak teammate problem in defeasible logic.
+   Pattern:
+   - r-state-vN: unblock-vN => state-unblocked-vN
+   - r-cancel-vM: unblock-vN => (not state-blocked-vM) (cancels previous block state)
+   - prefer r-cancel-vM r-state-vM (cancel beats state rule)
+   - r-unblocked-vN: unblock-vN => (not blocked)
+   - prefer r-unblocked-vN r-chain-vM (unblocked beats previous chain rule)"
   ;; Check if target is a URL or local file
   (define is-remote? (hence-run-url? file))
   ;; Detect format (SPL for remote, detect from extension for local)
@@ -1644,27 +1982,28 @@
   (define task (strip-task-prefix task-raw fmt))
   ;; Use format-appropriate literals for lookup
   (define blocked-literal (format-literal "blocked" task fmt))
-  (define unblocked-literal (format-literal "unblocked" task fmt))
 
-  ;; Check current state
+  ;; Check current state and find all versions
   (define-values (theory conclusions _fmt) (load-and-reason file))
+  (define-values (max-ver last-action block-versions unblock-versions)
+    (find-block-versions conclusions task fmt))
+  (define new-ver (add1 max-ver))
+
   (define is-blocked?
     (findf (λ (c)
              (and (conclusion-positive? c)
                   (equal? (literal->string (conclusion-literal c)) blocked-literal)))
            conclusions))
-  (define already-unblocked?
-    (findf (λ (c)
-             (and (conclusion-positive? c)
-                  (equal? (literal->string (conclusion-literal c)) unblocked-literal)))
-           conclusions))
+
+  ;; Find the most recent block version (if any)
+  (define prev-block-ver (if (null? block-versions) #f (apply max block-versions)))
 
   (cond
-    [already-unblocked?
-     (printf "Task '~a' is already unblocked.~n" task)
+    [(eq? last-action 'unblock)
+     (printf "Task '~a' is already unblocked (v~a).~n" task max-ver)
      (newline)
      (cmd-next file)]
-    [(not is-blocked?)
+    [(and (not is-blocked?) (= max-ver 0))
      (printf "Task '~a' is not currently blocked.~n" task)
      (newline)
      (cmd-next file)]
@@ -1675,14 +2014,26 @@
         ;; Remote: sign and POST to /append
         (define token (extract-token-from-url file))
         (define priv-key (load-or-create-identity!))
-        (define forms (list
-                       (format "(given unblocked-~a)" task)
-                       (format "(except d-cancel-block-~a unblocked-~a (not blocked-~a))" task task task)))
+        (define forms
+          (if prev-block-ver
+              ;; Has previous block - use chain cancellation pattern
+              (list
+               (format "(given unblock-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a unblock-v~a-~a state-unblocked-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-cancel-v~a-~a unblock-v~a-~a (not state-blocked-v~a-~a))" prev-block-ver task new-ver task prev-block-ver task)
+               (format "(prefer r-cancel-v~a-~a r-state-v~a-~a)" prev-block-ver task prev-block-ver task)
+               (format "(normally r-unblocked-v~a-~a unblock-v~a-~a (not blocked-~a))" new-ver task new-ver task task)
+               (format "(prefer r-unblocked-v~a-~a r-chain-v~a-~a)" new-ver task prev-block-ver task))
+              ;; No previous block (shouldn't happen in normal flow, but handle it)
+              (list
+               (format "(given unblock-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a unblock-v~a-~a state-unblocked-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-unblocked-v~a-~a unblock-v~a-~a (not blocked-~a))" new-ver task new-ver task task))))
         (with-handlers ([exn:fail? (lambda (e)
                                      (displayln (format "Error: ~a" (exn-message e)))
                                      (exit 1))])
           (append-to-remote token forms priv-key))
-        (printf "Unblocked: ~a~n" task)
+        (printf "Unblocked: ~a v~a~n" task new-ver)
         (newline)
         (cmd-next file)]
        [else
@@ -1690,20 +2041,60 @@
         (define new-content
           (if (eq? fmt 'spl)
               ;; SPL format with claims wrapper
-              (format "\n(claims agent:~a\n  :at ~s\n  (given unblocked-~a)\n  (except d-cancel-block-~a unblocked-~a (not blocked-~a)))\n"
-                      agent timestamp task task task task)
+              (if prev-block-ver
+                  ;; Has previous block - use chain cancellation pattern
+                  (format "\n(claims agent:~a\n  :at ~s\n  (given unblock-v~a-~a)\n  (normally r-state-v~a-~a unblock-v~a-~a state-unblocked-v~a-~a)\n  (normally r-cancel-v~a-~a unblock-v~a-~a (not state-blocked-v~a-~a))\n  (prefer r-cancel-v~a-~a r-state-v~a-~a)\n  (normally r-unblocked-v~a-~a unblock-v~a-~a (not blocked-~a))\n  (prefer r-unblocked-v~a-~a r-chain-v~a-~a))\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          prev-block-ver task new-ver task prev-block-ver task
+                          prev-block-ver task prev-block-ver task
+                          new-ver task new-ver task task
+                          new-ver task prev-block-ver task)
+                  ;; No previous block
+                  (format "\n(claims agent:~a\n  :at ~s\n  (given unblock-v~a-~a)\n  (normally r-state-v~a-~a unblock-v~a-~a state-unblocked-v~a-~a)\n  (normally r-unblocked-v~a-~a unblock-v~a-~a (not blocked-~a)))\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))
               ;; DFL format
-              (format "\n# Unblocked by ~a at ~a\n>> unblocked_~a\nd_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a\n"
-                      agent timestamp task task task task)))
+              (if prev-block-ver
+                  ;; Has previous block - use chain cancellation pattern
+                  (format "\n# Unblocked by ~a at ~a\n>> unblock_v~a_~a\nr_state_v~a_~a: unblock_v~a_~a => state_unblocked_v~a_~a\nr_cancel_v~a_~a: unblock_v~a_~a => ~state_blocked_v~a_~a\nr_cancel_v~a_~a > r_state_v~a_~a\nr_unblocked_v~a_~a: unblock_v~a_~a => ~blocked_~a\nr_unblocked_v~a_~a > r_chain_v~a_~a\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          prev-block-ver task new-ver task prev-block-ver task
+                          prev-block-ver task prev-block-ver task
+                          new-ver task new-ver task task
+                          new-ver task prev-block-ver task)
+                  ;; No previous block
+                  (format "\n# Unblocked by ~a at ~a\n>> unblock_v~a_~a\nr_state_v~a_~a: unblock_v~a_~a => state_unblocked_v~a_~a\nr_unblocked_v~a_~a: unblock_v~a_~a => ~blocked_~a\n"
+                          agent timestamp
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))))
         (display-to-file new-content file #:exists 'append)
         (if (eq? fmt 'spl)
             (begin
               (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
-              (printf "  (given unblocked-~a)~n" task)
-              (printf "  (except d-cancel-block-~a unblocked-~a (not blocked-~a))~n" task task task))
+              (printf "  (given unblock-v~a-~a)~n" new-ver task)
+              (printf "  (normally r-state-v~a-~a unblock-v~a-~a state-unblocked-v~a-~a)~n" new-ver task new-ver task new-ver task)
+              (when prev-block-ver
+                (printf "  (normally r-cancel-v~a-~a unblock-v~a-~a (not state-blocked-v~a-~a))~n" prev-block-ver task new-ver task prev-block-ver task)
+                (printf "  (prefer r-cancel-v~a-~a r-state-v~a-~a)~n" prev-block-ver task prev-block-ver task))
+              (printf "  (normally r-unblocked-v~a-~a unblock-v~a-~a (not blocked-~a))~n" new-ver task new-ver task task)
+              (when prev-block-ver
+                (printf "  (prefer r-unblocked-v~a-~a r-chain-v~a-~a)~n" new-ver task prev-block-ver task)))
             (begin
-              (printf "Added: >> unblocked_~a  (by ~a at ~a)~n" task agent timestamp)
-              (printf "  d_cancel_block_~a: unblocked_~a ~~> ¬blocked_~a~n" task task task)))
+              (printf "Added: >> unblock_v~a_~a  (by ~a at ~a)~n" new-ver task agent timestamp)
+              (printf "  r_state_v~a_~a: unblock_v~a_~a => state_unblocked_v~a_~a~n" new-ver task new-ver task new-ver task)
+              (when prev-block-ver
+                (printf "  r_cancel_v~a_~a: unblock_v~a_~a => ~state_blocked_v~a_~a~n" prev-block-ver task new-ver task prev-block-ver task)
+                (printf "  r_cancel_v~a_~a > r_state_v~a_~a~n" prev-block-ver task prev-block-ver task))
+              (printf "  r_unblocked_v~a_~a: unblock_v~a_~a => ~blocked_~a~n" new-ver task new-ver task task)
+              (when prev-block-ver
+                (printf "  r_unblocked_v~a_~a > r_chain_v~a_~a~n" new-ver task prev-block-ver task))))
         (newline)
         (cmd-next file)])]))
 
@@ -4371,7 +4762,7 @@
   (displayln "  assign <file> [--agent NAME] Show agent assignments (optionally filter)")
   (displayln "  board <file> [--agent NAME] [-v] Show kanban board view")
   (displayln "  complete <file> <task>       Mark task complete")
-  (displayln "  claim <file> <task>          Mark task as in-progress")
+  (displayln "  claim <file> <task>          Mark task as in-progress (claimable)")
   (displayln "  unclaim <file> <task>        Release claimed task")
   (displayln "  block <file> <task> <reason> Mark task blocked")
   (displayln "  unblock <file> <task>        Remove block from task")
@@ -4719,6 +5110,65 @@ Metadata attributes:
 | `decided-` | Decisions made | `decided-use-redis` |
 | `verified-` | Validations | `verified-auth-works` |
 
+## Blocked Tasks Pattern (Chain Cancellation)
+
+The `hence block` and `hence unblock` commands use a **chain cancellation pattern** to support
+block/unblock/block cycles correctly in defeasible logic.
+
+### How It Works
+
+Each block/unblock action:
+1. Adds a versioned fact (`block-v1-auth`, `unblock-v2-auth`, etc.)
+2. Derives conclusion through an intermediate state (`state-blocked-v1-auth`)
+3. When cycling, cancels the previous opposite action's state
+
+### Example: Block → Unblock → Block Cycle
+
+```lisp
+;; v1: Block (via CLI: hence block plan.spl auth "reason" --agent pm)
+(given block-v1-auth)
+(normally r-state-v1-auth block-v1-auth state-blocked-v1-auth)
+(normally r-chain-v1-auth state-blocked-v1-auth blocked-auth)
+;; Result: blocked-auth is +d (provable)
+
+;; v2: Unblock (via CLI: hence unblock plan.spl auth --agent pm)
+(given unblock-v2-auth)
+(normally r-state-v2-auth unblock-v2-auth state-unblocked-v2-auth)
+(normally r-cancel-v1-auth unblock-v2-auth (not state-blocked-v1-auth))
+(prefer r-cancel-v1-auth r-state-v1-auth)  ; cancels v1's state
+(normally r-unblocked-v2-auth unblock-v2-auth (not blocked-auth))
+(prefer r-unblocked-v2-auth r-chain-v1-auth)  ; beats v1's chain
+;; Result: blocked-auth is -d (refuted)
+
+;; v3: Block again (via CLI: hence block plan.spl auth "new reason" --agent pm)
+(given block-v3-auth)
+(normally r-state-v3-auth block-v3-auth state-blocked-v3-auth)
+(normally r-chain-v3-auth state-blocked-v3-auth blocked-auth)
+(normally r-cancel-v2-auth block-v3-auth (not state-unblocked-v2-auth))
+(prefer r-cancel-v2-auth r-state-v2-auth)  ; cancels v2's state
+(prefer r-chain-v3-auth r-unblocked-v2-auth)  ; beats v2's unblocked
+;; Result: blocked-auth is +d (provable again)
+```
+
+### Why Chain Cancellation?
+
+Simple superiority chains don't work in defeasible logic due to "team defeat" semantics.
+When multiple rules support a conclusion, ALL must beat opposition rules.
+Chain cancellation avoids this by ensuring old rules' intermediate states are negated.
+
+## Claimed Tasks Pattern (Chain Cancellation)
+
+The `hence claim` and `hence unclaim` commands use the same chain cancellation pattern.
+
+```bash
+hence claim plan.spl auth --agent dev      # Claim task (v1)
+hence unclaim plan.spl auth --agent dev    # Unclaim task (v2)
+hence claim plan.spl auth --agent dev      # Re-claim task (v3)
+```
+
+Each claim adds versioned facts and derives `claimed-TASK` through an intermediate state.
+Unclaim cancels the claim's state and derives `(not claimed-TASK)`.
+
 ## Workflow
 
 ```bash
@@ -4726,6 +5176,8 @@ hence status plan.spl                          # show conclusions
 hence next plan.spl                            # see available actions
 hence board plan.spl --tree                    # dependency tree view
 hence complete plan.spl auth --agent coder     # mark task done
+hence claim plan.spl auth --agent dev          # claim/start task
+hence unclaim plan.spl auth --agent dev        # unclaim/release task
 hence block plan.spl api "needs review" --agent pm  # block task
 hence unblock plan.spl api --agent pm          # unblock task
 hence assert plan.spl '(given found-bug)' --agent qa  # add discovery
