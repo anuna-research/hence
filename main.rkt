@@ -636,7 +636,7 @@
     [else name]))
 
 (define (extract-task-from-assignment assign-lit)
-  "Extract task name from assignment literal (assignTo_task_agent, assign-task-agent, or assignTo(task, agent))"
+  "Extract task name from assignment literal (assignTo_task_agent, assign-to-task-agent, assign-task-agent, or assignTo(task, agent))"
   (define name (literal-name assign-lit))
   (cond
     [(string-prefix? name "assignTo_")
@@ -645,8 +645,14 @@
      (if (>= (length parts) 2)
          (string-join (drop-right parts 1) "_")  ; Join all but last part
          (if (>= (length parts) 1) (first parts) name))]
+    [(string-prefix? name "assign-to-")
+     ;; Format: assign-to-task-agent (SPL with "to") - strip "assign-to-" (10 chars), drop last part (agent)
+     (define parts (string-split (substring name 10) "-"))
+     (if (>= (length parts) 2)
+         (string-join (drop-right parts 1) "-")
+         (if (>= (length parts) 1) (first parts) name))]
     [(string-prefix? name "assign-")
-     ;; Format: assign-task-agent (SPL) - extract task (all parts except the last, which is agent)
+     ;; Format: assign-task-agent (SPL without "to") - strip "assign-" (7 chars), drop last part (agent)
      (define parts (string-split (substring name 7) "-"))
      (if (>= (length parts) 2)
          (string-join (drop-right parts 1) "-")  ; Join all but last part
@@ -1892,79 +1898,6 @@
         (newline)
         (cmd-next file)])]))
 
-(define (cmd-unclaim file task-raw agent)
-  "Append unclaim fact and defeater to release a claimed task (append-only, concurrent-safe)"
-  ;; Check if target is a URL or local file
-  (define is-remote? (hence-run-url? file))
-  ;; Detect format (SPL for remote, detect from extension for local)
-  (define fmt (if is-remote? 'spl (detect-format file)))
-  ;; Strip task prefix if provided (handles both task_ and task-)
-  (define task (strip-task-prefix task-raw fmt))
-  ;; Use format-appropriate literals for lookup
-  (define claimed-literal (format-literal "claimed" task fmt))
-  (define unclaimed-literal (format-literal "unclaimed" task fmt))
-
-  ;; Check current state
-  (define-values (theory conclusions _fmt) (load-and-reason file))
-  (define is-claimed?
-    (findf (λ (c)
-             (and (conclusion-positive? c)
-                  (equal? (literal->string (conclusion-literal c)) claimed-literal)))
-           conclusions))
-  (define already-unclaimed?
-    (findf (λ (c)
-             (and (conclusion-positive? c)
-                  (equal? (literal->string (conclusion-literal c)) unclaimed-literal)))
-           conclusions))
-
-  (cond
-    [already-unclaimed?
-     (printf "Task '~a' is already unclaimed.~n" task)
-     (newline)
-     (cmd-next file)]
-    [(not is-claimed?)
-     (printf "Task '~a' is not currently claimed.~n" task)
-     (newline)
-     (cmd-next file)]
-    [else
-     (define timestamp (format-iso-timestamp))
-     (cond
-       [is-remote?
-        ;; Remote: sign and POST to /append
-        (define token (extract-token-from-url file))
-        (define priv-key (load-or-create-identity!))
-        (define forms (list
-                       (format "(given unclaimed-~a)" task)
-                       (format "(except d-cancel-claim-~a unclaimed-~a (not claimed-~a))" task task task)))
-        (with-handlers ([exn:fail? (lambda (e)
-                                     (displayln (format "Error: ~a" (exn-message e)))
-                                     (exit 1))])
-          (append-to-remote token forms priv-key))
-        (printf "Unclaimed: ~a~n" task)
-        (newline)
-        (cmd-next file)]
-       [else
-        ;; Local: append to file
-        (define new-content
-          (if (eq? fmt 'spl)
-              ;; SPL format with claims wrapper
-              (format "\n(claims agent:~a\n  :at ~s\n  (given unclaimed-~a)\n  (except d-cancel-claim-~a unclaimed-~a (not claimed-~a)))\n"
-                      agent timestamp task task task task)
-              ;; DFL format
-              (format "\n# Unclaimed by ~a at ~a\n>> unclaimed_~a\nd_cancel_claim_~a: unclaimed_~a ~~> ¬claimed_~a\n"
-                      agent timestamp task task task task)))
-        (display-to-file new-content file #:exists 'append)
-        (if (eq? fmt 'spl)
-            (begin
-              (printf "Added: (claims agent:~a :at ~s ...)~n" agent timestamp)
-              (printf "  (given unclaimed-~a)~n" task)
-              (printf "  (except d-cancel-claim-~a unclaimed-~a (not claimed-~a))~n" task task task))
-            (begin
-              (printf "Added: >> unclaimed_~a  (by ~a at ~a)~n" task agent timestamp)
-              (printf "  d_cancel_claim_~a: unclaimed_~a ~~> ¬claimed_~a~n" task task task)))
-        (newline)
-        (cmd-next file)])]))
-
 (define (cmd-unblock file task-raw agent)
   "Add versioned unblock using chain cancellation pattern.
    Uses state intermediates to avoid weak teammate problem in defeasible logic.
@@ -2107,11 +2040,11 @@
   (define d (current-date))
   (format "~a-~a-~aT~a:~a:~aZ"
           (date-year d)
-          (~a (date-month d) #:min-width 2 #:pad-string "0")
-          (~a (date-day d) #:min-width 2 #:pad-string "0")
-          (~a (date-hour d) #:min-width 2 #:pad-string "0")
-          (~a (date-minute d) #:min-width 2 #:pad-string "0")
-          (~a (date-second d) #:min-width 2 #:pad-string "0")))
+          (~a (date-month d) #:min-width 2 #:pad-string "0" #:align 'right)
+          (~a (date-day d) #:min-width 2 #:pad-string "0" #:align 'right)
+          (~a (date-hour d) #:min-width 2 #:pad-string "0" #:align 'right)
+          (~a (date-minute d) #:min-width 2 #:pad-string "0" #:align 'right)
+          (~a (date-second d) #:min-width 2 #:pad-string "0" #:align 'right)))
 
 (define (cmd-assert file spl-content agent
                     #:task [task #f]
@@ -3060,26 +2993,33 @@
     (define all-warnings (qvalidate:validation-result-warnings result))
 
     ;; In lenient mode (default for plans), treat "undefined literal" errors as warnings
-    ;; since plans are dynamic and completion facts are added at runtime
+    ;; since plans are dynamic and completion facts are added at runtime.
+    ;; Also suppress noisy warnings that aren't useful for basic plans.
     (define-values (errors warnings)
       (if strict?
           (values all-errors all-warnings)
           ;; Move undefined literal errors to warnings for lenient mode
-          (let ([undefined-literal-errors
-                 (filter (λ (e)
-                           (string-contains? (qvalidate:validation-error-message e)
-                                             "used in rule body but never defined"))
-                         all-errors)]
-                [other-errors
-                 (filter (λ (e)
-                           (not (string-contains? (qvalidate:validation-error-message e)
-                                                  "used in rule body but never defined")))
-                         all-errors)])
+          (let* ([undefined-literal-errors
+                  (filter (λ (e)
+                            (string-contains? (qvalidate:validation-error-message e)
+                                              "used in rule body but never defined"))
+                          all-errors)]
+                 [other-errors
+                  (filter (λ (e)
+                            (not (string-contains? (qvalidate:validation-error-message e)
+                                                   "used in rule body but never defined")))
+                          all-errors)]
+                 ;; Suppress "has no source annotation" warnings in lenient mode
+                 ;; (claims wrappers are an advanced feature, not required for basic plans)
+                 [filtered-warnings
+                  (filter (λ (w)
+                            (not (and (qvalidate:validation-warning? w)
+                                      (string-contains? (qvalidate:validation-warning-message w)
+                                                        "has no source annotation"))))
+                          all-warnings)])
             (values other-errors
-                    (append all-warnings
-                            (map (λ (e)
-                                   ;; Convert error to warning-like struct
-                                   e)
+                    (append filtered-warnings
+                            (map (λ (e) e)
                                  undefined-literal-errors))))))
 
     (define valid? (null? errors))
@@ -3113,10 +3053,22 @@
                (printf "  ERROR: ~a~n" (qvalidate:validation-error-message e)))))
        (unless (null? warnings)
          (for ([w warnings])
-           (if (qvalidate:validation-warning? w)
-               (printf "  WARNING: ~a~n" (qvalidate:validation-warning-message w))
-               ;; Demoted error shown as warning
-               (printf "  WARNING: ~a~n" (qvalidate:validation-error-message w)))))])
+           (define msg (if (qvalidate:validation-warning? w)
+                           (qvalidate:validation-warning-message w)
+                           (qvalidate:validation-error-message w)))
+           ;; Rephrase "can never be derived" for lifecycle literals (completed-*, claimed-*, blocked-*)
+           ;; These are expected future assertions from hence complete/claim/block commands
+           (define rephrased
+             (if (and (not strict?)
+                      (string-contains? msg "can never be derived (body unsatisfiable)")
+                      (or (regexp-match? #rx"'completed-" msg)
+                          (regexp-match? #rx"'claimed-" msg)
+                          (regexp-match? #rx"'blocked-" msg)))
+                 (string-replace msg
+                                 "can never be derived (body unsatisfiable)"
+                                 "not yet asserted (will be set by hence complete/claim/block)")
+                 msg))
+           (printf "  WARNING: ~a~n" rephrased)))])
 
     (unless valid?
       (exit 1))))
@@ -3209,7 +3161,17 @@
                   ;; Display rule provenance
                   (when (not (null? rules))
                     (printf "     Via rules: ~a~n"
-                            (string-join (map rule-info-rule-label rules) ", "))
+                            (string-join (map (λ (ri)
+                                                (define label (rule-info-rule-label ri))
+                                                ;; Annotate auto-generated labels (rNNN) with rule head for clarity
+                                                (if (regexp-match? #rx"^r[0-9]+$" label)
+                                                    (let ([head-lits (rule-head (rule-info-rule ri))])
+                                                      (if (and (list? head-lits) (not (null? head-lits)))
+                                                          (format "~a (>> ~a)" label
+                                                                  (literal->string (first head-lits)))
+                                                          label))
+                                                    label))
+                                              rules) ", "))
                     ;; Verbose: show annotations
                     (when verbose?
                       (for ([ri rules])
@@ -3436,10 +3398,11 @@
 ;; ============================================================================
 
 (define (filter-by-agent conclusions agent-name)
-  "Filter assignments to only those for the specified agent"
+  "Filter assignments to only those for the specified agent (supports both DFL underscore and SPL dash formats)"
   (filter (λ (c)
-            (string-contains? (literal->string (conclusion-literal c))
-                              (string-append "_" agent-name)))
+            (let ([name (literal->string (conclusion-literal c))])
+              (or (string-contains? name (string-append "_" agent-name))
+                  (string-contains? name (string-append "-" agent-name)))))
           conclusions))
 
 (define (cmd-next-agent file agent)
@@ -4761,7 +4724,7 @@
   (displayln "  status <file> --at TIME      Show conclusions active at TIME (ISO8601 or 'now')")
   (displayln "  assign <file> [--agent NAME] Show agent assignments (optionally filter)")
   (displayln "  board <file> [--agent NAME] [-v] Show kanban board view")
-  (displayln "  complete <file> <task>       Mark task complete")
+  (displayln "  complete <file> <task> [--agent NAME] Mark task complete")
   (displayln "  claim <file> <task>          Mark task as in-progress (claimable)")
   (displayln "  unclaim <file> <task>        Release claimed task")
   (displayln "  block <file> <task> <reason> Mark task blocked")
@@ -4806,8 +4769,8 @@
   (displayln "  llm dfl                      DFL format reference")
   (newline)
   (displayln "File formats:")
-  (displayln "  .dfl                         Defeasible Logic format")
-  (displayln "  .spl                         Spindle Lisp format (claims, temporal, trust)")
+  (displayln "  .spl                         Spindle Lisp format (recommended for new plans)")
+  (displayln "  .dfl                         Defeasible Logic format (legacy)")
   (newline)
   (displayln "Examples:")
   (displayln "  hence next project.dfl")
@@ -4830,6 +4793,68 @@
   (displayln "  hence complete https://hence.run/p/... auth # Mark remote task done")
   (displayln "  hence cp https://hence.run/p/... local.spl  # Download remote plan")
   (displayln "  hence ls                                    # List stored plans"))
+
+(define (show-command-help cmd)
+  "Show usage help for a specific command"
+  (case cmd
+    [("next")      (displayln "Usage: hence next <file> [--agent NAME] [--json]")
+                   (displayln "  Show next available actions from the plan.")
+                   (displayln "  --agent NAME   Filter actions for a specific agent")
+                   (displayln "  --json         Output as JSON")]
+    [("status")    (displayln "Usage: hence status <file> [--trust] [--at TIME] [--json]")
+                   (displayln "  Show all conclusions derived from the plan.")
+                   (displayln "  --trust        Show trust weights")
+                   (displayln "  --at TIME      Show conclusions at a specific time (ISO8601 or 'now')")
+                   (displayln "  --json         Output as JSON")]
+    [("board")     (displayln "Usage: hence board <file> [--agent NAME] [-v] [--tree] [--dag] [--json]")
+                   (displayln "  Show kanban board view of tasks.")
+                   (displayln "  --agent NAME   Filter board for a specific agent")
+                   (displayln "  -v, --verbose  Show detailed backlog/blocked/assignment info")
+                   (displayln "  -t, --tree     Show dependency tree view")
+                   (displayln "  -d, --dag      Show DAG layout view")
+                   (displayln "  --json         Output as JSON")]
+    [("assign")    (displayln "Usage: hence assign <file> [--agent NAME] [--json]")
+                   (displayln "  Show agent assignments (excludes completed, resolves superiority).")]
+    [("complete")  (displayln "Usage: hence complete <file> <task> [--agent NAME]")
+                   (displayln "  Mark a task as complete. Appends completed-TASK fact.")
+                   (displayln "  --agent NAME   Agent performing completion (default: system)")]
+    [("claim")     (displayln "Usage: hence claim <file> <task> [--agent NAME]")
+                   (displayln "  Mark a task as in-progress. Appends claimed-TASK fact.")
+                   (displayln "  --agent NAME   Agent claiming the task (default: system)")]
+    [("unclaim")   (displayln "Usage: hence unclaim <file> <task> [--agent NAME]")
+                   (displayln "  Release a claimed task.")]
+    [("block")     (displayln "Usage: hence block <file> <task> <reason> --agent <name>")
+                   (displayln "  Mark a task as blocked with a reason.")]
+    [("unblock")   (displayln "Usage: hence unblock <file> <task> --agent <name>")
+                   (displayln "  Remove block from a task.")]
+    [("assert")    (displayln "Usage: hence assert <file> <spl> --agent <name> [--task TASK]")
+                   (displayln "  Assert a discovery (fact, rule, or defeater).")
+                   (displayln "\nExamples:")
+                   (displayln "  hence assert plan.spl '(given discovered-issue)' --agent coder")
+                   (displayln "  hence assert plan.spl '(normally r1 found-bug needs-fix)' --agent coder")]
+    [("validate")  (displayln "Usage: hence validate <file> [--strict] [--json]")
+                   (displayln "  Check plan syntax.")
+                   (displayln "  --strict       Treat undefined literals as errors")
+                   (displayln "  --json         Output as JSON")]
+    [("explain")   (displayln "Usage: hence explain <file> <literal> [--json]")
+                   (displayln "  Show why a literal was concluded.")]
+    [("why-not")   (displayln "Usage: hence why-not <file> <literal> [--json]")
+                   (displayln "  Show why a literal was NOT concluded.")]
+    [("require")   (displayln "Usage: hence require <file> <literal> [-v] [--assume FACTS] [--format json]")
+                   (displayln "  Show what facts are needed for a literal to be provable.")]
+    [("what-if")   (displayln "Usage: hence what-if <file> <facts...> [--json]")
+                   (displayln "  Show what would be concluded if hypothetical facts were true.")]
+    [("describe")  (displayln "Usage: hence describe <file> <labels...> [--json]")
+                   (displayln "  Show rule/fact definitions and metadata.")]
+    [("trace")     (displayln "Usage: hence trace <file>")
+                   (displayln "  Show full reasoning trace.")]
+    [("repl")      (displayln "Usage: hence repl [file]")
+                   (displayln "  Start interactive REPL, optionally loading a file.")]
+    [("llm")       (displayln "Usage: hence llm [spl|dfl]")
+                   (displayln "  Output format reference for LLMs. Default: spl")]
+    [else          (printf "Unknown command: ~a~n" cmd)
+                   (displayln "Use 'hence help' for full usage.")
+                   (exit 1)]))
 
 (define (cmd-llm [format "spl"])
   "Output format reference for LLMs (spl or dfl)"
@@ -4866,6 +4891,31 @@ temporal     ::= (during literal start end) | allen-relation
 allen        ::= (before|after|meets|... ?t1 ?t2)
 body/head    ::= literal | (and literal+)
 variable     ::= ?name
+```
+
+## Quickstart: Minimal Working Plan
+
+Create `plan.spl`:
+```lisp
+(given agent-coder-available)
+(given task-setup)
+(given task-api)
+(given no-deps-setup)
+
+(normally r-ready-setup (and task-setup no-deps-setup) ready-setup)
+(normally r-ready-api (and task-api completed-setup) ready-api)
+
+(normally r-assign-setup (and ready-setup agent-coder-available) assign-to-setup-coder)
+(normally r-assign-api (and ready-api agent-coder-available) assign-to-api-coder)
+```
+
+Then run:
+```bash
+hence board plan.spl          # See task board
+hence next plan.spl           # See next actions: assign-to-setup-coder
+hence claim plan.spl setup    # Start working on setup
+hence complete plan.spl setup # Mark done → api becomes ready
+hence next plan.spl           # Now shows: assign-to-api-coder
 ```
 
 ## Comments
@@ -5077,14 +5127,14 @@ Metadata attributes:
   (and task-tests completed-auth)
   ready-tests)
 
-;; 5. Assignment rules
+;; 5. Assignment rules (format: assign-to-TASK-AGENT)
 (normally r-assign-coder
   (and ready-auth agent-coder-available)
-  assignTo-auth-coder)
+  assign-to-auth-coder)
 
 (normally r-assign-security
   (and ready-auth security-sensitive-auth agent-security-available)
-  assignTo-auth-security)
+  assign-to-auth-security)
 
 ;; 6. Superiority (security overrides default)
 (prefer r-assign-security r-assign-coder)
@@ -5109,6 +5159,8 @@ Metadata attributes:
 | `discovered-` | Findings during execution | `discovered-api-deprecated` |
 | `decided-` | Decisions made | `decided-use-redis` |
 | `verified-` | Validations | `verified-auth-works` |
+
+Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence next`.
 
 ## Blocked Tasks Pattern (Chain Cancellation)
 
@@ -5727,6 +5779,9 @@ HELP
     [(list "version") (show-version)]
     [(list "--version") (show-version)]
     [(list "-v") (show-version)]
+    ;; Per-command --help: show usage for specific commands
+    [(list cmd "--help") (show-command-help cmd)]
+    [(list cmd "-h") (show-command-help cmd)]
     [(list "repl") (cmd-repl)]
     [(list "repl" file) (cmd-repl file)]
     ;; Hence.run commands (REQ-004)
@@ -5947,7 +6002,7 @@ HELP
     [(list "validate-rules") (displayln "Error: Missing arguments.\nUsage: hence validate-rules <traces...> --against <file>") (exit 1)]
     [(list "complete") (displayln "Error: Missing arguments.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
     [(list "complete" _) (displayln "Error: Missing task argument.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
-    [(list "complete" _ _) (displayln "Error: Missing --agent flag.\nUsage: hence complete <file> <task> --agent <name>") (exit 1)]
+    [(list "complete" file task) (cmd-complete file task "system")]
     [(list "claim") (displayln "Error: Missing arguments.\nUsage: hence claim <file> <task>") (exit 1)]
     [(list "claim" _) (displayln "Error: Missing task argument.\nUsage: hence claim <file> <task>") (exit 1)]
     [(list "unclaim") (displayln "Error: Missing arguments.\nUsage: hence unclaim <file> <task>") (exit 1)]
