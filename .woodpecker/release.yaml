@@ -244,11 +244,11 @@ steps:
             chmod +x "$INSTALL_DIR/_$TOOL_NAME"
 
             # Create wrapper script that sets library path
-            cat > "$INSTALL_DIR/$TOOL_NAME" << WRAPPER_EOF
-#!/bin/bash
-export DYLD_LIBRARY_PATH="\$HOME/.local/lib/plt/$BIN_NAME/exts/ert/r0:\$DYLD_LIBRARY_PATH"
-exec "\$HOME/.local/bin/_$TOOL_NAME" "\$@"
-WRAPPER_EOF
+            {
+              echo '#!/bin/bash'
+              echo "export DYLD_LIBRARY_PATH=\"\$HOME/.local/lib/plt/$BIN_NAME/exts/ert/r0:\$DYLD_LIBRARY_PATH\""
+              echo "exec \"\$HOME/.local/bin/_$TOOL_NAME\" \"\$@\""
+            } > "$INSTALL_DIR/$TOOL_NAME"
             chmod +x "$INSTALL_DIR/$TOOL_NAME"
             info "Binary installed to $INSTALL_DIR/$TOOL_NAME (with library path wrapper)"
           else
