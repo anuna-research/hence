@@ -41,7 +41,7 @@
          (prefix-in repl: spindle/src/query/repl))        ; Interactive REPL
 
 ;; Version (synced by release.sh from info.rkt)
-(define hence-version "0.4.0")
+(define hence-version "0.4.1")
 
 ;; Get git describe version, falling back to hence-version
 (define (get-git-version)
