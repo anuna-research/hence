@@ -158,7 +158,7 @@
       (check-true (string-contains? output "already provable"))))
 
    (test-suite
-    "Trace"
+   "Trace"
 
     (test-case "trace shows full reasoning"
       (define output (capture-output (λ () (cmd-trace (path->string example-plan)))))
@@ -167,6 +167,62 @@
       (check-true (string-contains? output "Rules:"))
       (check-true (string-contains? output "Superiorities:"))
       (check-true (string-contains? output "Conclusions:"))))
+
+   (test-suite
+    "JSON and agent filtering"
+
+    (test-case "next JSON includes list of actions"
+      (define output (capture-output (λ () (cmd-next-json (path->string example-plan)))))
+      (define parsed (string->jsexpr output))
+      (check-true (hash? parsed))
+      (check-true (hash-has-key? parsed 'next_actions))
+      (check-true (list? (hash-ref parsed 'next_actions))))
+
+    (test-case "status JSON includes definite and defeasible"
+      (define output (capture-output (λ () (cmd-status-json (path->string example-plan)))))
+      (define parsed (string->jsexpr output))
+      (check-true (hash? parsed))
+      (check-true (hash-has-key? parsed 'definite))
+      (check-true (hash-has-key? parsed 'defeasible))
+      (check-true (list? (hash-ref parsed 'definite)))
+      (check-true (list? (hash-ref parsed 'defeasible))))
+
+    (test-case "assign JSON includes assignments list"
+      (define output (capture-output (λ () (cmd-assign-json (path->string example-plan)))))
+      (define parsed (string->jsexpr output))
+      (check-true (hash? parsed))
+      (check-true (hash-has-key? parsed 'assignments))
+      (check-true (list? (hash-ref parsed 'assignments))))
+
+    (test-case "agent filtered next JSON only shows agent actions"
+      (define output (capture-output (λ () (cmd-next-agent-json (path->string example-plan) "coder"))))
+      (define parsed (string->jsexpr output))
+      (define actions (hash-ref parsed 'next_actions))
+      (check-true (list? actions))
+      (check-true (and (not (null? actions))
+                       (for/and ([a actions])
+                         (or (string-contains? a "_coder")
+                             (string-contains? a "-coder"))))))
+
+    (test-case "agent filtered assign JSON only shows agent assignments"
+      (define output (capture-output (λ () (cmd-assign-agent-json (path->string example-plan) "coder"))))
+      (define parsed (string->jsexpr output))
+      (define assignments (hash-ref parsed 'assignments))
+      (check-true (list? assignments))
+      (check-true (and (not (null? assignments))
+                       (for/and ([a assignments])
+                         (or (string-contains? a "_coder")
+                             (string-contains? a "-coder"))))))
+
+    (test-case "board JSON includes columns"
+      (define output (capture-output (λ () (cmd-board-json (path->string example-plan)))))
+      (define parsed (string->jsexpr output))
+      (check-true (hash? parsed))
+      (check-true (hash-has-key? parsed 'backlog))
+      (check-true (hash-has-key? parsed 'ready))
+      (check-true (hash-has-key? parsed 'in_progress))
+      (check-true (hash-has-key? parsed 'blocked))
+      (check-true (hash-has-key? parsed 'done))))
 
    (test-suite
     "Workflow integration"
@@ -406,9 +462,7 @@
 
          ;; After: beta should be ready
          (define after (capture-output (λ () (cmd-status temp-file))))
-         (check-true (string-contains? after "+d ready-beta")))))
-
-)
+         (check-true (string-contains? after "+d ready-beta"))))))
 
    (test-suite
     "SPL full workflow"
@@ -428,7 +482,19 @@
          ;; Step 3: complete beta -> gamma becomes ready
          (cmd-complete temp-file "beta" "tester")
          (define step3 (capture-output (λ () (cmd-next temp-file))))
-         (check-true (string-contains? step3 "assign-gamma-tester"))))))))
+         (check-true (string-contains? step3 "assign-gamma-tester"))))))
+
+   (test-suite
+    "SPL assert command"
+
+    (test-case "assert wraps content in claims"
+      (with-temp-spl-plan
+       (λ (temp-file)
+         (cmd-assert temp-file "(given discovered-bug)" "tester" #:description "repro steps")
+         (define content (file->string temp-file))
+         (check-true (string-contains? content "(claims agent:tester"))
+         (check-true (string-contains? content ":note \"repro steps\""))
+         (check-true (string-contains? content "(given discovered-bug)"))))))))
 
 ;; =============================================================================
 ;; Describe Command Tests
@@ -644,6 +710,15 @@
          (cmd-block temp-file "auth" "first block" "dev")
          (define output (capture-output (λ () (cmd-block temp-file "auth" "second block" "dev"))))
          (check-true (string-contains? output "already blocked")))))
+
+    (test-case "double block does not append new version"
+      (with-chain-cancellation-plan
+       (λ (temp-file)
+         (cmd-block temp-file "auth" "first block" "dev")
+         (cmd-block temp-file "auth" "second block" "dev")
+         (define content (file->string temp-file))
+         (check-true (string-contains? content "block-v1-auth"))
+         (check-false (string-contains? content "block-v2-auth")))))
 
     (test-case "double unblock is rejected"
       (with-chain-cancellation-plan

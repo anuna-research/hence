@@ -41,7 +41,7 @@
          (prefix-in repl: spindle/src/query/repl))        ; Interactive REPL
 
 ;; Version (synced by release.sh from info.rkt)
-(define hence-version "0.3.7")
+(define hence-version "0.4.0")
 
 ;; Get git describe version, falling back to hence-version
 (define (get-git-version)
@@ -70,6 +70,8 @@
          cmd-unblock
          cmd-claim
          cmd-unclaim
+         cmd-assert
+         cmd-assert-json
          cmd-explain
          cmd-why-not
          cmd-describe
@@ -79,6 +81,11 @@
          cmd-trace
          cmd-validate
          cmd-llm
+         cmd-next-json
+         cmd-status-json
+         cmd-assign-json
+         cmd-next-agent-json
+         cmd-assign-agent-json
          cmd-board
          cmd-board-verbose
          cmd-board-json
@@ -1524,101 +1531,101 @@
   (define new-ver (add1 max-ver))
   (define sep (if (eq? fmt 'spl) "-" "_"))
 
-  ;; Check if already blocked by latest action
-  (when (eq? last-action 'block)
-    (printf "Task '~a' is already blocked (v~a).~n" task max-ver)
-    (newline)
-    (cmd-next file))
-
-  ;; Find the most recent unblock version (if any)
-  (define prev-unblock-ver (if (null? unblock-versions) #f (apply max unblock-versions)))
-
   (cond
-    [is-remote?
-     ;; Remote: sign and POST to /append (always SPL format)
-     (define token (extract-token-from-url file))
-     (define priv-key (load-or-create-identity!))
-     (define forms
-       (if prev-unblock-ver
-           ;; Has previous unblock - use chain cancellation pattern
-           (list
-            (format "(given block-v~a-~a)" new-ver task)
-            (format "(normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)" new-ver task new-ver task new-ver task)
-            (format "(normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)" new-ver task new-ver task task)
-            (format "(normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))" prev-unblock-ver task new-ver task prev-unblock-ver task)
-            (format "(prefer r-cancel-v~a-~a r-state-v~a-~a)" prev-unblock-ver task prev-unblock-ver task)
-            (format "(prefer r-chain-v~a-~a r-unblocked-v~a-~a)" new-ver task prev-unblock-ver task))
-           ;; First block - simple chain pattern
-           (list
-            (format "(given block-v~a-~a)" new-ver task)
-            (format "(normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)" new-ver task new-ver task new-ver task)
-            (format "(normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)" new-ver task new-ver task task))))
-     (with-handlers ([exn:fail? (lambda (e)
-                                  (displayln (format "Error: ~a" (exn-message e)))
-                                  (exit 1))])
-       (append-to-remote token forms priv-key))
-     (printf "Blocked: ~a v~a (reason: ~a)~n" task new-ver reason)
+    [(eq? last-action 'block)
+     (printf "Task '~a' is already blocked (v~a).~n" task max-ver)
      (newline)
      (cmd-next file)]
     [else
-     ;; Local: append to file
-     (define new-content
-       (if (eq? fmt 'spl)
-           ;; SPL format with claims wrapper
-           (if prev-unblock-ver
-               ;; Has previous unblock - use chain cancellation pattern
-               (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-v~a-~a)\n  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)\n  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)\n  (normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))\n  (prefer r-cancel-v~a-~a r-state-v~a-~a)\n  (prefer r-chain-v~a-~a r-unblocked-v~a-~a))\n"
-                       agent timestamp reason
-                       new-ver task
-                       new-ver task new-ver task new-ver task
-                       new-ver task new-ver task task
-                       prev-unblock-ver task new-ver task prev-unblock-ver task
-                       prev-unblock-ver task prev-unblock-ver task
-                       new-ver task prev-unblock-ver task)
-               ;; First block - simple chain pattern
-               (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-v~a-~a)\n  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)\n  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a))\n"
-                       agent timestamp reason
-                       new-ver task
-                       new-ver task new-ver task new-ver task
-                       new-ver task new-ver task task))
-           ;; DFL format
-           (if prev-unblock-ver
-               ;; Has previous unblock - use chain cancellation pattern
-               (format "\n# Blocked by ~a at ~a: ~a\n>> block_v~a_~a\nr_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a\nr_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a\nr_cancel_v~a_~a: block_v~a_~a => ~state_unblocked_v~a_~a\nr_cancel_v~a_~a > r_state_v~a_~a\nr_chain_v~a_~a > r_unblocked_v~a_~a\n"
-                       agent timestamp reason
-                       new-ver task
-                       new-ver task new-ver task new-ver task
-                       new-ver task new-ver task task
-                       prev-unblock-ver task new-ver task prev-unblock-ver task
-                       prev-unblock-ver task prev-unblock-ver task
-                       new-ver task prev-unblock-ver task)
-               ;; First block - simple chain pattern
-               (format "\n# Blocked by ~a at ~a: ~a\n>> block_v~a_~a\nr_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a\nr_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a\n"
-                       agent timestamp reason
-                       new-ver task
-                       new-ver task new-ver task new-ver task
-                       new-ver task new-ver task task))))
-     (display-to-file new-content file #:exists 'append)
-     (if (eq? fmt 'spl)
-         (begin
-           (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
-           (printf "  (given block-v~a-~a)~n" new-ver task)
-           (printf "  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)~n" new-ver task new-ver task new-ver task)
-           (printf "  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)~n" new-ver task new-ver task task)
-           (when prev-unblock-ver
-             (printf "  (normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))~n" prev-unblock-ver task new-ver task prev-unblock-ver task)
-             (printf "  (prefer r-cancel-v~a-~a r-state-v~a-~a)~n" prev-unblock-ver task prev-unblock-ver task)
-             (printf "  (prefer r-chain-v~a-~a r-unblocked-v~a-~a)~n" new-ver task prev-unblock-ver task)))
-         (begin
-           (printf "Added: >> block_v~a_~a  (by ~a at ~a: ~a)~n" new-ver task agent timestamp reason)
-           (printf "  r_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a~n" new-ver task new-ver task new-ver task)
-           (printf "  r_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a~n" new-ver task new-ver task task)
-           (when prev-unblock-ver
-             (printf "  r_cancel_v~a_~a: block_v~a_~a => ~state_unblocked_v~a_~a~n" prev-unblock-ver task new-ver task prev-unblock-ver task)
-             (printf "  r_cancel_v~a_~a > r_state_v~a_~a~n" prev-unblock-ver task prev-unblock-ver task)
-             (printf "  r_chain_v~a_~a > r_unblocked_v~a_~a~n" new-ver task prev-unblock-ver task))))
-     (newline)
-     (cmd-next file)]))
+     ;; Find the most recent unblock version (if any)
+     (define prev-unblock-ver (if (null? unblock-versions) #f (apply max unblock-versions)))
+
+     (cond
+       [is-remote?
+        ;; Remote: sign and POST to /append (always SPL format)
+        (define token (extract-token-from-url file))
+        (define priv-key (load-or-create-identity!))
+        (define forms
+          (if prev-unblock-ver
+              ;; Has previous unblock - use chain cancellation pattern
+              (list
+               (format "(given block-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)" new-ver task new-ver task task)
+               (format "(normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))" prev-unblock-ver task new-ver task prev-unblock-ver task)
+               (format "(prefer r-cancel-v~a-~a r-state-v~a-~a)" prev-unblock-ver task prev-unblock-ver task)
+               (format "(prefer r-chain-v~a-~a r-unblocked-v~a-~a)" new-ver task prev-unblock-ver task))
+              ;; First block - simple chain pattern
+              (list
+               (format "(given block-v~a-~a)" new-ver task)
+               (format "(normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)" new-ver task new-ver task new-ver task)
+               (format "(normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)" new-ver task new-ver task task))))
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (displayln (format "Error: ~a" (exn-message e)))
+                                     (exit 1))])
+          (append-to-remote token forms priv-key))
+        (printf "Blocked: ~a v~a (reason: ~a)~n" task new-ver reason)
+        (newline)
+        (cmd-next file)]
+       [else
+        ;; Local: append to file
+        (define new-content
+          (if (eq? fmt 'spl)
+              ;; SPL format with claims wrapper
+              (if prev-unblock-ver
+                  ;; Has previous unblock - use chain cancellation pattern
+                  (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-v~a-~a)\n  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)\n  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)\n  (normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))\n  (prefer r-cancel-v~a-~a r-state-v~a-~a)\n  (prefer r-chain-v~a-~a r-unblocked-v~a-~a))\n"
+                          agent timestamp reason
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task
+                          prev-unblock-ver task new-ver task prev-unblock-ver task
+                          prev-unblock-ver task prev-unblock-ver task
+                          new-ver task prev-unblock-ver task)
+                  ;; First block - simple chain pattern
+                  (format "\n(claims agent:~a\n  :at ~s\n  :note ~s\n  (given block-v~a-~a)\n  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)\n  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a))\n"
+                          agent timestamp reason
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))
+              ;; DFL format
+              (if prev-unblock-ver
+                  ;; Has previous unblock - use chain cancellation pattern
+                  (format "\n# Blocked by ~a at ~a: ~a\n>> block_v~a_~a\nr_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a\nr_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a\nr_cancel_v~a_~a: block_v~a_~a => ~state_unblocked_v~a_~a\nr_cancel_v~a_~a > r_state_v~a_~a\nr_chain_v~a_~a > r_unblocked_v~a_~a\n"
+                          agent timestamp reason
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task
+                          prev-unblock-ver task new-ver task prev-unblock-ver task
+                          prev-unblock-ver task prev-unblock-ver task
+                          new-ver task prev-unblock-ver task)
+                  ;; First block - simple chain pattern
+                  (format "\n# Blocked by ~a at ~a: ~a\n>> block_v~a_~a\nr_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a\nr_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a\n"
+                          agent timestamp reason
+                          new-ver task
+                          new-ver task new-ver task new-ver task
+                          new-ver task new-ver task task))))
+        (display-to-file new-content file #:exists 'append)
+        (if (eq? fmt 'spl)
+            (begin
+              (printf "Added: (claims agent:~a :at ~s :note ~s ...)~n" agent timestamp reason)
+              (printf "  (given block-v~a-~a)~n" new-ver task)
+              (printf "  (normally r-state-v~a-~a block-v~a-~a state-blocked-v~a-~a)~n" new-ver task new-ver task new-ver task)
+              (printf "  (normally r-chain-v~a-~a state-blocked-v~a-~a blocked-~a)~n" new-ver task new-ver task task)
+              (when prev-unblock-ver
+                (printf "  (normally r-cancel-v~a-~a block-v~a-~a (not state-unblocked-v~a-~a))~n" prev-unblock-ver task new-ver task prev-unblock-ver task)
+                (printf "  (prefer r-cancel-v~a-~a r-state-v~a-~a)~n" prev-unblock-ver task prev-unblock-ver task)
+                (printf "  (prefer r-chain-v~a-~a r-unblocked-v~a-~a)~n" new-ver task prev-unblock-ver task)))
+            (begin
+              (printf "Added: >> block_v~a_~a  (by ~a at ~a: ~a)~n" new-ver task agent timestamp reason)
+              (printf "  r_state_v~a_~a: block_v~a_~a => state_blocked_v~a_~a~n" new-ver task new-ver task new-ver task)
+              (printf "  r_chain_v~a_~a: state_blocked_v~a_~a => blocked_~a~n" new-ver task new-ver task task)
+              (when prev-unblock-ver
+                (printf "  r_cancel_v~a_~a: block_v~a_~a => ~state_unblocked_v~a_~a~n" prev-unblock-ver task new-ver task prev-unblock-ver task)
+                (printf "  r_cancel_v~a_~a > r_state_v~a_~a~n" prev-unblock-ver task prev-unblock-ver task)
+                (printf "  r_chain_v~a_~a > r_unblocked_v~a_~a~n" new-ver task prev-unblock-ver task))))
+        (newline)
+        (cmd-next file)])]))
 
 (define (cmd-claim file task-raw agent)
   "Add versioned claim using chain cancellation pattern.
@@ -2058,6 +2065,14 @@
   (define is-remote? (hence-run-url? file))
   ;; Generate timestamp
   (define timestamp (format-iso-timestamp))
+  ;; Build optional metadata attributes
+  (define note-attr (if (or description justification)
+                        (format "\n  :note ~s" (or description justification))
+                        ""))
+  ;; Wrap content in claims with metadata
+  (define wrapped-content
+    (format "\n(claims agent:~a\n  :at ~s~a\n  ~a)\n"
+            agent timestamp note-attr spl-content))
 
   (cond
     [is-remote?
@@ -2065,7 +2080,7 @@
      (define token (extract-token-from-url file))
      ;; Fetch current log for validation
      (define current-forms (fetch-remote-log token))
-     (define combined-spl (string-join (append current-forms (list spl-content)) "\n"))
+     (define combined-spl (string-join (append current-forms (list wrapped-content)) "\n"))
 
      ;; Validate by parsing
      (with-handlers ([exn:fail?
@@ -2085,21 +2100,14 @@
      (with-handlers ([exn:fail? (lambda (e)
                                   (displayln (format "Error: ~a" (exn-message e)))
                                   (exit 1))])
-       (append-to-remote token (list spl-content) priv-key))
-     (printf "Added: ~a~n" spl-content)
+       (append-to-remote token (list wrapped-content) priv-key))
+     (printf "Added: ~a~n" wrapped-content)
      (newline)
      (cmd-next file)]
     [else
      ;; Local file handling
-     ;; Build optional metadata attributes
-     (define note-attr (if (or description justification)
-                           (format "\n  :note ~s" (or description justification))
-                           ""))
-
      ;; Build content to append wrapped in claims
-     (define new-content
-       (format "\n(claims agent:~a\n  :at ~s~a\n  ~a)\n"
-               agent timestamp note-attr spl-content))
+     (define new-content wrapped-content)
 
      ;; Validate by attempting to parse the combined content
      (define temp-file (make-temporary-file "hence-validate-~a.spl"))
