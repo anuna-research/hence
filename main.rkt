@@ -4776,6 +4776,9 @@
   (displayln "  llm spl                      Spindle Lisp format reference")
   (displayln "  llm dfl                      DFL format reference")
   (newline)
+  (displayln "Integration:")
+  (displayln "  skill init                   Install Claude Code skill to .claude/skills/hence/")
+  (newline)
   (displayln "File formats:")
   (displayln "  .spl                         Spindle Lisp format (recommended for new plans)")
   (displayln "  .dfl                         Defeasible Logic format (legacy)")
@@ -4860,6 +4863,8 @@
                    (displayln "  Start interactive REPL, optionally loading a file.")]
     [("llm")       (displayln "Usage: hence llm [spl|dfl]")
                    (displayln "  Output format reference for LLMs. Default: spl")]
+    [("skill")     (displayln "Usage: hence skill init")
+                   (displayln "  Install Claude Code skill to .claude/skills/hence/SKILL.md")]
     [else          (printf "Unknown command: ~a~n" cmd)
                    (displayln "Use 'hence help' for full usage.")
                    (exit 1)]))
@@ -5520,6 +5525,355 @@ END
 ))
 
 ;; ============================================================================
+;; Skill Init Command - Install Claude Code skill
+;; ============================================================================
+
+(define skill-content #<<SKILLEND
+---
+name: hence
+description: This skill should be used when the user asks to "coordinate tasks",
+  "create a plan", "manage agents", "use hence", "track task progress",
+  mentions "SPL", "defeasible logic", "hence.run", "multi-agent coordination",
+  or needs to write, query, or manage task plans for LLM agent workflows.
+version: 0.4.2
+---
+
+# Hence — Defeasible Logic Task Coordination
+
+Hence is a CLI for multi-agent task coordination using defeasible logic. It lets you write plans as logical rules, then query the engine to determine what tasks are ready, who should work on them, and what to do next.
+
+## Installation
+
+```bash
+curl -fsSL https://hence.run/install.sh | bash
+```
+
+## Agent Workflow
+
+The core loop for an agent working with a hence plan:
+
+```bash
+hence board plan.spl              # 1. See full task board
+hence next plan.spl --agent me    # 2. Find tasks assigned to me
+hence claim plan.spl mytask --agent me   # 3. Claim a task
+# ... do the work ...
+hence assert plan.spl '(given discovered-something)' --agent me  # 4. Record findings
+hence complete plan.spl mytask --agent me  # 5. Mark done
+hence next plan.spl               # 6. Check what unlocked
+```
+
+## Command Reference
+
+### Core Commands
+
+| Command | Description |
+|---------|-------------|
+| `hence next <file> [--agent NAME] [--json]` | Show next available actions |
+| `hence status <file> [--trust] [--at TIME] [--json]` | Show all conclusions |
+| `hence board <file> [--agent NAME] [-v] [--tree] [--dag] [--json]` | Task board view |
+| `hence assign <file> [--agent NAME] [--json]` | Show task assignments |
+
+### Task Lifecycle
+
+| Command | Description |
+|---------|-------------|
+| `hence claim <file> <task> --agent <name>` | Claim/start a task |
+| `hence unclaim <file> <task> --agent <name>` | Release a claimed task |
+| `hence complete <file> <task> [--agent NAME]` | Mark task completed |
+| `hence block <file> <task> <reason> --agent <name>` | Block a task |
+| `hence unblock <file> <task> --agent <name>` | Unblock a task |
+| `hence assert <file> <spl> --agent <name> [--task TASK]` | Assert new facts/rules |
+
+### Explanation Commands
+
+| Command | Description |
+|---------|-------------|
+| `hence explain <file> <literal> [--json]` | Show proof/derivation for a conclusion |
+| `hence why-not <file> <literal> [--json]` | Debug why something isn't provable |
+| `hence require <file> <literal> [-v] [--assume FACTS]` | Abduction: what facts are needed? |
+| `hence what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
+| `hence describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
+
+### Other Commands
+
+| Command | Description |
+|---------|-------------|
+| `hence validate <file> [--strict] [--json]` | Check plan for errors/warnings |
+| `hence trace <file>` | Full reasoning trace |
+| `hence repl [file]` | Interactive REPL |
+| `hence llm [spl\|dfl]` | Output format reference for LLMs |
+
+## hence.run — Remote Plans
+
+Plans can be hosted at hence.run for shared coordination:
+
+```bash
+hence board hence.run/owner/plan        # View remote board
+hence next hence.run/owner/plan         # Next actions from remote plan
+hence claim hence.run/owner/plan task --agent me   # Claim on remote
+hence complete hence.run/owner/plan task --agent me
+hence assert hence.run/owner/plan '(given fact)' --agent me
+```
+
+## Full SPL Reference
+
+Spindle Lisp is a LISP-based DSL for defeasible logic. Use `.spl` extension.
+
+### Grammar Overview
+
+```
+statement    ::= fact | rule | prefer | meta | import | provide | claims
+fact         ::= (given atom arg*)
+               | (given predicate)
+rule         ::= (always body head)          ; strict rule
+               | (always label body head)    ; labeled strict rule
+               | (normally body head)        ; defeasible rule
+               | (normally label body head)  ; labeled defeasible rule
+               | (except body head)          ; defeater
+               | (except label body head)    ; labeled defeater
+prefer       ::= (prefer label label+)
+meta         ::= (meta label property+)
+claims       ::= (claims source meta* statement+)
+source       ::= IDENTIFIER LOCALNAME        ; e.g., agent:coder (no space)
+literal      ::= atom | (atom arg*) | (not literal) | modal | temporal
+modal        ::= (must literal) | (may literal) | (forbidden literal)
+temporal     ::= (during literal start end) | allen-relation
+allen        ::= (before|after|meets|... ?t1 ?t2)
+body/head    ::= literal | (and literal+)
+variable     ::= ?name
+```
+
+### Facts
+
+```lisp
+;; Unary facts
+(given bird)
+(given penguin)
+
+;; Relations (flat, no extra parens)
+(given employed alice acme)
+(given parent alice bob)
+```
+
+### Rules
+
+```lisp
+;; Strict rule: if body then head (cannot be defeated)
+(always bird animal)
+(always r1 bird animal)          ; labeled
+
+;; Defeasible rule: if body then typically head
+(normally bird flies)
+(normally r1 bird flies)         ; labeled
+
+;; Defeater: body blocks head (doesn't conclude, only blocks)
+(except broken-wing flies)
+(except d1 broken-wing flies)    ; labeled
+```
+
+### Negation
+
+```lisp
+(not flies)
+(not (loves john mary))
+
+;; In rules
+(normally penguin (not flies))
+```
+
+### Conjunction
+
+Use `and` for multiple conditions:
+```lisp
+(normally (and bird healthy) flies)
+(normally (and (parent ?x ?y) (ancestor ?y ?z)) (ancestor ?x ?z))
+```
+
+### Variables
+
+Variables start with `?`:
+```lisp
+(normally (parent ?x ?y) (ancestor ?x ?y))
+(normally (employed ?x ?company) (pays ?company ?x))
+
+;; Wildcard (matches anything)
+_
+```
+
+### Superiority
+
+First label beats subsequent:
+```lisp
+(prefer r2 r1)           ; r2 > r1
+(prefer r3 r2 r1)        ; r3 > r2 > r1
+```
+
+### Modal Operators
+
+```lisp
+(must pay)               ; obligation
+(may access)             ; permission
+(forbidden enter)        ; prohibition
+
+;; In rules
+(normally (signed-contract ?x ?y) (must (pay ?x ?y)))
+(normally member (may access))
+```
+
+### Temporal
+
+```lisp
+;; during literal start end
+(given (during bird 1 10))
+(given (during (employed alice acme) (moment 2020) (moment 2023)))
+
+;; Time expressions
+(moment 2024)                          ; year only
+(moment 2024 6 15)                     ; year month day
+(moment 2024 6 15 14 30 0 "UTC")       ; full timestamp
+(moment "2024-06-15T14:30:00Z")        ; ISO 8601 string
+inf                                    ; positive infinity
+-inf                                   ; negative infinity
+
+;; In rules
+(normally (during bird ?t) (during flies ?t))
+```
+
+### Metadata
+
+```lisp
+(meta r1 (confidence 0.9))
+(meta r1
+  (description "Birds normally fly")
+  (source "ornithology-handbook")
+  (confidence 0.85))
+```
+
+### Import/Provide
+
+```lisp
+(import "path/to/file.spl")
+(import "module.spl" as m)
+
+(provide bird flies r1 r2)    ; specific items
+(provide all)                  ; everything
+(provide conclusions)          ; computed results only
+```
+
+### Claims (Source Attribution)
+
+Wrap statements with source identity and timestamp for audit trails:
+
+```lisp
+(claims agent:coder
+  :at "2026-01-21T14:30:00Z"
+  :note "Completing auth task"
+
+  (given completed-auth))
+
+(claims agent:security
+  :at "2026-01-21T15:00:00Z"
+  :note "Security review findings"
+
+  (given security-reviewed)
+  (normally r-sec-ok security-reviewed security-approved)
+  (except d-vuln found-vulnerability (not security-approved)))
+```
+
+Source format: `category:name` (e.g., `agent:coder`, `system:policy`)
+
+Metadata attributes:
+- `:at` - ISO 8601 timestamp
+- `:note` - Human-readable description
+- `:sig` - Optional signature
+
+## Plan Pattern Example
+
+```lisp
+;; 1. Agent availability
+(given agent-coder-available)
+(given agent-security-available)
+
+;; 2. Tasks
+(given task-auth)
+(given task-tests)
+
+;; 3. Task properties
+(given no-deps-auth)
+(given security-sensitive-auth)
+
+;; 4. Readiness rules
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+
+(normally r-ready-tests
+  (and task-tests completed-auth)
+  ready-tests)
+
+;; 5. Assignment rules (format: assign-to-TASK-AGENT)
+(normally r-assign-coder
+  (and ready-auth agent-coder-available)
+  assign-to-auth-coder)
+
+(normally r-assign-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assign-to-auth-security)
+
+;; 6. Superiority (security overrides default)
+(prefer r-assign-security r-assign-coder)
+
+;; 7. Metadata
+(meta r-assign-security
+  (description "Security-sensitive tasks require security agent")
+  (justification "Per security policy section 3.2"))
+```
+
+## Naming Conventions (kebab-case)
+
+| Prefix | Purpose | Example |
+|--------|---------|---------|
+| `task-` | Task identifiers | `task-auth` |
+| `ready-` | Task readiness | `ready-auth` |
+| `completed-` | Task completion | `completed-auth` |
+| `blocked-` | Blocked tasks | `blocked-auth` |
+| `unblocked-` | Unblocked tasks | `unblocked-auth` |
+| `assign-to-` | Task assignment | `assign-to-auth-coder` |
+| `agent-` | Agent identifiers | `agent-coder-available` |
+| `discovered-` | Findings during execution | `discovered-api-deprecated` |
+| `decided-` | Decisions made | `decided-use-redis` |
+| `verified-` | Validations | `verified-auth-works` |
+
+Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence next`.
+
+## Explanation Commands
+
+- `hence explain <file> <literal>` — Shows the full proof tree for how a conclusion was derived, including which rules fired and what facts supported them.
+- `hence why-not <file> <literal>` — Explains why a literal is NOT provable. Shows missing preconditions, defeated rules, or unsatisfied dependencies.
+- `hence require <file> <literal>` — Abductive reasoning: determines what minimal set of facts would need to be true for the literal to become provable.
+- `hence what-if <file> <facts...>` — Hypothetical reasoning: shows what conclusions would change if the given facts were added to the theory.
+
+## Conclusions
+
+Proof status notation:
+- `+D lit` - definitely provable (strict rules)
+- `+d lit` - defeasibly provable (can be defeated but wasn't)
+- `-D lit` - definitely not provable
+- `-d lit` - defeasibly not provable
+SKILLEND
+)
+
+(define (cmd-skill-init)
+  (define dir ".claude/skills/hence")
+  (make-directory* dir)
+  (define path (build-path dir "SKILL.md"))
+  (call-with-output-file path
+    (lambda (out)
+      (display skill-content out))
+    #:exists 'replace)
+  (printf "Installed Claude Code skill to ~a\n" path))
+
+;; ============================================================================
 ;; REPL Command - Interactive reasoning shell
 ;; ============================================================================
 
@@ -5916,6 +6270,8 @@ HELP
     [(list "llm") (cmd-llm)]
     [(list "llm" "dfl") (cmd-llm "dfl")]
     [(list "llm" "spl") (cmd-llm "spl")]
+    ;; Skill commands
+    [(list "skill" "init") (cmd-skill-init)]
     ;; Process mining commands
     [(list "extract-log" file "--format" fmt) (cmd-extract-log (list file) #:format fmt)]
     [(list "extract-log" file) (cmd-extract-log (list file))]
