@@ -4819,6 +4819,9 @@
   (displayln "Environment:")
   (displayln "  HENCE_AGENT=<name>           Default agent for --agent flag")
   (newline)
+  (displayln "Setup:")
+  (displayln "  init <file.spl>              Create a new plan from template")
+  (newline)
   (displayln "Integration:")
   (displayln "  skill init                   Install Claude Code skill to .claude/skills/hence/")
   (newline)
@@ -4910,6 +4913,8 @@
                    (displayln "  Show this agent's Ed25519 public key identifier.")]
     [("info")      (displayln "Usage: hence info <file> [--json]")
                    (displayln "  Show plan metadata from (meta plan ...) block.")]
+    [("init")      (displayln "Usage: hence init <file.spl>")
+                   (displayln "  Create a new plan file from template.")]
     [("skill")     (displayln "Usage: hence skill init")
                    (displayln "  Install Claude Code skill to .claude/skills/hence/SKILL.md")]
     [else          (printf "Unknown command: ~a~n" cmd)
@@ -5657,6 +5662,34 @@ END
   (case fmt
     [(json) (displayln (jsexpr->string (hasheq 'publicKey pub-id)))]
     [else   (displayln pub-id)]))
+
+;; ============================================================================
+;; Init Command - Create new plan from template
+;; ============================================================================
+
+(define (cmd-init filename)
+  "Create a new plan file from template."
+  (when (file-exists? filename)
+    (printf "Error: ~a already exists.~n" filename)
+    (exit 1))
+  ;; Derive title from filename
+  (define basename (path->string (file-name-from-path (string->path filename))))
+  (define name-no-ext (regexp-replace #rx"\\.spl$" basename ""))
+  (define title (string-join
+                 (map string-titlecase (string-split name-no-ext "-"))
+                 " "))
+  ;; Format today's date
+  (define d (current-date))
+  (define today (format "~a-~a-~a"
+                        (date-year d)
+                        (~a (date-month d) #:min-width 2 #:pad-string "0" #:align 'right)
+                        (~a (date-day d) #:min-width 2 #:pad-string "0" #:align 'right)))
+  ;; Write template
+  (define content
+    (format "; =============================================================================\n; ~a\n; =============================================================================\n\n(meta plan\n  (title ~s)\n  (status \"draft\")\n  (created ~s))\n\n; --- AGENTS ---\n(given agent-available)\n\n; --- TASKS ---\n; (given task-example)\n; (given no-deps-example)\n\n; --- READINESS ---\n; (normally r-ready-example\n;   (and task-example no-deps-example)\n;   ready-example)\n\n; --- ASSIGNMENTS ---\n; (normally r-assign-example\n;   (and ready-example agent-available)\n;   assign-to-example-agent)\n"
+            title title today))
+  (display-to-file content filename)
+  (printf "Created plan: ~a~n" filename))
 
 ;; ============================================================================
 ;; Skill Init Command - Install Claude Code skill
@@ -6466,6 +6499,7 @@ HELP
     [(list "info" file "--json") (cmd-info file #:format 'json)]
     [(list "info" file) (cmd-info file)]
     ;; Skill commands
+    [(list "init" file) (cmd-init file)]
     [(list "skill" "init") (cmd-skill-init)]
     ;; Process mining commands
     [(list "extract-log" file "--format" fmt) (cmd-extract-log (list file) #:format fmt)]
