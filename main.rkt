@@ -215,6 +215,8 @@
 (define hence-identity-file
   (build-path hence-config-dir "identity.json"))
 
+(define hence-agent-default (getenv "HENCE_AGENT"))
+
 (define (ensure-config-directory!)
   "Create ~/.config/hence/ directory if it doesn't exist"
   (unless (directory-exists? hence-config-dir)
@@ -4801,6 +4803,9 @@
   (displayln "  whoami [--json]              Show Ed25519 public key")
   (displayln "  info <file> [--json]         Show plan metadata")
   (newline)
+  (displayln "Environment:")
+  (displayln "  HENCE_AGENT=<name>           Default agent for --agent flag")
+  (newline)
   (displayln "Integration:")
   (displayln "  skill init                   Install Claude Code skill to .claude/skills/hence/")
   (newline)
@@ -6342,21 +6347,29 @@ HELP
     [(list "status" file "--at" time) (cmd-status-temporal file time)]
     [(list "status" file "--at" time "--json") (cmd-status-temporal file time #:format 'json)]
     [(list "assign" file "--json") (cmd-assign-json file)]
-    [(list "next" file) (cmd-next file)]
+    [(list "next" file) (if hence-agent-default
+                            (cmd-next-agent file hence-agent-default)
+                            (cmd-next file))]
     [(list "status" file) (cmd-status file)]
-    [(list "assign" file) (cmd-assign file)]
+    [(list "assign" file) (if hence-agent-default
+                              (cmd-assign-agent file hence-agent-default)
+                              (cmd-assign file))]
     [(list "complete" file task "--agent" agent) (cmd-complete file task agent)]
+    [(list "complete" file task) #:when hence-agent-default (cmd-complete file task hence-agent-default)]
     [(list "claim" file task "--agent" agent) (cmd-claim file task agent)]
-    [(list "claim" file task) (cmd-claim file task "system")]
+    [(list "claim" file task) (cmd-claim file task (or hence-agent-default "system"))]
     [(list "unclaim" file task "--agent" agent) (cmd-unclaim file task agent)]
-    [(list "unclaim" file task) (cmd-unclaim file task "system")]
+    [(list "unclaim" file task) (cmd-unclaim file task (or hence-agent-default "system"))]
     [(list "block" file task reason "--agent" agent) (cmd-block file task reason agent)]
+    [(list "block" file task reason) #:when hence-agent-default (cmd-block file task reason hence-agent-default)]
     [(list "unblock" file task "--agent" agent) (cmd-unblock file task agent)]
+    [(list "unblock" file task) #:when hence-agent-default (cmd-unblock file task hence-agent-default)]
     [(list "assert" file spl "--agent" agent "--task" task) (cmd-assert file spl agent #:task task)]
     [(list "assert" file spl "--task" task "--agent" agent) (cmd-assert file spl agent #:task task)]
     [(list "assert" file spl "--agent" agent) (cmd-assert file spl agent)]
     [(list "assert" file spl "--agent" agent "--json") (cmd-assert-json file spl agent)]
     [(list "assert" file spl "--json" "--agent" agent) (cmd-assert-json file spl agent)]
+    [(list "assert" file spl) #:when hence-agent-default (cmd-assert file spl hence-agent-default)]
     [(list "explain" file literal "--json") (cmd-explain file literal #:format 'json)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal "--json") (cmd-why-not file literal #:format 'json)]
