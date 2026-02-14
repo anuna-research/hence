@@ -5648,13 +5648,15 @@ curl -fsSL https://hence.run/install.sh | bash
 The core loop for an agent working with a hence plan:
 
 ```bash
-hence board plan.spl              # 1. See full task board
-hence next plan.spl --agent me    # 2. Find tasks assigned to me
-hence claim plan.spl mytask --agent me   # 3. Claim a task
+hence whoami                      # 0. Know your cryptographic identity
+hence info plan.spl               # 1. Read plan metadata
+hence board plan.spl              # 2. See full task board
+hence next plan.spl --agent me    # 3. Find tasks assigned to me
+hence claim plan.spl mytask --agent me   # 4. Claim a task
 # ... do the work ...
-hence assert plan.spl '(given discovered-something)' --agent me  # 4. Record findings
-hence complete plan.spl mytask --agent me  # 5. Mark done
-hence next plan.spl               # 6. Check what unlocked
+hence assert plan.spl '(given discovered-something)' --agent me  # 5. Record findings
+hence complete plan.spl mytask --agent me  # 6. Mark done
+hence next plan.spl               # 7. Check what unlocked
 ```
 
 ## Command Reference
@@ -5688,6 +5690,13 @@ hence next plan.spl               # 6. Check what unlocked
 | `hence require <file> <literal> [-v] [--assume FACTS]` | Abduction: what facts are needed? |
 | `hence what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
 | `hence describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
+
+### Identity & Plan Info
+
+| Command | Description |
+|---------|-------------|
+| `hence whoami [--json]` | Show this agent's Ed25519 public key |
+| `hence info <file> [--json]` | Show plan metadata from `(meta plan ...)` |
 
 ### Other Commands
 
