@@ -91,6 +91,14 @@
          cmd-board-json
          cmd-board-agent
          cmd-board-agent-json
+         ;; Identity and setup commands
+         cmd-whoami
+         cmd-info
+         cmd-init
+         cmd-board-tree
+         display-plan-header
+         build-ast-meta-cache
+         hence-agent-default
          ;; Process mining commands (REQ-001)
          cmd-extract-log
          cmd-learn
@@ -214,6 +222,8 @@
 
 (define hence-identity-file
   (build-path hence-config-dir "identity.json"))
+
+(define hence-agent-default (getenv "HENCE_AGENT"))
 
 (define (ensure-config-directory!)
   "Create ~/.config/hence/ directory if it doesn't exist"
@@ -3030,28 +3040,39 @@
                             (map (λ (e) e)
                                  undefined-literal-errors))))))
 
+    ;; Check for missing (meta plan ...) in strict mode
+    (define missing-plan-meta?
+      (and strict? (eq? file-fmt 'spl)
+           (not (hash-ref (build-ast-meta-cache file) "plan" #f))))
+
     (define valid? (null? errors))
 
     (case fmt
       [(json)
+       (define extra-warnings
+         (if missing-plan-meta?
+             (list (hasheq 'type "missing-meta" 'message "Missing (meta plan ...) block"))
+             '()))
        (displayln (jsexpr->string
                    (hasheq 'valid valid?
                            'file file
                            'format (symbol->string file-fmt)
                            'strict strict?
                            'errors (length errors)
-                           'warnings (length warnings)
+                           'warnings (+ (length warnings) (length extra-warnings))
                            'details
                            (hasheq 'errors (for/list ([e errors])
                                              (hasheq 'type (symbol->string (qvalidate:validation-error-type e))
                                                      'message (qvalidate:validation-error-message e)))
-                                   'warnings (for/list ([w warnings])
-                                               (if (qvalidate:validation-warning? w)
-                                                   (hasheq 'type (symbol->string (qvalidate:validation-warning-type w))
-                                                           'message (qvalidate:validation-warning-message w))
-                                                   ;; Demoted error
-                                                   (hasheq 'type (symbol->string (qvalidate:validation-error-type w))
-                                                           'message (qvalidate:validation-error-message w))))))))]
+                                   'warnings (append
+                                              (for/list ([w warnings])
+                                                (if (qvalidate:validation-warning? w)
+                                                    (hasheq 'type (symbol->string (qvalidate:validation-warning-type w))
+                                                            'message (qvalidate:validation-warning-message w))
+                                                    ;; Demoted error
+                                                    (hasheq 'type (symbol->string (qvalidate:validation-error-type w))
+                                                            'message (qvalidate:validation-error-message w))))
+                                              extra-warnings)))))]
       [else
        (if valid?
            (printf "Valid ~a plan.~n" (if (eq? file-fmt 'spl) "SPL" "DFL"))
@@ -3076,7 +3097,9 @@
                                  "can never be derived (body unsatisfiable)"
                                  "not yet asserted (will be set by hence complete/claim/block)")
                  msg))
-           (printf "  WARNING: ~a~n" rephrased)))])
+           (printf "  WARNING: ~a~n" rephrased)))
+       (when missing-plan-meta?
+         (printf "  WARNING: Missing (meta plan ...) block~n"))])
 
     (unless valid?
       (exit 1))))
@@ -3645,10 +3668,23 @@
             (pad-string task width)))
       (pad-string task-or-pair width)))
 
+(define (display-plan-header file)
+  "Print plan title/status from (meta plan ...) if present"
+  (define meta-cache (build-ast-meta-cache file))
+  (define plan-meta (hash-ref meta-cache "plan" #f))
+  (when plan-meta
+    (define title (hash-ref plan-meta 'title #f))
+    (define status (hash-ref plan-meta 'status #f))
+    (when title
+      (if status
+          (printf "Plan: ~a [~a]~n" title status)
+          (printf "Plan: ~a~n" title)))))
+
 (define (cmd-board file)
   "Show kanban board view"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   (define col-width 14)
   (define separator "─")
@@ -3691,6 +3727,7 @@
   "Show dependency tree view of tasks"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   ;; Build status lookup
   (define status-map (make-hash))
@@ -3792,6 +3829,7 @@
   "Show DAG with Sugiyama-style layered layout and edge routing (ascii-dag style)"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   ;; Build status lookup
   (define status-map (make-hash))
@@ -4187,6 +4225,7 @@
   "Show kanban board view with verbose details"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   (define col-width 14)
 
@@ -4251,17 +4290,22 @@
                (hasheq 'task p)))
          in-progress))
 
+  (define meta-cache (build-ast-meta-cache file))
+  (define plan-meta (hash-ref meta-cache "plan" #f))
+
   (displayln (jsexpr->string
               (hasheq 'backlog backlog
                       'ready ready-json
                       'in_progress in-progress-json
                       'blocked blocked
-                      'done done))))
+                      'done done
+                      'plan (or plan-meta 'null)))))
 
 (define (cmd-board-agent file agent)
   "Show kanban board filtered by agent"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   ;; Filter to show only tasks relevant to this agent
   (define agent-ready (filter (λ (r) (and (pair? r) (equal? (cdr r) agent))) ready))
@@ -4780,6 +4824,12 @@
   (displayln "  whoami [--json]              Show Ed25519 public key")
   (displayln "  info <file> [--json]         Show plan metadata")
   (newline)
+  (displayln "Environment:")
+  (displayln "  HENCE_AGENT=<name>           Default agent for --agent flag")
+  (newline)
+  (displayln "Setup:")
+  (displayln "  init <file.spl>              Create a new plan from template")
+  (newline)
   (displayln "Integration:")
   (displayln "  skill init                   Install Claude Code skill to .claude/skills/hence/")
   (newline)
@@ -4871,6 +4921,8 @@
                    (displayln "  Show this agent's Ed25519 public key identifier.")]
     [("info")      (displayln "Usage: hence info <file> [--json]")
                    (displayln "  Show plan metadata from (meta plan ...) block.")]
+    [("init")      (displayln "Usage: hence init <file.spl>")
+                   (displayln "  Create a new plan file from template.")]
     [("skill")     (displayln "Usage: hence skill init")
                    (displayln "  Install Claude Code skill to .claude/skills/hence/SKILL.md")]
     [else          (printf "Unknown command: ~a~n" cmd)
@@ -4916,7 +4968,7 @@ variable     ::= ?name
 
 ## Quickstart: Minimal Working Plan
 
-Create `plan.spl`:
+Create a plan with `hence init plan.spl`, or write one manually:
 ```lisp
 (given agent-coder-available)
 (given task-setup)
@@ -4932,11 +4984,12 @@ Create `plan.spl`:
 
 Then run:
 ```bash
-hence board plan.spl          # See task board
-hence next plan.spl           # See next actions: assign-to-setup-coder
-hence claim plan.spl setup    # Start working on setup
-hence complete plan.spl setup # Mark done → api becomes ready
-hence next plan.spl           # Now shows: assign-to-api-coder
+export HENCE_AGENT=coder          # Set default agent (optional)
+hence board plan.spl              # See task board
+hence next plan.spl               # See next actions: assign-to-setup-coder
+hence claim plan.spl setup        # Start working on setup
+hence complete plan.spl setup     # Mark done → api becomes ready
+hence next plan.spl               # Now shows: assign-to-api-coder
 ```
 
 ## Comments
@@ -5620,6 +5673,34 @@ END
     [else   (displayln pub-id)]))
 
 ;; ============================================================================
+;; Init Command - Create new plan from template
+;; ============================================================================
+
+(define (cmd-init filename)
+  "Create a new plan file from template."
+  (when (file-exists? filename)
+    (printf "Error: ~a already exists.~n" filename)
+    (exit 1))
+  ;; Derive title from filename
+  (define basename (path->string (file-name-from-path (string->path filename))))
+  (define name-no-ext (regexp-replace #rx"\\.spl$" basename ""))
+  (define title (string-join
+                 (map string-titlecase (string-split name-no-ext "-"))
+                 " "))
+  ;; Format today's date
+  (define d (current-date))
+  (define today (format "~a-~a-~a"
+                        (date-year d)
+                        (~a (date-month d) #:min-width 2 #:pad-string "0" #:align 'right)
+                        (~a (date-day d) #:min-width 2 #:pad-string "0" #:align 'right)))
+  ;; Write template
+  (define content
+    (format "; =============================================================================\n; ~a\n; =============================================================================\n\n(meta plan\n  (title ~s)\n  (status \"draft\")\n  (created ~s))\n\n; --- AGENTS ---\n(given agent-available)\n\n; --- TASKS ---\n; (given task-example)\n; (given no-deps-example)\n\n; --- READINESS ---\n; (normally r-ready-example\n;   (and task-example no-deps-example)\n;   ready-example)\n\n; --- ASSIGNMENTS ---\n; (normally r-assign-example\n;   (and ready-example agent-available)\n;   assign-to-example-agent)\n"
+            title title today))
+  (display-to-file content filename)
+  (printf "Created plan: ~a~n" filename))
+
+;; ============================================================================
 ;; Skill Init Command - Install Claude Code skill
 ;; ============================================================================
 
@@ -5648,18 +5729,27 @@ curl -fsSL https://hence.run/install.sh | bash
 The core loop for an agent working with a hence plan:
 
 ```bash
+export HENCE_AGENT=me             # Set once, used by all commands
 hence whoami                      # 0. Know your cryptographic identity
 hence info plan.spl               # 1. Read plan metadata
 hence board plan.spl              # 2. See full task board
-hence next plan.spl --agent me    # 3. Find tasks assigned to me
-hence claim plan.spl mytask --agent me   # 4. Claim a task
+hence next plan.spl               # 3. Find tasks assigned to me (uses HENCE_AGENT)
+hence claim plan.spl mytask       # 4. Claim a task
 # ... do the work ...
-hence assert plan.spl '(given discovered-something)' --agent me  # 5. Record findings
-hence complete plan.spl mytask --agent me  # 6. Mark done
+hence assert plan.spl '(given discovered-something)'  # 5. Record findings
+hence complete plan.spl mytask    # 6. Mark done
 hence next plan.spl               # 7. Check what unlocked
 ```
 
+**Tip:** Set `HENCE_AGENT` to avoid passing `--agent` on every command. Explicit `--agent` always overrides.
+
 ## Command Reference
+
+### Setup
+
+| Command | Description |
+|---------|-------------|
+| `hence init <file.spl>` | Create a new plan from template |
 
 ### Core Commands
 
@@ -6321,21 +6411,29 @@ HELP
     [(list "status" file "--at" time) (cmd-status-temporal file time)]
     [(list "status" file "--at" time "--json") (cmd-status-temporal file time #:format 'json)]
     [(list "assign" file "--json") (cmd-assign-json file)]
-    [(list "next" file) (cmd-next file)]
+    [(list "next" file) (if hence-agent-default
+                            (cmd-next-agent file hence-agent-default)
+                            (cmd-next file))]
     [(list "status" file) (cmd-status file)]
-    [(list "assign" file) (cmd-assign file)]
+    [(list "assign" file) (if hence-agent-default
+                              (cmd-assign-agent file hence-agent-default)
+                              (cmd-assign file))]
     [(list "complete" file task "--agent" agent) (cmd-complete file task agent)]
+    [(list "complete" file task) #:when hence-agent-default (cmd-complete file task hence-agent-default)]
     [(list "claim" file task "--agent" agent) (cmd-claim file task agent)]
-    [(list "claim" file task) (cmd-claim file task "system")]
+    [(list "claim" file task) (cmd-claim file task (or hence-agent-default "system"))]
     [(list "unclaim" file task "--agent" agent) (cmd-unclaim file task agent)]
-    [(list "unclaim" file task) (cmd-unclaim file task "system")]
+    [(list "unclaim" file task) (cmd-unclaim file task (or hence-agent-default "system"))]
     [(list "block" file task reason "--agent" agent) (cmd-block file task reason agent)]
+    [(list "block" file task reason) #:when hence-agent-default (cmd-block file task reason hence-agent-default)]
     [(list "unblock" file task "--agent" agent) (cmd-unblock file task agent)]
+    [(list "unblock" file task) #:when hence-agent-default (cmd-unblock file task hence-agent-default)]
     [(list "assert" file spl "--agent" agent "--task" task) (cmd-assert file spl agent #:task task)]
     [(list "assert" file spl "--task" task "--agent" agent) (cmd-assert file spl agent #:task task)]
     [(list "assert" file spl "--agent" agent) (cmd-assert file spl agent)]
     [(list "assert" file spl "--agent" agent "--json") (cmd-assert-json file spl agent)]
     [(list "assert" file spl "--json" "--agent" agent) (cmd-assert-json file spl agent)]
+    [(list "assert" file spl) #:when hence-agent-default (cmd-assert file spl hence-agent-default)]
     [(list "explain" file literal "--json") (cmd-explain file literal #:format 'json)]
     [(list "explain" file literal) (cmd-explain file literal)]
     [(list "why-not" file literal "--json") (cmd-why-not file literal #:format 'json)]
@@ -6419,6 +6517,7 @@ HELP
     [(list "info" file "--json") (cmd-info file #:format 'json)]
     [(list "info" file) (cmd-info file)]
     ;; Skill commands
+    [(list "init" file) (cmd-init file)]
     [(list "skill" "init") (cmd-skill-init)]
     ;; Process mining commands
     [(list "extract-log" file "--format" fmt) (cmd-extract-log (list file) #:format fmt)]

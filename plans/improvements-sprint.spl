@@ -1,0 +1,118 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; HENCE IMPROVEMENTS SPRINT
+; =============================================================================
+; UX improvements and new features identified from agent workflow analysis
+; and hence-run integration review.
+;
+; Previously reported bugs (timestamps, agent filter, task extraction)
+; were verified as already fixed in current code.
+; =============================================================================
+
+(meta plan
+  (id "IMPL-015")
+  (title "Hence Improvements Sprint")
+  (version "1.1.0")
+  (status "active")
+  (created "2026-02-14")
+  (updated "2026-02-14")
+  (author "agent:architect")
+  (description "UX improvements, new features, and hence-run enhancements"))
+
+; --- AGENTS ---
+(given agent-cli-available)
+
+; =============================================================================
+; TASK 1: Board header shows plan metadata
+; =============================================================================
+(given task-board-header)
+(given no-deps-board-header)
+(meta task-board-header
+  (description "hence board should show plan title/status from (meta plan ...) at the top")
+  (acceptance "hence board plan.spl prints plan title and status before the task board"))
+
+; =============================================================================
+; TASK 2: HENCE_AGENT env var
+; =============================================================================
+(given task-agent-env-var)
+(given no-deps-agent-env-var)
+(meta task-agent-env-var
+  (description "Support HENCE_AGENT env var as default for --agent flag across all commands")
+  (acceptance "Commands use HENCE_AGENT when --agent not provided"))
+
+; =============================================================================
+; TASK 3: Validate warns on missing plan metadata
+; =============================================================================
+(given task-validate-plan-meta)
+(given no-deps-validate-plan-meta)
+(meta task-validate-plan-meta
+  (description "hence validate --strict should warn when (meta plan ...) is missing")
+  (acceptance "Validation warning appears for plans without (meta plan ...)"))
+
+; =============================================================================
+; TASK 4: Plan templates via hence init
+; =============================================================================
+(given task-plan-init)
+(given no-deps-plan-init)
+(meta task-plan-init
+  (description "hence init scaffolds a plan with (meta plan ...), agent declarations, and task skeleton")
+  (acceptance "hence init myplan.spl creates a valid plan file with standard structure"))
+
+; =============================================================================
+; TASK 5: Update skill content and llm reference for new commands
+; =============================================================================
+(given task-update-docs)
+(meta task-update-docs
+  (description "Update hence llm and skill content to document HENCE_AGENT env var and hence init")
+  (acceptance "hence llm spl mentions HENCE_AGENT and hence init"))
+
+; =============================================================================
+; READINESS RULES
+; =============================================================================
+
+(normally r-ready-board-header
+  (and task-board-header no-deps-board-header)
+  ready-board-header)
+
+(normally r-ready-agent-env-var
+  (and task-agent-env-var no-deps-agent-env-var)
+  ready-agent-env-var)
+
+(normally r-ready-validate-plan-meta
+  (and task-validate-plan-meta no-deps-validate-plan-meta)
+  ready-validate-plan-meta)
+
+(normally r-ready-plan-init
+  (and task-plan-init no-deps-plan-init)
+  ready-plan-init)
+
+; Docs depend on agent-env-var and plan-init being done
+(normally r-ready-update-docs
+  (and task-update-docs completed-agent-env-var completed-plan-init)
+  ready-update-docs)
+
+; =============================================================================
+; ASSIGNMENTS
+; =============================================================================
+
+(normally r-assign-board-header
+  (and ready-board-header agent-cli-available)
+  assign-to-board-header-cli)
+
+(normally r-assign-agent-env-var
+  (and ready-agent-env-var agent-cli-available)
+  assign-to-agent-env-var-cli)
+
+(normally r-assign-validate-plan-meta
+  (and ready-validate-plan-meta agent-cli-available)
+  assign-to-validate-plan-meta-cli)
+
+(normally r-assign-plan-init
+  (and ready-plan-init agent-cli-available)
+  assign-to-plan-init-cli)
+
+(normally r-assign-update-docs
+  (and ready-update-docs agent-cli-available)
+  assign-to-update-docs-cli)

@@ -22,18 +22,27 @@ curl -fsSL https://hence.run/install.sh | bash
 The core loop for an agent working with a hence plan:
 
 ```bash
+export HENCE_AGENT=me             # Set once, used by all commands
 hence whoami                      # 0. Know your cryptographic identity
 hence info plan.spl               # 1. Read plan metadata
 hence board plan.spl              # 2. See full task board
-hence next plan.spl --agent me    # 3. Find tasks assigned to me
-hence claim plan.spl mytask --agent me   # 4. Claim a task
+hence next plan.spl               # 3. Find tasks assigned to me (uses HENCE_AGENT)
+hence claim plan.spl mytask       # 4. Claim a task
 # ... do the work ...
-hence assert plan.spl '(given discovered-something)' --agent me  # 5. Record findings
-hence complete plan.spl mytask --agent me  # 6. Mark done
+hence assert plan.spl '(given discovered-something)'  # 5. Record findings
+hence complete plan.spl mytask    # 6. Mark done
 hence next plan.spl               # 7. Check what unlocked
 ```
 
+**Tip:** Set `HENCE_AGENT` to avoid passing `--agent` on every command. Explicit `--agent` always overrides.
+
 ## Command Reference
+
+### Setup
+
+| Command | Description |
+|---------|-------------|
+| `hence init <file.spl>` | Create a new plan from template |
 
 ### Core Commands
 
