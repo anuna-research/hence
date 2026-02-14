@@ -4778,6 +4778,7 @@
   (newline)
   (displayln "Identity:")
   (displayln "  whoami [--json]              Show Ed25519 public key")
+  (displayln "  info <file> [--json]         Show plan metadata")
   (newline)
   (displayln "Integration:")
   (displayln "  skill init                   Install Claude Code skill to .claude/skills/hence/")
@@ -4868,6 +4869,8 @@
                    (displayln "  Output format reference for LLMs. Default: spl")]
     [("whoami")    (displayln "Usage: hence whoami [--json]")
                    (displayln "  Show this agent's Ed25519 public key identifier.")]
+    [("info")      (displayln "Usage: hence info <file> [--json]")
+                   (displayln "  Show plan metadata from (meta plan ...) block.")]
     [("skill")     (displayln "Usage: hence skill init")
                    (displayln "  Install Claude Code skill to .claude/skills/hence/SKILL.md")]
     [else          (printf "Unknown command: ~a~n" cmd)
@@ -5083,6 +5086,40 @@ Example in rules:
   (confidence 0.85))
 ```
 
+## Plan Metadata
+
+Plans SHOULD include a `(meta plan ...)` block at the top with standardized properties.
+This is queryable via `hence info <file>`.
+
+```lisp
+(meta plan
+  (id "IMPL-014")
+  (title "User Authentication Implementation")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-14")
+  (updated "2026-02-14")
+  (author "agent:architect")
+  (spec "SPEC-014")
+  (description "Implementation plan for user auth"))
+```
+
+Standard properties:
+
+| Property | Purpose | Example |
+|----------|---------|---------|
+| `id` | Document identifier | `"IMPL-014"` |
+| `title` | Human-readable title | `"Auth Implementation"` |
+| `version` | Plan version | `"1.0.0"` |
+| `status` | Lifecycle state: draft, active, completed, archived | `"active"` |
+| `created` | Creation date (ISO 8601) | `"2026-02-14"` |
+| `updated` | Last modified date | `"2026-02-14"` |
+| `author` | Creator identity | `"agent:architect"` |
+| `spec` | Traces to upstream specification | `"SPEC-014"` |
+| `description` | Summary of the plan's purpose | `"..."` |
+
+Additional properties are allowed and will be shown by `hence info`.
+
 ## Import/Provide
 
 ```lisp
@@ -5124,6 +5161,11 @@ Metadata attributes:
 ## Plan Pattern Example
 
 ```lisp
+;; 0. Plan metadata
+(meta plan
+  (title "Auth Sprint")
+  (status "active"))
+
 ;; 1. Agent availability
 (given agent-coder-available)
 (given agent-security-available)
@@ -5530,6 +5572,42 @@ END
 ))
 
 ;; ============================================================================
+;; Info Command - Show plan metadata
+;; ============================================================================
+
+(define (cmd-info file #:format [fmt 'human])
+  "Show plan-level metadata from (meta plan ...) block."
+  (define meta-cache (build-ast-meta-cache file))
+  (define plan-meta (hash-ref meta-cache "plan" #f))
+  (cond
+    [(not plan-meta)
+     (case fmt
+       [(json) (displayln (jsexpr->string (hasheq 'plan #f)))]
+       [else   (displayln "No plan metadata found.")
+               (displayln "Add (meta plan (title \"...\") ...) to the plan file.")])]
+    [else
+     (case fmt
+       [(json) (displayln (jsexpr->string (hasheq 'plan plan-meta)))]
+       [else
+        (define (show key label)
+          (define v (hash-ref plan-meta key #f))
+          (when v (printf "  ~a: ~a~n" label v)))
+        (displayln "Plan:")
+        (show 'title "Title")
+        (show 'id "ID")
+        (show 'version "Version")
+        (show 'status "Status")
+        (show 'created "Created")
+        (show 'updated "Updated")
+        (show 'author "Author")
+        (show 'spec "Spec")
+        (show 'description "Description")
+        ;; Show any extra keys not in the standard set
+        (for ([(k v) (in-hash plan-meta)])
+          (unless (member k '(title id version status created updated author spec description))
+            (printf "  ~a: ~a~n" k v)))])]))
+
+;; ============================================================================
 ;; Whoami Command - Show cryptographic identity
 ;; ============================================================================
 
@@ -5766,6 +5844,40 @@ inf                                    ; positive infinity
   (confidence 0.85))
 ```
 
+### Plan Metadata
+
+Plans SHOULD include a `(meta plan ...)` block at the top with standardized properties.
+This is queryable via `hence info <file>`.
+
+```lisp
+(meta plan
+  (id "IMPL-014")
+  (title "User Authentication Implementation")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-14")
+  (updated "2026-02-14")
+  (author "agent:architect")
+  (spec "SPEC-014")
+  (description "Implementation plan for user auth"))
+```
+
+Standard properties:
+
+| Property | Purpose | Example |
+|----------|---------|---------|
+| `id` | Document identifier | `"IMPL-014"` |
+| `title` | Human-readable title | `"Auth Implementation"` |
+| `version` | Plan version | `"1.0.0"` |
+| `status` | Lifecycle state: draft, active, completed, archived | `"active"` |
+| `created` | Creation date (ISO 8601) | `"2026-02-14"` |
+| `updated` | Last modified date | `"2026-02-14"` |
+| `author` | Creator identity | `"agent:architect"` |
+| `spec` | Traces to upstream specification | `"SPEC-014"` |
+| `description` | Summary of the plan's purpose | `"..."` |
+
+Additional properties are allowed and will be shown by `hence info`.
+
 ### Import/Provide
 
 ```lisp
@@ -5807,6 +5919,11 @@ Metadata attributes:
 ## Plan Pattern Example
 
 ```lisp
+;; 0. Plan metadata
+(meta plan
+  (title "Auth Sprint")
+  (status "active"))
+
 ;; 1. Agent availability
 (given agent-coder-available)
 (given agent-security-available)
@@ -6290,6 +6407,8 @@ HELP
     ;; Identity commands
     [(list "whoami") (cmd-whoami)]
     [(list "whoami" "--json") (cmd-whoami #:format 'json)]
+    [(list "info" file "--json") (cmd-info file #:format 'json)]
+    [(list "info" file) (cmd-info file)]
     ;; Skill commands
     [(list "skill" "init") (cmd-skill-init)]
     ;; Process mining commands
