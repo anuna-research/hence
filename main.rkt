@@ -4776,6 +4776,9 @@
   (displayln "  llm spl                      Spindle Lisp format reference")
   (displayln "  llm dfl                      DFL format reference")
   (newline)
+  (displayln "Identity:")
+  (displayln "  whoami [--json]              Show Ed25519 public key")
+  (newline)
   (displayln "Integration:")
   (displayln "  skill init                   Install Claude Code skill to .claude/skills/hence/")
   (newline)
@@ -4863,6 +4866,8 @@
                    (displayln "  Start interactive REPL, optionally loading a file.")]
     [("llm")       (displayln "Usage: hence llm [spl|dfl]")
                    (displayln "  Output format reference for LLMs. Default: spl")]
+    [("whoami")    (displayln "Usage: hence whoami [--json]")
+                   (displayln "  Show this agent's Ed25519 public key identifier.")]
     [("skill")     (displayln "Usage: hence skill init")
                    (displayln "  Install Claude Code skill to .claude/skills/hence/SKILL.md")]
     [else          (printf "Unknown command: ~a~n" cmd)
@@ -5523,6 +5528,18 @@ The format is auto-detected from the file extension.
 - `-d lit` - defeasibly not provable
 END
 ))
+
+;; ============================================================================
+;; Whoami Command - Show cryptographic identity
+;; ============================================================================
+
+(define (cmd-whoami #:format [fmt 'text])
+  "Show this agent's Ed25519 public key identifier."
+  (define priv-key (load-or-create-identity!))
+  (define pub-id (get-public-key-id priv-key))
+  (case fmt
+    [(json) (displayln (jsexpr->string (hasheq 'publicKey pub-id)))]
+    [else   (displayln pub-id)]))
 
 ;; ============================================================================
 ;; Skill Init Command - Install Claude Code skill
@@ -6270,6 +6287,9 @@ HELP
     [(list "llm") (cmd-llm)]
     [(list "llm" "dfl") (cmd-llm "dfl")]
     [(list "llm" "spl") (cmd-llm "spl")]
+    ;; Identity commands
+    [(list "whoami") (cmd-whoami)]
+    [(list "whoami" "--json") (cmd-whoami #:format 'json)]
     ;; Skill commands
     [(list "skill" "init") (cmd-skill-init)]
     ;; Process mining commands
