@@ -91,6 +91,14 @@
          cmd-board-json
          cmd-board-agent
          cmd-board-agent-json
+         ;; Identity and setup commands
+         cmd-whoami
+         cmd-info
+         cmd-init
+         cmd-board-tree
+         display-plan-header
+         build-ast-meta-cache
+         hence-agent-default
          ;; Process mining commands (REQ-001)
          cmd-extract-log
          cmd-learn
