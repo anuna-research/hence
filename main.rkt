@@ -3032,28 +3032,39 @@
                             (map (λ (e) e)
                                  undefined-literal-errors))))))
 
+    ;; Check for missing (meta plan ...) in strict mode
+    (define missing-plan-meta?
+      (and strict? (eq? file-fmt 'spl)
+           (not (hash-ref (build-ast-meta-cache file) "plan" #f))))
+
     (define valid? (null? errors))
 
     (case fmt
       [(json)
+       (define extra-warnings
+         (if missing-plan-meta?
+             (list (hasheq 'type "missing-meta" 'message "Missing (meta plan ...) block"))
+             '()))
        (displayln (jsexpr->string
                    (hasheq 'valid valid?
                            'file file
                            'format (symbol->string file-fmt)
                            'strict strict?
                            'errors (length errors)
-                           'warnings (length warnings)
+                           'warnings (+ (length warnings) (length extra-warnings))
                            'details
                            (hasheq 'errors (for/list ([e errors])
                                              (hasheq 'type (symbol->string (qvalidate:validation-error-type e))
                                                      'message (qvalidate:validation-error-message e)))
-                                   'warnings (for/list ([w warnings])
-                                               (if (qvalidate:validation-warning? w)
-                                                   (hasheq 'type (symbol->string (qvalidate:validation-warning-type w))
-                                                           'message (qvalidate:validation-warning-message w))
-                                                   ;; Demoted error
-                                                   (hasheq 'type (symbol->string (qvalidate:validation-error-type w))
-                                                           'message (qvalidate:validation-error-message w))))))))]
+                                   'warnings (append
+                                              (for/list ([w warnings])
+                                                (if (qvalidate:validation-warning? w)
+                                                    (hasheq 'type (symbol->string (qvalidate:validation-warning-type w))
+                                                            'message (qvalidate:validation-warning-message w))
+                                                    ;; Demoted error
+                                                    (hasheq 'type (symbol->string (qvalidate:validation-error-type w))
+                                                            'message (qvalidate:validation-error-message w))))
+                                              extra-warnings)))))]
       [else
        (if valid?
            (printf "Valid ~a plan.~n" (if (eq? file-fmt 'spl) "SPL" "DFL"))
@@ -3078,7 +3089,9 @@
                                  "can never be derived (body unsatisfiable)"
                                  "not yet asserted (will be set by hence complete/claim/block)")
                  msg))
-           (printf "  WARNING: ~a~n" rephrased)))])
+           (printf "  WARNING: ~a~n" rephrased)))
+       (when missing-plan-meta?
+         (printf "  WARNING: Missing (meta plan ...) block~n"))])
 
     (unless valid?
       (exit 1))))
