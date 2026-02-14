@@ -23,8 +23,9 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
         .map_err(|e| CliError::new(format!("Failed to initialize readline: {e}")))?;
 
     // Load history if available
-    let history_path = dirs::config_dir()
-        .map(|d| d.join("hence").join("repl_history"));
+    let history_path = crate::identity::config_dir()
+        .ok()
+        .map(|d| d.join("repl_history"));
     if let Some(ref hp) = history_path {
         let _ = rl.load_history(hp);
     }

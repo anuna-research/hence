@@ -110,7 +110,7 @@ fn canonicalize_json(val: &serde_json::Value) -> String {
             let items: Vec<String> = arr.iter().map(|v| canonicalize_json(v)).collect();
             format!("[{}]", items.join(","))
         }
-        serde_json::Value::String(s) => format!("\"{}\"", s),
+        serde_json::Value::String(_) => serde_json::to_string(val).unwrap(),
         serde_json::Value::Number(n) => n.to_string(),
         serde_json::Value::Bool(b) => b.to_string(),
         serde_json::Value::Null => "null".to_string(),
@@ -139,13 +139,9 @@ fn sign_payload(
 
 /// Create a new plan on hence.run.
 /// Returns the full response with plan_id, capabilities, and URLs.
-pub fn create_plan(forms: &[String]) -> Result<serde_json::Value, CliError> {
-    let body = if forms.is_empty() {
-        serde_json::json!({})
-    } else {
-        serde_json::json!({ "forms": forms })
-    };
-    api_post("/create", &body)
+/// Always sends an empty body — forms are appended separately via append_forms.
+pub fn create_plan() -> Result<serde_json::Value, CliError> {
+    api_post("/create", &serde_json::json!({}))
 }
 
 /// Fetch log entries from a remote plan.
@@ -192,9 +188,7 @@ pub fn archive_plan(token: &str) -> Result<serde_json::Value, CliError> {
 
 /// Path to plans.json: ~/.config/hence/plans.json
 fn plans_path() -> Result<PathBuf, CliError> {
-    let config_dir = dirs::config_dir()
-        .ok_or_else(|| CliError::new("Could not determine config directory"))?;
-    Ok(config_dir.join("hence").join(PLANS_FILE))
+    Ok(crate::identity::config_dir()?.join(PLANS_FILE))
 }
 
 /// Load stored plan capabilities from plans.json.

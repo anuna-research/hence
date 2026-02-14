@@ -3,7 +3,9 @@
 //! Ed25519 identity management.
 //!
 //! Keys are stored at `~/.config/hence/identity.json`.
-//! Format: `{ "private_key": "<base64>", "public_key": "<base64>" }`
+//! Compatible with both Racket and Rust hence formats:
+//! - Racket: `{ "privateKey": "<base64url PKCS#8 DER>", "publicKey": "<base64url raw>" }`
+//! - Rust:   `{ "private_key": "<base64 raw>", "public_key": "<base64 raw>" }`
 
 use std::path::PathBuf;
 
@@ -13,13 +15,24 @@ use ed25519_dalek::{SigningKey, VerifyingKey};
 use crate::error::CliError;
 
 const IDENTITY_FILE: &str = "identity.json";
-const CONFIG_DIR: &str = "hence";
+
+/// PKCS#8 DER header for Ed25519 private keys (16 bytes).
+const PKCS8_PREFIX: [u8; 16] = [
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
+    0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+];
+
+/// Get the hence config directory: ~/.config/hence/
+/// Uses ~/.config/ on all platforms for compatibility with Racket hence.
+pub fn config_dir() -> Result<PathBuf, CliError> {
+    let home = dirs::home_dir()
+        .ok_or_else(|| CliError::new("Could not determine home directory"))?;
+    Ok(home.join(".config").join("hence"))
+}
 
 /// Get the identity file path: ~/.config/hence/identity.json
 fn identity_path() -> Result<PathBuf, CliError> {
-    let config_dir = dirs::config_dir()
-        .ok_or_else(|| CliError::new("Could not determine config directory"))?;
-    Ok(config_dir.join(CONFIG_DIR).join(IDENTITY_FILE))
+    Ok(config_dir()?.join(IDENTITY_FILE))
 }
 
 /// Load or create an Ed25519 signing key.
@@ -34,6 +47,8 @@ pub fn load_or_create_identity() -> Result<SigningKey, CliError> {
 }
 
 /// Load an existing identity from disk.
+/// Supports both Racket format (privateKey/publicKey, base64url, PKCS#8 DER)
+/// and Rust format (private_key/public_key, standard base64, raw bytes).
 fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| CliError::new(format!("Failed to read identity: {e}")))?;
@@ -41,12 +56,40 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     let json: serde_json::Value = serde_json::from_str(&content)
         .map_err(|e| CliError::new(format!("Invalid identity file: {e}")))?;
 
+    let b64url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let b64std = base64::engine::general_purpose::STANDARD;
+
+    // Try Racket format first (privateKey, base64url PKCS#8 DER)
+    if let Some(priv_b64) = json["privateKey"].as_str() {
+        let der_bytes = b64url.decode(priv_b64)
+            .or_else(|_| b64std.decode(priv_b64))
+            .map_err(|e| CliError::new(format!("Invalid private key encoding: {e}")))?;
+
+        // Extract raw 32 bytes from PKCS#8 DER (skip 16-byte header)
+        if der_bytes.len() == 48 {
+            let key_bytes: [u8; 32] = der_bytes[16..48]
+                .try_into()
+                .map_err(|_| CliError::new("Failed to extract key from PKCS#8 DER"))?;
+            return Ok(SigningKey::from_bytes(&key_bytes));
+        } else if der_bytes.len() == 32 {
+            let key_bytes: [u8; 32] = der_bytes
+                .try_into()
+                .map_err(|_| CliError::new("Private key must be 32 bytes"))?;
+            return Ok(SigningKey::from_bytes(&key_bytes));
+        } else {
+            return Err(CliError::new(format!(
+                "Unexpected private key length: {} bytes", der_bytes.len()
+            )));
+        }
+    }
+
+    // Fall back to Rust format (private_key, standard base64, raw bytes)
     let private_b64 = json["private_key"]
         .as_str()
-        .ok_or_else(|| CliError::new("Identity file missing private_key"))?;
+        .ok_or_else(|| CliError::new("Identity file missing privateKey or private_key"))?;
 
-    let private_bytes = base64::engine::general_purpose::STANDARD
-        .decode(private_b64)
+    let private_bytes = b64std.decode(private_b64)
+        .or_else(|_| b64url.decode(private_b64))
         .map_err(|e| CliError::new(format!("Invalid private key encoding: {e}")))?;
 
     let key_bytes: [u8; 32] = private_bytes
@@ -57,23 +100,27 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
 }
 
 /// Create a new identity and save to disk.
+/// Uses Racket-compatible format for interoperability.
 fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
-    // Ensure config directory exists
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| CliError::new(format!("Failed to create config dir: {e}")))?;
     }
 
-    // Generate new keypair
     let mut rng = rand::rngs::OsRng;
     let signing_key = SigningKey::generate(&mut rng);
     let verifying_key = signing_key.verifying_key();
 
-    // Save to disk
-    let b64 = base64::engine::general_purpose::STANDARD;
+    let b64url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+    // Wrap raw key in PKCS#8 DER format for Racket compatibility
+    let mut der = Vec::with_capacity(48);
+    der.extend_from_slice(&PKCS8_PREFIX);
+    der.extend_from_slice(&signing_key.to_bytes());
+
     let json = serde_json::json!({
-        "private_key": b64.encode(signing_key.to_bytes()),
-        "public_key": b64.encode(verifying_key.to_bytes()),
+        "privateKey": b64url.encode(&der),
+        "publicKey": b64url.encode(verifying_key.to_bytes()),
     });
 
     std::fs::write(path, serde_json::to_string_pretty(&json)?)
@@ -83,8 +130,8 @@ fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     Ok(signing_key)
 }
 
-/// Get the public key identifier string (base64-encoded public key).
+/// Get the public key identifier string (base64url-encoded public key).
 pub fn public_key_id(key: &SigningKey) -> String {
     let verifying_key: VerifyingKey = key.verifying_key();
-    base64::engine::general_purpose::STANDARD.encode(verifying_key.to_bytes())
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(verifying_key.to_bytes())
 }
