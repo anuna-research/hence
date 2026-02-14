@@ -1,0 +1,615 @@
+; hence-rust port plan
+; Coordinating the port of hence CLI from Racket to Rust
+; using spindle-rust as the reasoning engine
+
+(meta plan
+  (id "PORT-001")
+  (title "Port hence CLI from Racket to Rust")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-14")
+  (author "agent:architect")
+  (description "Port the hence CLI (~5900 lines of Racket) to Rust, leveraging spindle-rust as the defeasible logic engine. Result is a new crate in hence-rust repo."))
+
+;; ============================================================
+;; Agents
+;; ============================================================
+
+(given agent-architect-available)
+(given agent-coder-available)
+(given agent-tester-available)
+
+;; ============================================================
+;; Phase 1: Project Scaffolding
+;; ============================================================
+
+(given task-scaffold)
+(given no-deps-scaffold)
+(meta r-ready-scaffold (description "Cargo workspace, crate structure, gitignore, CI skeleton"))
+
+(normally r-ready-scaffold
+  (and task-scaffold no-deps-scaffold)
+  ready-scaffold)
+
+(normally r-assign-scaffold
+  (and ready-scaffold agent-coder-available)
+  assign-to-scaffold-coder)
+
+;; ============================================================
+;; Phase 2: Core Types & Plan Loading
+;; ============================================================
+
+(given task-core-types)
+(given dep-core-types-scaffold)
+(meta r-ready-core-types (description "Task, Agent, Assignment, Conclusion wrapper types; naming convention extraction (task-, ready-, completed-, assign-to-, etc.)"))
+
+(normally r-ready-core-types
+  (and task-core-types completed-scaffold)
+  ready-core-types)
+
+(normally r-assign-core-types
+  (and ready-core-types agent-coder-available)
+  assign-to-core-types-coder)
+
+
+(given task-plan-loader)
+(given dep-plan-loader-scaffold)
+(meta r-ready-plan-loader (description "Load SPL files via spindle-parser, run spindle-core reason(), return conclusions. Handle HENCE_AGENT env var. Support both local files and stdin."))
+
+(normally r-ready-plan-loader
+  (and task-plan-loader completed-scaffold)
+  ready-plan-loader)
+
+(normally r-assign-plan-loader
+  (and ready-plan-loader agent-coder-available)
+  assign-to-plan-loader-coder)
+
+;; ============================================================
+;; Phase 3: Display Commands (status, board, next, assign)
+;; ============================================================
+
+(given task-cmd-status)
+(given dep-cmd-status-plan-loader)
+(meta r-ready-cmd-status (description "hence status: show all conclusions. Flags: --json, --trust, --at TIME, --trust --policy FILE"))
+
+(normally r-ready-cmd-status
+  (and task-cmd-status completed-plan-loader completed-core-types)
+  ready-cmd-status)
+
+(normally r-assign-cmd-status
+  (and ready-cmd-status agent-coder-available)
+  assign-to-cmd-status-coder)
+
+
+(given task-cmd-next)
+(given dep-cmd-next-core-types)
+(meta r-ready-cmd-next (description "hence next: extract assignments filtered by agent, show ready tasks. Flags: --json, --agent NAME"))
+
+(normally r-ready-cmd-next
+  (and task-cmd-next completed-plan-loader completed-core-types)
+  ready-cmd-next)
+
+(normally r-assign-cmd-next
+  (and ready-cmd-next agent-coder-available)
+  assign-to-cmd-next-coder)
+
+
+(given task-cmd-board)
+(given dep-cmd-board-core-types)
+(meta r-ready-cmd-board (description "hence board: kanban view of tasks grouped by state (backlog/ready/in-progress/blocked/done). Flags: --tree, --dag, -v, --json, --agent NAME"))
+
+(normally r-ready-cmd-board
+  (and task-cmd-board completed-plan-loader completed-core-types)
+  ready-cmd-board)
+
+(normally r-assign-cmd-board
+  (and ready-cmd-board agent-coder-available)
+  assign-to-cmd-board-coder)
+
+
+(given task-cmd-assign)
+(given dep-cmd-assign-core-types)
+(meta r-ready-cmd-assign (description "hence assign: show agent-to-task assignments with superiority filtering. Flags: --json, --agent NAME"))
+
+(normally r-ready-cmd-assign
+  (and task-cmd-assign completed-plan-loader completed-core-types)
+  ready-cmd-assign)
+
+(normally r-assign-cmd-assign
+  (and ready-cmd-assign agent-coder-available)
+  assign-to-cmd-assign-coder)
+
+;; ============================================================
+;; Phase 4: Task Lifecycle Commands
+;; ============================================================
+
+(given task-cmd-complete)
+(given dep-cmd-complete-core-types)
+(meta r-ready-cmd-complete (description "hence complete <file> <task>: append (given completed-TASK) fact to plan file with claims block"))
+
+(normally r-ready-cmd-complete
+  (and task-cmd-complete completed-plan-loader completed-core-types)
+  ready-cmd-complete)
+
+(normally r-assign-cmd-complete
+  (and ready-cmd-complete agent-coder-available)
+  assign-to-cmd-complete-coder)
+
+
+(given task-cmd-claim)
+(given dep-cmd-claim-core-types)
+(meta r-ready-cmd-claim (description "hence claim/unclaim: mark task in-progress using chain cancellation pattern with versioned facts and superiority"))
+
+(normally r-ready-cmd-claim
+  (and task-cmd-claim completed-plan-loader completed-core-types)
+  ready-cmd-claim)
+
+(normally r-assign-cmd-claim
+  (and ready-cmd-claim agent-coder-available)
+  assign-to-cmd-claim-coder)
+
+
+(given task-cmd-block)
+(given dep-cmd-block-core-types)
+(meta r-ready-cmd-block (description "hence block/unblock: block task with reason using versioned chain cancellation"))
+
+(normally r-ready-cmd-block
+  (and task-cmd-block completed-plan-loader completed-core-types)
+  ready-cmd-block)
+
+(normally r-assign-cmd-block
+  (and ready-cmd-block agent-coder-available)
+  assign-to-cmd-block-coder)
+
+
+(given task-cmd-assert)
+(given dep-cmd-assert-plan-loader)
+(meta r-ready-cmd-assert (description "hence assert <file> <spl> --agent NAME: parse inline SPL, wrap in claims block, append to file. Optional --task flag."))
+
+(normally r-ready-cmd-assert
+  (and task-cmd-assert completed-plan-loader completed-core-types)
+  ready-cmd-assert)
+
+(normally r-assign-cmd-assert
+  (and ready-cmd-assert agent-coder-available)
+  assign-to-cmd-assert-coder)
+
+;; ============================================================
+;; Phase 5: Explanation Commands
+;; ============================================================
+
+(given task-cmd-explain)
+(given dep-cmd-explain-plan-loader)
+(meta r-ready-cmd-explain (description "hence explain <file> <literal>: proof tree via spindle-core explain(). Flags: --json"))
+
+(normally r-ready-cmd-explain
+  (and task-cmd-explain completed-plan-loader)
+  ready-cmd-explain)
+
+(normally r-assign-cmd-explain
+  (and ready-cmd-explain agent-coder-available)
+  assign-to-cmd-explain-coder)
+
+
+(given task-cmd-why-not)
+(given dep-cmd-why-not-plan-loader)
+(meta r-ready-cmd-why-not (description "hence why-not <file> <literal>: failure explanation via spindle-core why_not(). Flags: --json"))
+
+(normally r-ready-cmd-why-not
+  (and task-cmd-why-not completed-plan-loader)
+  ready-cmd-why-not)
+
+(normally r-assign-cmd-why-not
+  (and ready-cmd-why-not agent-coder-available)
+  assign-to-cmd-why-not-coder)
+
+
+(given task-cmd-require)
+(given dep-cmd-require-plan-loader)
+(meta r-ready-cmd-require (description "hence require <file> <literal>: abduction via spindle-core abduce(). Flags: -v, --assume FACTS, --format json"))
+
+(normally r-ready-cmd-require
+  (and task-cmd-require completed-plan-loader)
+  ready-cmd-require)
+
+(normally r-assign-cmd-require
+  (and ready-cmd-require agent-coder-available)
+  assign-to-cmd-require-coder)
+
+
+(given task-cmd-what-if)
+(given dep-cmd-what-if-plan-loader)
+(meta r-ready-cmd-what-if (description "hence what-if <file> <facts...>: hypothetical reasoning via spindle-core what_if(). Flags: --json"))
+
+(normally r-ready-cmd-what-if
+  (and task-cmd-what-if completed-plan-loader)
+  ready-cmd-what-if)
+
+(normally r-assign-cmd-what-if
+  (and ready-cmd-what-if agent-coder-available)
+  assign-to-cmd-what-if-coder)
+
+
+(given task-cmd-describe)
+(given dep-cmd-describe-plan-loader)
+(meta r-ready-cmd-describe (description "hence describe <file> <labels...>: show rule/fact definitions and metadata. Flags: --json"))
+
+(normally r-ready-cmd-describe
+  (and task-cmd-describe completed-plan-loader)
+  ready-cmd-describe)
+
+(normally r-assign-cmd-describe
+  (and ready-cmd-describe agent-coder-available)
+  assign-to-cmd-describe-coder)
+
+;; ============================================================
+;; Phase 6: Identity & Crypto
+;; ============================================================
+
+(given task-identity)
+(given dep-identity-scaffold)
+(meta r-ready-identity (description "Ed25519 key management via ed25519-dalek. Generate/load keypair from ~/.config/hence/identity.json. hence whoami command."))
+
+(normally r-ready-identity
+  (and task-identity completed-scaffold)
+  ready-identity)
+
+(normally r-assign-identity
+  (and ready-identity agent-coder-available)
+  assign-to-identity-coder)
+
+;; ============================================================
+;; Phase 7: Remote Plan Support (hence.run)
+;; ============================================================
+
+(given task-remote-client)
+(given dep-remote-client-identity)
+(meta r-ready-remote-client (description "HTTP client for hence.run API using reqwest. GET/POST with Ed25519 signing, canonical JSON. Capability token storage in ~/.config/hence/plans.json."))
+
+(normally r-ready-remote-client
+  (and task-remote-client completed-identity completed-scaffold)
+  ready-remote-client)
+
+(normally r-assign-remote-client
+  (and ready-remote-client agent-coder-available)
+  assign-to-remote-client-coder)
+
+
+(given task-cmd-remote)
+(given dep-cmd-remote-client)
+(meta r-ready-cmd-remote (description "hence new, cp, ls, rm commands for remote plan management. Also: transparent remote URL support in existing commands (next, board, complete, etc.)"))
+
+(normally r-ready-cmd-remote
+  (and task-cmd-remote completed-remote-client completed-plan-loader)
+  ready-cmd-remote)
+
+(normally r-assign-cmd-remote
+  (and ready-cmd-remote agent-coder-available)
+  assign-to-cmd-remote-coder)
+
+;; ============================================================
+;; Phase 8: Utility Commands
+;; ============================================================
+
+(given task-cmd-validate)
+(given dep-cmd-validate-plan-loader)
+(meta r-ready-cmd-validate (description "hence validate: syntax/semantic checks via spindle-core validate. Flags: --strict, --json"))
+
+(normally r-ready-cmd-validate
+  (and task-cmd-validate completed-plan-loader)
+  ready-cmd-validate)
+
+(normally r-assign-cmd-validate
+  (and ready-cmd-validate agent-coder-available)
+  assign-to-cmd-validate-coder)
+
+
+(given task-cmd-info)
+(given dep-cmd-info-plan-loader)
+(meta r-ready-cmd-info (description "hence info <file>: extract and display (meta plan ...) metadata. Flags: --json"))
+
+(normally r-ready-cmd-info
+  (and task-cmd-info completed-plan-loader)
+  ready-cmd-info)
+
+(normally r-assign-cmd-info
+  (and ready-cmd-info agent-coder-available)
+  assign-to-cmd-info-coder)
+
+
+(given task-cmd-trace)
+(given dep-cmd-trace-plan-loader)
+(meta r-ready-cmd-trace (description "hence trace: full reasoning trace output"))
+
+(normally r-ready-cmd-trace
+  (and task-cmd-trace completed-plan-loader)
+  ready-cmd-trace)
+
+(normally r-assign-cmd-trace
+  (and ready-cmd-trace agent-coder-available)
+  assign-to-cmd-trace-coder)
+
+
+(given task-cmd-init)
+(given dep-cmd-init-scaffold)
+(meta r-ready-cmd-init (description "hence init <file.spl>: create new plan from embedded template"))
+
+(normally r-ready-cmd-init
+  (and task-cmd-init completed-scaffold)
+  ready-cmd-init)
+
+(normally r-assign-cmd-init
+  (and ready-cmd-init agent-coder-available)
+  assign-to-cmd-init-coder)
+
+
+(given task-cmd-llm)
+(given dep-cmd-llm-scaffold)
+(meta r-ready-cmd-llm (description "hence llm [spl|dfl]: output embedded LLM reference text (~1500 lines)"))
+
+(normally r-ready-cmd-llm
+  (and task-cmd-llm completed-scaffold)
+  ready-cmd-llm)
+
+(normally r-assign-cmd-llm
+  (and ready-cmd-llm agent-coder-available)
+  assign-to-cmd-llm-coder)
+
+;; ============================================================
+;; Phase 9: Process Mining Commands
+;; ============================================================
+
+(given task-cmd-mining)
+(given dep-cmd-mining-plan-loader)
+(meta r-ready-cmd-mining (description "hence extract-log, learn, validate-rules: process mining commands. Note: spindle-rust mining module may need extending."))
+
+(normally r-ready-cmd-mining
+  (and task-cmd-mining completed-plan-loader)
+  ready-cmd-mining)
+
+(normally r-assign-cmd-mining
+  (and ready-cmd-mining agent-coder-available)
+  assign-to-cmd-mining-coder)
+
+;; ============================================================
+;; Phase 10: Interactive REPL
+;; ============================================================
+
+(given task-cmd-repl)
+(given dep-cmd-repl-plan-loader)
+(meta r-ready-cmd-repl (description "hence repl [file]: interactive REPL using rustyline. Parse SPL, reason, query in a loop."))
+
+(normally r-ready-cmd-repl
+  (and task-cmd-repl completed-plan-loader completed-cmd-status)
+  ready-cmd-repl)
+
+(normally r-assign-cmd-repl
+  (and ready-cmd-repl agent-coder-available)
+  assign-to-cmd-repl-coder)
+
+;; ============================================================
+;; Phase 11: Integration Tests
+;; ============================================================
+
+(given task-integration-tests)
+(given dep-integration-tests-commands)
+(meta r-ready-integration-tests (description "End-to-end CLI tests using assert_cmd. Port test fixtures from hence/tests/. Cover all commands with both human and JSON output."))
+
+(normally r-ready-integration-tests
+  (and task-integration-tests
+       completed-cmd-status completed-cmd-next completed-cmd-board
+       completed-cmd-complete completed-cmd-claim
+       completed-cmd-explain completed-cmd-validate)
+  ready-integration-tests)
+
+(normally r-assign-integration-tests
+  (and ready-integration-tests agent-tester-available)
+  assign-to-integration-tests-tester)
+
+;; ============================================================
+;; Phase 12: Build & Distribution
+;; ============================================================
+
+(given task-ci-release)
+(given dep-ci-release-tests)
+(meta r-ready-ci-release (description "GitHub Actions CI: test, build multi-arch binaries (linux x86_64, macOS arm64/x86_64), create release artifacts. Install script."))
+
+(normally r-ready-ci-release
+  (and task-ci-release completed-integration-tests)
+  ready-ci-release)
+
+(normally r-assign-ci-release
+  (and ready-ci-release agent-coder-available)
+  assign-to-ci-release-coder)
+
+;; ============================================================
+;; Defeaters: things that block progress
+;; ============================================================
+
+;; If spindle-rust is missing a feature hence needs, block dependent tasks
+(except d-missing-mining
+  (not spindle-rust-has-mining)
+  (not ready-cmd-mining))
+
+;; If the hence.run API changes, block remote commands
+(except d-api-change
+  hence-run-api-changed
+  (not ready-cmd-remote))
+
+(claims agent:coder
+  :at "2026-02-14T20:33:39Z"
+  (given claim-v1-scaffold)
+  (normally r-state-v1-scaffold claim-v1-scaffold state-claimed-v1-scaffold)
+  (normally r-chain-v1-scaffold state-claimed-v1-scaffold claimed-scaffold))
+
+(claims agent:coder
+  :at "2026-02-14T20:36:42Z"
+  (given completed-scaffold))
+
+(claims agent:coder
+  :at "2026-02-14T21:09:06Z"
+  (given claim-v1-core-types)
+  (normally r-state-v1-core-types claim-v1-core-types state-claimed-v1-core-types)
+  (normally r-chain-v1-core-types state-claimed-v1-core-types claimed-core-types))
+
+(claims agent:coder
+  :at "2026-02-14T21:09:06Z"
+  (given claim-v1-plan-loader)
+  (normally r-state-v1-plan-loader claim-v1-plan-loader state-claimed-v1-plan-loader)
+  (normally r-chain-v1-plan-loader state-claimed-v1-plan-loader claimed-plan-loader))
+
+(claims agent:coder
+  :at "2026-02-14T21:12:18Z"
+  (given completed-core-types))
+
+(claims agent:coder
+  :at "2026-02-14T21:12:18Z"
+  (given completed-plan-loader))
+
+(claims agent:coder
+  :at "2026-02-14T21:15:30Z"
+  (given claim-v1-cmd-status)
+  (normally r-state-v1-cmd-status claim-v1-cmd-status state-claimed-v1-cmd-status)
+  (normally r-chain-v1-cmd-status state-claimed-v1-cmd-status claimed-cmd-status))
+
+(claims agent:coder
+  :at "2026-02-14T21:15:31Z"
+  (given claim-v1-cmd-next)
+  (normally r-state-v1-cmd-next claim-v1-cmd-next state-claimed-v1-cmd-next)
+  (normally r-chain-v1-cmd-next state-claimed-v1-cmd-next claimed-cmd-next))
+
+(claims agent:coder
+  :at "2026-02-14T21:15:31Z"
+  (given claim-v1-cmd-board)
+  (normally r-state-v1-cmd-board claim-v1-cmd-board state-claimed-v1-cmd-board)
+  (normally r-chain-v1-cmd-board state-claimed-v1-cmd-board claimed-cmd-board))
+
+(claims agent:coder
+  :at "2026-02-14T21:15:31Z"
+  (given claim-v1-cmd-assign)
+  (normally r-state-v1-cmd-assign claim-v1-cmd-assign state-claimed-v1-cmd-assign)
+  (normally r-chain-v1-cmd-assign state-claimed-v1-cmd-assign claimed-cmd-assign))
+
+(claims agent:coder
+  :at "2026-02-14T21:17:53Z"
+  (given completed-cmd-status))
+
+(claims agent:coder
+  :at "2026-02-14T21:17:53Z"
+  (given completed-cmd-next))
+
+(claims agent:coder
+  :at "2026-02-14T21:17:53Z"
+  (given completed-cmd-board))
+
+(claims agent:coder
+  :at "2026-02-14T21:17:54Z"
+  (given completed-cmd-assign))
+
+(claims agent:coder
+  :at "2026-02-14T21:21:03Z"
+  (given claim-v1-cmd-complete)
+  (normally r-state-v1-cmd-complete claim-v1-cmd-complete state-claimed-v1-cmd-complete)
+  (normally r-chain-v1-cmd-complete state-claimed-v1-cmd-complete claimed-cmd-complete))
+
+(claims agent:coder
+  :at "2026-02-14T21:21:03Z"
+  (given claim-v1-cmd-claim)
+  (normally r-state-v1-cmd-claim claim-v1-cmd-claim state-claimed-v1-cmd-claim)
+  (normally r-chain-v1-cmd-claim state-claimed-v1-cmd-claim claimed-cmd-claim))
+
+(claims agent:coder
+  :at "2026-02-14T21:21:04Z"
+  (given claim-v1-cmd-block)
+  (normally r-state-v1-cmd-block claim-v1-cmd-block state-claimed-v1-cmd-block)
+  (normally r-chain-v1-cmd-block state-claimed-v1-cmd-block claimed-cmd-block))
+
+(claims agent:coder
+  :at "2026-02-14T21:21:04Z"
+  (given claim-v1-cmd-assert)
+  (normally r-state-v1-cmd-assert claim-v1-cmd-assert state-claimed-v1-cmd-assert)
+  (normally r-chain-v1-cmd-assert state-claimed-v1-cmd-assert claimed-cmd-assert))
+
+(claims agent:coder
+  :at "2026-02-14T21:34:29Z"
+  (given completed-cmd-complete))
+
+(claims agent:coder
+  :at "2026-02-14T21:34:29Z"
+  (given completed-cmd-claim))
+
+(claims agent:coder
+  :at "2026-02-14T21:34:29Z"
+  (given completed-cmd-block))
+
+(claims agent:coder
+  :at "2026-02-14T21:34:29Z"
+  (given completed-cmd-assert))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:14Z"
+  (given completed-cmd-explain))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:14Z"
+  (given completed-cmd-why-not))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:14Z"
+  (given completed-cmd-require))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:15Z"
+  (given completed-cmd-what-if))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:15Z"
+  (given completed-cmd-describe))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:16Z"
+  (given completed-cmd-validate))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:16Z"
+  (given completed-cmd-info))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:17Z"
+  (given completed-cmd-trace))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:17Z"
+  (given completed-cmd-init))
+
+(claims agent:coder
+  :at "2026-02-14T10:46:17Z"
+  (given completed-cmd-llm))
+
+(claims agent:coder
+  :at "2026-02-14T10:55:07Z"
+  (given completed-identity))
+
+(claims agent:coder
+  :at "2026-02-14T10:55:08Z"
+  (given completed-cmd-repl))
+
+(claims agent:coder
+  :at "2026-02-14T10:55:09Z"
+  (given completed-cmd-mining))
+
+(claims agent:tester
+  :at "2026-02-14T10:57:11Z"
+  (given completed-integration-tests))
+
+(claims agent:coder
+  :at "2026-02-14T11:07:25Z"
+  (given completed-remote-client))
+
+(claims agent:coder
+  :at "2026-02-14T11:07:26Z"
+  (given completed-cmd-remote))
+
+(claims agent:coder
+  :at "2026-02-14T11:08:23Z"
+  (given completed-ci-release))

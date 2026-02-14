@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use crate::error::CliError;
+use crate::lifecycle::{self, ActionKind};
+use crate::plan;
+
+pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliError> {
+    let agent = lifecycle::require_agent(agent)?;
+    let result = plan::load_and_reason(file)?;
+    let fmt = result.format;
+    let task = lifecycle::strip_task_prefix(task_raw, fmt);
+
+    // Check task exists
+    if !lifecycle::task_exists(&result.conclusions, &task, fmt) {
+        let task_literal = lifecycle::format_literal("task", &task, fmt);
+        println!("Error: Task '{task}' not found in plan.");
+        println!("Expected fact: {task_literal}");
+        println!();
+        println!("Available tasks:");
+        for t in lifecycle::available_tasks(&result.conclusions, fmt) {
+            println!("  task{}{t}", lifecycle::sep(fmt));
+        }
+        return Err(CliError::new(format!("Task '{task}' not found")));
+    }
+
+    // Find claim/unclaim versions
+    let versions = lifecycle::find_versions(&result.conclusions, "claim", "unclaim", &task, fmt);
+    let new_ver = versions.max_ver + 1;
+
+    // Already claimed?
+    if versions.last_action == Some(ActionKind::Action) {
+        println!("Task '{task}' is already claimed (v{}).", versions.max_ver);
+        println!();
+        return lifecycle::show_next(file, Some(agent));
+    }
+
+    // Find most recent unclaim version (if any)
+    let prev_unclaim_ver = versions.counter_versions.iter().max().copied();
+
+    let timestamp = lifecycle::iso_timestamp();
+    let content = lifecycle::generate_action_spl(
+        agent,
+        &timestamp,
+        &task,
+        new_ver,
+        prev_unclaim_ver,
+        "claim",
+        "claimed",
+        "unclaimed",
+        "unclaim",
+    );
+
+    lifecycle::append_to_file(file, &content)?;
+    lifecycle::print_action_added(
+        agent,
+        &timestamp,
+        &task,
+        new_ver,
+        prev_unclaim_ver,
+        "claim",
+        "claimed",
+        "unclaimed",
+        "unclaim",
+    );
+    println!();
+    lifecycle::show_next(file, Some(agent))
+}

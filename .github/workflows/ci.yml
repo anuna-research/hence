@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: hence-rust
+
+      - uses: actions/checkout@v4
+        with:
+          repository: anuna-research/spindle-rust
+          path: spindle-rust
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: hence-rust
+
+      - name: Run tests
+        working-directory: hence-rust
+        run: cargo test --verbose
+
+      - name: Check formatting
+        working-directory: hence-rust
+        run: cargo fmt --check
+
+      - name: Run clippy
+        working-directory: hence-rust
+        run: cargo clippy -- -D warnings

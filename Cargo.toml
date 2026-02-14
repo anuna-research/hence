@@ -1,0 +1,57 @@
+[package]
+name = "hence"
+version = "0.5.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "CLI for multi-agent LLM plan coordination using defeasible logic"
+repository = "https://codeberg.org/anuna/hence-rust"
+keywords = ["defeasible-logic", "planning", "multi-agent", "coordination"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "hence"
+path = "src/main.rs"
+
+[dependencies]
+# Spindle reasoning engine
+spindle-core = { path = "../spindle-rust/crates/spindle-core", features = ["serde"] }
+spindle-parser = { path = "../spindle-rust/crates/spindle-parser" }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Date/Time
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+# Regex
+regex = "1"
+
+# Crypto (Ed25519 identity)
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+base64 = "0.22"
+dirs = "6"
+
+# HTTP client (remote plans)
+ureq = { version = "3", features = ["json"] }
+
+# Readline (REPL)
+rustyline = "15"
+
+# Error handling
+thiserror = "2"
+anyhow = "1"
+
+[dev-dependencies]
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use crate::error::CliError;
+use crate::lifecycle;
+use crate::plan;
+
+pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliError> {
+    let agent = lifecycle::require_agent(agent)?;
+    let result = plan::load_and_reason(file)?;
+    let fmt = result.format;
+    let task = lifecycle::strip_task_prefix(task_raw, fmt);
+
+    let task_literal = lifecycle::format_literal("task", &task, fmt);
+    let completed_literal = lifecycle::format_literal("completed", &task, fmt);
+
+    // Check if task exists
+    if !lifecycle::task_exists(&result.conclusions, &task, fmt) {
+        println!("Error: Task '{task}' not found in plan.");
+        println!("Expected fact: {task_literal}");
+        println!();
+        println!("Available tasks:");
+        for t in lifecycle::available_tasks(&result.conclusions, fmt) {
+            println!("  task{}{t}", lifecycle::sep(fmt));
+        }
+        return Err(CliError::new(format!("Task '{task}' not found")));
+    }
+
+    // Check if already completed (idempotent)
+    if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
+        println!("Task '{task}' is already completed.");
+        println!();
+        return lifecycle::show_next(file, Some(agent));
+    }
+
+    // Append completion fact
+    let timestamp = lifecycle::iso_timestamp();
+    let content = format!(
+        "\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given completed-{task}))\n"
+    );
+
+    lifecycle::append_to_file(file, &content)?;
+    println!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
+    println!();
+    lifecycle::show_next(file, Some(agent))
+}

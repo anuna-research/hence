@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Anuna Research
+
+//! hence — CLI for multi-agent LLM plan coordination using defeasible logic
+//!
+//! Agents generate plans in SPL format. This tool reasons about next steps,
+//! assignments, and completion. Multiple agents query the same plan and
+//! accumulate facts as work progresses.
+
+mod commands;
+mod error;
+mod identity;
+mod lifecycle;
+mod plan;
+mod task;
+
+use clap::Parser;
+
+use commands::app::{Cli, Commands};
+
+fn main() {
+    let cli = Cli::parse();
+    let agent = cli.agent();
+
+    let result = match cli.command {
+        // --- Display commands ---
+        Commands::Status { ref file, json, trust, at, policy } => {
+            commands::status::run(file, json, trust, at.as_deref(), policy.as_deref(), agent.as_deref())
+        }
+        Commands::Next { ref file, json } => {
+            commands::next::run(file, json, agent.as_deref())
+        }
+        Commands::Board { ref file, json, verbose, tree, dag, agent: ref board_agent } => {
+            let effective_agent = board_agent.as_deref().or(agent.as_deref());
+            commands::board::run(file, json, verbose, tree, dag, effective_agent)
+        }
+        Commands::Assign { ref file, json } => {
+            commands::assign::run(file, json, agent.as_deref())
+        }
+
+        // --- Task lifecycle ---
+        Commands::Complete { ref file, ref task } => {
+            commands::complete::run(file, task, agent.as_deref())
+        }
+        Commands::Claim { ref file, ref task } => {
+            commands::claim::run(file, task, agent.as_deref())
+        }
+        Commands::Unclaim { ref file, ref task } => {
+            commands::unclaim::run(file, task, agent.as_deref())
+        }
+        Commands::Block { ref file, ref task, ref reason } => {
+            commands::block::run(file, task, reason, agent.as_deref())
+        }
+        Commands::Unblock { ref file, ref task } => {
+            commands::unblock::run(file, task, agent.as_deref())
+        }
+        Commands::Assert { ref file, ref spl, ref task } => {
+            commands::assert::run(file, spl, agent.as_deref(), task.as_deref())
+        }
+
+        // --- Explanation commands ---
+        Commands::Explain { ref file, ref literal, json } => {
+            commands::explain::run(file, literal, json)
+        }
+        Commands::WhyNot { ref file, ref literal, json } => {
+            commands::why_not::run(file, literal, json)
+        }
+        Commands::Require { ref file, ref literal, verbose, ref assume, json } => {
+            commands::require::run(file, literal, verbose, assume.as_deref(), json)
+        }
+        Commands::WhatIf { ref file, ref facts, json } => {
+            commands::what_if::run(file, facts, json)
+        }
+        Commands::Describe { ref file, ref labels, json } => {
+            commands::describe::run(file, labels, json)
+        }
+
+        // --- Utility commands ---
+        Commands::Validate { ref file, strict, json } => {
+            commands::validate::run(file, strict, json)
+        }
+        Commands::Trace { ref file } => {
+            commands::trace::run(file)
+        }
+        Commands::Info { ref file, json } => {
+            commands::info::run(file, json)
+        }
+        Commands::Init { ref file } => {
+            commands::init::run(file)
+        }
+        Commands::Llm { ref format } => {
+            commands::llm::run(format.as_deref())
+        }
+        Commands::Whoami { json } => {
+            commands::whoami::run(json)
+        }
+
+        // --- Remote plan commands ---
+        Commands::New { ref file } => {
+            commands::remote::new::run(file.as_deref())
+        }
+        Commands::Cp { ref src, ref dst } => {
+            commands::remote::cp::run(src, dst.as_deref())
+        }
+        Commands::Ls { verbose } => {
+            commands::remote::ls::run(verbose)
+        }
+        Commands::Rm { ref url } => {
+            commands::remote::rm::run(url)
+        }
+
+        // --- Process mining ---
+        Commands::ExtractLog { ref files, ref format } => {
+            commands::mining::extract_log::run(files, format.as_deref())
+        }
+        Commands::Learn { ref files, ref format, min_support, min_confidence } => {
+            commands::mining::learn::run(files, format.as_deref(), min_support, min_confidence)
+        }
+        Commands::ValidateRules { ref traces, ref against, ref format } => {
+            commands::mining::validate_rules::run(traces, against, format.as_deref())
+        }
+
+        // --- Interactive ---
+        Commands::Repl { ref file } => {
+            commands::repl::run(file.as_deref())
+        }
+    };
+
+    if let Err(e) = result {
+        e.exit();
+    }
+}

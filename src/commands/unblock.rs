@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use crate::error::CliError;
+use crate::lifecycle::{self, ActionKind};
+use crate::plan;
+
+pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliError> {
+    let agent = lifecycle::require_agent(agent)?;
+    let result = plan::load_and_reason(file)?;
+    let fmt = result.format;
+    let task = lifecycle::strip_task_prefix(task_raw, fmt);
+
+    let blocked_literal = lifecycle::format_literal("blocked", &task, fmt);
+
+    // Find block/unblock versions
+    let versions = lifecycle::find_versions(&result.conclusions, "block", "unblock", &task, fmt);
+    let new_ver = versions.max_ver + 1;
+
+    // Already unblocked?
+    if versions.last_action == Some(ActionKind::Counter) {
+        println!("Task '{task}' is already unblocked (v{}).", versions.max_ver);
+        println!();
+        return lifecycle::show_next(file, Some(agent));
+    }
+
+    // Not blocked at all?
+    if !lifecycle::is_concluded(&result.conclusions, &blocked_literal) && versions.max_ver == 0 {
+        println!("Task '{task}' is not currently blocked.");
+        println!();
+        return lifecycle::show_next(file, Some(agent));
+    }
+
+    // Find most recent block version (if any)
+    let prev_block_ver = versions.action_versions.iter().max().copied();
+
+    let timestamp = lifecycle::iso_timestamp();
+    let content = lifecycle::generate_counter_spl(
+        agent,
+        &timestamp,
+        &task,
+        new_ver,
+        prev_block_ver,
+        "unblock",
+        "unblocked",
+        "blocked",
+        "blocked",
+        "block",
+    );
+
+    lifecycle::append_to_file(file, &content)?;
+    lifecycle::print_counter_added(
+        agent,
+        &timestamp,
+        &task,
+        new_ver,
+        prev_block_ver,
+        "unblock",
+        "unblocked",
+        "blocked",
+        "blocked",
+        "block",
+    );
+    println!();
+    lifecycle::show_next(file, Some(agent))
+}
