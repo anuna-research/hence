@@ -3645,10 +3645,23 @@
             (pad-string task width)))
       (pad-string task-or-pair width)))
 
+(define (display-plan-header file)
+  "Print plan title/status from (meta plan ...) if present"
+  (define meta-cache (build-ast-meta-cache file))
+  (define plan-meta (hash-ref meta-cache "plan" #f))
+  (when plan-meta
+    (define title (hash-ref plan-meta 'title #f))
+    (define status (hash-ref plan-meta 'status #f))
+    (when title
+      (if status
+          (printf "Plan: ~a [~a]~n" title status)
+          (printf "Plan: ~a~n" title)))))
+
 (define (cmd-board file)
   "Show kanban board view"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   (define col-width 14)
   (define separator "─")
@@ -3691,6 +3704,7 @@
   "Show dependency tree view of tasks"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   ;; Build status lookup
   (define status-map (make-hash))
@@ -3792,6 +3806,7 @@
   "Show DAG with Sugiyama-style layered layout and edge routing (ascii-dag style)"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   ;; Build status lookup
   (define status-map (make-hash))
@@ -4187,6 +4202,7 @@
   "Show kanban board view with verbose details"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   (define col-width 14)
 
@@ -4251,17 +4267,22 @@
                (hasheq 'task p)))
          in-progress))
 
+  (define meta-cache (build-ast-meta-cache file))
+  (define plan-meta (hash-ref meta-cache "plan" #f))
+
   (displayln (jsexpr->string
               (hasheq 'backlog backlog
                       'ready ready-json
                       'in_progress in-progress-json
                       'blocked blocked
-                      'done done))))
+                      'done done
+                      'plan (or plan-meta 'null)))))
 
 (define (cmd-board-agent file agent)
   "Show kanban board filtered by agent"
   (define-values (theory conclusions _fmt) (load-and-reason file))
   (define-values (backlog ready in-progress blocked done) (categorize-tasks conclusions theory))
+  (display-plan-header file)
 
   ;; Filter to show only tasks relevant to this agent
   (define agent-ready (filter (λ (r) (and (pair? r) (equal? (cdr r) agent))) ready))
