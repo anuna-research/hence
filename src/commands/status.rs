@@ -67,26 +67,16 @@ fn print_human(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<(
 }
 
 fn print_json(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<(), CliError> {
-    let definite: Vec<_> = conclusions
+    let definite: Vec<String> = conclusions
         .iter()
         .filter(|c| c.is_positive() && c.is_definite())
-        .map(|c| {
-            serde_json::json!({
-                "literal": format_literal(c),
-                "type": c.conclusion_type.symbol()
-            })
-        })
+        .map(|c| format_literal(c))
         .collect();
 
-    let defeasible: Vec<_> = conclusions
+    let defeasible: Vec<String> = conclusions
         .iter()
         .filter(|c| c.is_positive() && !c.is_definite())
-        .map(|c| {
-            serde_json::json!({
-                "literal": format_literal(c),
-                "type": c.conclusion_type.symbol()
-            })
-        })
+        .map(|c| format_literal(c))
         .collect();
 
     let output = serde_json::json!({

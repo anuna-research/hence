@@ -1,0 +1,73 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; Equivalence Testing: hence (Racket) vs hence-rust
+; Tracks side-by-side output comparison across all command groups.
+
+(meta plan
+  (id "EQUIV-001")
+  (title "Equivalence Test: hence vs hence-rust")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-15")
+  (author "agent:tester"))
+
+; Agents
+(given agent-tester-available)
+
+; Task groups
+(given task-display-cmds)
+(given task-explain-cmds)
+(given task-lifecycle-cmds)
+(given task-utility-cmds)
+(given task-gen-report)
+
+; Display commands have no dependencies
+(given no-deps-display)
+(given no-deps-explain)
+(given no-deps-lifecycle)
+(given no-deps-utility)
+
+; Readiness rules
+(normally r-display
+  (and task-display-cmds no-deps-display)
+  ready-display-cmds)
+
+(normally r-explain
+  (and task-explain-cmds no-deps-explain)
+  ready-explain-cmds)
+
+(normally r-lifecycle
+  (and task-lifecycle-cmds no-deps-lifecycle)
+  ready-lifecycle-cmds)
+
+(normally r-utility
+  (and task-utility-cmds no-deps-utility)
+  ready-utility-cmds)
+
+; Report depends on all test groups completing
+(normally r-gen-report
+  (and completed-display-cmds completed-explain-cmds
+       completed-lifecycle-cmds completed-utility-cmds)
+  ready-gen-report)
+
+; Assignment rules
+(normally a-display
+  (and ready-display-cmds agent-tester-available)
+  assign-to-display-cmds-tester)
+
+(normally a-explain
+  (and ready-explain-cmds agent-tester-available)
+  assign-to-explain-cmds-tester)
+
+(normally a-lifecycle
+  (and ready-lifecycle-cmds agent-tester-available)
+  assign-to-lifecycle-cmds-tester)
+
+(normally a-utility
+  (and ready-utility-cmds agent-tester-available)
+  assign-to-utility-cmds-tester)
+
+(normally a-gen-report
+  (and ready-gen-report agent-tester-available)
+  assign-to-gen-report-tester)

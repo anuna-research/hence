@@ -26,11 +26,47 @@ pub fn run(file: &str, labels: &[String], json: bool) -> Result<(), CliError> {
                 println!("───────────────────────────────────────────────────────────────");
             }
             display_one_human(label, info);
-            println!();
         }
     }
 
     Ok(())
+}
+
+/// Format a literal name for SPL output, without wrapping in unnecessary parens.
+fn format_literal_spl(lit: &spindle_core::literal::Literal) -> String {
+    let name = lit.name();
+    if lit.negation {
+        format!("(not {})", name)
+    } else {
+        name.to_string()
+    }
+}
+
+/// Format a rule in SPL style without extra parens on simple literals.
+fn format_rule_spl(r: &spindle_core::rule::Rule) -> String {
+    let keyword = match r.rule_type {
+        RuleType::Fact => "given",
+        spindle_core::rule::RuleType::Strict => "always",
+        spindle_core::rule::RuleType::Defeasible => "normally",
+        spindle_core::rule::RuleType::Defeater => "except",
+    };
+
+    if r.is_fact() {
+        format!("({keyword} {})", format_literal_spl(&r.head[0]))
+    } else {
+        let body_spl = if r.body.len() == 1 {
+            format_literal_spl(&r.body[0])
+        } else {
+            let parts: Vec<String> = r.body.iter().map(|l| format_literal_spl(l)).collect();
+            format!("(and {})", parts.join(" "))
+        };
+        format!(
+            "({keyword} {} {} {})",
+            r.label,
+            body_spl,
+            format_literal_spl(&r.head[0])
+        )
+    }
 }
 
 fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
@@ -73,7 +109,7 @@ fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
             .iter()
             .map(|r| {
                 serde_json::json!({
-                    "definition": r.to_spl(),
+                    "definition": format_rule_spl(r),
                     "meta": meta_json
                 })
             })
@@ -88,7 +124,7 @@ fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
             .iter()
             .map(|r| {
                 serde_json::json!({
-                    "definition": r.to_spl(),
+                    "definition": format_rule_spl(r),
                     "meta": meta_json
                 })
             })
@@ -103,7 +139,7 @@ fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
             .iter()
             .map(|r| {
                 serde_json::json!({
-                    "definition": r.to_spl(),
+                    "definition": format_rule_spl(r),
                     "meta": meta_json
                 })
             })

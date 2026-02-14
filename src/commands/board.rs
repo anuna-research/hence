@@ -29,7 +29,7 @@ pub fn run(
     } else if tree {
         print_tree(file, &result.conclusions, &result.theory, &tasks)
     } else {
-        print_kanban(&tasks, verbose)
+        print_kanban(&tasks, verbose, &result.conclusions, &result.theory)
     }
 }
 
@@ -58,7 +58,12 @@ fn summary(tasks: &[Task]) -> String {
 // Kanban (flat) view
 // ---------------------------------------------------------------------------
 
-fn print_kanban(tasks: &[Task], _verbose: bool) -> Result<(), CliError> {
+fn print_kanban(
+    tasks: &[Task],
+    verbose: bool,
+    conclusions: &[spindle_core::conclusion::Conclusion],
+    theory: &spindle_core::theory::Theory,
+) -> Result<(), CliError> {
     let col_width = 14;
 
     // Categorize into columns
@@ -78,6 +83,13 @@ fn print_kanban(tasks: &[Task], _verbose: bool) -> Result<(), CliError> {
             TaskState::Done => done.push(label),
         }
     }
+
+    // Sort columns alphabetically for deterministic output
+    backlog.sort();
+    ready.sort();
+    in_progress.sort();
+    blocked.sort();
+    done.sort();
 
     // Header
     println!("┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐");
@@ -119,11 +131,49 @@ fn print_kanban(tasks: &[Task], _verbose: bool) -> Result<(), CliError> {
     println!();
     println!("{}", summary(tasks));
 
+    // Verbose: show backlog dependencies and assignments
+    if verbose {
+        let deps = extract_dependencies(conclusions, theory);
+        let backlog_tasks: Vec<&Task> = tasks
+            .iter()
+            .filter(|t| t.state == TaskState::Backlog)
+            .collect();
+
+        if !backlog_tasks.is_empty() {
+            println!();
+            println!("BACKLOG (waiting on):");
+            for t in &backlog_tasks {
+                if let Some(task_deps) = deps.get(&t.name) {
+                    if !task_deps.is_empty() {
+                        println!("  {} - needs: {}", t.name, task_deps.join(", "));
+                    }
+                }
+            }
+        }
+
+        let assigned: Vec<&Task> = tasks
+            .iter()
+            .filter(|t| !t.assigned_to.is_empty() && t.state != TaskState::Done)
+            .collect();
+        if !assigned.is_empty() {
+            println!();
+            println!("ASSIGNMENTS:");
+            for t in &assigned {
+                for agent in &t.assigned_to {
+                    println!("  {} \u{2192} {}", t.name, agent);
+                }
+            }
+        }
+    }
+
     Ok(())
 }
 
+/// Format a task for the kanban cell. Done tasks don't show agent.
 fn format_task_cell(t: &Task) -> String {
-    if let Some(agent) = t.assigned_to.first() {
+    if t.state == TaskState::Done {
+        t.name.clone()
+    } else if let Some(agent) = t.assigned_to.first() {
         format!("{} @{}", t.name, agent)
     } else {
         t.name.clone()
@@ -199,7 +249,7 @@ fn print_tree(
     for (i, &task) in root_tasks.iter().enumerate() {
         let is_last = i == root_count - 1;
         let branch = if is_last { "└── " } else { "├── " };
-        let status = format_status_icon(status_map.get(task));
+        let status = format_status_with_agent(status_map.get(task));
         println!("{branch}{status} {task}");
         printed.insert(task);
 
@@ -248,7 +298,7 @@ fn format_status_icon(task: Option<&&Task>) -> &'static str {
 fn format_status_with_agent(task: Option<&&Task>) -> String {
     let icon = format_status_icon(task);
     match task {
-        Some(t) if !t.assigned_to.is_empty() => {
+        Some(t) if !t.assigned_to.is_empty() && t.state != TaskState::Done => {
             format!("{icon} @{}", t.assigned_to[0])
         }
         _ => icon.to_string(),
@@ -328,6 +378,11 @@ fn extract_dependencies(
                 }
             }
         }
+    }
+
+    // Sort deps alphabetically for deterministic output
+    for v in deps.values_mut() {
+        v.sort();
     }
 
     deps
@@ -507,10 +562,10 @@ fn print_dag(
         }
     }
 
-    // Calculate layout dimensions
+    // Calculate layout dimensions (use char count, not byte length, for Unicode)
     let max_node_width = all_task_names
         .iter()
-        .map(|t| format_node(t, &status_map).len())
+        .map(|t| format_node(t, &status_map).chars().count())
         .max()
         .unwrap_or(8)
         .max(8);
@@ -554,7 +609,7 @@ fn print_dag(
         for &task in layer_tasks {
             let node_str = format_node(task, &status_map);
             let center = task_center(task);
-            let start = center.saturating_sub(node_str.len() / 2);
+            let start = center.saturating_sub(node_str.chars().count() / 2);
             for (i, c) in node_str.chars().enumerate() {
                 vec_set(&mut node_line, start + i, c);
             }
@@ -780,24 +835,42 @@ fn print_dag(
 // ---------------------------------------------------------------------------
 
 fn print_json(tasks: &[Task], agent: Option<&str>) -> Result<(), CliError> {
-    let task_list: Vec<_> = tasks
-        .iter()
-        .map(|t| {
-            serde_json::json!({
-                "name": t.name,
-                "state": match t.state {
-                    TaskState::Backlog => "backlog",
-                    TaskState::Ready => "ready",
-                    TaskState::InProgress => "in-progress",
-                    TaskState::Blocked => "blocked",
-                    TaskState::Done => "done",
-                },
-                "assigned_to": t.assigned_to,
-            })
-        })
-        .collect();
+    let mut backlog = Vec::new();
+    let mut ready = Vec::new();
+    let mut in_progress = Vec::new();
+    let mut blocked = Vec::new();
+    let mut done = Vec::new();
 
-    let mut output = serde_json::json!({ "tasks": task_list });
+    for t in tasks {
+        match t.state {
+            TaskState::Backlog => backlog.push(serde_json::json!(t.name)),
+            TaskState::Ready => {
+                if let Some(agent_name) = t.assigned_to.first() {
+                    ready.push(serde_json::json!({"task": t.name, "assignee": agent_name}));
+                } else {
+                    ready.push(serde_json::json!({"task": t.name}));
+                }
+            }
+            TaskState::InProgress => {
+                if let Some(agent_name) = t.assigned_to.first() {
+                    in_progress.push(serde_json::json!({"task": t.name, "assignee": agent_name}));
+                } else {
+                    in_progress.push(serde_json::json!({"task": t.name}));
+                }
+            }
+            TaskState::Blocked => blocked.push(serde_json::json!(t.name)),
+            TaskState::Done => done.push(serde_json::json!(t.name)),
+        }
+    }
+
+    let mut output = serde_json::json!({
+        "backlog": backlog,
+        "ready": ready,
+        "in_progress": in_progress,
+        "blocked": blocked,
+        "done": done,
+        "plan": serde_json::Value::Null,
+    });
     if let Some(name) = agent {
         output["agent"] = serde_json::json!(name);
     }

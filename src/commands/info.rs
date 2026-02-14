@@ -13,7 +13,7 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
     match plan_meta {
         None => {
             if json {
-                println!("{}", serde_json::json!({ "plan": null }));
+                println!("{}", serde_json::json!({ "plan": false }));
             } else {
                 println!("No plan metadata found.");
                 println!("Add (meta plan (title \"...\") ...) to the plan file.");

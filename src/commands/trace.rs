@@ -13,18 +13,34 @@ pub fn run(file: &str) -> Result<(), CliError> {
     println!("═══════════════════════════════════════════════════════════════");
     println!();
 
-    // Show facts
+    // Show facts in DFL format: [label] >> literal
     println!("Facts:");
     for r in result.theory.facts() {
-        println!("  {}", r.to_spl());
+        let head = r.head_literal().name();
+        println!("  [{}] >> {}", r.label, head);
     }
     println!();
 
-    // Show rules (non-facts)
+    // Show rules in DFL format: [label] body arrow head
     println!("Rules:");
     for r in result.theory.rules() {
         if r.rule_type != RuleType::Fact {
-            println!("  {}", r.to_spl());
+            let body: Vec<String> = r.body.iter().map(|l| {
+                if l.negation {
+                    format!("¬{}", l.name())
+                } else {
+                    l.name().to_string()
+                }
+            }).collect();
+            let head: Vec<String> = r.head.iter().map(|l| {
+                if l.negation {
+                    format!("¬{}", l.name())
+                } else {
+                    l.name().to_string()
+                }
+            }).collect();
+            let arrow = r.rule_type.arrow();
+            println!("  [{}] {} {} {}", r.label, body.join(", "), arrow, head.join(", "));
         }
     }
     println!();

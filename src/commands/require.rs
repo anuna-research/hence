@@ -41,6 +41,17 @@ pub fn run(
         return Ok(());
     }
 
+    // Collect rules that conclude this literal
+    let target_rules: Vec<String> = result
+        .theory
+        .rules()
+        .filter(|r| {
+            r.head.iter().any(|h| h.name() == literal_str && !h.negation)
+                && !r.is_fact()
+        })
+        .map(|r| r.label.clone())
+        .collect();
+
     // Run abductive reasoning
     let abduce_result = query::abduce(&result.theory, &target, 10)
         .map_err(|e| CliError::new(format!("Abduction error: {e}")))?;
@@ -94,6 +105,9 @@ pub fn run(
                     for f in &facts {
                         println!("       >> {f}");
                     }
+                }
+                if !target_rules.is_empty() {
+                    println!("     Via rules: {}", target_rules.join(", "));
                 }
                 println!();
             }

@@ -29,18 +29,18 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
     let new_conclusions = reason(&hyp_theory)
         .map_err(|e| CliError::new(format!("Reasoning error with hypotheticals: {e}")))?;
 
-    // Find original positive conclusions
+    // Find original positive conclusions (keyed by type+name for unique identification)
     let original_positive: HashSet<String> = result
         .conclusions
         .iter()
         .filter(|c| c.is_positive())
-        .map(|c| format_conclusion_name(c))
+        .map(|c| format_conclusion_key(c))
         .collect();
 
     // Find new positive conclusions not in original
     let new_only: Vec<_> = new_conclusions
         .iter()
-        .filter(|c| c.is_positive() && !original_positive.contains(&format_conclusion_name(c)))
+        .filter(|c| c.is_positive() && !original_positive.contains(&format_conclusion_key(c)))
         .collect();
 
     if json {
@@ -57,8 +57,8 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
         let output = serde_json::json!({
             "file": file,
             "hypothetical_facts": facts,
-            "original_count": result.conclusions.iter().filter(|c| c.is_positive()).count(),
-            "new_count": new_conclusions.iter().filter(|c| c.is_positive()).count(),
+            "original_count": result.conclusions.len(),
+            "new_count": new_conclusions.len(),
             "new_conclusions": new_items
         });
         println!("{}", serde_json::to_string_pretty(&output)?);
@@ -87,8 +87,8 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
         }
         println!();
 
-        let orig_count = result.conclusions.iter().filter(|c| c.is_positive()).count();
-        let new_count = new_conclusions.iter().filter(|c| c.is_positive()).count();
+        let orig_count = result.conclusions.len();
+        let new_count = new_conclusions.len();
         println!("───────────────────────────────────────────────────────────────");
         println!(
             "Summary: {orig_count} original conclusions → {new_count} total conclusions ({} new)",
@@ -106,4 +106,10 @@ fn format_conclusion_name(c: &spindle_core::conclusion::Conclusion) -> String {
     } else {
         name.to_string()
     }
+}
+
+/// Key that includes conclusion type for unique identification.
+/// Racket counts +D and +d for the same literal as separate conclusions.
+fn format_conclusion_key(c: &spindle_core::conclusion::Conclusion) -> String {
+    format!("{} {}", c.conclusion_type.symbol(), format_conclusion_name(c))
 }

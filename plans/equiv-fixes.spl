@@ -1,0 +1,221 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; Equivalence fixes: make hence-rust match hence (Racket) output
+; Addresses divergences found in tests/equiv-report.md
+
+(meta plan
+  (id "EQUIV-FIX")
+  (title "Equivalence Fixes: hence-rust vs hence")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-15")
+  (author "agent:cli"))
+
+; Agent
+(given agent-cli-available)
+
+; --- TASKS ---
+
+; 1. Fix status --json to emit flat string arrays
+(given task-fix-status-json)
+(given no-deps-fix-status-json)
+
+; 2. Fix board --json to use column-based structure
+(given task-fix-board-json)
+(given no-deps-fix-board-json)
+
+; 3. Fix board -v verbose sections
+(given task-fix-board-verbose)
+(given no-deps-fix-board-verbose)
+
+; 4. Fix board --tree @agent annotation
+(given task-fix-tree-agent)
+(given no-deps-fix-tree-agent)
+
+; 5. Fix board done column (no agent display)
+(given task-fix-done-column)
+(given no-deps-fix-done-column)
+
+; 6. Fix explain text+json format
+(given task-fix-explain)
+(given no-deps-fix-explain)
+
+; 7. Fix why-not text+json format
+(given task-fix-whynot)
+(given no-deps-fix-whynot)
+
+; 8. Fix validate warnings (unreachable/undefined literals)
+(given task-fix-validate)
+(given no-deps-fix-validate)
+
+; 9. Fix trace output format
+(given task-fix-trace)
+(given no-deps-fix-trace)
+
+; 10. Fix describe extra parens
+(given task-fix-describe)
+(given no-deps-fix-describe)
+
+; 11. Fix require "Via rules:" line
+(given task-fix-require)
+(given no-deps-fix-require)
+
+; 12. Fix what-if conclusion counting
+(given task-fix-whatif)
+(given no-deps-fix-whatif)
+
+; 13. Fix whoami format (ed25519: prefix)
+(given task-fix-whoami)
+(given no-deps-fix-whoami)
+
+; 14. Fix info --json (false vs null)
+(given task-fix-info-json)
+(given no-deps-fix-info-json)
+
+; 15. Update equiv-test.sh for order-insensitive comparison
+(given task-update-test)
+(given no-deps-update-test)
+
+; 16. Rebuild Racket binary and run final test
+(given task-final-verify)
+
+; --- READINESS ---
+
+(normally r-fix-status-json
+  (and task-fix-status-json no-deps-fix-status-json)
+  ready-fix-status-json)
+
+(normally r-fix-board-json
+  (and task-fix-board-json no-deps-fix-board-json)
+  ready-fix-board-json)
+
+(normally r-fix-board-verbose
+  (and task-fix-board-verbose no-deps-fix-board-verbose)
+  ready-fix-board-verbose)
+
+(normally r-fix-tree-agent
+  (and task-fix-tree-agent no-deps-fix-tree-agent)
+  ready-fix-tree-agent)
+
+(normally r-fix-done-column
+  (and task-fix-done-column no-deps-fix-done-column)
+  ready-fix-done-column)
+
+(normally r-fix-explain
+  (and task-fix-explain no-deps-fix-explain)
+  ready-fix-explain)
+
+(normally r-fix-whynot
+  (and task-fix-whynot no-deps-fix-whynot)
+  ready-fix-whynot)
+
+(normally r-fix-validate
+  (and task-fix-validate no-deps-fix-validate)
+  ready-fix-validate)
+
+(normally r-fix-trace
+  (and task-fix-trace no-deps-fix-trace)
+  ready-fix-trace)
+
+(normally r-fix-describe
+  (and task-fix-describe no-deps-fix-describe)
+  ready-fix-describe)
+
+(normally r-fix-require
+  (and task-fix-require no-deps-fix-require)
+  ready-fix-require)
+
+(normally r-fix-whatif
+  (and task-fix-whatif no-deps-fix-whatif)
+  ready-fix-whatif)
+
+(normally r-fix-whoami
+  (and task-fix-whoami no-deps-fix-whoami)
+  ready-fix-whoami)
+
+(normally r-fix-info-json
+  (and task-fix-info-json no-deps-fix-info-json)
+  ready-fix-info-json)
+
+(normally r-update-test
+  (and task-update-test no-deps-update-test)
+  ready-update-test)
+
+; Final verify depends on all fixes
+(normally r-final-verify
+  (and completed-fix-status-json completed-fix-board-json
+       completed-fix-board-verbose completed-fix-tree-agent
+       completed-fix-done-column completed-fix-explain
+       completed-fix-whynot completed-fix-validate
+       completed-fix-trace completed-fix-describe
+       completed-fix-require completed-fix-whatif
+       completed-fix-whoami completed-fix-info-json
+       completed-update-test)
+  ready-final-verify)
+
+; --- ASSIGNMENTS ---
+
+(normally a-fix-status-json
+  (and ready-fix-status-json agent-cli-available)
+  assign-to-fix-status-json-cli)
+
+(normally a-fix-board-json
+  (and ready-fix-board-json agent-cli-available)
+  assign-to-fix-board-json-cli)
+
+(normally a-fix-board-verbose
+  (and ready-fix-board-verbose agent-cli-available)
+  assign-to-fix-board-verbose-cli)
+
+(normally a-fix-tree-agent
+  (and ready-fix-tree-agent agent-cli-available)
+  assign-to-fix-tree-agent-cli)
+
+(normally a-fix-done-column
+  (and ready-fix-done-column agent-cli-available)
+  assign-to-fix-done-column-cli)
+
+(normally a-fix-explain
+  (and ready-fix-explain agent-cli-available)
+  assign-to-fix-explain-cli)
+
+(normally a-fix-whynot
+  (and ready-fix-whynot agent-cli-available)
+  assign-to-fix-whynot-cli)
+
+(normally a-fix-validate
+  (and ready-fix-validate agent-cli-available)
+  assign-to-fix-validate-cli)
+
+(normally a-fix-trace
+  (and ready-fix-trace agent-cli-available)
+  assign-to-fix-trace-cli)
+
+(normally a-fix-describe
+  (and ready-fix-describe agent-cli-available)
+  assign-to-fix-describe-cli)
+
+(normally a-fix-require
+  (and ready-fix-require agent-cli-available)
+  assign-to-fix-require-cli)
+
+(normally a-fix-whatif
+  (and ready-fix-whatif agent-cli-available)
+  assign-to-fix-whatif-cli)
+
+(normally a-fix-whoami
+  (and ready-fix-whoami agent-cli-available)
+  assign-to-fix-whoami-cli)
+
+(normally a-fix-info-json
+  (and ready-fix-info-json agent-cli-available)
+  assign-to-fix-info-json-cli)
+
+(normally a-update-test
+  (and ready-update-test agent-cli-available)
+  assign-to-update-test-cli)
+
+(normally a-final-verify
+  (and ready-final-verify agent-cli-available)
+  assign-to-final-verify-cli)
