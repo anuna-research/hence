@@ -33,6 +33,9 @@ pub mod trace;
 pub mod validate;
 pub mod whoami;
 
+// Skill management
+pub mod skill;
+
 // Remote plan commands
 pub mod remote;
 

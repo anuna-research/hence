@@ -319,6 +319,14 @@ pub enum Commands {
         format: Option<String>,
     },
 
+    // ── Skill management ────────────────────────────────────
+
+    /// Install Claude Code skill
+    Skill {
+        /// Subcommand: "init"
+        action: String,
+    },
+
     // ── Interactive ──────────────────────────────────────────
 
     /// Start interactive REPL

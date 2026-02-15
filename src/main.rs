@@ -95,6 +95,15 @@ fn main() {
             commands::whoami::run(json)
         }
 
+        // --- Skill management ---
+        Commands::Skill { ref action } => {
+            if action == "init" {
+                commands::skill::run()
+            } else {
+                Err(error::CliError::new(format!("Unknown skill action: {action}. Use: hence skill init")))
+            }
+        }
+
         // --- Remote plan commands ---
         Commands::New { ref file } => {
             commands::remote::new::run(file.as_deref())
