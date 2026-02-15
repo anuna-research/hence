@@ -32,15 +32,16 @@ pub fn run(src: &str, dst: Option<&str>) -> Result<(), CliError> {
             let token = client::extract_token(dst_url)
                 .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {dst_url}")))?;
 
-            let content = std::fs::read_to_string(src)
-                .map_err(|e| CliError::new(format!("Failed to read {src}: {e}")))?;
-
-            let forms: Vec<String> = content
-                .lines()
-                .map(|l| l.trim())
-                .filter(|l| !l.is_empty() && !l.starts_with(";;"))
-                .map(|l| l.to_string())
-                .collect();
+            // Parse the file through the SPL parser, then re-serialize each rule
+            let (theory, _fmt) = plan::parse_file(src)?;
+            let mut forms: Vec<String> = Vec::new();
+            for rule in theory.rules() {
+                forms.push(rule.to_spl());
+            }
+            // Include superiority relations
+            for sup in theory.superiorities() {
+                forms.push(format!("(prefer {} {})", sup.superior, sup.inferior));
+            }
 
             client::append_forms(&token, &forms)?;
             println!("Appended {} claims", forms.len());
