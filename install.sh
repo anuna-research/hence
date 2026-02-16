@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # hence install script
-# Usage: curl -fsSL https://hence.run/install.sh | bash
+# Usage: curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
 set -euo pipefail
 
-REPO="anuna/hence"
-API_BASE="https://codeberg.org/api/v1"
+BASE_URL="https://files.anuna.io/hence/latest"
 INSTALL_DIR="${HENCE_INSTALL_DIR:-$HOME/.local/bin}"
 
 # Detect platform
@@ -18,24 +17,15 @@ case "${OS}-${ARCH}" in
     *)
         echo "Unsupported platform: ${OS}-${ARCH}" >&2
         echo "Supported: Linux x86_64, macOS arm64, macOS x86_64" >&2
+        echo "For Windows, download from: ${BASE_URL}/hence-windows-x86_64.zip" >&2
         exit 1
         ;;
 esac
 
-# Get latest release tag
-echo "Fetching latest release..."
-LATEST=$(curl -fsSL "${API_BASE}/repos/${REPO}/releases/latest" \
-    | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": *"\(.*\)".*/\1/')
-
-if [ -z "${LATEST}" ]; then
-    echo "Error: Could not determine latest release" >&2
-    exit 1
-fi
-
-echo "Installing hence ${LATEST} for ${OS} ${ARCH}..."
+echo "Installing hence for ${OS} ${ARCH}..."
 
 # Download and extract
-URL="https://codeberg.org/${REPO}/releases/download/${LATEST}/${ARTIFACT}.tar.gz"
+URL="${BASE_URL}/${ARTIFACT}.tar.gz"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
