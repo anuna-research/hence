@@ -3,11 +3,12 @@
 //! Integration tests for hence CLI commands.
 
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use tempfile::NamedTempFile;
 
 fn hence() -> Command {
-    Command::cargo_bin("hence").unwrap()
+    cargo_bin_cmd!("hence")
 }
 
 fn fixture(name: &str) -> String {
@@ -47,7 +48,13 @@ fn next_shows_assignments() {
 #[test]
 fn next_json_output() {
     hence()
-        .args(["next", &fixture("basic-tasks.spl"), "--agent", "coder", "--json"])
+        .args([
+            "next",
+            &fixture("basic-tasks.spl"),
+            "--agent",
+            "coder",
+            "--json",
+        ])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"next_actions\""));
@@ -210,10 +217,7 @@ fn llm_outputs_reference() {
 
 #[test]
 fn whoami_outputs_key() {
-    hence()
-        .args(["whoami"])
-        .assert()
-        .success();
+    hence().args(["whoami"]).assert().success();
 }
 
 #[test]
@@ -288,7 +292,13 @@ fn lifecycle_assert_fact() {
 
     // Assert a new fact
     hence()
-        .args(["assert", &path, "(given discovered-api-deprecated)", "--agent", "coder"])
+        .args([
+            "assert",
+            &path,
+            "(given discovered-api-deprecated)",
+            "--agent",
+            "coder",
+        ])
         .assert()
         .success();
 
