@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: hence-rust
+          path: hence
 
       - uses: actions/checkout@v4
         with:
@@ -27,16 +27,16 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: hence-rust
+          workspaces: hence
 
       - name: Run tests
-        working-directory: hence-rust
+        working-directory: hence
         run: cargo test --verbose
 
       - name: Check formatting
-        working-directory: hence-rust
+        working-directory: hence
         run: cargo fmt --check
 
       - name: Run clippy
-        working-directory: hence-rust
+        working-directory: hence
         run: cargo clippy -- -D warnings

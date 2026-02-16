@@ -4,7 +4,7 @@ version = "0.5.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "CLI for multi-agent LLM plan coordination using defeasible logic"
-repository = "https://codeberg.org/anuna/hence-rust"
+repository = "https://codeberg.org/anuna/hence"
 keywords = ["defeasible-logic", "planning", "multi-agent", "coordination"]
 categories = ["command-line-utilities"]
 

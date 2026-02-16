@@ -206,6 +206,7 @@ fn label_prefix(action: &str) -> &str {
 ///
 /// Rule labels are namespaced by action_name to avoid collisions when the same
 /// task is both claimed and blocked (e.g., `r-cl-state-v1-X` vs `r-bl-state-v1-X`).
+#[allow(clippy::too_many_arguments)]
 pub fn generate_action_spl(
     agent: &str,
     timestamp: &str,
@@ -260,6 +261,7 @@ pub fn generate_action_spl(
 /// action_state_name: "claimed" or "blocked"
 /// negated_literal: "claimed" or "blocked" (what gets negated)
 /// action_name: "claim" or "block" (the original action we're countering)
+#[allow(clippy::too_many_arguments)]
 pub fn generate_counter_spl(
     agent: &str,
     timestamp: &str,
@@ -312,6 +314,7 @@ pub fn generate_counter_spl(
 }
 
 /// Print what was added (action variant).
+#[allow(clippy::too_many_arguments)]
 pub fn print_action_added(
     agent: &str,
     timestamp: &str,
@@ -347,6 +350,7 @@ pub fn print_action_added(
 }
 
 /// Print what was added (counter variant).
+#[allow(clippy::too_many_arguments)]
 pub fn print_counter_added(
     agent: &str,
     timestamp: &str,
