@@ -4,7 +4,7 @@ description: This skill should be used when the user asks to "coordinate tasks",
   "create a plan", "manage agents", "use hence", "track task progress",
   mentions "SPL", "defeasible logic", "hence.run", "multi-agent coordination",
   or needs to write, query, or manage task plans for LLM agent workflows.
-version: 0.4.2
+version: 0.5.0
 ---
 
 # Hence — Defeasible Logic Task Coordination
