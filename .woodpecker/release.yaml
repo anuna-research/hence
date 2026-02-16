@@ -6,7 +6,7 @@ steps:
   - name: build-linux
     image: rust:1-bookworm
     commands:
-      - git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust
+      - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
       - cargo build --release --target x86_64-unknown-linux-gnu
       - mkdir -p dist
       - cp target/x86_64-unknown-linux-gnu/release/hence dist/hence
@@ -16,11 +16,11 @@ steps:
     image: rust:1-bookworm
     commands:
       - apt-get update && apt-get install -y clang cmake libxml2-dev libssl-dev lzma-dev libbz2-dev
-      - git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust
+      - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
       - rustup target add aarch64-apple-darwin
       # Install osxcross for macOS cross-compilation
       - |
-        git clone https://github.com/tpoechtrager/osxcross /tmp/osxcross
+        [ -d /tmp/osxcross ] || git clone https://github.com/tpoechtrager/osxcross /tmp/osxcross
         cd /tmp/osxcross
         curl -fsSL https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz -o tarballs/MacOSX14.5.sdk.tar.xz
         UNATTENDED=1 ./build.sh
@@ -38,10 +38,10 @@ steps:
     image: rust:1-bookworm
     commands:
       - apt-get update && apt-get install -y clang cmake libxml2-dev libssl-dev lzma-dev libbz2-dev
-      - git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust
+      - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
       - rustup target add x86_64-apple-darwin
       - |
-        git clone https://github.com/tpoechtrager/osxcross /tmp/osxcross
+        [ -d /tmp/osxcross ] || git clone https://github.com/tpoechtrager/osxcross /tmp/osxcross
         cd /tmp/osxcross
         curl -fsSL https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz -o tarballs/MacOSX14.5.sdk.tar.xz
         UNATTENDED=1 ./build.sh
@@ -59,7 +59,7 @@ steps:
     image: rust:1-bookworm
     commands:
       - apt-get update && apt-get install -y gcc-mingw-w64-x86-64
-      - git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust
+      - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
       - rustup target add x86_64-pc-windows-gnu
       - cargo build --release --target x86_64-pc-windows-gnu
       - mkdir -p dist
