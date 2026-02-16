@@ -1,0 +1,87 @@
+# fix-plan.dfl - Plan to fix issues found in hence CLI testing
+#
+# Issues discovered:
+# 1. File not found errors show raw Racket stack traces
+# 2. Empty file errors show raw Racket stack traces
+# 3. Completing a task twice adds duplicate facts (not idempotent)
+# 4. Task names with underscores break "next actions" matching
+#
+# Each issue should be fixed with proper error handling.
+
+# ═══════════════════════════════════════════════════════════════════════════
+# AGENTS (Claude as the single agent for this fix)
+# ═══════════════════════════════════════════════════════════════════════════
+
+f1: >> agent_claude_available
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TASKS
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Issue 1: Raw stack trace for file not found
+---
+description: "Add user-friendly error for file not found"
+justification: "Users see 'parse-dfl-file: File not found: X' with Racket context"
+---
+f10: >> task_fileNotFound
+
+# Issue 2: Raw stack trace for empty file
+---
+description: "Add user-friendly error for empty/invalid files"
+justification: "Users see 'dfl-parser: Parse error: unexpected EOF' with Racket context"
+---
+f11: >> task_emptyFileError
+
+# Issue 3: Duplicate facts when completing twice
+---
+description: "Make complete command idempotent"
+justification: "Running 'hence complete X task' twice adds duplicate f_completed_task facts"
+---
+f12: >> task_duplicateComplete
+
+# Issue 4: Task name matching broken for underscores
+---
+description: "Fix task name extraction for names with underscores"
+justification: "extract-task-from-assignment only takes first part, breaking ready_foo_bar vs assignTo_foo_bar_agent matching"
+---
+f13: >> task_underscoreMatching
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TASK DEPENDENCIES
+# ═══════════════════════════════════════════════════════════════════════════
+
+# All tasks are independent - can be done in parallel
+f20: >> no_deps_fileNotFound
+f21: >> no_deps_emptyFileError
+f22: >> no_deps_duplicateComplete
+f23: >> no_deps_underscoreMatching
+
+# ═══════════════════════════════════════════════════════════════════════════
+# READINESS RULES
+# ═══════════════════════════════════════════════════════════════════════════
+
+r30: task_fileNotFound, no_deps_fileNotFound => ready_fileNotFound
+r31: task_emptyFileError, no_deps_emptyFileError => ready_emptyFileError
+r32: task_duplicateComplete, no_deps_duplicateComplete => ready_duplicateComplete
+r33: task_underscoreMatching, no_deps_underscoreMatching => ready_underscoreMatching
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ASSIGNMENT RULES
+# ═══════════════════════════════════════════════════════════════════════════
+
+r40: ready_fileNotFound, agent_claude_available => assignTo_fileNotFound_claude
+r41: ready_emptyFileError, agent_claude_available => assignTo_emptyFileError_claude
+r42: ready_duplicateComplete, agent_claude_available => assignTo_duplicateComplete_claude
+r43: ready_underscoreMatching, agent_claude_available => assignTo_underscoreMatching_claude
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DYNAMIC FACTS (added as work progresses)
+# ═══════════════════════════════════════════════════════════════════════════
+
+f_completed_fileNotFound: >> completed_fileNotFound
+
+f_completed_emptyFileError: >> completed_emptyFileError
+
+f_completed_duplicateComplete: >> completed_duplicateComplete
+
+f_completed_underscoreMatching: >> completed_underscoreMatching

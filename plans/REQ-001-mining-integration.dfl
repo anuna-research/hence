@@ -1,0 +1,276 @@
+# =============================================================================
+# HENCE PLAN: REQ-001 Process Mining Integration
+# =============================================================================
+#
+# PURPOSE:
+#   Integrate spindle-racket's process mining module with hence CLI.
+#   Enable LLM agents to learn DFL rules from observed plan execution traces.
+#
+# BACKGROUND:
+#   Phase 1 (core algorithm) is COMPLETE in spindle-racket/src/mining/:
+#   - event-log.rkt: Event/Case/EventLog data structures, JSON/XES parsing
+#   - footprint.rkt: Footprint matrix for activity relationships
+#   - alpha.rkt: Alpha algorithm producing Petri nets
+#   - conflicts.rkt: Conflict detection (XOR-choice, mutex)
+#   - dfl-convert.rkt: Petri net to DFL rules with support/confidence
+#   - result.rkt: MiningResult struct with JSON/DFL serialization
+#   - main.rkt: Public API with mine-rules entry point
+#
+# THIS PLAN COVERS:
+#   Phase 2: Trace extraction from DFL plan files
+#   Phase 3: CLI commands and validation
+#
+# USAGE:
+#   hence next plans/REQ-001-mining-integration.dfl
+#   hence board plans/REQ-001-mining-integration.dfl
+#   hence complete plans/REQ-001-mining-integration.dfl discovery_parser
+#
+# SPEC: specs/REQ-001-process-mining.md
+# =============================================================================
+
+# --- AGENTS ---
+f_agent_coder: >> agent_coder_available
+
+# =============================================================================
+# PHASE 2: TRACE EXTRACTION
+# =============================================================================
+#
+# Goal: Extract event logs from DFL plan files so spindle can mine them.
+#
+# DFL plans contain DISCOVERY blocks with timestamps and agent info:
+#   f1: >> task_auth
+#   # --- DISCOVERY ---
+#   ---
+#   timestamp: "2026-01-17T10:00:00Z"
+#   agent: coder
+#   ---
+#   f2: >> claimed_auth
+#
+# We need to:
+# 1. Parse these DISCOVERY blocks
+# 2. Abstract predicate names (done_auth -> activity:done, bindings:{task:auth})
+# 3. Build event-log JSON that spindle's json->event-log can parse
+# 4. Call spindle's mine-rules via FFI
+# =============================================================================
+
+# --- TASKS ---
+f_task_discovery_parser:    >> task_discovery_parser
+f_task_naming_abstraction:  >> task_naming_abstraction
+f_task_event_extraction:    >> task_event_extraction
+f_task_spindle_ffi:         >> task_spindle_ffi
+
+# --- TASK METADATA ---
+
+---
+description: "Parse DISCOVERY blocks from DFL files to extract timestamps and agents"
+source: "REQ-001.1"
+acceptance: "Parses YAML frontmatter in DISCOVERY blocks; falls back to file birthtime"
+files: "main.rkt (add discovery-block-parser)"
+---
+f_meta_discovery: >> meta_discovery_parser
+
+---
+description: "Abstract predicates like done_auth to (done, {task: auth}) per naming conventions"
+source: "REQ-001.2"
+acceptance: "Configurable patterns; default: {action}_{subject}[_{agent}]"
+files: "main.rkt (add predicate-abstractor)"
+---
+f_meta_naming: >> meta_naming_abstraction
+
+---
+description: "Convert parsed DFL facts + abstractions to event-log JSON for spindle"
+source: "REQ-001.1, CON-001"
+acceptance: "Outputs JSON matching spindle's json->event-log schema"
+files: "main.rkt (add facts->event-log-json)"
+---
+f_meta_extraction: >> meta_event_extraction
+
+---
+description: "FFI bridge to call spindle-racket mining from hence (Racket-to-Racket)"
+source: "CON-003"
+acceptance: "Can call (mine-rules log) and get mining-result back"
+files: "main.rkt (require spindle-racket/src/mining)"
+---
+f_meta_ffi: >> meta_spindle_ffi
+
+# --- DEPENDENCIES ---
+
+# Discovery parser has no deps (can start immediately)
+f_nodeps_discovery: >> no_deps_discovery_parser
+
+# Naming abstraction has no deps (can work in parallel with parser)
+f_nodeps_naming: >> no_deps_naming_abstraction
+
+# Event extraction depends on both parser and abstraction
+r_extraction_needs_parser: completed_discovery_parser -> has_parser_for_extraction
+r_extraction_needs_naming: completed_naming_abstraction -> has_naming_for_extraction
+r_extraction_deps: has_parser_for_extraction, has_naming_for_extraction -> ready_event_extraction_deps
+
+# FFI depends on event extraction (needs to know the format)
+r_ffi_needs_extraction: completed_event_extraction -> ready_spindle_ffi_deps
+
+# --- READINESS RULES ---
+r_ready_discovery: task_discovery_parser, no_deps_discovery_parser => ready_discovery_parser
+r_ready_naming: task_naming_abstraction, no_deps_naming_abstraction => ready_naming_abstraction
+r_ready_extraction: task_event_extraction, ready_event_extraction_deps => ready_event_extraction
+r_ready_ffi: task_spindle_ffi, ready_spindle_ffi_deps => ready_spindle_ffi
+
+# =============================================================================
+# PHASE 3: CLI & VALIDATION
+# =============================================================================
+#
+# Goal: Add user-facing commands for process mining.
+#
+# Commands to implement:
+#   hence extract-log <files...> [--format json|xes|csv]
+#     - Extract event log from DFL plan files
+#     - Output in format suitable for external tools (PM4Py) or spindle
+#
+#   hence learn <files...> [--format dfl|json] [--min-support N] [--min-confidence F]
+#     - Mine rules from plan traces
+#     - Output learned rules with provenance (support, confidence)
+#     - JSON format for LLM consumption, DFL for human review
+#
+# Validation:
+#   - Compare learned rules against existing rules
+#   - Flag conflicts and low-confidence patterns
+#   - Generate human-readable report
+# =============================================================================
+
+# --- TASKS ---
+f_task_extract_log_cmd:  >> task_extract_log_cmd
+f_task_learn_cmd:        >> task_learn_cmd
+f_task_validation:       >> task_validation
+f_task_e2e_tests:        >> task_e2e_tests
+
+# --- TASK METADATA ---
+
+---
+description: "Add 'hence extract-log' command to export event logs from DFL files"
+source: "CON-004"
+acceptance: "hence extract-log issues/*.dfl --format json outputs valid event-log JSON"
+usage: "hence extract-log <files...> [--format json|xes|csv] [-o FILE]"
+files: "main.rkt (add extract-log subcommand)"
+---
+f_meta_extract_cmd: >> meta_extract_log_cmd
+
+---
+description: "Add 'hence learn' command to mine rules from plan traces"
+source: "CON-004"
+acceptance: "hence learn issues/*.dfl --format json outputs skeleton with rules/conflicts/choice_points"
+usage: "hence learn <files...> [--format dfl|json] [--min-support N] [--min-confidence F] [--include-annotations]"
+files: "main.rkt (add learn subcommand)"
+---
+f_meta_learn_cmd: >> meta_learn_cmd
+
+---
+description: "Generate validation reports comparing learned vs existing rules"
+source: "REQ-001.6"
+acceptance: "Reports conflicts, coverage stats, rules flagged for review"
+files: "main.rkt (add validation-report function)"
+---
+f_meta_validation: >> meta_validation
+
+---
+description: "End-to-end tests with real plan traces"
+source: "TEST-001.9"
+acceptance: "Test suite using plans/*.dfl as input; verifies full pipeline"
+files: "tests/ (add mining integration tests)"
+---
+f_meta_e2e: >> meta_e2e_tests
+
+# --- DEPENDENCIES ---
+
+# extract-log depends on FFI bridge being ready
+r_extract_needs_ffi: completed_spindle_ffi -> ready_extract_log_cmd_deps
+
+# learn command depends on extract-log (uses it internally)
+r_learn_needs_extract: completed_extract_log_cmd -> ready_learn_cmd_deps
+
+# validation depends on learn command
+r_validation_needs_learn: completed_learn_cmd -> ready_validation_deps
+
+# e2e tests depend on all CLI commands being ready
+r_e2e_needs_learn: completed_learn_cmd -> has_learn_for_e2e
+r_e2e_needs_validation: completed_validation -> has_validation_for_e2e
+r_e2e_deps: has_learn_for_e2e, has_validation_for_e2e -> ready_e2e_tests_deps
+
+# --- READINESS RULES ---
+r_ready_extract_cmd: task_extract_log_cmd, ready_extract_log_cmd_deps => ready_extract_log_cmd
+r_ready_learn_cmd: task_learn_cmd, ready_learn_cmd_deps => ready_learn_cmd
+r_ready_validation: task_validation, ready_validation_deps => ready_validation
+r_ready_e2e: task_e2e_tests, ready_e2e_tests_deps => ready_e2e_tests
+
+# =============================================================================
+# AGENT ASSIGNMENTS
+# =============================================================================
+
+r_assign_discovery: ready_discovery_parser, agent_coder_available => assignTo_discovery_parser_coder
+r_assign_naming: ready_naming_abstraction, agent_coder_available => assignTo_naming_abstraction_coder
+r_assign_extraction: ready_event_extraction, agent_coder_available => assignTo_event_extraction_coder
+r_assign_ffi: ready_spindle_ffi, agent_coder_available => assignTo_spindle_ffi_coder
+r_assign_extract_cmd: ready_extract_log_cmd, agent_coder_available => assignTo_extract_log_cmd_coder
+r_assign_learn_cmd: ready_learn_cmd, agent_coder_available => assignTo_learn_cmd_coder
+r_assign_validation: ready_validation, agent_coder_available => assignTo_validation_coder
+r_assign_e2e: ready_e2e_tests, agent_coder_available => assignTo_e2e_tests_coder
+
+# =============================================================================
+# WORKFLOW
+# =============================================================================
+#
+# 1. View available tasks:
+#    hence next plans/REQ-001-mining-integration.dfl
+#    hence board plans/REQ-001-mining-integration.dfl
+#
+# 2. Start parallel work on Phase 2 foundations:
+#    hence claim plans/REQ-001-mining-integration.dfl discovery_parser
+#    hence claim plans/REQ-001-mining-integration.dfl naming_abstraction
+#
+# 3. Complete tasks as you finish:
+#    hence complete plans/REQ-001-mining-integration.dfl discovery_parser
+#    (this unlocks event_extraction)
+#
+# 4. Track blockers:
+#    hence block plans/REQ-001-mining-integration.dfl spindle_ffi "need to publish spindle-racket package"
+#    hence unblock plans/REQ-001-mining-integration.dfl spindle_ffi
+#
+# 5. Debug dependencies:
+#    hence why-not plans/REQ-001-mining-integration.dfl ready_learn_cmd
+#    hence require plans/REQ-001-mining-integration.dfl ready_e2e_tests
+#
+# =============================================================================
+
+f_claimed_discovery_parser: >> claimed_discovery_parser
+
+f_claimed_naming_abstraction: >> claimed_naming_abstraction
+
+f_completed_discovery_parser: >> completed_discovery_parser
+
+f_completed_naming_abstraction: >> completed_naming_abstraction
+
+f_completed_event_extraction: >> completed_event_extraction
+
+f_completed_spindle_ffi: >> completed_spindle_ffi
+
+f_completed_extract_log_cmd: >> completed_extract_log_cmd
+
+f_completed_learn_cmd: >> completed_learn_cmd
+
+f_block_request_validation: >> block_request_validation
+---
+description: "Task validation is blocked"
+justification: "optional enhancement - core mining functionality complete"
+---
+r_make_blocked_validation: block_request_validation => blocked_validation
+d_blocked_validation: blocked_validation ~> ¬ready_validation
+
+f_unblocked_validation: >> unblocked_validation
+d_cancel_block_validation: unblocked_validation ~> ¬blocked_validation
+
+f_claimed_validation: >> claimed_validation
+
+f_completed_validation: >> completed_validation
+
+f_claimed_e2e_tests: >> claimed_e2e_tests
+
+f_completed_e2e_tests: >> completed_e2e_tests

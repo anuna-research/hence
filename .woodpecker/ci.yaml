@@ -1,0 +1,13 @@
+when:
+  - event: [push, pull_request]
+
+steps:
+  - name: test
+    image: racket/racket:8.16-full
+    commands:
+      # Install spindle from git to get latest version with ast-meta-stmt accessors
+      - raco pkg install --auto --update-deps https://codeberg.org/anuna/spindle-racket.git
+      - raco pkg install --auto --skip-installed crypto
+      - find . -type d -name compiled | xargs rm -rf
+      - raco make main.rkt
+      - raco test tests/

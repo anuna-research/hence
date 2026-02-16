@@ -1,0 +1,261 @@
+# Exploration Plan: Matryoshka LLM-Efficient Document Analysis
+# Source: https://yogthos.net/posts/2026-01-16-lattice-mcp.html
+# Purpose: Evaluate pointer-based state management for hence/spindle integration
+
+# =============================================================================
+# AGENTS
+# =============================================================================
+
+f_agent_researcher: >> agent_researcher_available
+f_agent_architect: >> agent_architect_available
+f_agent_coder: >> agent_coder_available
+
+# =============================================================================
+# GOAL
+# =============================================================================
+
+f_goal: >> goal_evaluate_matryoshka_integration
+
+# =============================================================================
+# PHASE 1: UNDERSTAND CORE CONCEPTS
+# =============================================================================
+
+# Tasks
+f_t_read_article: >> task_read_article_deeply
+f_t_research_recursive_lm: >> task_research_recursive_language_models
+f_t_research_barliman: >> task_research_barliman_synthesis
+f_t_research_pointer_state: >> task_research_pointer_based_state
+
+# No external dependencies for initial research
+f_nodep_article: >> no_deps_read_article
+
+# Dependencies within phase
+f_dep_recursive_on_article: >> depends_recursive_lm_on_article
+f_dep_barliman_on_article: >> depends_barliman_on_article
+f_dep_pointer_on_article: >> depends_pointer_state_on_article
+
+# =============================================================================
+# PHASE 2: ANALYZE TECHNICAL IMPLEMENTATION
+# =============================================================================
+
+f_t_analyze_nucleus: >> task_analyze_nucleus_query_language
+f_t_analyze_mcp: >> task_analyze_mcp_integration
+f_t_analyze_hybrid: >> task_analyze_hybrid_workflow
+f_t_phase2_summary: >> task_summarize_technical_findings
+
+# Dependencies
+f_dep_nucleus_on_p1: >> depends_nucleus_on_phase1
+f_dep_mcp_on_p1: >> depends_mcp_on_phase1
+f_dep_hybrid_on_p1: >> depends_hybrid_on_phase1
+f_dep_summary_on_analysis: >> depends_summary_on_all_analysis
+
+# =============================================================================
+# PHASE 3: EVALUATE APPLICABILITY
+# =============================================================================
+
+f_t_compare_hence: >> task_compare_to_hence_architecture
+f_t_compare_spindle: >> task_compare_to_spindle_reasoning
+f_t_identify_synergies: >> task_identify_synergies
+f_t_identify_gaps: >> task_identify_gaps_and_challenges
+
+# Dependencies
+f_dep_compare_on_p2: >> depends_comparison_on_phase2
+
+# =============================================================================
+# PHASE 4: PROTOTYPE IDEAS
+# =============================================================================
+
+f_t_design_integration: >> task_design_integration_approach
+f_t_spike_nucleus: >> task_spike_nucleus_for_dfl
+f_t_evaluate_tokens: >> task_evaluate_token_savings_potential
+f_t_write_findings: >> task_write_exploration_findings
+
+# Dependencies
+f_dep_design_on_p3: >> depends_design_on_phase3
+f_dep_spike_on_design: >> depends_spike_on_design
+f_dep_eval_on_spike: >> depends_eval_on_spike
+f_dep_findings_on_eval: >> depends_findings_on_eval
+
+# =============================================================================
+# READINESS RULES - PHASE 1
+# =============================================================================
+
+---
+description: "Read article has no dependencies - start here"
+dc:source: "https://yogthos.net/posts/2026-01-16-lattice-mcp.html"
+---
+r_ready_article: task_read_article_deeply, no_deps_read_article => ready_read_article
+
+---
+description: "Research recursive LMs after reading article"
+dc:reference: "Recursive Language Models as external environment interaction"
+---
+r_ready_recursive: task_research_recursive_language_models, completed_read_article_deeply => ready_research_recursive_lm
+
+---
+description: "Research Barliman synthesis approach"
+dc:reference: "Synthesis from examples for pattern learning"
+---
+r_ready_barliman: task_research_barliman_synthesis, completed_read_article_deeply => ready_research_barliman
+
+---
+description: "Research pointer-based state management"
+dc:reference: "Query results bind to server-side variables, not conversation"
+---
+r_ready_pointer: task_research_pointer_based_state, completed_read_article_deeply => ready_research_pointer_state
+
+---
+description: "Phase 1 complete when all research done"
+---
+r_phase1: completed_research_recursive_lm, completed_research_barliman, completed_research_pointer_state => completed_phase1
+
+# =============================================================================
+# READINESS RULES - PHASE 2
+# =============================================================================
+
+---
+description: "Analyze Nucleus query language - S-expression declarative interface"
+dc:example: "(grep \"class \") to find class definitions"
+---
+r_ready_nucleus: task_analyze_nucleus_query_language, completed_phase1 => ready_analyze_nucleus
+
+---
+description: "Analyze MCP server integration"
+dc:note: "Compatible with Claude Code and Claude Desktop"
+---
+r_ready_mcp: task_analyze_mcp_integration, completed_phase1 => ready_analyze_mcp
+
+---
+description: "Analyze hybrid workflow approach"
+dc:note: "Direct reads <300 lines, Matryoshka for large files, 82% token savings"
+---
+r_ready_hybrid: task_analyze_hybrid_workflow, completed_phase1 => ready_analyze_hybrid
+
+---
+description: "Summarize after all technical analysis"
+---
+r_ready_summary: task_summarize_technical_findings, completed_analyze_nucleus, completed_analyze_mcp, completed_analyze_hybrid => ready_summarize_technical
+
+---
+description: "Phase 2 complete when summary done"
+---
+r_phase2: completed_summarize_technical => completed_phase2
+
+# =============================================================================
+# READINESS RULES - PHASE 3
+# =============================================================================
+
+---
+description: "Compare to hence architecture"
+dc:question: "How does pointer-state relate to append-only DFL logs?"
+---
+r_ready_compare_hence: task_compare_to_hence_architecture, completed_phase2 => ready_compare_hence
+
+---
+description: "Compare to spindle reasoning"
+dc:question: "Can Nucleus queries express defeasible logic patterns?"
+---
+r_ready_compare_spindle: task_compare_to_spindle_reasoning, completed_phase2 => ready_compare_spindle
+
+---
+description: "Identify synergies after comparisons"
+---
+r_ready_synergies: task_identify_synergies, completed_compare_hence, completed_compare_spindle => ready_identify_synergies
+
+---
+description: "Identify gaps and challenges"
+---
+r_ready_gaps: task_identify_gaps_and_challenges, completed_compare_hence, completed_compare_spindle => ready_identify_gaps
+
+---
+description: "Phase 3 complete when evaluation done"
+---
+r_phase3: completed_identify_synergies, completed_identify_gaps => completed_phase3
+
+# =============================================================================
+# READINESS RULES - PHASE 4
+# =============================================================================
+
+---
+description: "Design integration approach based on evaluation"
+---
+r_ready_design: task_design_integration_approach, completed_phase3 => ready_design_integration
+
+---
+description: "Spike: Can Nucleus query DFL files efficiently?"
+dc:experiment: "Test S-expression queries over defeasible logic plans"
+---
+r_ready_spike: task_spike_nucleus_for_dfl, completed_design_integration => ready_spike_nucleus
+
+---
+description: "Evaluate potential token savings for hence workflows"
+dc:baseline: "Current hence workflows vs Matryoshka-enhanced"
+---
+r_ready_eval: task_evaluate_token_savings_potential, completed_spike_nucleus => ready_evaluate_tokens
+
+---
+description: "Write up findings and recommendations"
+---
+r_ready_findings: task_write_exploration_findings, completed_evaluate_tokens => ready_write_findings
+
+---
+description: "Phase 4 and exploration complete"
+---
+r_phase4: completed_write_findings => completed_phase4
+r_exploration_complete: completed_phase4 => completed_matryoshka_exploration
+
+# =============================================================================
+# AGENT ASSIGNMENTS
+# =============================================================================
+
+---
+description: "Researcher handles literature review"
+---
+r_assign_article: ready_read_article, agent_researcher_available => assignTo_read_article_researcher
+r_assign_recursive: ready_research_recursive_lm, agent_researcher_available => assignTo_recursive_lm_researcher
+r_assign_barliman: ready_research_barliman, agent_researcher_available => assignTo_barliman_researcher
+r_assign_pointer: ready_research_pointer_state, agent_researcher_available => assignTo_pointer_state_researcher
+
+---
+description: "Architect handles technical analysis and design"
+---
+r_assign_nucleus: ready_analyze_nucleus, agent_architect_available => assignTo_nucleus_architect
+r_assign_mcp: ready_analyze_mcp, agent_architect_available => assignTo_mcp_architect
+r_assign_hybrid: ready_analyze_hybrid, agent_architect_available => assignTo_hybrid_architect
+r_assign_summary: ready_summarize_technical, agent_architect_available => assignTo_summary_architect
+r_assign_compare_h: ready_compare_hence, agent_architect_available => assignTo_compare_hence_architect
+r_assign_compare_s: ready_compare_spindle, agent_architect_available => assignTo_compare_spindle_architect
+r_assign_synergies: ready_identify_synergies, agent_architect_available => assignTo_synergies_architect
+r_assign_gaps: ready_identify_gaps, agent_architect_available => assignTo_gaps_architect
+r_assign_design: ready_design_integration, agent_architect_available => assignTo_design_architect
+
+---
+description: "Coder handles prototype and evaluation"
+---
+r_assign_spike: ready_spike_nucleus, agent_coder_available => assignTo_spike_coder
+r_assign_eval: ready_evaluate_tokens, agent_coder_available => assignTo_eval_coder
+r_assign_findings: ready_write_findings, agent_researcher_available => assignTo_findings_researcher
+
+# =============================================================================
+# DEFEATERS - BLOCKING CONDITIONS
+# =============================================================================
+
+---
+description: "Can't proceed if source article unavailable"
+---
+d_no_source: source_unavailable ~> ¬ready_read_article
+
+---
+description: "Can't prototype without MCP access"
+---
+d_no_mcp: mcp_not_available ~> ¬ready_spike_nucleus
+
+---
+description: "Scope creep blocks completion"
+---
+d_scope_creep: scope_expanded_significantly ~> ¬completed_matryoshka_exploration
+
+---
+timestamp: "2026-10-17T21:22:54Z"
+---
+f_completed_read_article_deeply: >> completed_read_article_deeply

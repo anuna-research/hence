@@ -1,0 +1,34 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; Test fixture for chain cancellation pattern (block/unblock and claim/unclaim cycles)
+; Verifies that defeasible logic cycles work correctly without weak teammate problem
+
+; Tasks
+(given task-auth)
+(given task-api)
+
+; No dependencies
+(given no-deps-auth)
+(given no-deps-api)
+
+; Readiness rules
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+
+(normally r-ready-api
+  (and task-api no-deps-api)
+  ready-api)
+
+; Agent
+(given agent-dev-available)
+
+; Assignment rules
+(normally r-assign-auth
+  (and ready-auth agent-dev-available)
+  assign-auth-dev)
+
+(normally r-assign-api
+  (and ready-api agent-dev-available)
+  assign-api-dev)

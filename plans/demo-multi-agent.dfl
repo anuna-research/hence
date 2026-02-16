@@ -1,0 +1,65 @@
+# =============================================================================
+# HENCE DEMO: Multi-Agent Coordination
+# =============================================================================
+# This plan demonstrates how 3 agents (frontend, backend, devops) can work
+# from the same plan file, each seeing only their relevant tasks.
+#
+# Project: Build and Deploy a User Dashboard
+# =============================================================================
+
+# --- TASKS ---
+f_task_api:       >> task_api
+f_task_database:  >> task_database
+f_task_ui:        >> task_ui
+f_task_auth:      >> task_auth
+f_task_dashboard: >> task_dashboard
+f_task_deploy:    >> task_deploy
+
+# --- AGENTS AVAILABLE ---
+f_frontend: >> agent_frontend_available
+f_backend:  >> agent_backend_available
+f_devops:   >> agent_devops_available
+
+# --- DEPENDENCIES ---
+# Database has no dependencies (can start immediately)
+f_nodeps_db: >> no_deps_database
+
+# API depends on database
+r_api_needs_db: completed_database -> ready_api_deps
+
+# Auth depends on database
+r_auth_needs_db: completed_database -> ready_auth_deps
+
+# UI has no dependencies (can start immediately)
+f_nodeps_ui: >> no_deps_ui
+
+# Dashboard depends on both API and UI being complete
+r_dash_needs_api: completed_api -> has_api_for_dashboard
+r_dash_needs_ui:  completed_ui -> has_ui_for_dashboard
+r_dashboard_deps: has_api_for_dashboard, has_ui_for_dashboard -> ready_dashboard_deps
+
+# Deploy depends on dashboard and auth being complete
+r_deploy_needs_dash: completed_dashboard -> has_dashboard_for_deploy
+r_deploy_needs_auth: completed_auth -> has_auth_for_deploy
+r_deploy_deps: has_dashboard_for_deploy, has_auth_for_deploy -> ready_deploy_deps
+
+# --- READINESS RULES ---
+r_ready_db:     task_database, no_deps_database => ready_database
+r_ready_api:    task_api, ready_api_deps => ready_api
+r_ready_auth:   task_auth, ready_auth_deps => ready_auth
+r_ready_ui:     task_ui, no_deps_ui => ready_ui
+r_ready_dash:   task_dashboard, ready_dashboard_deps => ready_dashboard
+r_ready_deploy: task_deploy, ready_deploy_deps => ready_deploy
+
+# --- AGENT ASSIGNMENTS ---
+# Backend agent handles: database, api, auth
+r_assign_db:   ready_database, agent_backend_available => assignTo_database_backend
+r_assign_api:  ready_api, agent_backend_available => assignTo_api_backend
+r_assign_auth: ready_auth, agent_backend_available => assignTo_auth_backend
+
+# Frontend agent handles: ui, dashboard
+r_assign_ui:   ready_ui, agent_frontend_available => assignTo_ui_frontend
+r_assign_dash: ready_dashboard, agent_frontend_available => assignTo_dashboard_frontend
+
+# DevOps agent handles: deploy
+r_assign_deploy: ready_deploy, agent_devops_available => assignTo_deploy_devops

@@ -1,0 +1,396 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; BENCHMARK: Hence vs Other Planners for Long-Horizon Tasks
+; =============================================================================
+; Goal: Design and run a benchmark that demonstrates hence's advantages over
+; simple todo lists and other planners for long-horizon LLM agent tasks.
+;
+; Hypothesis: Hence excels at long-horizon tasks due to:
+;   1. Automatic dependency resolution (no manual tracking)
+;   2. Defeaters model what can go wrong (explicit failure modes)
+;   3. Reasoning transparency (why-not, explain commands)
+;   4. Non-monotonic reasoning (conclusions can be defeated and reinstated)
+;   5. Multi-agent coordination (append-only concurrent writes)
+;
+; Comparisons:
+;   - hence (defeasible logic planner)
+;   - simple-todo (linear checklist, manual state)
+;   - hierarchical-todo (nested tasks, manual dependencies)
+;   - state-machine (explicit transitions, no reasoning)
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-researcher-available)
+(given agent-designer-available)
+(given agent-implementer-available)
+(given agent-evaluator-available)
+
+; =============================================================================
+; PHASE 1: RESEARCH - Understand the landscape
+; =============================================================================
+
+(given task-survey-benchmarks)
+(given task-identify-long-horizon-challenges)
+(given task-analyze-planner-approaches)
+
+(given no-deps-survey-benchmarks)
+(given no-deps-identify-challenges)
+(given no-deps-analyze-planners)
+
+(normally r-ready-survey
+  (and task-survey-benchmarks no-deps-survey-benchmarks)
+  ready-survey-benchmarks)
+
+(normally r-ready-challenges
+  (and task-identify-long-horizon-challenges no-deps-identify-challenges)
+  ready-identify-long-horizon-challenges)
+
+(normally r-ready-analyze-planners
+  (and task-analyze-planner-approaches no-deps-analyze-planners)
+  ready-analyze-planner-approaches)
+
+(meta r-ready-survey
+  (description "Survey existing LLM agent benchmarks")
+  (deliverable "List of benchmarks: SWE-bench, WebArena, GAIA, etc.")
+  (acceptance "Identify which test long-horizon planning specifically"))
+
+(meta r-ready-challenges
+  (description "Identify what makes long-horizon tasks hard")
+  (deliverable "Taxonomy of failure modes: lost context, wrong dependencies, no recovery")
+  (acceptance "Each challenge maps to a planner capability"))
+
+(meta r-ready-analyze-planners
+  (description "Analyze how different planners handle long-horizon tasks")
+  (deliverable "Comparison matrix: todo vs hierarchical vs state-machine vs hence")
+  (acceptance "Clear capability gaps identified"))
+
+; --- Phase 1 Assignments ---
+(normally r-assign-survey
+  (and ready-survey-benchmarks agent-researcher-available)
+  assign-to-survey-benchmarks-researcher)
+
+(normally r-assign-challenges
+  (and ready-identify-long-horizon-challenges agent-researcher-available)
+  assign-to-identify-long-horizon-challenges-researcher)
+
+(normally r-assign-analyze-planners
+  (and ready-analyze-planner-approaches agent-researcher-available)
+  assign-to-analyze-planner-approaches-researcher)
+
+; =============================================================================
+; PHASE 2: DESIGN - Create the benchmark
+; =============================================================================
+
+(given task-design-benchmark-tasks)
+(given task-define-metrics)
+(given task-design-baseline-planners)
+
+; Dependencies: research must complete first
+(normally r-design-deps
+  (and completed-survey-benchmarks
+       completed-identify-long-horizon-challenges
+       completed-analyze-planner-approaches)
+  ready-design-phase)
+
+(normally r-ready-design-tasks
+  (and task-design-benchmark-tasks ready-design-phase)
+  ready-design-benchmark-tasks)
+
+(normally r-ready-metrics
+  (and task-define-metrics ready-design-phase)
+  ready-define-metrics)
+
+(normally r-ready-baselines
+  (and task-design-baseline-planners ready-design-phase)
+  ready-design-baseline-planners)
+
+(meta r-ready-design-tasks
+  (description "Design benchmark tasks that stress long-horizon planning")
+  (deliverable "3-5 task types: multi-file refactor, feature implementation, debugging chain")
+  (acceptance "Each task has 10+ steps with complex dependencies"))
+
+(meta r-ready-metrics
+  (description "Define metrics to measure planner performance")
+  (deliverable "Metrics: task completion rate, recovery from errors, steps to completion")
+  (acceptance "Metrics capture hence's differentiators"))
+
+(meta r-ready-baselines
+  (description "Design simple-todo and hierarchical-todo baseline implementations")
+  (deliverable "Baseline planner implementations for fair comparison")
+  (acceptance "Baselines use same LLM, only differ in planning approach"))
+
+; --- Phase 2 Assignments ---
+(normally r-assign-design-tasks
+  (and ready-design-benchmark-tasks agent-designer-available)
+  assign-to-design-benchmark-tasks-designer)
+
+(normally r-assign-metrics
+  (and ready-define-metrics agent-designer-available)
+  assign-to-define-metrics-designer)
+
+(normally r-assign-baselines
+  (and ready-design-baseline-planners agent-designer-available)
+  assign-to-design-baseline-planners-designer)
+
+; =============================================================================
+; PHASE 3: IMPLEMENT - Build the benchmark harness
+; =============================================================================
+
+(given task-implement-harness)
+(given task-implement-baselines)
+(given task-create-test-scenarios)
+
+; Dependencies: design must complete
+(normally r-impl-deps
+  (and completed-design-benchmark-tasks
+       completed-define-metrics
+       completed-design-baseline-planners)
+  ready-implement-phase)
+
+(normally r-ready-harness
+  (and task-implement-harness ready-implement-phase)
+  ready-implement-harness)
+
+(normally r-ready-impl-baselines
+  (and task-implement-baselines ready-implement-phase)
+  ready-implement-baselines)
+
+(normally r-ready-scenarios
+  (and task-create-test-scenarios ready-implement-phase)
+  ready-create-test-scenarios)
+
+(meta r-ready-harness
+  (description "Build test harness to run planners on benchmark tasks")
+  (deliverable "Harness that runs hence, simple-todo, hierarchical-todo on same tasks")
+  (acceptance "Reproducible runs with logging"))
+
+(meta r-ready-impl-baselines
+  (description "Implement baseline planners")
+  (deliverable "simple-todo.ts, hierarchical-todo.ts matching hence interface")
+  (acceptance "Same input/output format as hence"))
+
+(meta r-ready-scenarios
+  (description "Create concrete test scenarios")
+  (deliverable "5+ scenarios with expected steps, dependencies, potential blockers")
+  (acceptance "Scenarios exercise all identified challenges"))
+
+; --- Phase 3 Assignments ---
+(normally r-assign-harness
+  (and ready-implement-harness agent-implementer-available)
+  assign-to-implement-harness-implementer)
+
+(normally r-assign-impl-baselines
+  (and ready-implement-baselines agent-implementer-available)
+  assign-to-implement-baselines-implementer)
+
+(normally r-assign-scenarios
+  (and ready-create-test-scenarios agent-implementer-available)
+  assign-to-create-test-scenarios-implementer)
+
+; =============================================================================
+; PHASE 4: EVALUATE - Run the benchmark
+; =============================================================================
+
+(given task-run-benchmark)
+(given task-collect-results)
+(given task-analyze-results)
+
+; Dependencies: implementation must complete
+(normally r-eval-deps
+  (and completed-implement-harness
+       completed-implement-baselines
+       completed-create-test-scenarios)
+  ready-evaluate-phase)
+
+(normally r-ready-run
+  (and task-run-benchmark ready-evaluate-phase)
+  ready-run-benchmark)
+
+(normally r-ready-collect
+  (and task-collect-results completed-run-benchmark)
+  ready-collect-results)
+
+(normally r-ready-analyze
+  (and task-analyze-results completed-collect-results)
+  ready-analyze-results)
+
+(meta r-ready-run
+  (description "Run all planners on all benchmark scenarios")
+  (deliverable "Raw execution logs for each planner x scenario combination")
+  (acceptance "At least 3 runs per combination for statistical validity"))
+
+(meta r-ready-collect
+  (description "Collect and structure results")
+  (deliverable "JSON/CSV with metrics per run")
+  (acceptance "All defined metrics captured"))
+
+(meta r-ready-analyze
+  (description "Analyze results and identify patterns")
+  (deliverable "Statistical comparison with significance tests")
+  (acceptance "Clear winner per metric with confidence intervals"))
+
+; --- Phase 4 Assignments ---
+(normally r-assign-run
+  (and ready-run-benchmark agent-evaluator-available)
+  assign-to-run-benchmark-evaluator)
+
+(normally r-assign-collect
+  (and ready-collect-results agent-evaluator-available)
+  assign-to-collect-results-evaluator)
+
+(normally r-assign-analyze
+  (and ready-analyze-results agent-evaluator-available)
+  assign-to-analyze-results-evaluator)
+
+; =============================================================================
+; PHASE 5: PUBLISH - Share findings
+; =============================================================================
+
+(given task-write-report)
+(given task-create-visualizations)
+(given task-publish-benchmark)
+
+; Dependencies: analysis must complete
+(normally r-publish-deps
+  completed-analyze-results
+  ready-publish-phase)
+
+(normally r-ready-report
+  (and task-write-report ready-publish-phase)
+  ready-write-report)
+
+(normally r-ready-viz
+  (and task-create-visualizations ready-publish-phase)
+  ready-create-visualizations)
+
+(normally r-ready-publish
+  (and task-publish-benchmark completed-write-report completed-create-visualizations)
+  ready-publish-benchmark)
+
+(meta r-ready-report
+  (description "Write benchmark report with methodology and findings")
+  (deliverable "Markdown report suitable for blog/paper")
+  (acceptance "Methodology reproducible, findings clear"))
+
+(meta r-ready-viz
+  (description "Create visualizations of benchmark results")
+  (deliverable "Charts comparing planners across metrics")
+  (acceptance "Clear, publication-ready graphics"))
+
+(meta r-ready-publish
+  (description "Publish benchmark for community use")
+  (deliverable "GitHub repo with harness, scenarios, baselines")
+  (acceptance "Others can reproduce and extend"))
+
+; --- Phase 5 Assignments ---
+(normally r-assign-report
+  (and ready-write-report agent-researcher-available)
+  assign-to-write-report-researcher)
+
+(normally r-assign-viz
+  (and ready-create-visualizations agent-designer-available)
+  assign-to-create-visualizations-designer)
+
+(normally r-assign-publish
+  (and ready-publish-benchmark agent-implementer-available)
+  assign-to-publish-benchmark-implementer)
+
+; =============================================================================
+; DEFEATERS - What could block progress
+; =============================================================================
+
+; No existing benchmarks test long-horizon planning specifically
+(except d-no-benchmarks
+  discovered-no-suitable-benchmarks
+  (not ready-design-phase))
+
+; Baseline planners too different for fair comparison
+(except d-unfair-baselines
+  discovered-unfair-comparison
+  (not ready-evaluate-phase))
+
+; Results inconclusive
+(except d-inconclusive
+  discovered-inconclusive-results
+  (not ready-publish-phase))
+
+(claims agent:researcher
+  :at "2026-10-22T13:40:00Z"
+  (given claimed-survey-benchmarks))
+
+(claims agent:researcher
+  :at "2026-10-22T13:60:31Z"
+  (given discovered-benchmark-survey))
+
+(claims agent:researcher
+  :at "2026-10-22T13:60:35Z"
+  (given completed-survey-benchmarks))
+
+(claims agent:researcher
+  :at "2026-10-22T13:70:15Z"
+  (given claimed-identify-long-horizon-challenges))
+
+(claims agent:researcher
+  :at "2026-10-22T13:80:10Z"
+  (given discovered-challenge-taxonomy))
+
+(claims agent:researcher
+  :at "2026-10-22T13:80:60Z"
+  (given completed-identify-long-horizon-challenges))
+
+(claims agent:researcher
+  :at "2026-10-22T13:80:90Z"
+  (given claimed-analyze-planner-approaches))
+
+(claims agent:researcher
+  :at "2026-10-22T13:80:14Z"
+  (given discovered-planner-comparison-matrix))
+
+(claims agent:researcher
+  :at "2026-10-22T13:80:15Z"
+  (given completed-analyze-planner-approaches))
+
+(claims agent:designer
+  :at "2026-10-22T13:80:56Z"
+  (given claimed-design-benchmark-tasks))
+
+(claims agent:designer
+  :at "2026-10-22T13:90:55Z"
+  (given discovered-benchmark-task-designs))
+
+(claims agent:designer
+  :at "2026-10-22T13:90:55Z"
+  (given completed-design-benchmark-tasks))
+
+(claims agent:designer
+  :at "2026-10-22T13:10:19Z"
+  (given claimed-define-metrics))
+
+(claims agent:designer
+  :at "2026-10-22T13:10:19Z"
+  (given claimed-design-baseline-planners))
+
+(claims agent:designer
+  :at "2026-10-22T13:11:00Z"
+  (given discovered-metrics-design))
+
+(claims agent:designer
+  :at "2026-10-22T13:11:00Z"
+  (given completed-define-metrics))
+
+(claims agent:designer
+  :at "2026-10-22T13:11:10Z"
+  (given discovered-baseline-designs))
+
+(claims agent:designer
+  :at "2026-10-22T13:11:10Z"
+  (given completed-design-baseline-planners))
+
+(claims agent:designer
+  :at "2026-10-22T13:28:50Z"
+  :note "Need to redesign around existing benchmarks"
+  (given block-request-implement-harness)
+  (always r-make-blocked-implement-harness block-request-implement-harness blocked-implement-harness)
+  (except d-blocked-implement-harness blocked-implement-harness (not ready-implement-harness)))

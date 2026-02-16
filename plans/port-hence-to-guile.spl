@@ -1,0 +1,759 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; PORT PLAN: Hence CLI from Racket to Guile
+; =============================================================================
+; Goal: Port the hence CLI tool to Guile Scheme, creating a functionally
+; equivalent implementation that uses spinguile as the reasoning engine.
+;
+; Source: hence/main.rkt (~4,447 lines)
+; Target: hence-guile/main.scm + modules
+; Dependency: spinguile (Guile port of spindle-racket)
+;
+; Key Porting Patterns:
+;   - Racket struct → SRFI-9 define-record-type
+;   - Racket match → (ice-9 match)
+;   - Racket hash → SRFI-69 hash tables
+;   - require → define-module with #:use-module
+;   - provide → #:export
+;   - Racket format → (ice-9 format)
+;   - json library → (json) guile-json
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-coder-available)
+(given agent-tester-available)
+
+; =============================================================================
+; PHASE 1: REPOSITORY SETUP
+; =============================================================================
+
+(given task-create-repo)
+(given task-create-makefile)
+(given task-create-gitignore)
+(given task-create-readme)
+
+(given no-deps-create-repo)
+(given no-deps-create-makefile)
+(given no-deps-create-gitignore)
+(given no-deps-create-readme)
+
+(normally r-ready-create-repo
+  (and task-create-repo no-deps-create-repo)
+  ready-create-repo)
+
+(normally r-ready-create-makefile
+  (and task-create-makefile completed-create-repo)
+  ready-create-makefile)
+
+(normally r-ready-create-gitignore
+  (and task-create-gitignore completed-create-repo)
+  ready-create-gitignore)
+
+(normally r-ready-create-readme
+  (and task-create-readme completed-create-repo)
+  ready-create-readme)
+
+(meta r-ready-create-repo
+  (description "Initialize git repo and directory structure"))
+
+(meta r-ready-create-makefile
+  (description "Create Makefile with build, test, install targets"))
+
+; --- Phase 1 Assignments ---
+(normally r-assign-create-repo
+  (and ready-create-repo agent-coder-available)
+  assign-to-create-repo-coder)
+
+(normally r-assign-create-makefile
+  (and ready-create-makefile agent-coder-available)
+  assign-to-create-makefile-coder)
+
+(normally r-assign-create-gitignore
+  (and ready-create-gitignore agent-coder-available)
+  assign-to-create-gitignore-coder)
+
+(normally r-assign-create-readme
+  (and ready-create-readme agent-coder-available)
+  assign-to-create-readme-coder)
+
+; =============================================================================
+; PHASE 2: CORE MODULE - File Parsing & Format Detection
+; =============================================================================
+
+(given task-port-file-parsing)
+(given task-port-format-detection)
+(given task-port-load-and-reason)
+
+(normally r-ready-port-file-parsing
+  (and task-port-file-parsing completed-create-makefile)
+  ready-port-file-parsing)
+
+(normally r-ready-port-format-detection
+  (and task-port-format-detection completed-port-file-parsing)
+  ready-port-format-detection)
+
+(normally r-ready-port-load-and-reason
+  (and task-port-load-and-reason completed-port-format-detection)
+  ready-port-load-and-reason)
+
+(meta r-ready-port-file-parsing
+  (description "Port parse-dfl-file, parse-dfl-file-with-imports using spinguile"))
+
+(meta r-ready-port-format-detection
+  (description "Port detect-format, format-separator, format-literal, strip-task-prefix"))
+
+(meta r-ready-port-load-and-reason
+  (description "Port load-and-reason using spinguile's reason function"))
+
+; --- Phase 2 Assignments ---
+(normally r-assign-port-file-parsing
+  (and ready-port-file-parsing agent-coder-available)
+  assign-to-port-file-parsing-coder)
+
+(normally r-assign-port-format-detection
+  (and ready-port-format-detection agent-coder-available)
+  assign-to-port-format-detection-coder)
+
+(normally r-assign-port-load-and-reason
+  (and ready-port-load-and-reason agent-coder-available)
+  assign-to-port-load-and-reason-coder)
+
+; =============================================================================
+; PHASE 3: CONCLUSION HELPERS
+; =============================================================================
+
+(given task-port-conclusion-helpers)
+(given task-port-display-helpers)
+(given task-port-plan-queries)
+
+(normally r-ready-port-conclusion-helpers
+  (and task-port-conclusion-helpers completed-port-load-and-reason)
+  ready-port-conclusion-helpers)
+
+(normally r-ready-port-display-helpers
+  (and task-port-display-helpers completed-port-conclusion-helpers)
+  ready-port-display-helpers)
+
+(normally r-ready-port-plan-queries
+  (and task-port-plan-queries completed-port-conclusion-helpers)
+  ready-port-plan-queries)
+
+(meta r-ready-port-conclusion-helpers
+  (description "Port conclusion-definite?, conclusion-positive?, partition-conclusions"))
+
+(meta r-ready-port-display-helpers
+  (description "Port display-conclusion, display-conclusions"))
+
+(meta r-ready-port-plan-queries
+  (description "Port extract-by-prefix, extract-assignments, extract-ready-tasks, etc."))
+
+; --- Phase 3 Assignments ---
+(normally r-assign-port-conclusion-helpers
+  (and ready-port-conclusion-helpers agent-coder-available)
+  assign-to-port-conclusion-helpers-coder)
+
+(normally r-assign-port-display-helpers
+  (and ready-port-display-helpers agent-coder-available)
+  assign-to-port-display-helpers-coder)
+
+(normally r-assign-port-plan-queries
+  (and ready-port-plan-queries agent-coder-available)
+  assign-to-port-plan-queries-coder)
+
+; =============================================================================
+; PHASE 4: CORE COMMANDS (status, next, assign)
+; =============================================================================
+
+(given task-port-cmd-status)
+(given task-port-cmd-next)
+(given task-port-cmd-assign)
+(given task-port-json-variants)
+
+(normally r-ready-port-cmd-status
+  (and task-port-cmd-status completed-port-display-helpers completed-port-plan-queries)
+  ready-port-cmd-status)
+
+(normally r-ready-port-cmd-next
+  (and task-port-cmd-next completed-port-cmd-status)
+  ready-port-cmd-next)
+
+(normally r-ready-port-cmd-assign
+  (and task-port-cmd-assign completed-port-cmd-status)
+  ready-port-cmd-assign)
+
+(normally r-ready-port-json-variants
+  (and task-port-json-variants completed-port-cmd-next completed-port-cmd-assign)
+  ready-port-json-variants)
+
+(meta r-ready-port-cmd-status
+  (description "Port cmd-status, cmd-status-json, cmd-status-trust, cmd-status-temporal"))
+
+(meta r-ready-port-cmd-next
+  (description "Port cmd-next, cmd-next-json, cmd-next-agent"))
+
+(meta r-ready-port-cmd-assign
+  (description "Port cmd-assign, cmd-assign-json, cmd-assign-agent"))
+
+; --- Phase 4 Assignments ---
+(normally r-assign-port-cmd-status
+  (and ready-port-cmd-status agent-coder-available)
+  assign-to-port-cmd-status-coder)
+
+(normally r-assign-port-cmd-next
+  (and ready-port-cmd-next agent-coder-available)
+  assign-to-port-cmd-next-coder)
+
+(normally r-assign-port-cmd-assign
+  (and ready-port-cmd-assign agent-coder-available)
+  assign-to-port-cmd-assign-coder)
+
+(normally r-assign-port-json-variants
+  (and ready-port-json-variants agent-coder-available)
+  assign-to-port-json-variants-coder)
+
+; =============================================================================
+; PHASE 5: LIFECYCLE COMMANDS (complete, claim, block, unblock, assert)
+; =============================================================================
+
+(given task-port-cmd-complete)
+(given task-port-cmd-claim)
+(given task-port-cmd-block)
+(given task-port-cmd-assert)
+
+(normally r-ready-port-cmd-complete
+  (and task-port-cmd-complete completed-port-json-variants)
+  ready-port-cmd-complete)
+
+(normally r-ready-port-cmd-claim
+  (and task-port-cmd-claim completed-port-cmd-complete)
+  ready-port-cmd-claim)
+
+(normally r-ready-port-cmd-block
+  (and task-port-cmd-block completed-port-cmd-claim)
+  ready-port-cmd-block)
+
+(normally r-ready-port-cmd-assert
+  (and task-port-cmd-assert completed-port-cmd-block)
+  ready-port-cmd-assert)
+
+(meta r-ready-port-cmd-complete
+  (description "Port cmd-complete with claims block appending"))
+
+(meta r-ready-port-cmd-claim
+  (description "Port cmd-claim for agent task claiming"))
+
+(meta r-ready-port-cmd-block
+  (description "Port cmd-block, cmd-unblock for task blocking"))
+
+(meta r-ready-port-cmd-assert
+  (description "Port cmd-assert for agent assertions in SPL format"))
+
+; --- Phase 5 Assignments ---
+(normally r-assign-port-cmd-complete
+  (and ready-port-cmd-complete agent-coder-available)
+  assign-to-port-cmd-complete-coder)
+
+(normally r-assign-port-cmd-claim
+  (and ready-port-cmd-claim agent-coder-available)
+  assign-to-port-cmd-claim-coder)
+
+(normally r-assign-port-cmd-block
+  (and ready-port-cmd-block agent-coder-available)
+  assign-to-port-cmd-block-coder)
+
+(normally r-assign-port-cmd-assert
+  (and ready-port-cmd-assert agent-coder-available)
+  assign-to-port-cmd-assert-coder)
+
+; =============================================================================
+; PHASE 6: QUERY COMMANDS (explain, why-not, require, what-if, validate)
+; =============================================================================
+
+(given task-port-cmd-explain)
+(given task-port-cmd-why-not)
+(given task-port-cmd-require)
+(given task-port-cmd-what-if)
+(given task-port-cmd-validate)
+(given task-port-cmd-trace)
+
+(normally r-ready-port-cmd-explain
+  (and task-port-cmd-explain completed-port-cmd-assert)
+  ready-port-cmd-explain)
+
+(normally r-ready-port-cmd-why-not
+  (and task-port-cmd-why-not completed-port-cmd-explain)
+  ready-port-cmd-why-not)
+
+(normally r-ready-port-cmd-require
+  (and task-port-cmd-require completed-port-cmd-why-not)
+  ready-port-cmd-require)
+
+(normally r-ready-port-cmd-what-if
+  (and task-port-cmd-what-if completed-port-cmd-require)
+  ready-port-cmd-what-if)
+
+(normally r-ready-port-cmd-validate
+  (and task-port-cmd-validate completed-port-cmd-what-if)
+  ready-port-cmd-validate)
+
+(normally r-ready-port-cmd-trace
+  (and task-port-cmd-trace completed-port-cmd-validate)
+  ready-port-cmd-trace)
+
+(meta r-ready-port-cmd-explain
+  (description "Port cmd-explain using spinguile query/explain module"))
+
+(meta r-ready-port-cmd-why-not
+  (description "Port cmd-why-not using spinguile query/why-not module"))
+
+(meta r-ready-port-cmd-require
+  (description "Port cmd-require (abductive reasoning) with verbose and json output"))
+
+(meta r-ready-port-cmd-what-if
+  (description "Port cmd-what-if for hypothetical reasoning"))
+
+(meta r-ready-port-cmd-validate
+  (description "Port cmd-validate with strict/lenient modes"))
+
+(meta r-ready-port-cmd-trace
+  (description "Port cmd-trace for full reasoning trace output"))
+
+; --- Phase 6 Assignments ---
+(normally r-assign-port-cmd-explain
+  (and ready-port-cmd-explain agent-coder-available)
+  assign-to-port-cmd-explain-coder)
+
+(normally r-assign-port-cmd-why-not
+  (and ready-port-cmd-why-not agent-coder-available)
+  assign-to-port-cmd-why-not-coder)
+
+(normally r-assign-port-cmd-require
+  (and ready-port-cmd-require agent-coder-available)
+  assign-to-port-cmd-require-coder)
+
+(normally r-assign-port-cmd-what-if
+  (and ready-port-cmd-what-if agent-coder-available)
+  assign-to-port-cmd-what-if-coder)
+
+(normally r-assign-port-cmd-validate
+  (and ready-port-cmd-validate agent-coder-available)
+  assign-to-port-cmd-validate-coder)
+
+(normally r-assign-port-cmd-trace
+  (and ready-port-cmd-trace agent-coder-available)
+  assign-to-port-cmd-trace-coder)
+
+; =============================================================================
+; PHASE 7: BOARD COMMAND (with tree/dag rendering)
+; =============================================================================
+
+(given task-port-cmd-board)
+(given task-port-board-tree)
+(given task-port-board-dag)
+
+(normally r-ready-port-cmd-board
+  (and task-port-cmd-board completed-port-cmd-trace)
+  ready-port-cmd-board)
+
+(normally r-ready-port-board-tree
+  (and task-port-board-tree completed-port-cmd-board)
+  ready-port-board-tree)
+
+(normally r-ready-port-board-dag
+  (and task-port-board-dag completed-port-board-tree)
+  ready-port-board-dag)
+
+(meta r-ready-port-cmd-board
+  (description "Port cmd-board basic kanban board view"))
+
+(meta r-ready-port-board-tree
+  (description "Port cmd-board-tree nested task tree view"))
+
+(meta r-ready-port-board-dag
+  (description "Port cmd-board-dag ASCII DAG dependency visualization"))
+
+; --- Phase 7 Assignments ---
+(normally r-assign-port-cmd-board
+  (and ready-port-cmd-board agent-coder-available)
+  assign-to-port-cmd-board-coder)
+
+(normally r-assign-port-board-tree
+  (and ready-port-board-tree agent-coder-available)
+  assign-to-port-board-tree-coder)
+
+(normally r-assign-port-board-dag
+  (and ready-port-board-dag agent-coder-available)
+  assign-to-port-board-dag-coder)
+
+; =============================================================================
+; PHASE 8: LLM REFERENCE & HELP
+; =============================================================================
+
+(given task-port-cmd-llm)
+(given task-port-cmd-help)
+(given task-port-cmd-repl)
+
+(normally r-ready-port-cmd-llm
+  (and task-port-cmd-llm completed-port-board-dag)
+  ready-port-cmd-llm)
+
+(normally r-ready-port-cmd-help
+  (and task-port-cmd-help completed-port-cmd-llm)
+  ready-port-cmd-help)
+
+(normally r-ready-port-cmd-repl
+  (and task-port-cmd-repl completed-port-cmd-help)
+  ready-port-cmd-repl)
+
+(meta r-ready-port-cmd-llm
+  (description "Port cmd-llm format reference for LLM consumption"))
+
+(meta r-ready-port-cmd-help
+  (description "Port show-help, show-version"))
+
+(meta r-ready-port-cmd-repl
+  (description "Port cmd-repl interactive REPL"))
+
+; --- Phase 8 Assignments ---
+(normally r-assign-port-cmd-llm
+  (and ready-port-cmd-llm agent-coder-available)
+  assign-to-port-cmd-llm-coder)
+
+(normally r-assign-port-cmd-help
+  (and ready-port-cmd-help agent-coder-available)
+  assign-to-port-cmd-help-coder)
+
+(normally r-assign-port-cmd-repl
+  (and ready-port-cmd-repl agent-coder-available)
+  assign-to-port-cmd-repl-coder)
+
+; =============================================================================
+; PHASE 9: PROCESS MINING COMMANDS
+; =============================================================================
+
+(given task-port-extract-log)
+(given task-port-learn)
+(given task-port-validate-rules)
+
+(normally r-ready-port-extract-log
+  (and task-port-extract-log completed-port-cmd-repl)
+  ready-port-extract-log)
+
+(normally r-ready-port-learn
+  (and task-port-learn completed-port-extract-log)
+  ready-port-learn)
+
+(normally r-ready-port-validate-rules
+  (and task-port-validate-rules completed-port-learn)
+  ready-port-validate-rules)
+
+(meta r-ready-port-extract-log
+  (description "Port cmd-extract-log for event log extraction"))
+
+(meta r-ready-port-learn
+  (description "Port cmd-learn for rule mining from execution traces"))
+
+(meta r-ready-port-validate-rules
+  (description "Port cmd-validate-rules for comparing learned vs existing rules"))
+
+; --- Phase 9 Assignments ---
+(normally r-assign-port-extract-log
+  (and ready-port-extract-log agent-coder-available)
+  assign-to-port-extract-log-coder)
+
+(normally r-assign-port-learn
+  (and ready-port-learn agent-coder-available)
+  assign-to-port-learn-coder)
+
+(normally r-assign-port-validate-rules
+  (and ready-port-validate-rules agent-coder-available)
+  assign-to-port-validate-rules-coder)
+
+; =============================================================================
+; PHASE 10: MAIN DISPATCH & CLI ENTRY POINT
+; =============================================================================
+
+(given task-port-main-dispatch)
+(given task-port-cli-entry)
+
+(normally r-ready-port-main-dispatch
+  (and task-port-main-dispatch completed-port-validate-rules)
+  ready-port-main-dispatch)
+
+(normally r-ready-port-cli-entry
+  (and task-port-cli-entry completed-port-main-dispatch)
+  ready-port-cli-entry)
+
+(meta r-ready-port-main-dispatch
+  (description "Port main command dispatch with pattern matching"))
+
+(meta r-ready-port-cli-entry
+  (description "Create bin/hence executable entry point"))
+
+; --- Phase 10 Assignments ---
+(normally r-assign-port-main-dispatch
+  (and ready-port-main-dispatch agent-coder-available)
+  assign-to-port-main-dispatch-coder)
+
+(normally r-assign-port-cli-entry
+  (and ready-port-cli-entry agent-coder-available)
+  assign-to-port-cli-entry-coder)
+
+; =============================================================================
+; PHASE 11: TESTING & VALIDATION
+; =============================================================================
+
+(given task-create-test-suite)
+(given task-test-core-commands)
+(given task-test-lifecycle-commands)
+(given task-test-query-commands)
+(given task-validate-parity)
+
+(normally r-ready-create-test-suite
+  (and task-create-test-suite completed-port-cli-entry)
+  ready-create-test-suite)
+
+(normally r-ready-test-core-commands
+  (and task-test-core-commands completed-create-test-suite)
+  ready-test-core-commands)
+
+(normally r-ready-test-lifecycle-commands
+  (and task-test-lifecycle-commands completed-test-core-commands)
+  ready-test-lifecycle-commands)
+
+(normally r-ready-test-query-commands
+  (and task-test-query-commands completed-test-lifecycle-commands)
+  ready-test-query-commands)
+
+(normally r-ready-validate-parity
+  (and task-validate-parity completed-test-query-commands)
+  ready-validate-parity)
+
+(meta r-ready-create-test-suite
+  (description "Create SRFI-64 based test suite for hence-guile"))
+
+(meta r-ready-test-core-commands
+  (description "Test status, next, assign commands against example plans"))
+
+(meta r-ready-test-lifecycle-commands
+  (description "Test complete, claim, block, unblock, assert commands"))
+
+(meta r-ready-test-query-commands
+  (description "Test explain, why-not, require, what-if, validate commands"))
+
+(meta r-ready-validate-parity
+  (description "Verify functional equivalence with original hence CLI"))
+
+; --- Phase 11 Assignments ---
+(normally r-assign-create-test-suite
+  (and ready-create-test-suite agent-tester-available)
+  assign-to-create-test-suite-tester)
+
+(normally r-assign-test-core-commands
+  (and ready-test-core-commands agent-tester-available)
+  assign-to-test-core-commands-tester)
+
+(normally r-assign-test-lifecycle-commands
+  (and ready-test-lifecycle-commands agent-tester-available)
+  assign-to-test-lifecycle-commands-tester)
+
+(normally r-assign-test-query-commands
+  (and ready-test-query-commands agent-tester-available)
+  assign-to-test-query-commands-tester)
+
+(normally r-assign-validate-parity
+  (and ready-validate-parity agent-tester-available)
+  assign-to-validate-parity-tester)
+
+; =============================================================================
+; PHASE COMPLETION MARKERS
+; =============================================================================
+
+(normally r-phase1-complete
+  (and completed-create-repo completed-create-makefile completed-create-gitignore completed-create-readme)
+  phase1-complete)
+
+(normally r-phase2-complete
+  (and phase1-complete completed-port-file-parsing completed-port-format-detection completed-port-load-and-reason)
+  phase2-complete)
+
+(normally r-phase3-complete
+  (and phase2-complete completed-port-conclusion-helpers completed-port-display-helpers completed-port-plan-queries)
+  phase3-complete)
+
+(normally r-phase4-complete
+  (and phase3-complete completed-port-cmd-status completed-port-cmd-next completed-port-cmd-assign completed-port-json-variants)
+  phase4-complete)
+
+(normally r-phase5-complete
+  (and phase4-complete completed-port-cmd-complete completed-port-cmd-claim completed-port-cmd-block completed-port-cmd-assert)
+  phase5-complete)
+
+(normally r-phase6-complete
+  (and phase5-complete completed-port-cmd-explain completed-port-cmd-why-not completed-port-cmd-require completed-port-cmd-what-if completed-port-cmd-validate completed-port-cmd-trace)
+  phase6-complete)
+
+(normally r-phase7-complete
+  (and phase6-complete completed-port-cmd-board completed-port-board-tree completed-port-board-dag)
+  phase7-complete)
+
+(normally r-phase8-complete
+  (and phase7-complete completed-port-cmd-llm completed-port-cmd-help completed-port-cmd-repl)
+  phase8-complete)
+
+(normally r-phase9-complete
+  (and phase8-complete completed-port-extract-log completed-port-learn completed-port-validate-rules)
+  phase9-complete)
+
+(normally r-phase10-complete
+  (and phase9-complete completed-port-main-dispatch completed-port-cli-entry)
+  phase10-complete)
+
+(normally r-phase11-complete
+  (and phase10-complete completed-create-test-suite completed-test-core-commands completed-test-lifecycle-commands completed-test-query-commands completed-validate-parity)
+  phase11-complete)
+
+(normally r-port-complete
+  phase11-complete
+  hence-guile-port-complete)
+
+; =============================================================================
+; DEFEATERS - What could block progress
+; =============================================================================
+
+; spinguile missing features could block porting
+(except d-missing-spinguile-feature
+  discovered-missing-spinguile-feature
+  (not phase2-complete))
+
+; JSON library not available
+(except d-missing-json-library
+  discovered-missing-json-library
+  (not ready-port-json-variants))
+
+; Test failures block parity validation
+(except d-test-failures
+  discovered-test-failures
+  (not ready-validate-parity))
+
+(claims agent:claude
+  :at "2026-10-23T11:00:47Z"
+  (given completed-create-repo))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:47Z"
+  (given completed-create-makefile))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:48Z"
+  (given completed-create-gitignore))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:49Z"
+  (given completed-create-readme))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:50Z"
+  (given completed-port-file-parsing))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:52Z"
+  (given completed-port-format-detection))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:53Z"
+  (given completed-port-load-and-reason))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:56Z"
+  (given completed-port-conclusion-helpers))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:57Z"
+  (given completed-port-display-helpers))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:58Z"
+  (given completed-port-plan-queries))
+
+(claims agent:claude
+  :at "2026-10-23T11:30:59Z"
+  (given completed-port-cmd-status))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:00Z"
+  (given completed-port-cmd-next))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:20Z"
+  (given completed-port-cmd-assign))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:30Z"
+  (given completed-port-json-variants))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:40Z"
+  (given completed-port-cmd-complete))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:80Z"
+  (given completed-port-cmd-claim))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:10Z"
+  (given completed-port-cmd-block))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:11Z"
+  (given completed-port-cmd-assert))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:13Z"
+  (given completed-port-cmd-explain))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:14Z"
+  (given completed-port-cmd-why-not))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:17Z"
+  (given completed-port-cmd-trace))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:19Z"
+  (given completed-port-cmd-validate))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:20Z"
+  (given completed-port-cmd-board))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:22Z"
+  (given completed-port-cmd-llm))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:23Z"
+  (given completed-port-cmd-help))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:24Z"
+  (given completed-port-main-dispatch))
+
+(claims agent:claude
+  :at "2026-10-23T11:31:25Z"
+  (given completed-port-cli-entry))
+
+(claims agent:claude
+  :at "2026-10-23T11:49:50Z"
+  (given completed-port-board-tree))
+
+(claims agent:claude
+  :at "2026-10-23T11:49:80Z"
+  (given completed-port-cmd-what-if))
+
+(claims agent:claude
+  :at "2026-10-23T12:50:33Z"
+  (given completed-port-cmd-require))

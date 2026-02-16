@@ -1,0 +1,36 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; Test fixture for describe command tests
+; Tests rules, facts, derived literals, and meta statements
+
+; Facts
+(given task-auth)
+(given task-api)
+(given no-deps-auth)
+
+; Rules with meta
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+
+(meta r-ready-auth
+  (description "Auth task becomes ready when dependencies met")
+  (acceptance "Auth should be assignable"))
+
+(normally r-ready-api
+  (and task-api completed-auth)
+  ready-api)
+
+(meta r-ready-api
+  (description "API task depends on auth completion")
+  (source "requirements.md")
+  (confidence 0.9))
+
+; Rule without meta
+(normally r-assign-auth
+  ready-auth
+  assign-auth-dev)
+
+; Agent
+(given agent-dev-available)

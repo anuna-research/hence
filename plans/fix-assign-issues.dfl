@@ -1,0 +1,103 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# PLAN: Fix assign command issues for LLM agent usability
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# Issues discovered during LLM agent testing:
+# 1. `assign` shows assignments defeated by superiority relations
+# 2. `assign` shows assignments for completed tasks
+# 3. `explain` doesn't indicate when a conclusion loses to superiority
+#
+# These issues cause confusion for LLM agents trying to determine
+# which tasks they should actually work on.
+
+# ───────────────────────────────────────────────────────────────────────────
+# AGENTS
+# ───────────────────────────────────────────────────────────────────────────
+
+f1: >> agent_developer_available
+
+# ───────────────────────────────────────────────────────────────────────────
+# TASKS
+# ───────────────────────────────────────────────────────────────────────────
+
+# Issue 1: assign shows defeated assignments
+---
+description: "Filter assignments defeated by superiority from assign output"
+justification: "High severity - LLM agents see both assignTo_auth_coder and assignTo_auth_security, unclear which to follow"
+---
+f10: >> task_filterSuperiority
+
+# Issue 2: assign shows completed task assignments
+---
+description: "Filter assignments for completed tasks from assign output"
+justification: "High severity - LLM agents might try to work on already-completed tasks"
+---
+f11: >> task_filterCompleted
+
+# Issue 3: explain doesn't show superiority defeats
+---
+description: "Show superiority defeat info in explain output"
+justification: "Medium severity - helps LLM understand why an assignment shouldn't be followed"
+---
+f12: >> task_explainSuperiority
+
+# Task properties
+f20: >> high_severity_filterSuperiority
+f21: >> high_severity_filterCompleted
+f22: >> medium_severity_explainSuperiority
+
+# ───────────────────────────────────────────────────────────────────────────
+# DEPENDENCIES
+# ───────────────────────────────────────────────────────────────────────────
+
+# filterSuperiority and filterCompleted are independent
+f30: >> no_deps_filterSuperiority
+f31: >> no_deps_filterCompleted
+
+# explainSuperiority can start after filterSuperiority (shares superiority logic)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# READINESS RULES
+# ═══════════════════════════════════════════════════════════════════════════
+
+---
+description: "Filter defeated assignments from assign command"
+justification: "Must identify which assignments lose to superiority and exclude them"
+---
+r40: task_filterSuperiority, no_deps_filterSuperiority => ready_filterSuperiority
+
+---
+description: "Filter completed task assignments from assign command"
+justification: "Must check for completed_X facts and exclude matching assignments"
+---
+r41: task_filterCompleted, no_deps_filterCompleted => ready_filterCompleted
+
+---
+description: "Add superiority defeat info to explain output"
+justification: "Depends on understanding superiority filtering logic first"
+---
+r42: task_explainSuperiority, completed_filterSuperiority => ready_explainSuperiority
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ASSIGNMENT RULES
+# ═══════════════════════════════════════════════════════════════════════════
+
+r50: ready_filterSuperiority, agent_developer_available => assignTo_filterSuperiority_developer
+r51: ready_filterCompleted, agent_developer_available => assignTo_filterCompleted_developer
+r52: ready_explainSuperiority, agent_developer_available => assignTo_explainSuperiority_developer
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DYNAMIC FACTS (added as work progresses via `hence complete`)
+# ═══════════════════════════════════════════════════════════════════════════
+
+f_claimed_filterSuperiority: >> claimed_filterSuperiority
+
+f_claimed_filterCompleted: >> claimed_filterCompleted
+
+f_completed_filterSuperiority: >> completed_filterSuperiority
+
+f_completed_filterCompleted: >> completed_filterCompleted
+
+f_claimed_explainSuperiority: >> claimed_explainSuperiority
+
+f_completed_explainSuperiority: >> completed_explainSuperiority

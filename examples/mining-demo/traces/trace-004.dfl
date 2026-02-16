@@ -1,0 +1,68 @@
+# Trace 004: Feature Development - Test Failure
+# Tests failed after approval, required hotfix
+
+---
+timestamp: "2026-01-13T09:00:00Z"
+agent: "product"
+---
+f1: >> task_feature_search
+
+---
+timestamp: "2026-01-13T09:10:00Z"
+agent: "coder"
+---
+f2: >> claimed_feature_search
+
+---
+timestamp: "2026-01-13T12:00:00Z"
+agent: "coder"
+---
+f3: >> done_feature_search
+
+---
+timestamp: "2026-01-13T12:05:00Z"
+agent: "coder"
+---
+f4: >> ready_review
+
+---
+timestamp: "2026-01-13T13:00:00Z"
+agent: "reviewer"
+---
+f5: >> claimed_review
+
+---
+timestamp: "2026-01-13T14:00:00Z"
+agent: "reviewer"
+---
+f6: >> approved_review
+
+---
+timestamp: "2026-01-13T14:10:00Z"
+agent: "ci"
+---
+f7: >> failed_tests
+
+---
+timestamp: "2026-01-13T14:30:00Z"
+agent: "coder"
+---
+f8: >> claimed_hotfix
+
+---
+timestamp: "2026-01-13T15:30:00Z"
+agent: "coder"
+---
+f9: >> done_hotfix
+
+---
+timestamp: "2026-01-13T15:35:00Z"
+agent: "ci"
+---
+f10: >> done_tests
+
+---
+timestamp: "2026-01-13T16:00:00Z"
+agent: "devops"
+---
+f11: >> deployed_feature

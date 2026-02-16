@@ -1,0 +1,316 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; REQ-004: HENCE.RUN INTEGRATION IMPLEMENTATION PLAN
+; =============================================================================
+; Goal: Enable hence CLI to work with hosted plans on hence.run using
+; capability URLs. All existing subcommands work unchanged — the CLI detects
+; URL vs file path and routes accordingly.
+;
+; Components:
+;   - URL detection in CLI (main.rkt)
+;   - New commands: hence new, hence cp, hence ls, hence rm
+;   - Ed25519 signing for remote append
+;   - Local credential storage (~/.config/hence/)
+;   - URL routing for existing commands (next, complete, claim, etc.)
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-implementer-available)
+(given agent-tester-available)
+(given agent-reviewer-available)
+
+; --- FOUNDATION TASKS ---
+(given task-url-detection)
+(given task-config-directory)
+(given task-identity-management)
+(given task-http-client)
+
+; --- NEW COMMAND TASKS ---
+(given task-hence-new)
+(given task-hence-cp)
+(given task-hence-ls)
+(given task-hence-rm)
+
+; --- EXISTING COMMAND ROUTING ---
+(given task-route-read-commands)
+(given task-route-write-commands)
+
+; --- INTEGRATION TASKS ---
+(given task-integration-tests)
+(given task-update-spec-status)
+
+; =============================================================================
+; DEPENDENCY RULES
+; =============================================================================
+
+; Foundation tasks have no dependencies (can start immediately)
+(given no-deps-url-detection)
+(given no-deps-config-directory)
+
+; Identity management depends on config directory
+(normally r-identity-deps
+  completed-config-directory
+  ready-identity-deps)
+
+; HTTP client depends on URL detection
+(normally r-http-deps
+  completed-url-detection
+  ready-http-deps)
+
+; New commands depend on foundation
+(normally r-new-cmd-deps
+  (and completed-url-detection
+       completed-config-directory
+       completed-identity-management
+       completed-http-client)
+  ready-new-cmd-deps)
+
+; hence cp depends on hence new (shares upload logic)
+(normally r-cp-deps
+  completed-hence-new
+  ready-cp-deps)
+
+; hence ls depends on config directory
+(normally r-ls-deps
+  completed-config-directory
+  ready-ls-deps)
+
+; hence rm depends on http client
+(normally r-rm-deps
+  completed-http-client
+  ready-rm-deps)
+
+; Read command routing depends on http client
+(normally r-read-route-deps
+  completed-http-client
+  ready-read-route-deps)
+
+; Write command routing depends on identity management
+(normally r-write-route-deps
+  (and completed-http-client completed-identity-management)
+  ready-write-route-deps)
+
+; Integration tests need all features
+(normally r-integration-deps
+  (and completed-hence-new
+       completed-hence-cp
+       completed-hence-ls
+       completed-hence-rm
+       completed-route-read-commands
+       completed-route-write-commands)
+  ready-integration-deps)
+
+; Spec update needs integration tests passing
+(normally r-spec-deps
+  completed-integration-tests
+  ready-spec-deps)
+
+; =============================================================================
+; READINESS RULES
+; =============================================================================
+
+; Foundation tasks ready immediately
+(normally r-ready-url-detection
+  (and task-url-detection no-deps-url-detection)
+  ready-url-detection)
+
+(normally r-ready-config-directory
+  (and task-config-directory no-deps-config-directory)
+  ready-config-directory)
+
+; Identity management ready after config
+(normally r-ready-identity
+  (and task-identity-management ready-identity-deps)
+  ready-identity-management)
+
+; HTTP client ready after URL detection
+(normally r-ready-http
+  (and task-http-client ready-http-deps)
+  ready-http-client)
+
+; New commands ready after foundation
+(normally r-ready-new
+  (and task-hence-new ready-new-cmd-deps)
+  ready-hence-new)
+
+(normally r-ready-cp
+  (and task-hence-cp ready-cp-deps)
+  ready-hence-cp)
+
+(normally r-ready-ls
+  (and task-hence-ls ready-ls-deps)
+  ready-hence-ls)
+
+(normally r-ready-rm
+  (and task-hence-rm ready-rm-deps)
+  ready-hence-rm)
+
+; Route commands ready after dependencies
+(normally r-ready-read-route
+  (and task-route-read-commands ready-read-route-deps)
+  ready-route-read-commands)
+
+(normally r-ready-write-route
+  (and task-route-write-commands ready-write-route-deps)
+  ready-route-write-commands)
+
+; Integration ready after all features
+(normally r-ready-integration
+  (and task-integration-tests ready-integration-deps)
+  ready-integration-tests)
+
+(normally r-ready-spec
+  (and task-update-spec-status ready-spec-deps)
+  ready-update-spec-status)
+
+; =============================================================================
+; ASSIGNMENT RULES
+; =============================================================================
+
+(normally r-assign-url-detection
+  (and ready-url-detection agent-implementer-available)
+  assign-to-url-detection-implementer)
+
+(normally r-assign-config
+  (and ready-config-directory agent-implementer-available)
+  assign-to-config-directory-implementer)
+
+(normally r-assign-identity
+  (and ready-identity-management agent-implementer-available)
+  assign-to-identity-management-implementer)
+
+(normally r-assign-http
+  (and ready-http-client agent-implementer-available)
+  assign-to-http-client-implementer)
+
+(normally r-assign-new
+  (and ready-hence-new agent-implementer-available)
+  assign-to-hence-new-implementer)
+
+(normally r-assign-cp
+  (and ready-hence-cp agent-implementer-available)
+  assign-to-hence-cp-implementer)
+
+(normally r-assign-ls
+  (and ready-hence-ls agent-implementer-available)
+  assign-to-hence-ls-implementer)
+
+(normally r-assign-rm
+  (and ready-hence-rm agent-implementer-available)
+  assign-to-hence-rm-implementer)
+
+(normally r-assign-read-route
+  (and ready-route-read-commands agent-implementer-available)
+  assign-to-route-read-commands-implementer)
+
+(normally r-assign-write-route
+  (and ready-route-write-commands agent-implementer-available)
+  assign-to-route-write-commands-implementer)
+
+(normally r-assign-integration
+  (and ready-integration-tests agent-tester-available)
+  assign-to-integration-tests-tester)
+
+(normally r-assign-spec
+  (and ready-update-spec-status agent-reviewer-available)
+  assign-to-update-spec-status-reviewer)
+
+; =============================================================================
+; TASK METADATA
+; =============================================================================
+
+(meta r-ready-url-detection
+  (description "Add URL detection to distinguish hence.run URLs from file paths")
+  (acceptance "CLI correctly identifies https://hence.run/p/* as remote URLs")
+  (files "main.rkt"))
+
+(meta r-ready-config-directory
+  (description "Create ~/.config/hence/ directory structure with plans.json")
+  (acceptance "Directory created on first use, plans.json stores capability tokens")
+  (files "main.rkt"))
+
+(meta r-ready-identity
+  (description "Generate and store Ed25519 keypair for signing claims")
+  (acceptance "identity.json created with publicKey/privateKey, reused across sessions")
+  (files "main.rkt"))
+
+(meta r-ready-http
+  (description "HTTP client for hence.run API with error handling")
+  (acceptance "GET /log, POST /append, POST /create work with proper error codes")
+  (files "main.rkt"))
+
+(meta r-ready-new
+  (description "Implement hence new [file.spl] command")
+  (acceptance "Creates hosted plan, optionally uploads local file, stores capabilities")
+  (files "main.rkt"))
+
+(meta r-ready-cp
+  (description "Implement hence cp for local<->remote copying")
+  (acceptance "Remote->local exports SPL, local->remote appends new claims")
+  (files "main.rkt"))
+
+(meta r-ready-ls
+  (description "Implement hence ls to list hosted plans")
+  (acceptance "Shows PLAN, CLAIMS, URL columns from stored capabilities")
+  (files "main.rkt"))
+
+(meta r-ready-rm
+  (description "Implement hence rm to archive hosted plans")
+  (acceptance "POSTs to /archive with admin token, removes from local storage")
+  (files "main.rkt"))
+
+(meta r-ready-read-route
+  (description "Route next/explain/board/status to remote when given URL")
+  (acceptance "All read commands fetch /log then reason locally with spindle")
+  (files "main.rkt"))
+
+(meta r-ready-write-route
+  (description "Route complete/claim/block/assert to remote when given URL")
+  (acceptance "All write commands sign with Ed25519 and POST to /append")
+  (files "main.rkt"))
+
+(meta r-ready-integration
+  (description "Integration tests per TEST-004-* scenarios")
+  (acceptance "All test scenarios pass: create, upload, multi-agent coordination")
+  (files "tests/"))
+
+(meta r-ready-spec
+  (description "Update REQ-004 spec status from PENDING to DONE")
+  (acceptance "All components marked DONE in implementation status table")
+  (files "specs/REQ-004-hence-run-integration.md"))
+
+(claims agent:implementer
+  :at "2026-10-26T14:59:47Z"
+  (given claimed-url-detection))
+
+; Phase 1: Foundation - DONE
+(claims agent:claude
+  :at "2026-01-26T15:30:00Z"
+  (given completed-url-detection)
+  (given completed-config-directory))
+
+; Phase 2: Infrastructure - DONE
+(claims agent:claude
+  :at "2026-01-26T15:31:00Z"
+  (given completed-identity-management)
+  (given completed-http-client))
+
+; Phase 3: New Commands - DONE
+(claims agent:claude
+  :at "2026-01-26T15:32:00Z"
+  (given completed-hence-new)
+  (given completed-hence-cp)
+  (given completed-hence-ls)
+  (given completed-hence-rm))
+
+; Phase 4: Routing - DONE
+(claims agent:claude
+  :at "2026-01-26T15:33:00Z"
+  (given completed-route-read-commands)
+  (given completed-route-write-commands))
+
+(claims agent:claude
+  :at "2026-10-26T15:32:59Z"
+  (given completed-update-spec-status))

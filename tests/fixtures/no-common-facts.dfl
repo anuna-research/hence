@@ -1,0 +1,3 @@
+# Two paths with no common facts
+r1: approved => deployed
+r2: emergency_override => deployed

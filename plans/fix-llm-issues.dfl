@@ -1,0 +1,153 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# PLAN: Fix LLM Agent Usability Issues in Hence CLI
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# This plan coordinates fixes for the 8 usability issues identified
+# when using hence as an LLM agent.
+
+# ───────────────────────────────────────────────────────────────────────────
+# FACTS: Context
+# ───────────────────────────────────────────────────────────────────────────
+
+f1: >> goal_fixLLMUsability
+f2: >> codebase_racket
+
+# ───────────────────────────────────────────────────────────────────────────
+# FACTS: Agent availability (simulated - one agent does all)
+# ───────────────────────────────────────────────────────────────────────────
+
+f10: >> agent_developer_available
+
+# ───────────────────────────────────────────────────────────────────────────
+# FACTS: Task definitions (from issues)
+# ───────────────────────────────────────────────────────────────────────────
+
+# High severity
+f20: >> task_quietNext
+f21: >> task_jsonOutput
+f22: >> task_filterCompleted
+f23: >> task_filterSuperiority
+
+# Medium severity
+f24: >> task_acceptPrefix
+f25: >> task_claimCommand
+f26: >> task_agentFiltering
+
+# Low severity
+f27: >> task_betterErrors
+
+# Task properties
+f30: >> high_severity_quietNext
+f31: >> high_severity_jsonOutput
+f32: >> high_severity_filterCompleted
+f33: >> high_severity_filterSuperiority
+f34: >> medium_severity_acceptPrefix
+f35: >> medium_severity_claimCommand
+f36: >> medium_severity_agentFiltering
+f37: >> low_severity_betterErrors
+
+# ───────────────────────────────────────────────────────────────────────────
+# FACTS: Dependencies
+# ───────────────────────────────────────────────────────────────────────────
+
+# No dependencies - all can start in parallel
+f50: >> no_deps_quietNext
+f51: >> no_deps_jsonOutput
+f52: >> no_deps_filterCompleted
+f53: >> no_deps_filterSuperiority
+f54: >> no_deps_acceptPrefix
+f55: >> no_deps_betterErrors
+
+# claimCommand depends on filterCompleted (need to understand state model)
+# agentFiltering depends on jsonOutput (share output format code)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DEFEASIBLE RULES: Task readiness
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Tasks with no deps are ready immediately
+---
+description: "Quiet next output - remove verbose conclusions"
+justification: "High severity - wastes LLM tokens"
+---
+r40: task_quietNext, no_deps_quietNext => ready_quietNext
+
+---
+description: "Add JSON output format for all commands"
+justification: "High severity - enables programmatic integration"
+---
+r41: task_jsonOutput, no_deps_jsonOutput => ready_jsonOutput
+
+---
+description: "Filter completed tasks from next actions"
+justification: "High severity - confuses agents about available work"
+---
+r42: task_filterCompleted, no_deps_filterCompleted => ready_filterCompleted
+
+---
+description: "Filter conflicting assignments using superiority"
+justification: "High severity - defeats purpose of superiority relations"
+---
+r43: task_filterSuperiority, no_deps_filterSuperiority => ready_filterSuperiority
+
+---
+description: "Accept task_ prefix in complete/block commands"
+justification: "Medium severity - prevents copy-paste errors"
+---
+r44: task_acceptPrefix, no_deps_acceptPrefix => ready_acceptPrefix
+
+---
+description: "Better error messages for unknown flags"
+justification: "Low severity - improves UX"
+---
+r45: task_betterErrors, no_deps_betterErrors => ready_betterErrors
+
+# Tasks with dependencies
+---
+description: "Add claim/start command for task coordination"
+justification: "Medium severity - enables multi-agent coordination"
+---
+r46: task_claimCommand, completed_filterCompleted => ready_claimCommand
+
+---
+description: "Add agent filtering to next/assign commands"
+justification: "Medium severity - reduces irrelevant output for agents"
+---
+r47: task_agentFiltering, completed_jsonOutput => ready_agentFiltering
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DEFEASIBLE RULES: Assignments
+# ═══════════════════════════════════════════════════════════════════════════
+
+# All tasks assigned to developer agent
+r60: ready_quietNext, agent_developer_available => assignTo_quietNext_developer
+r61: ready_jsonOutput, agent_developer_available => assignTo_jsonOutput_developer
+r62: ready_filterCompleted, agent_developer_available => assignTo_filterCompleted_developer
+r63: ready_filterSuperiority, agent_developer_available => assignTo_filterSuperiority_developer
+r64: ready_acceptPrefix, agent_developer_available => assignTo_acceptPrefix_developer
+r65: ready_claimCommand, agent_developer_available => assignTo_claimCommand_developer
+r66: ready_agentFiltering, agent_developer_available => assignTo_agentFiltering_developer
+r67: ready_betterErrors, agent_developer_available => assignTo_betterErrors_developer
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PRIORITY RULES: High severity first
+# ═══════════════════════════════════════════════════════════════════════════
+
+# No conflicts between tasks, but we can express priority preferences
+# (In practice, an agent would pick based on severity annotations)
+
+f_completed_quietNext: >> completed_quietNext
+
+f_completed_jsonOutput: >> completed_jsonOutput
+
+f_completed_filterCompleted: >> completed_filterCompleted
+
+f_completed_filterSuperiority: >> completed_filterSuperiority
+
+f_completed_acceptPrefix: >> completed_acceptPrefix
+
+f_completed_betterErrors: >> completed_betterErrors
+
+f_completed_claimCommand: >> completed_claimCommand
+
+f_completed_agentFiltering: >> completed_agentFiltering

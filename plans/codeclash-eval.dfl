@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Anuna Research
+
+# =============================================================================
+# HENCE EVALUATION: hence vs TODO Planning via CodeClash
+# =============================================================================
+# Goal: Use CodeClash competitive benchmark to evaluate whether hence-based
+# planning outperforms standard TODO-list planning in LLM agents.
+#
+# Hypothesis: Defeasible logic planning (hence) enables better:
+#   - Multi-agent coordination
+#   - Adaptive re-planning when blocked
+#   - Transparent reasoning about dependencies
+#   - Recovery from failures via defeaters
+# =============================================================================
+
+# --- TASKS ---
+f_task_explore_codeclash:    >> task_explore_codeclash
+f_task_design_eval:          >> task_design_eval
+f_task_impl_hence_agent:     >> task_impl_hence_agent
+f_task_impl_todo_agent:      >> task_impl_todo_agent
+f_task_create_arena:         >> task_create_arena
+f_task_run_tournament:       >> task_run_tournament
+f_task_analyze_results:      >> task_analyze_results
+f_task_write_report:         >> task_write_report
+
+# --- AGENTS ---
+f_researcher:   >> agent_researcher_available
+f_architect:    >> agent_architect_available
+f_implementer:  >> agent_implementer_available
+f_analyst:      >> agent_analyst_available
+
+# --- TASK DESCRIPTIONS ---
+# @description task_explore_codeclash: Deep dive into CodeClash repository.
+#   Understand: arena structure, agent interface, how agents submit code,
+#   tournament mechanics, evaluation metrics, existing benchmarks.
+
+# @description task_design_eval: Design the evaluation methodology.
+#   Define: what metrics compare planning approaches, how to isolate
+#   planning from coding ability, control variables, statistical validity.
+
+# @description task_impl_hence_agent: Implement a CodeClash agent that uses
+#   hence for planning. Agent generates DFL plans, queries hence for next
+#   actions, asserts discoveries, and adapts based on competition results.
+
+# @description task_impl_todo_agent: Implement a baseline CodeClash agent
+#   using standard TODO-list planning (like Claude Code's TodoWrite).
+#   Same LLM, same prompts for strategy, but different planning mechanism.
+
+# @description task_create_arena: Create or adapt a CodeClash arena suitable
+#   for evaluating planning. May need custom arena that stresses planning
+#   (multi-step strategies, recoverable failures, coordination).
+
+# @description task_run_tournament: Execute tournament between hence-agent
+#   and todo-agent. Multiple rounds, sufficient samples for significance.
+
+# @description task_analyze_results: Statistical analysis of tournament data.
+#   Compare: win rates, adaptation speed, recovery from setbacks,
+#   plan coherence, reasoning transparency.
+
+# @description task_write_report: Document findings, methodology, and
+#   conclusions. Include raw data, visualizations, and reproducibility info.
+
+# --- DEPENDENCIES ---
+f_nodeps_explore: >> no_deps_explore_codeclash
+
+# Design needs exploration
+r_design_needs_explore: completed_explore_codeclash -> ready_design_eval_deps
+
+# Both agent implementations need design
+r_hence_needs_design: completed_design_eval -> ready_impl_hence_deps
+r_todo_needs_design: completed_design_eval -> ready_impl_todo_deps
+
+# Arena can be done in parallel with agent impl (both need design)
+r_arena_needs_design: completed_design_eval -> ready_create_arena_deps
+
+# Tournament needs both agents AND arena
+r_tournament_needs_hence: completed_impl_hence_agent -> has_hence_for_tournament
+r_tournament_needs_todo: completed_impl_todo_agent -> has_todo_for_tournament
+r_tournament_needs_arena: completed_create_arena -> has_arena_for_tournament
+r_tournament_deps: has_hence_for_tournament, has_todo_for_tournament, has_arena_for_tournament -> ready_run_tournament_deps
+
+# Analysis needs tournament results
+r_analyze_needs_tournament: completed_run_tournament -> ready_analyze_results_deps
+
+# Report needs analysis
+r_report_needs_analysis: completed_analyze_results -> ready_write_report_deps
+
+# --- READINESS RULES ---
+r_ready_explore: task_explore_codeclash, no_deps_explore_codeclash => ready_explore_codeclash
+r_ready_design: task_design_eval, ready_design_eval_deps => ready_design_eval
+r_ready_hence: task_impl_hence_agent, ready_impl_hence_deps => ready_impl_hence_agent
+r_ready_todo: task_impl_todo_agent, ready_impl_todo_deps => ready_impl_todo_agent
+r_ready_arena: task_create_arena, ready_create_arena_deps => ready_create_arena
+r_ready_tournament: task_run_tournament, ready_run_tournament_deps => ready_run_tournament
+r_ready_analyze: task_analyze_results, ready_analyze_results_deps => ready_analyze_results
+r_ready_report: task_write_report, ready_write_report_deps => ready_write_report
+
+# --- AGENT ASSIGNMENTS ---
+r_assign_explore: ready_explore_codeclash, agent_researcher_available => assignTo_explore_codeclash_researcher
+r_assign_design: ready_design_eval, agent_architect_available => assignTo_design_eval_architect
+r_assign_hence: ready_impl_hence_agent, agent_implementer_available => assignTo_impl_hence_agent_implementer
+r_assign_todo: ready_impl_todo_agent, agent_implementer_available => assignTo_impl_todo_agent_implementer
+r_assign_arena: ready_create_arena, agent_implementer_available => assignTo_create_arena_implementer
+r_assign_tournament: ready_run_tournament, agent_implementer_available => assignTo_run_tournament_implementer
+r_assign_analyze: ready_analyze_results, agent_analyst_available => assignTo_analyze_results_analyst
+r_assign_report: ready_write_report, agent_analyst_available => assignTo_write_report_analyst
+
+# =============================================================================
+# DISCOVERY RULES: React to findings during exploration
+# =============================================================================
+
+# If we discover CodeClash doesn't support our needs, may need to fork
+r_needs_fork: discovered_codeclash_limitations => requires_fork_or_extension
+
+# If we discover existing planning benchmarks, can compare
+r_existing_benchmark: discovered_existing_planning_benchmark => can_compare_to_prior_work
+
+# If tournament reveals no significant difference, need deeper analysis
+r_no_diff: discovered_no_significant_difference => needs_qualitative_analysis
+
+# If hence agent wins, validate the win is due to planning not other factors
+r_hence_wins: discovered_hence_outperforms => needs_ablation_study
+
+
+f_claimed_explore_codeclash: >> claimed_explore_codeclash
+
+# --- DISCOVERY ---
+---
+@id: :assert_652776
+timestamp: "2026-10-16T13:45:40Z"
+agent: researcher
+---
+f_disc_player_interface: >> discovered_player_run_method_is_extension_point
+
+# --- DISCOVERY ---
+---
+@id: :assert_845082
+timestamp: "2026-10-16T13:46:18Z"
+agent: researcher
+---
+f_disc_metrics: >> discovered_trueskill_and_elo_available
+
+# --- DISCOVERY ---
+---
+@id: :assert_306136
+timestamp: "2026-10-16T13:46:19Z"
+agent: researcher
+---
+f_disc_multi_round: >> discovered_multi_round_adaptation_trackable
+
+# --- DISCOVERY ---
+---
+@id: :assert_230279
+timestamp: "2026-10-16T13:46:19Z"
+agent: researcher
+---
+f_disc_matrix: >> discovered_matrix_evaluator_compares_versions
+
+f_completed_explore_codeclash: >> completed_explore_codeclash
+
+f_claimed_design_eval: >> claimed_design_eval
+
+# --- DISCOVERY ---
+---
+@id: :assert_267626
+timestamp: "2026-10-16T13:47:41Z"
+agent: architect
+---
+f_design_battlesnake: >> decided_use_battlesnake_arena
+
+# --- DISCOVERY ---
+---
+@id: :assert_796216
+timestamp: "2026-10-16T13:47:41Z"
+agent: architect
+---
+f_design_metrics: >> decided_measure_adaptation_and_recovery
+
+# --- DISCOVERY ---
+---
+@id: :assert_151421
+timestamp: "2026-10-16T13:47:41Z"
+agent: architect
+---
+f_design_control: >> decided_same_llm_same_prompts
+
+f_completed_design_eval: >> completed_design_eval
+
+f_claimed_impl_hence_agent: >> claimed_impl_hence_agent
+
+f_claimed_impl_todo_agent: >> claimed_impl_todo_agent
+
+f_claimed_create_arena: >> claimed_create_arena
+
+f_completed_impl_hence_agent: >> completed_impl_hence_agent
+
+f_completed_impl_todo_agent: >> completed_impl_todo_agent
+
+f_completed_create_arena: >> completed_create_arena
+
+f_claimed_run_tournament: >> claimed_run_tournament
+
+# --- DISCOVERY ---
+---
+@id: :assert_428603
+timestamp: "2026-10-16T14:00:11Z"
+agent: implementer
+---
+f_impl_complete: >> implementation_complete
+
+f_completed_run_tournament: >> completed_run_tournament
+
+# --- DISCOVERY ---
+---
+@id: :assert_172077
+timestamp: "2026-10-16T15:18:11Z"
+agent: analyst
+---
+f_result_todo_wins: >> discovered_todo_wins_tournament

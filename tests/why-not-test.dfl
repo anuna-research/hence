@@ -1,0 +1,30 @@
+# Test plan for enhanced why-not
+# Has a defeater that blocks deployment
+
+# Tasks
+f1: >> task_tests
+f2: >> task_security_review
+f3: >> task_deploy
+
+# Completed prereqs
+f4: >> completed_tests
+f5: >> completed_security_review
+
+# Found vulnerability - this will block deploy
+f6: >> found_vulnerability
+
+# Ready rules
+r_tests_ready: task_tests => ready_tests
+r_security_ready: task_security_review => ready_security_review
+
+---
+description: "Deploy is ready when tests and security are done"
+---
+r_deploy_ready: task_deploy, completed_tests, completed_security_review => ready_deploy
+
+---
+description: "Vulnerability blocks deployment"
+---
+d_vuln_block: found_vulnerability ~> ¬ready_deploy
+
+# Superiority would normally resolve this, but we don't have one

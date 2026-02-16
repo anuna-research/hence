@@ -1,0 +1,410 @@
+# Abductive Planning Implementation Plan
+# Spec: specs/REQ-002-abductive-planning.md
+# Purpose: Enhance `hence require` with defeater analysis and verbose annotations
+# Depends: spindle-racket defeater-analysis-plan.dfl
+
+# =============================================================================
+# AGENTS
+# =============================================================================
+
+f_agent_coder: >> agent_coder_available
+f_agent_tester: >> agent_tester_available
+
+# =============================================================================
+# EXTERNAL DEPENDENCY
+# =============================================================================
+
+# This plan depends on spindle-racket defeater analysis API
+f_t_spindle_api: >> task_spindle_defeater_api
+f_ext_spindle: >> external_dependency_spindle
+
+# =============================================================================
+# PHASE 1: INTEGRATE SPINDLE API
+# =============================================================================
+
+f_t_import_api: >> task_import_defeater_api
+f_t_test_import: >> task_test_import
+f_t_phase1_tests: >> task_phase1_tests
+
+# Dependencies
+f_dep_import_on_spindle: >> depends_import_on_spindle_api
+f_dep_test_on_import: >> depends_test_import_on_import
+
+# =============================================================================
+# PHASE 2: DEFEATER DISPLAY
+# =============================================================================
+
+f_t_collect_defeaters: >> task_collect_defeaters_per_path
+f_t_format_defeaters: >> task_format_defeater_output
+f_t_phase2_tests: >> task_phase2_tests
+
+# Dependencies
+f_dep_collect_on_p1: >> depends_collect_on_phase1
+f_dep_format_on_collect: >> depends_format_on_collect
+
+# =============================================================================
+# PHASE 3: RULE PROVENANCE
+# =============================================================================
+
+f_t_trace_rules: >> task_trace_rules_per_path
+f_t_format_rules: >> task_format_via_rules
+f_t_phase3_tests: >> task_phase3_tests
+
+# Dependencies
+f_dep_trace_on_p2: >> depends_trace_on_phase2
+f_dep_format_rules_on_trace: >> depends_format_rules_on_trace
+
+# =============================================================================
+# PHASE 4: VERBOSE ANNOTATIONS
+# =============================================================================
+
+f_t_fetch_annotations: >> task_fetch_rule_annotations
+f_t_format_verbose: >> task_format_verbose_output
+f_t_verbose_flag: >> task_add_v_flag
+f_t_phase4_tests: >> task_phase4_tests
+
+# Dependencies
+f_dep_fetch_on_p3: >> depends_fetch_on_phase3
+f_dep_format_v_on_fetch: >> depends_format_verbose_on_fetch
+f_dep_flag_on_format: >> depends_v_flag_on_format_verbose
+
+# =============================================================================
+# PHASE 5: ENHANCED OUTPUT
+# =============================================================================
+
+f_t_common_facts: >> task_compute_common_facts
+f_t_json_output: >> task_add_json_format
+f_t_assume_flag: >> task_add_assume_flag
+f_t_phase5_tests: >> task_phase5_tests
+
+# Dependencies
+f_dep_common_on_p4: >> depends_common_on_phase4
+f_dep_json_on_common: >> depends_json_on_common
+f_dep_assume_on_json: >> depends_assume_on_json
+
+# =============================================================================
+# PHASE 6: INTEGRATION
+# =============================================================================
+
+f_t_update_cmd_require: >> task_update_cmd_require
+f_t_integration_tests: >> task_integration_tests
+f_t_docs: >> task_update_readme
+
+# Dependencies
+f_dep_update_on_p5: >> depends_update_cmd_on_phase5
+f_dep_int_on_update: >> depends_integration_on_update
+f_dep_docs_on_int: >> depends_docs_on_integration
+
+# =============================================================================
+# READINESS RULES - PHASE 1
+# =============================================================================
+
+---
+description: "Import API ready when spindle API is complete"
+dc:source: "specs/REQ-002-abductive-planning.md"
+dc:requires: "spindle-racket:completed_defeater_analysis_api"
+---
+r_ready_import: task_import_defeater_api, completed_spindle_defeater_api => ready_import_defeater_api
+
+---
+description: "Test import ready after import"
+---
+r_ready_test_import: task_test_import, completed_import_defeater_api => ready_test_import
+
+---
+description: "Phase 1 tests ready after test import"
+---
+r_ready_p1_tests: task_phase1_tests, completed_test_import => ready_phase1_tests
+
+---
+description: "Phase 1 complete when tests pass"
+---
+r_phase1_complete: completed_phase1_tests => completed_phase1
+
+# =============================================================================
+# READINESS RULES - PHASE 2
+# =============================================================================
+
+---
+description: "Collect defeaters ready after Phase 1"
+dc:source: "specs/REQ-002-abductive-planning.md#REQ-002.1"
+---
+r_ready_collect: task_collect_defeaters_per_path, completed_phase1 => ready_collect_defeaters_per_path
+
+---
+description: "Format defeaters ready after collect"
+---
+r_ready_format_def: task_format_defeater_output, completed_collect_defeaters_per_path => ready_format_defeater_output
+
+---
+description: "Phase 2 tests ready after format"
+---
+r_ready_p2_tests: task_phase2_tests, completed_format_defeater_output => ready_phase2_tests
+
+---
+description: "Phase 2 complete when tests pass"
+---
+r_phase2_complete: completed_phase2_tests => completed_phase2
+
+# =============================================================================
+# READINESS RULES - PHASE 3
+# =============================================================================
+
+---
+description: "Trace rules ready after Phase 2"
+dc:source: "specs/REQ-002-abductive-planning.md#REQ-002.2"
+---
+r_ready_trace: task_trace_rules_per_path, completed_phase2 => ready_trace_rules_per_path
+
+---
+description: "Format via rules ready after trace"
+---
+r_ready_format_rules: task_format_via_rules, completed_trace_rules_per_path => ready_format_via_rules
+
+---
+description: "Phase 3 tests ready after format rules"
+---
+r_ready_p3_tests: task_phase3_tests, completed_format_via_rules => ready_phase3_tests
+
+---
+description: "Phase 3 complete when tests pass"
+---
+r_phase3_complete: completed_phase3_tests => completed_phase3
+
+# =============================================================================
+# READINESS RULES - PHASE 4
+# =============================================================================
+
+---
+description: "Fetch annotations ready after Phase 3"
+dc:source: "specs/REQ-002-abductive-planning.md#REQ-002.6"
+---
+r_ready_fetch: task_fetch_rule_annotations, completed_phase3 => ready_fetch_rule_annotations
+
+---
+description: "Format verbose ready after fetch"
+---
+r_ready_format_v: task_format_verbose_output, completed_fetch_rule_annotations => ready_format_verbose_output
+
+---
+description: "-v flag ready after format verbose"
+---
+r_ready_v_flag: task_add_v_flag, completed_format_verbose_output => ready_add_v_flag
+
+---
+description: "Phase 4 tests ready after -v flag"
+---
+r_ready_p4_tests: task_phase4_tests, completed_add_v_flag => ready_phase4_tests
+
+---
+description: "Phase 4 complete when tests pass"
+---
+r_phase4_complete: completed_phase4_tests => completed_phase4
+
+# =============================================================================
+# READINESS RULES - PHASE 5
+# =============================================================================
+
+---
+description: "Common facts ready after Phase 4"
+dc:source: "specs/REQ-002-abductive-planning.md#REQ-002.3"
+---
+r_ready_common: task_compute_common_facts, completed_phase4 => ready_compute_common_facts
+
+---
+description: "JSON output ready after common facts"
+dc:source: "specs/REQ-002-abductive-planning.md#REQ-002.4"
+---
+r_ready_json: task_add_json_format, completed_compute_common_facts => ready_add_json_format
+
+---
+description: "Assume flag ready after JSON"
+dc:source: "specs/REQ-002-abductive-planning.md#REQ-002.5"
+---
+r_ready_assume: task_add_assume_flag, completed_add_json_format => ready_add_assume_flag
+
+---
+description: "Phase 5 tests ready after assume flag"
+---
+r_ready_p5_tests: task_phase5_tests, completed_add_assume_flag => ready_phase5_tests
+
+---
+description: "Phase 5 complete when tests pass"
+---
+r_phase5_complete: completed_phase5_tests => completed_phase5
+
+# =============================================================================
+# READINESS RULES - PHASE 6
+# =============================================================================
+
+---
+description: "Update cmd-require ready after Phase 5"
+---
+r_ready_update: task_update_cmd_require, completed_phase5 => ready_update_cmd_require
+
+---
+description: "Integration tests ready after update"
+---
+r_ready_int: task_integration_tests, completed_update_cmd_require => ready_integration_tests
+
+---
+description: "Docs ready after integration tests"
+---
+r_ready_docs: task_update_readme, completed_integration_tests => ready_update_readme
+
+---
+description: "Phase 6 complete when docs done"
+---
+r_phase6_complete: completed_update_readme => completed_phase6
+
+# =============================================================================
+# PROJECT COMPLETION
+# =============================================================================
+
+---
+description: "Project complete when all phases done"
+---
+r_project_complete: completed_phase6 => completed_abductive_planning
+
+# =============================================================================
+# DEFEATERS - BLOCKING CONDITIONS
+# =============================================================================
+
+---
+description: "Can't start without spindle API"
+---
+d_no_spindle: missing_spindle_api ~> ¬ready_import_defeater_api
+
+---
+description: "Can't work on later phases if earlier phases blocked"
+---
+d_p2_blocked: blocked_phase1 ~> ¬ready_collect_defeaters_per_path
+d_p3_blocked: blocked_phase2 ~> ¬ready_trace_rules_per_path
+d_p4_blocked: blocked_phase3 ~> ¬ready_fetch_rule_annotations
+d_p5_blocked: blocked_phase4 ~> ¬ready_compute_common_facts
+d_p6_blocked: blocked_phase5 ~> ¬ready_update_cmd_require
+
+---
+description: "Tests failing blocks phase completion"
+---
+d_p1_tests_fail: failed_phase1_tests ~> ¬completed_phase1
+d_p2_tests_fail: failed_phase2_tests ~> ¬completed_phase2
+d_p3_tests_fail: failed_phase3_tests ~> ¬completed_phase3
+d_p4_tests_fail: failed_phase4_tests ~> ¬completed_phase4
+d_p5_tests_fail: failed_phase5_tests ~> ¬completed_phase5
+d_int_tests_fail: failed_integration_tests ~> ¬completed_phase6
+
+# =============================================================================
+# CROSS-REPO DEPENDENCY
+# =============================================================================
+
+---
+description: "Hence depends on spindle-racket defeater API being complete"
+dc:external: "spindle-racket/plans/defeater-analysis-plan.dfl"
+---
+r_spindle_ready: completed_defeater_analysis_api => completed_spindle_defeater_api
+
+---
+timestamp: "2026-01-17T11:00:00Z"
+---
+f_completed_spindle_defeater_api: >> completed_spindle_defeater_api
+
+---
+timestamp: "2026-01-17T11:01:00Z"
+---
+f_completed_import_defeater_api: >> completed_import_defeater_api
+
+---
+timestamp: "2026-01-17T11:02:00Z"
+---
+f_completed_test_import: >> completed_test_import
+
+---
+timestamp: "2026-01-17T11:03:00Z"
+---
+f_completed_phase1_tests: >> completed_phase1_tests
+
+---
+timestamp: "2026-01-17T11:04:00Z"
+---
+f_completed_collect_defeaters_per_path: >> completed_collect_defeaters_per_path
+
+---
+timestamp: "2026-01-17T11:05:00Z"
+---
+f_completed_format_defeater_output: >> completed_format_defeater_output
+
+---
+timestamp: "2026-01-17T11:06:00Z"
+---
+f_completed_phase2_tests: >> completed_phase2_tests
+
+---
+timestamp: "2026-01-17T11:07:00Z"
+---
+f_completed_trace_rules_per_path: >> completed_trace_rules_per_path
+
+---
+timestamp: "2026-01-17T11:08:00Z"
+---
+f_completed_format_via_rules: >> completed_format_via_rules
+
+---
+timestamp: "2026-01-17T11:09:00Z"
+---
+f_completed_phase3_tests: >> completed_phase3_tests
+
+---
+timestamp: "2026-01-17T11:10:00Z"
+---
+f_completed_fetch_rule_annotations: >> completed_fetch_rule_annotations
+
+---
+timestamp: "2026-01-17T11:11:00Z"
+---
+f_completed_format_verbose_output: >> completed_format_verbose_output
+
+---
+timestamp: "2026-01-17T11:12:00Z"
+---
+f_completed_add_v_flag: >> completed_add_v_flag
+
+---
+timestamp: "2026-01-17T11:13:00Z"
+---
+f_completed_phase4_tests: >> completed_phase4_tests
+
+---
+timestamp: "2026-01-17T11:20:00Z"
+---
+f_completed_add_assume_flag: >> completed_add_assume_flag
+
+---
+timestamp: "2026-01-17T11:21:00Z"
+---
+f_completed_phase5_tests: >> completed_phase5_tests
+
+---
+timestamp: "2026-01-17T12:00:00Z"
+---
+f_completed_compute_common_facts: >> completed_compute_common_facts
+
+---
+timestamp: "2026-01-17T12:30:00Z"
+---
+f_completed_add_json_format: >> completed_add_json_format
+
+---
+timestamp: "2026-01-17T13:00:00Z"
+---
+f_completed_update_cmd_require: >> completed_update_cmd_require
+
+---
+timestamp: "2026-01-17T13:30:00Z"
+---
+f_completed_integration_tests: >> completed_integration_tests
+
+---
+timestamp: "2026-01-17T14:00:00Z"
+---
+f_completed_update_readme: >> completed_update_readme

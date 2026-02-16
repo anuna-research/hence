@@ -1,0 +1,25 @@
+# agents.dfl - Agent availability and capabilities
+# Import this to get derived agent facts
+
+# Base facts
+f1: >> agent_architect
+f2: >> agent_coder
+f3: >> agent_security
+f4: >> agent_tester
+
+# Availability (could be dynamic in real system)
+f10: >> not_busy_architect
+f11: >> not_busy_coder
+f12: >> not_busy_security
+f13: >> not_busy_tester
+
+# Rules to derive availability
+r1: agent_architect, not_busy_architect => agent_architect_available
+r2: agent_coder, not_busy_coder => agent_coder_available
+r3: agent_security, not_busy_security => agent_security_available
+r4: agent_tester, not_busy_tester => agent_tester_available
+
+# Capabilities (for skill-based routing)
+r10: agent_security => can_review_security
+r11: agent_tester => can_run_tests
+r12: agent_architect => can_design

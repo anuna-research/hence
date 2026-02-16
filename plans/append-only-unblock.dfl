@@ -1,0 +1,50 @@
+# =============================================================================
+# PLAN: Implement Append-Only Unblock
+# =============================================================================
+# Fix the concurrent write race condition in `unblock` by making it append-only.
+#
+# Current: unblock does read-modify-write (deletes blocked_ facts)
+# New: unblock appends unblocked_ fact + defeater to cancel block
+#
+# Also requires changing `block` to use a rule-derived blocked_ status
+# (defeaters can't cancel facts, only rule conclusions)
+# =============================================================================
+
+# --- TASKS ---
+f_task_modify_block:   >> task_modify_block
+f_task_modify_unblock: >> task_modify_unblock
+f_task_test:           >> task_test
+
+# --- AGENTS ---
+f_coder: >> agent_coder_available
+
+# --- DEPENDENCIES ---
+f_nodeps_block: >> no_deps_modify_block
+
+# unblock change depends on block change (need rule-based blocked_)
+r_unblock_needs_block: completed_modify_block -> ready_unblock_deps
+
+# test depends on both changes
+r_test_needs_both: completed_modify_block, completed_modify_unblock -> ready_test_deps
+
+# --- READINESS ---
+r_ready_block:   task_modify_block, no_deps_modify_block => ready_modify_block
+r_ready_unblock: task_modify_unblock, ready_unblock_deps => ready_modify_unblock
+r_ready_test:    task_test, ready_test_deps => ready_test
+
+# --- ASSIGNMENTS ---
+r_assign_block:   ready_modify_block, agent_coder_available => assignTo_modify_block_coder
+r_assign_unblock: ready_modify_unblock, agent_coder_available => assignTo_modify_unblock_coder
+r_assign_test:    ready_test, agent_coder_available => assignTo_test_coder
+
+f_claimed_modify_block: >> claimed_modify_block
+
+f_completed_modify_block: >> completed_modify_block
+
+f_claimed_modify_unblock: >> claimed_modify_unblock
+
+f_completed_modify_unblock: >> completed_modify_unblock
+
+f_claimed_test: >> claimed_test
+
+f_completed_test: >> completed_test

@@ -1,0 +1,405 @@
+; SPDX-License-Identifier: AGPL-3.0-or-later
+; Copyright (c) 2026 Anuna Research
+
+; =============================================================================
+; FIX UX REVIEW BUGS: Address All Issues from First-Time LLM Agent UX Review
+; =============================================================================
+; Source: specs/first-time-llm-agent-ux-review.md
+;
+; 3 critical/high bugs, 5 UX issues, 4 documentation issues.
+;
+; Strategy:
+;   Phase 1 — Critical bug fixes (independent, parallelizable)
+;   Phase 2 — UX improvements (some depend on Phase 1 decisions)
+;   Phase 3 — Documentation fixes (depend on Phase 1 final conventions)
+;   Phase 4 — Regression testing across all changes
+;
+; NOTE: This plan uses assign-TASK-AGENT (no "to") because that is the only
+; SPL naming convention that currently works with `hence next`. Fixing that
+; is Bug #1 in this very plan.
+; =============================================================================
+
+; --- AGENTS ---
+(given agent-coder-available)
+(given agent-tester-available)
+
+; =============================================================================
+; PHASE 1: CRITICAL BUG FIXES
+; =============================================================================
+
+; --- Bug 1: extract-task-from-assignment broken for SPL conventions ---
+; File: main.rkt:638
+; Fix: handle assign-to-TASK-AGENT and assignTo-TASK-AGENT patterns
+; Must also handle multi-word task names (e.g., assign-to-claim-complete-evaluator)
+(given task-fix-task-extraction)
+(given no-deps-fix-task-extraction)
+
+(normally r-ready-fix-task-extraction
+  (and task-fix-task-extraction no-deps-fix-task-extraction)
+  ready-fix-task-extraction)
+
+(normally r-assign-fix-task-extraction
+  (and ready-fix-task-extraction agent-coder-available)
+  assign-fix-task-extraction-coder)
+
+(meta r-ready-fix-task-extraction
+  (description "Fix extract-task-from-assignment in main.rkt:638 to handle assign-to- and assignTo- prefixes. The function strips 'assign-' (7 chars) then drops last dash-part as agent. For assign-to-auth-coder this yields 'to-auth' but ready- yields 'auth'. Fix: detect 'assign-to-' prefix (10 chars) as a separate case, or after stripping 'assign-' check if first part is 'to' and skip it.")
+  (file "main.rkt")
+  (lines "638-655"))
+
+; --- Bug 2: Broken ISO 8601 timestamps ---
+; File: main.rkt:2105
+; Fix: add #:align 'right to each ~a call in format-iso-timestamp
+(given task-fix-timestamps)
+(given no-deps-fix-timestamps)
+
+(normally r-ready-fix-timestamps
+  (and task-fix-timestamps no-deps-fix-timestamps)
+  ready-fix-timestamps)
+
+(normally r-assign-fix-timestamps
+  (and ready-fix-timestamps agent-coder-available)
+  assign-fix-timestamps-coder)
+
+(meta r-ready-fix-timestamps
+  (description "Fix format-iso-timestamp in main.rkt:2105. Racket ~a with #:min-width right-pads by default. Add #:align 'right to each field so month 2 becomes '02' not '20'. Trivial fix — one keyword per field.")
+  (file "main.rkt")
+  (lines "2105-2114"))
+
+; --- Bug 3: --agent filter broken for SPL kebab-case ---
+; File: main.rkt:3438
+; Fix: search for both "_agent" and "-agent" in filter-by-agent
+(given task-fix-agent-filter)
+(given no-deps-fix-agent-filter)
+
+(normally r-ready-fix-agent-filter
+  (and task-fix-agent-filter no-deps-fix-agent-filter)
+  ready-fix-agent-filter)
+
+(normally r-assign-fix-agent-filter
+  (and ready-fix-agent-filter agent-coder-available)
+  assign-fix-agent-filter-coder)
+
+(meta r-ready-fix-agent-filter
+  (description "Fix filter-by-agent in main.rkt:3438. Currently only checks (string-append \"_\" agent-name). Add (or) with (string-append \"-\" agent-name) to also match SPL kebab-case literals like assign-setup-backend.")
+  (file "main.rkt")
+  (lines "3438-3443"))
+
+; =============================================================================
+; PHASE 2: UX IMPROVEMENTS
+; =============================================================================
+
+; --- Issue 4: Make --agent optional for complete ---
+; Currently complete requires --agent, claim defaults to agent:system
+; Make complete also default to agent:system for consistency
+(given task-fix-complete-agent)
+(given no-deps-fix-complete-agent)
+
+(normally r-ready-fix-complete-agent
+  (and task-fix-complete-agent no-deps-fix-complete-agent)
+  ready-fix-complete-agent)
+
+(normally r-assign-fix-complete-agent
+  (and ready-fix-complete-agent agent-coder-available)
+  assign-fix-complete-agent-coder)
+
+(meta r-ready-fix-complete-agent
+  (description "Make --agent optional for hence complete, defaulting to agent:system like claim does. Update the command dispatch in main.rkt to accept both (list \"complete\" file task) and (list \"complete\" file task \"--agent\" agent). Also update help text to show --agent is optional."))
+
+; --- Issue 5: Per-command --help ---
+; hence next --help currently tries to open file "--help"
+; Add --help handling for all commands
+(given task-add-command-help)
+(given no-deps-add-command-help)
+
+(normally r-ready-add-command-help
+  (and task-add-command-help no-deps-add-command-help)
+  ready-add-command-help)
+
+(normally r-assign-add-command-help
+  (and ready-add-command-help agent-coder-available)
+  assign-add-command-help-coder)
+
+(meta r-ready-add-command-help
+  (description "Add --help flag handling to command dispatch. For each command, (list \"next\" \"--help\") etc should print usage for that command rather than trying to open '--help' as a file. Add a match clause early in the dispatch for (list cmd \"--help\" ...) patterns."))
+
+; --- Issue 6: Suppress source annotation warnings outside --strict ---
+; Noisy warnings for every rule without claims wrapper
+(given task-suppress-source-warnings)
+(given no-deps-suppress-source-warnings)
+
+(normally r-ready-suppress-source-warnings
+  (and task-suppress-source-warnings no-deps-suppress-source-warnings)
+  ready-suppress-source-warnings)
+
+(normally r-assign-suppress-source-warnings
+  (and ready-suppress-source-warnings agent-coder-available)
+  assign-suppress-source-warnings-coder)
+
+(meta r-ready-suppress-source-warnings
+  (description "Move 'has no source annotation' warnings to --strict mode only. In validate command, these warnings should only appear with --strict flag. First-time users writing simple plans should not see 10-20 source annotation warnings."))
+
+; --- Issue 7: Rephrase unsatisfiable warnings for lifecycle literals ---
+; completed-*, claimed-*, blocked-* are expected future assertions
+(given task-rephrase-lifecycle-warnings)
+(given no-deps-rephrase-lifecycle-warnings)
+
+(normally r-ready-rephrase-lifecycle-warnings
+  (and task-rephrase-lifecycle-warnings no-deps-rephrase-lifecycle-warnings)
+  ready-rephrase-lifecycle-warnings)
+
+(normally r-assign-rephrase-lifecycle-warnings
+  (and ready-rephrase-lifecycle-warnings agent-coder-available)
+  assign-rephrase-lifecycle-warnings-coder)
+
+(meta r-ready-rephrase-lifecycle-warnings
+  (description "In validation, when literals with prefixes completed-, claimed-, blocked- appear in rule bodies but are not yet defined, rephrase the warning from 'can never be derived (body unsatisfiable)' to something like 'not yet asserted (will be provided by hence complete/claim/block)'. These are expected future state transitions, not errors."))
+
+; --- Issue 8: Show fact content for auto-generated labels ---
+(given task-improve-auto-labels)
+(given no-deps-improve-auto-labels)
+
+(normally r-ready-improve-auto-labels
+  (and task-improve-auto-labels no-deps-improve-auto-labels)
+  ready-improve-auto-labels)
+
+(normally r-assign-improve-auto-labels
+  (and ready-improve-auto-labels agent-coder-available)
+  assign-improve-auto-labels-coder)
+
+(meta r-ready-improve-auto-labels
+  (description "When displaying auto-generated rule labels like r894 in require/trace output, show the fact or rule head alongside the label. E.g. instead of 'Via rules: r899, r-ready-api' show 'Via rules: r899 (>> task-api), r-ready-api'. Helps users understand what opaque labels represent."))
+
+; =============================================================================
+; PHASE 3: DOCUMENTATION FIXES
+; =============================================================================
+
+; --- Issue 9: Fix naming conventions table ---
+; Depends on Bug #1 fix to know the final supported conventions
+(given task-fix-naming-table)
+
+(normally r-ready-fix-naming-table
+  (and task-fix-naming-table completed-fix-task-extraction)
+  ready-fix-naming-table)
+
+(normally r-assign-fix-naming-table
+  (and ready-fix-naming-table agent-coder-available)
+  assign-fix-naming-table-coder)
+
+(meta r-ready-fix-naming-table
+  (description "Update the naming conventions table in the embedded hence llm spl reference. After Bug #1 is fixed, document all working assignment conventions: assign-TASK-AGENT, assign-to-TASK-AGENT, and assignTo_TASK_AGENT. The table must match what the code actually supports."))
+
+; --- Issue 10: Add quickstart to hence llm spl ---
+; Depends on pattern example and naming being fixed first
+(given task-add-quickstart)
+
+(normally r-ready-add-quickstart
+  (and task-add-quickstart completed-fix-naming-table completed-fix-plan-example)
+  ready-add-quickstart)
+
+(normally r-assign-add-quickstart
+  (and ready-add-quickstart agent-coder-available)
+  assign-add-quickstart-coder)
+
+(meta r-ready-add-quickstart
+  (description "Add a quickstart section near the top of hence llm spl output. Should show: 1) minimal 3-task plan, 2) hence board plan.spl, 3) hence next plan.spl, 4) hence complete plan.spl TASK --agent coder. Put this BEFORE the grammar/reference sections. First-time LLM agents need a working example immediately."))
+
+; --- Issue 11: Add format guidance to help text ---
+(given task-add-format-guidance)
+(given no-deps-add-format-guidance)
+
+(normally r-ready-add-format-guidance
+  (and task-add-format-guidance no-deps-add-format-guidance)
+  ready-add-format-guidance)
+
+(normally r-assign-add-format-guidance
+  (and ready-add-format-guidance agent-coder-available)
+  assign-add-format-guidance-coder)
+
+(meta r-ready-add-format-guidance
+  (description "In the hence help output, add a note under 'File formats' that SPL is the recommended format for new plans, and DFL is the legacy format. Something like: 'Use .spl for new plans (recommended). .dfl is supported for backward compatibility.'"))
+
+; --- Issue 12: Fix plan pattern example ---
+; Depends on Bug #1 fix to know the final convention
+(given task-fix-plan-example)
+
+(normally r-ready-fix-plan-example
+  (and task-fix-plan-example completed-fix-task-extraction)
+  ready-fix-plan-example)
+
+(normally r-assign-fix-plan-example
+  (and ready-fix-plan-example agent-coder-available)
+  assign-fix-plan-example-coder)
+
+(meta r-ready-fix-plan-example
+  (description "Fix the Plan Pattern Example in hence llm spl to use a naming convention that works with hence next. Currently uses assignTo-auth-coder which is broken. After Bug #1 fix, update to use the canonical SPL convention. Also update the Workflow section examples to match."))
+
+; =============================================================================
+; PHASE 4: REGRESSION TESTING
+; =============================================================================
+
+; --- Test Bug #1 fix ---
+(given task-test-task-extraction)
+
+(normally r-ready-test-task-extraction
+  (and task-test-task-extraction completed-fix-task-extraction)
+  ready-test-task-extraction)
+
+(normally r-assign-test-task-extraction
+  (and ready-test-task-extraction agent-tester-available)
+  assign-test-task-extraction-tester)
+
+(meta r-ready-test-task-extraction
+  (description "Test that hence next works with all SPL assignment conventions: assign-TASK-AGENT, assign-to-TASK-AGENT, assignTo-TASK-AGENT. Also verify DFL assignTo_TASK_AGENT still works. Test with multi-word tasks like assign-to-claim-complete-evaluator. Create test plans and verify next/board/assign all return correct results."))
+
+; --- Test Bug #2 fix ---
+(given task-test-timestamps)
+
+(normally r-ready-test-timestamps
+  (and task-test-timestamps completed-fix-timestamps)
+  ready-test-timestamps)
+
+(normally r-assign-test-timestamps
+  (and ready-test-timestamps agent-tester-available)
+  assign-test-timestamps-tester)
+
+(meta r-ready-test-timestamps
+  (description "Test that hence complete, claim, block, assert all write valid ISO 8601 timestamps. Verify format is YYYY-MM-DDTHH:MM:SSZ with zero-padded fields. Check single-digit months, days, hours, minutes, seconds all pad correctly."))
+
+; --- Test Bug #3 fix ---
+(given task-test-agent-filter)
+
+(normally r-ready-test-agent-filter
+  (and task-test-agent-filter completed-fix-agent-filter)
+  ready-test-agent-filter)
+
+(normally r-assign-test-agent-filter
+  (and ready-test-agent-filter agent-tester-available)
+  assign-test-agent-filter-tester)
+
+(meta r-ready-test-agent-filter
+  (description "Test hence next --agent NAME and hence board --agent NAME with both SPL kebab-case plans and DFL underscore plans. Verify correct filtering for agents like 'backend', 'tester', 'coder'."))
+
+; --- Test UX fixes ---
+(given task-test-ux-fixes)
+
+(normally r-ready-test-ux-fixes
+  (and task-test-ux-fixes
+       completed-fix-complete-agent
+       completed-add-command-help
+       completed-suppress-source-warnings
+       completed-rephrase-lifecycle-warnings)
+  ready-test-ux-fixes)
+
+(normally r-assign-test-ux-fixes
+  (and ready-test-ux-fixes agent-tester-available)
+  assign-test-ux-fixes-tester)
+
+(meta r-ready-test-ux-fixes
+  (description "Test: 1) hence complete works without --agent (defaults to system), 2) hence next --help shows usage not file error, 3) validate without --strict has no source annotation warnings, 4) validate shows friendly messages for completed-*/claimed-*/blocked-* literals."))
+
+; --- Full end-to-end test ---
+(given task-test-e2e)
+
+(normally r-ready-test-e2e
+  (and task-test-e2e
+       completed-test-task-extraction
+       completed-test-timestamps
+       completed-test-agent-filter
+       completed-test-ux-fixes
+       completed-fix-plan-example
+       completed-fix-naming-table)
+  ready-test-e2e)
+
+(normally r-assign-test-e2e
+  (and ready-test-e2e agent-tester-available)
+  assign-test-e2e-tester)
+
+(meta r-ready-test-e2e
+  (description "End-to-end test: create a fresh plan following hence llm spl docs. Verify the full lifecycle works: validate, board, next, claim, complete, block, unblock, assert, explain, why-not. This is the 'first-time LLM agent' test — if this works cleanly, the review issues are resolved."))
+
+; =============================================================================
+; SUPERIORITY RELATIONS
+; =============================================================================
+; Tester should be preferred over coder for test tasks
+; (No conflicts expected since test tasks are only assigned to tester)
+
+(claims agent:coder
+  :at "2026-20-60T10:14:55Z"
+  (given claimed-fix-task-extraction))
+
+(claims agent:coder
+  :at "2026-20-60T10:14:55Z"
+  (given claimed-fix-timestamps))
+
+(claims agent:coder
+  :at "2026-20-60T10:14:56Z"
+  (given claimed-fix-agent-filter))
+
+(claims agent:coder
+  :at "2026-20-60T10:28:17Z"
+  (given completed-fix-task-extraction))
+
+(claims agent:coder
+  :at "2026-20-60T10:28:17Z"
+  (given completed-fix-timestamps))
+
+(claims agent:coder
+  :at "2026-20-60T10:28:18Z"
+  (given completed-fix-agent-filter))
+
+(claims agent:coder
+  :at "2026-20-60T10:32:57Z"
+  (given completed-fix-complete-agent))
+
+(claims agent:coder
+  :at "2026-20-60T10:32:58Z"
+  (given completed-add-command-help))
+
+(claims agent:coder
+  :at "2026-20-60T10:32:58Z"
+  (given completed-suppress-source-warnings))
+
+(claims agent:coder
+  :at "2026-20-60T10:32:59Z"
+  (given completed-rephrase-lifecycle-warnings))
+
+(claims agent:coder
+  :at "2026-20-60T10:32:59Z"
+  (given completed-improve-auto-labels))
+
+(claims agent:coder
+  :at "2026-20-60T10:35:10Z"
+  (given completed-fix-naming-table))
+
+(claims agent:coder
+  :at "2026-20-60T10:35:20Z"
+  (given completed-fix-plan-example))
+
+(claims agent:coder
+  :at "2026-20-60T10:35:20Z"
+  (given completed-add-format-guidance))
+
+(claims agent:coder
+  :at "2026-20-60T10:35:20Z"
+  (given completed-add-quickstart))
+
+(claims agent:tester
+  :at "2026-20-60T10:47:23Z"
+  (given completed-test-task-extraction))
+
+(claims agent:tester
+  :at "2026-20-60T10:47:23Z"
+  (given completed-test-timestamps))
+
+(claims agent:tester
+  :at "2026-20-60T10:47:24Z"
+  (given completed-test-agent-filter))
+
+(claims agent:tester
+  :at "2026-20-60T10:47:24Z"
+  (given completed-test-ux-fixes))
+
+(claims agent:tester
+  :at "2026-20-60T10:50:10Z"
+  (given completed-test-e2e))

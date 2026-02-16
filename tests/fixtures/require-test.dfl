@@ -1,0 +1,6 @@
+# Test theory for require command with defeaters
+r1: tested, approved => ready
+r2: ready => deployed
+
+# Defeater: security hold blocks ready
+d1: security_hold ~> ¬ready
