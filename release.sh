@@ -6,7 +6,7 @@ set -e
 
 # Hence Release Script
 # Usage: ./release.sh [version]
-# Example: ./release.sh 0.2.0
+# Example: ./release.sh 0.5.1
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -21,8 +21,8 @@ error() { echo -e "${RED}[ERROR]${NC} $1"; exit 1; }
 VERSION="${1:-}"
 
 if [[ -z "$VERSION" ]]; then
-  # Get current version from info.rkt
-  CURRENT=$(grep 'define version' info.rkt | grep -o '"[^"]*"' | tr -d '"')
+  # Get current version from Cargo.toml
+  CURRENT=$(grep '^version' Cargo.toml | head -1 | grep -o '"[^"]*"' | tr -d '"')
   echo "Current version: $CURRENT"
   read -p "Enter new version (without 'v' prefix): " VERSION
 fi
@@ -50,18 +50,21 @@ if git rev-parse "$TAG" >/dev/null 2>&1; then
   error "Tag $TAG already exists"
 fi
 
-# Update version in info.rkt and main.rkt
-info "Updating version in info.rkt and main.rkt..."
-sed -i '' "s/(define version \"[^\"]*\")/(define version \"$VERSION\")/" info.rkt
-sed -i '' "s/(define hence-version \"[^\"]*\")/(define hence-version \"$VERSION\")/" main.rkt
+# Update version in Cargo.toml
+info "Updating version in Cargo.toml..."
+sed -i '' "s/^version = \"[^\"]*\"/version = \"$VERSION\"/" Cargo.toml
 
 # Run tests
 info "Running tests..."
-make test
+cargo test
+
+# Check clippy
+info "Running clippy..."
+cargo clippy -- -D warnings
 
 # Commit version bump
 info "Committing version bump..."
-git add info.rkt main.rkt
+git add Cargo.toml
 git commit -m "chore: bump version to $VERSION"
 
 # Create and push tag
