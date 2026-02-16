@@ -199,7 +199,11 @@ mod tests {
             .map(|c| {
                 let neg = c.literal.negation;
                 let name = c.literal.name();
-                if neg { format!("~{name}") } else { name.to_string() }
+                if neg {
+                    format!("~{name}")
+                } else {
+                    name.to_string()
+                }
             })
             .collect();
 

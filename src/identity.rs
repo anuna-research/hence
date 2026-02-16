@@ -18,15 +18,14 @@ const IDENTITY_FILE: &str = "identity.json";
 
 /// PKCS#8 DER header for Ed25519 private keys (16 bytes).
 const PKCS8_PREFIX: [u8; 16] = [
-    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
-    0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 ];
 
 /// Get the hence config directory: ~/.config/hence/
 /// Uses ~/.config/ on all platforms for compatibility with Racket hence.
 pub fn config_dir() -> Result<PathBuf, CliError> {
-    let home = dirs::home_dir()
-        .ok_or_else(|| CliError::new("Could not determine home directory"))?;
+    let home =
+        dirs::home_dir().ok_or_else(|| CliError::new("Could not determine home directory"))?;
     Ok(home.join(".config").join("hence"))
 }
 
@@ -61,7 +60,8 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
 
     // Try Racket format first (privateKey, base64url PKCS#8 DER)
     if let Some(priv_b64) = json["privateKey"].as_str() {
-        let der_bytes = b64url.decode(priv_b64)
+        let der_bytes = b64url
+            .decode(priv_b64)
             .or_else(|_| b64std.decode(priv_b64))
             .map_err(|e| CliError::new(format!("Invalid private key encoding: {e}")))?;
 
@@ -78,7 +78,8 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
             return Ok(SigningKey::from_bytes(&key_bytes));
         } else {
             return Err(CliError::new(format!(
-                "Unexpected private key length: {} bytes", der_bytes.len()
+                "Unexpected private key length: {} bytes",
+                der_bytes.len()
             )));
         }
     }
@@ -88,7 +89,8 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
         .as_str()
         .ok_or_else(|| CliError::new("Identity file missing privateKey or private_key"))?;
 
-    let private_bytes = b64std.decode(private_b64)
+    let private_bytes = b64std
+        .decode(private_b64)
         .or_else(|_| b64url.decode(private_b64))
         .map_err(|e| CliError::new(format!("Invalid private key encoding: {e}")))?;
 

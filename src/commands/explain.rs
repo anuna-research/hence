@@ -14,9 +14,10 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
     let target = parse_literal(literal_str);
 
     // Check if literal is positively concluded
-    let positive_conclusion = result.conclusions.iter().find(|c| {
-        c.is_positive() && !c.literal.negation && c.literal.name() == literal_str
-    });
+    let positive_conclusion = result
+        .conclusions
+        .iter()
+        .find(|c| c.is_positive() && !c.literal.negation && c.literal.name() == literal_str);
 
     if let Some(_pc) = positive_conclusion {
         // Use the explanation module
@@ -72,12 +73,9 @@ fn proof_node_to_json(node: &ProofNode) -> serde_json::Value {
         .as_ref()
         .map_or("unknown".to_string(), |s| s.rule_label.clone());
 
-    let premises: Vec<serde_json::Value> = node
-        .proof_step
-        .as_ref()
-        .map_or(vec![], |s| {
-            s.body_proofs.iter().map(proof_node_to_json).collect()
-        });
+    let premises: Vec<serde_json::Value> = node.proof_step.as_ref().map_or(vec![], |s| {
+        s.body_proofs.iter().map(proof_node_to_json).collect()
+    });
 
     serde_json::json!({
         "literal": node.literal.name(),
@@ -97,10 +95,7 @@ fn collect_sources(node: &ProofNode, sources: &mut HashSet<String>) {
     }
 }
 
-fn print_json(
-    literal_str: &str,
-    proof_tree: &Option<ProofNode>,
-) -> Result<(), CliError> {
+fn print_json(literal_str: &str, proof_tree: &Option<ProofNode>) -> Result<(), CliError> {
     let (derivation, sources) = match proof_tree {
         Some(node) => {
             let mut src = HashSet::new();

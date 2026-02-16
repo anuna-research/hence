@@ -106,9 +106,7 @@ fn extract_events_from_spl(content: &str) -> Vec<Event> {
 
     // Simple regex-based extraction of claims blocks
     // Pattern: (claims agent:NAME :at "TIMESTAMP" ... (given FACT) ...)
-    let claims_re = regex::Regex::new(
-        r#"\(claims\s+([\w:]+)\s*(?::at\s+"([^"]*)")?"#
-    ).unwrap();
+    let claims_re = regex::Regex::new(r#"\(claims\s+([\w:]+)\s*(?::at\s+"([^"]*)")?"#).unwrap();
 
     let given_re = regex::Regex::new(r#"\(given\s+([\w-]+)\)"#).unwrap();
 

@@ -67,9 +67,7 @@ fn extract_dependencies(
     conclusions: &[spindle_core::conclusion::Conclusion],
     theory: &spindle_core::theory::Theory,
 ) -> HashMap<String, Vec<String>> {
-    let all_tasks: HashSet<String> = task::extract_task_names(conclusions)
-        .into_iter()
-        .collect();
+    let all_tasks: HashSet<String> = task::extract_task_names(conclusions).into_iter().collect();
     let mut deps: HashMap<String, Vec<String>> = HashMap::new();
 
     // Scan rules for patterns like: body contains "completed-X" → head is "ready-Y"

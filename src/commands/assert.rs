@@ -14,9 +14,7 @@ pub fn run(
     let timestamp = lifecycle::iso_timestamp();
 
     // Wrap content in claims block
-    let wrapped = format!(
-        "\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  {spl_content})\n"
-    );
+    let wrapped = format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  {spl_content})\n");
 
     // Validate by parsing original + new content together
     let original = std::fs::read_to_string(file)
@@ -36,5 +34,5 @@ pub fn run(
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
     println!("  {spl_content}");
     println!();
-    lifecycle::show_next(file, Some(agent))
+    lifecycle::show_next(file, Some(&agent))
 }

@@ -25,22 +25,36 @@ pub fn run(file: &str) -> Result<(), CliError> {
     println!("Rules:");
     for r in result.theory.rules() {
         if r.rule_type != RuleType::Fact {
-            let body: Vec<String> = r.body.iter().map(|l| {
-                if l.negation {
-                    format!("¬{}", l.name())
-                } else {
-                    l.name().to_string()
-                }
-            }).collect();
-            let head: Vec<String> = r.head.iter().map(|l| {
-                if l.negation {
-                    format!("¬{}", l.name())
-                } else {
-                    l.name().to_string()
-                }
-            }).collect();
+            let body: Vec<String> = r
+                .body
+                .iter()
+                .map(|l| {
+                    if l.negation {
+                        format!("¬{}", l.name())
+                    } else {
+                        l.name().to_string()
+                    }
+                })
+                .collect();
+            let head: Vec<String> = r
+                .head
+                .iter()
+                .map(|l| {
+                    if l.negation {
+                        format!("¬{}", l.name())
+                    } else {
+                        l.name().to_string()
+                    }
+                })
+                .collect();
             let arrow = r.rule_type.arrow();
-            println!("  [{}] {} {} {}", r.label, body.join(", "), arrow, head.join(", "));
+            println!(
+                "  [{}] {} {} {}",
+                r.label,
+                body.join(", "),
+                arrow,
+                head.join(", ")
+            );
         }
     }
     println!();

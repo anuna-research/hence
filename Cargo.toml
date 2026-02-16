@@ -1,6 +1,6 @@
 [package]
 name = "hence"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "CLI for multi-agent LLM plan coordination using defeasible logic"
@@ -45,6 +45,7 @@ rustyline = "15"
 # Error handling
 thiserror = "2"
 anyhow = "1"
+clap_complete = "4.5.66"
 
 [dev-dependencies]
 assert_cmd = "2"

@@ -49,8 +49,7 @@ pub fn run(src: &str, dst: Option<&str>) -> Result<(), CliError> {
 
         // Local → Local
         (false, false) => {
-            let dst_file = dst
-                .ok_or_else(|| CliError::new("Usage: hence cp <src> <dst>"))?;
+            let dst_file = dst.ok_or_else(|| CliError::new("Usage: hence cp <src> <dst>"))?;
             std::fs::copy(src, dst_file)
                 .map_err(|e| CliError::new(format!("Failed to copy: {e}")))?;
             println!("Copied {src} to {dst_file}");

@@ -96,11 +96,7 @@ pub fn run(
                 println!();
                 println!("Conflicts:");
                 for c in &result.conflicts {
-                    println!(
-                        "  {:?}: {}",
-                        c.conflict_type,
-                        c.activities.join(", ")
-                    );
+                    println!("  {:?}: {}", c.conflict_type, c.activities.join(", "));
                 }
             }
         }

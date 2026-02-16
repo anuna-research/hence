@@ -21,14 +21,15 @@ pub struct Cli {
 impl Cli {
     /// Resolve agent: explicit --agent flag > HENCE_AGENT env var > None.
     pub fn agent(&self) -> Option<String> {
-        self.agent.clone().or_else(|| std::env::var("HENCE_AGENT").ok())
+        self.agent
+            .clone()
+            .or_else(|| std::env::var("HENCE_AGENT").ok())
     }
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
     // ── Display commands ─────────────────────────────────────
-
     /// Show all derived conclusions
     Status {
         /// Plan file or hence.run URL
@@ -86,8 +87,16 @@ pub enum Commands {
         json: bool,
     },
 
-    // ── Task lifecycle ───────────────────────────────────────
+    /// Show plan summary with progress
+    Summary {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
 
+    // ── Task lifecycle ───────────────────────────────────────
     /// Mark a task as completed
     Complete {
         /// Plan file or hence.run URL
@@ -142,7 +151,6 @@ pub enum Commands {
     },
 
     // ── Explanation commands ─────────────────────────────────
-
     /// Show proof/derivation for a conclusion
     Explain {
         /// Plan file or hence.run URL
@@ -205,7 +213,6 @@ pub enum Commands {
     },
 
     // ── Utility commands ─────────────────────────────────────
-
     /// Check plan for errors and warnings
     Validate {
         /// Plan file
@@ -252,8 +259,13 @@ pub enum Commands {
         json: bool,
     },
 
-    // ── Remote plan commands ─────────────────────────────────
+    /// Generate shell completions
+    Completions {
+        /// Shell: bash, zsh, fish, powershell
+        shell: clap_complete::Shell,
+    },
 
+    // ── Remote plan commands ─────────────────────────────────
     /// Create a new hosted plan on hence.run
     New {
         /// Optional local file to upload
@@ -282,7 +294,6 @@ pub enum Commands {
     },
 
     // ── Process mining ───────────────────────────────────────
-
     /// Extract event log from plan files
     ExtractLog {
         /// Plan files
@@ -320,7 +331,6 @@ pub enum Commands {
     },
 
     // ── Skill management ────────────────────────────────────
-
     /// Install Claude Code skill
     Skill {
         /// Subcommand: "init"
@@ -328,7 +338,6 @@ pub enum Commands {
     },
 
     // ── Interactive ──────────────────────────────────────────
-
     /// Start interactive REPL
     Repl {
         /// Optional plan file to preload

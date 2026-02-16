@@ -31,7 +31,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     if versions.last_action == Some(ActionKind::Action) {
         println!("Task '{task}' is already claimed (v{}).", versions.max_ver);
         println!();
-        return lifecycle::show_next(file, Some(agent));
+        return lifecycle::show_next(file, Some(&agent));
     }
 
     // Find most recent unclaim version (if any)
@@ -39,7 +39,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     let timestamp = lifecycle::iso_timestamp();
     let content = lifecycle::generate_action_spl(
-        agent,
+        &agent,
         &timestamp,
         &task,
         new_ver,
@@ -52,7 +52,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     lifecycle::append_to_file(file, &content)?;
     lifecycle::print_action_added(
-        agent,
+        &agent,
         &timestamp,
         &task,
         new_ver,
@@ -63,5 +63,5 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         "unclaim",
     );
     println!();
-    lifecycle::show_next(file, Some(agent))
+    lifecycle::show_next(file, Some(&agent))
 }

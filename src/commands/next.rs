@@ -9,21 +9,22 @@ pub fn run(file: &str, json: bool, agent: Option<&str>) -> Result<(), CliError> 
     let actions = task::extract_next_actions(&result.conclusions, &result.theory);
 
     let filtered: Vec<_> = match agent {
-        Some(name) => actions
-            .into_iter()
-            .filter(|a| a.agent == name)
-            .collect(),
+        Some(name) => actions.into_iter().filter(|a| a.agent == name).collect(),
         None => actions,
     };
 
     if json {
-        print_json(&filtered, agent)
+        print_json(&filtered, agent, file)
     } else {
-        print_human(&filtered, agent)
+        print_human(&filtered, agent, file)
     }
 }
 
-fn print_human(actions: &[task::Assignment], agent: Option<&str>) -> Result<(), CliError> {
+fn print_human(
+    actions: &[task::Assignment],
+    agent: Option<&str>,
+    file: &str,
+) -> Result<(), CliError> {
     if let Some(name) = agent {
         println!("Next actions for {name}:");
     } else {
@@ -34,24 +35,46 @@ fn print_human(actions: &[task::Assignment], agent: Option<&str>) -> Result<(), 
         println!("  (no actions available)");
     } else {
         for (i, a) in actions.iter().enumerate() {
-            println!("  {}. {}", i + 1, a.literal_name);
+            println!(
+                "  {}. {} @{} \u{2014} hence claim {} {} --agent {}",
+                i + 1,
+                a.task,
+                a.agent,
+                file,
+                a.task,
+                a.agent
+            );
         }
     }
 
     Ok(())
 }
 
-fn print_json(actions: &[task::Assignment], agent: Option<&str>) -> Result<(), CliError> {
-    let action_names: Vec<&str> = actions.iter().map(|a| a.literal_name.as_str()).collect();
+fn print_json(
+    actions: &[task::Assignment],
+    agent: Option<&str>,
+    file: &str,
+) -> Result<(), CliError> {
+    let structured: Vec<serde_json::Value> = actions
+        .iter()
+        .map(|a| {
+            serde_json::json!({
+                "task": a.task,
+                "agent": a.agent,
+                "literal": a.literal_name,
+                "command": format!("hence claim {} {} --agent {}", file, a.task, a.agent)
+            })
+        })
+        .collect();
 
     let output = if let Some(name) = agent {
         serde_json::json!({
             "agent": name,
-            "next_actions": action_names
+            "next_actions": structured
         })
     } else {
         serde_json::json!({
-            "next_actions": action_names
+            "next_actions": structured
         })
     };
 

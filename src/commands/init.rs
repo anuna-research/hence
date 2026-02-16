@@ -43,25 +43,50 @@ pub fn run(file: &Path) -> Result<(), CliError> {
 
 (meta plan
   (title "{title}")
-  (status "draft")
+  (status "active")
   (created "{today}"))
 
 ; --- AGENTS ---
-(given agent-available)
+; Set HENCE_AGENT env var or use --agent flag with lifecycle commands
+(given agent-dev-available)
 
 ; --- TASKS ---
-; (given task-example)
-; (given no-deps-example)
+(given task-design)
+(given task-implement)
+(given task-test)
 
-; --- READINESS ---
-; (normally r-ready-example
-;   (and task-example no-deps-example)
-;   ready-example)
+; --- DEPENDENCIES ---
+; design has no dependencies
+(given no-deps-design)
 
-; --- ASSIGNMENTS ---
-; (normally r-assign-example
-;   (and ready-example agent-available)
-;   assign-to-example-agent)
+; --- READINESS RULES ---
+; design is ready immediately
+(normally r-ready-design
+  (and task-design no-deps-design)
+  ready-design)
+
+; implement is ready after design is completed
+(normally r-ready-implement
+  completed-design
+  ready-implement)
+
+; test is ready after implement is completed
+(normally r-ready-test
+  completed-implement
+  ready-test)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-design
+  (and ready-design agent-dev-available)
+  assign-to-design-dev)
+
+(normally r-assign-implement
+  (and ready-implement agent-dev-available)
+  assign-to-implement-dev)
+
+(normally r-assign-test
+  (and ready-test agent-dev-available)
+  assign-to-test-dev)
 "#
     );
 

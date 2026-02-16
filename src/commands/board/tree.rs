@@ -15,7 +15,9 @@ pub fn print(
     theory: &spindle_core::theory::Theory,
     tasks: &[Task],
 ) -> Result<(), CliError> {
-    println!("Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog");
+    println!(
+        "Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog"
+    );
     println!();
 
     // Build status map

@@ -29,17 +29,16 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
         println!("Task '{task}' is already completed.");
         println!();
-        return lifecycle::show_next(file, Some(agent));
+        return lifecycle::show_next(file, Some(&agent));
     }
 
     // Append completion fact
     let timestamp = lifecycle::iso_timestamp();
-    let content = format!(
-        "\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given completed-{task}))\n"
-    );
+    let content =
+        format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given completed-{task}))\n");
 
     lifecycle::append_to_file(file, &content)?;
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
     println!();
-    lifecycle::show_next(file, Some(agent))
+    lifecycle::show_next(file, Some(&agent))
 }

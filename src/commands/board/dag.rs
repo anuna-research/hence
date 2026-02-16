@@ -15,7 +15,9 @@ pub fn print(
     theory: &spindle_core::theory::Theory,
     tasks: &[Task],
 ) -> Result<(), CliError> {
-    println!("Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog");
+    println!(
+        "Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog"
+    );
     println!();
 
     let status_map: HashMap<&str, &Task> = tasks.iter().map(|t| (t.name.as_str(), t)).collect();
@@ -390,11 +392,8 @@ fn draw_edges(
         println!("{}", draw.rtrim(&line1));
         println!("{}", draw.rtrim(&line2));
     } else {
-        draw_routing_bar(
-            &all_from, &all_to, &pass_through, draw,
-        );
+        draw_routing_bar(&all_from, &all_to, &pass_through, draw);
     }
-
 }
 
 fn draw_routing_bar(

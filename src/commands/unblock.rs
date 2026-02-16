@@ -18,16 +18,19 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     // Already unblocked?
     if versions.last_action == Some(ActionKind::Counter) {
-        println!("Task '{task}' is already unblocked (v{}).", versions.max_ver);
+        println!(
+            "Task '{task}' is already unblocked (v{}).",
+            versions.max_ver
+        );
         println!();
-        return lifecycle::show_next(file, Some(agent));
+        return lifecycle::show_next(file, Some(&agent));
     }
 
     // Not blocked at all?
     if !lifecycle::is_concluded(&result.conclusions, &blocked_literal) && versions.max_ver == 0 {
         println!("Task '{task}' is not currently blocked.");
         println!();
-        return lifecycle::show_next(file, Some(agent));
+        return lifecycle::show_next(file, Some(&agent));
     }
 
     // Find most recent block version (if any)
@@ -35,7 +38,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     let timestamp = lifecycle::iso_timestamp();
     let content = lifecycle::generate_counter_spl(
-        agent,
+        &agent,
         &timestamp,
         &task,
         new_ver,
@@ -49,7 +52,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     lifecycle::append_to_file(file, &content)?;
     lifecycle::print_counter_added(
-        agent,
+        &agent,
         &timestamp,
         &task,
         new_ver,
@@ -61,5 +64,5 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         "block",
     );
     println!();
-    lifecycle::show_next(file, Some(agent))
+    lifecycle::show_next(file, Some(&agent))
 }

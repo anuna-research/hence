@@ -56,6 +56,13 @@ The core pattern for multi-agent task plans:
   ready-tests)
 ```
 
+**Tip:** Set `HENCE_AGENT` to avoid repeating `--agent` on every command:
+```bash
+export HENCE_AGENT=coder
+hence claim plan.spl auth        # uses HENCE_AGENT
+hence complete plan.spl auth     # uses HENCE_AGENT
+```
+
 ## Facts
 
 ```lisp
@@ -226,6 +233,8 @@ Wrap statements with source identity and timestamp for audit trails:
 ```
 
 Source format: `category:name` (e.g., `agent:coder`, `system:policy`)
+
+**Note:** The `hence claim` and `hence complete` commands generate `(claims ...)` blocks automatically. Set `HENCE_AGENT` or use `--agent` to specify the agent name.
 
 Metadata attributes:
 - `:at` - ISO 8601 timestamp

@@ -85,20 +85,22 @@ fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
         .collect();
 
     // Check if this is a concluded literal
-    let concluded = result.conclusions.iter().find(|c| {
-        c.is_positive() && !c.literal.negation && c.literal.name() == label
-    });
+    let concluded = result
+        .conclusions
+        .iter()
+        .find(|c| c.is_positive() && !c.literal.negation && c.literal.name() == label);
 
     // Find rules that conclude this literal
-    let rules_concluding: Vec<_> = if matching_rules.is_empty() && matching_facts.is_empty() && concluded.is_some() {
-        result
-            .theory
-            .rules()
-            .filter(|r| r.rule_type != RuleType::Fact && r.head_literal().name() == label)
-            .collect()
-    } else {
-        vec![]
-    };
+    let rules_concluding: Vec<_> =
+        if matching_rules.is_empty() && matching_facts.is_empty() && concluded.is_some() {
+            result
+                .theory
+                .rules()
+                .filter(|r| r.rule_type != RuleType::Fact && r.head_literal().name() == label)
+                .collect()
+        } else {
+            vec![]
+        };
 
     // Get metadata
     let meta = result.theory.get_meta(label);
@@ -177,7 +179,10 @@ fn meta_to_json(meta: Option<&spindle_core::theory::Meta>) -> serde_json::Value 
                         obj.insert(
                             k.clone(),
                             serde_json::Value::Array(
-                                items.iter().map(|s| serde_json::Value::String(s.clone())).collect(),
+                                items
+                                    .iter()
+                                    .map(|s| serde_json::Value::String(s.clone()))
+                                    .collect(),
                             ),
                         );
                     }

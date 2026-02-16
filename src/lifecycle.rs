@@ -104,16 +104,10 @@ pub fn find_versions(
 ) -> VersionInfo {
     let s = sep(fmt);
     // Anchor patterns: ^action-vN-task$, ^counter-vN-task$
-    let action_pat = Regex::new(&format!(
-        r"^{action}{s}v(\d+){s}{}$",
-        regex::escape(task)
-    ))
-    .unwrap();
-    let counter_pat = Regex::new(&format!(
-        r"^{counter}{s}v(\d+){s}{}$",
-        regex::escape(task)
-    ))
-    .unwrap();
+    let action_pat =
+        Regex::new(&format!(r"^{action}{s}v(\d+){s}{}$", regex::escape(task))).unwrap();
+    let counter_pat =
+        Regex::new(&format!(r"^{counter}{s}v(\d+){s}{}$", regex::escape(task))).unwrap();
 
     let mut max_ver: u32 = 0;
     let mut last_action: Option<ActionKind> = None;
@@ -173,12 +167,18 @@ pub fn show_next(file: &str, agent: Option<&str>) -> Result<(), crate::error::Cl
 }
 
 /// Require an agent name, returning error if None.
-pub fn require_agent(agent: Option<&str>) -> Result<&str, crate::error::CliError> {
-    agent.ok_or_else(|| {
-        crate::error::CliError::new(
-            "Agent name required. Use --agent NAME or set HENCE_AGENT env var.",
-        )
-    })
+/// Falls back to deriving a short name from the Ed25519 identity if no agent is provided.
+pub fn require_agent(agent: Option<&str>) -> Result<String, crate::error::CliError> {
+    match agent {
+        Some(name) => Ok(name.to_string()),
+        None => {
+            // Fall back to Ed25519 identity short name
+            let signing_key = crate::identity::load_or_create_identity()?;
+            let pub_id = crate::identity::public_key_id(&signing_key);
+            // Use first 8 chars as agent name
+            Ok(pub_id.chars().take(8).collect())
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -221,9 +221,7 @@ pub fn generate_action_spl(
     let p = label_prefix(action_name);
     let cp = label_prefix(counter_action);
     let mut lines = Vec::new();
-    lines.push(format!(
-        "\n(claims agent:{agent}\n  :at \"{timestamp}\""
-    ));
+    lines.push(format!("\n(claims agent:{agent}\n  :at \"{timestamp}\""));
     // Fact: action-vN-task
     lines.push(format!("  (given {action_name}-v{new_ver}-{task})"));
     // State rule: action-vN => state-X-vN
@@ -277,9 +275,7 @@ pub fn generate_counter_spl(
     let cp = label_prefix(counter_name);
     let p = label_prefix(action_name);
     let mut lines = Vec::new();
-    lines.push(format!(
-        "\n(claims agent:{agent}\n  :at \"{timestamp}\""
-    ));
+    lines.push(format!("\n(claims agent:{agent}\n  :at \"{timestamp}\""));
     // Fact
     lines.push(format!("  (given {counter_name}-v{new_ver}-{task})"));
     // State rule
@@ -340,9 +336,7 @@ pub fn print_action_added(
         println!(
             "  (normally r-{p}cancel-v{prev_ver}-{task} {action_name}-v{new_ver}-{task} (not state-{counter_state_name}-v{prev_ver}-{task}))"
         );
-        println!(
-            "  (prefer r-{p}cancel-v{prev_ver}-{task} r-{cp}state-v{prev_ver}-{task})"
-        );
+        println!("  (prefer r-{p}cancel-v{prev_ver}-{task} r-{cp}state-v{prev_ver}-{task})");
         println!(
             "  (prefer r-{p}chain-v{new_ver}-{task} r-{cp}{counter_state_name}-v{prev_ver}-{task})"
         );
@@ -374,9 +368,7 @@ pub fn print_counter_added(
         println!(
             "  (normally r-{cp}cancel-v{prev_ver}-{task} {counter_name}-v{new_ver}-{task} (not state-{action_state_name}-v{prev_ver}-{task}))"
         );
-        println!(
-            "  (prefer r-{cp}cancel-v{prev_ver}-{task} r-{p}state-v{prev_ver}-{task})"
-        );
+        println!("  (prefer r-{cp}cancel-v{prev_ver}-{task} r-{p}state-v{prev_ver}-{task})");
     }
     println!(
         "  (normally r-{cp}{counter_state_name}-v{new_ver}-{task} {counter_name}-v{new_ver}-{task} (not {negated_literal}-{task}))"

@@ -44,7 +44,10 @@ fn print_human(assignments: &[task::Assignment], agent: Option<&str>) -> Result<
 }
 
 fn print_json(assignments: &[task::Assignment], agent: Option<&str>) -> Result<(), CliError> {
-    let names: Vec<&str> = assignments.iter().map(|a| a.literal_name.as_str()).collect();
+    let names: Vec<&str> = assignments
+        .iter()
+        .map(|a| a.literal_name.as_str())
+        .collect();
 
     let output = if let Some(name) = agent {
         serde_json::json!({

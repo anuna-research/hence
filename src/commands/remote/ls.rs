@@ -30,7 +30,9 @@ fn format_created(val: &serde_json::Value) -> String {
 
 pub fn run(verbose: bool) -> Result<(), CliError> {
     let plans = client::load_plans()?;
-    let obj = plans.as_object().ok_or_else(|| CliError::new("Invalid plans.json format"))?;
+    let obj = plans
+        .as_object()
+        .ok_or_else(|| CliError::new("Invalid plans.json format"))?;
 
     if obj.is_empty() {
         println!("No hosted plans stored.");
@@ -39,7 +41,8 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
 
     if verbose {
         for (id, caps) in obj {
-            let created_str = caps.get("created")
+            let created_str = caps
+                .get("created")
                 .map(format_created)
                 .unwrap_or_else(|| "unknown".to_string());
             println!("{id} (created {created_str})");
@@ -59,7 +62,8 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
         println!("{:<40}{:<24}URL", "PLAN", "CREATED");
         println!("{}", "-".repeat(80));
         for (id, caps) in obj {
-            let created_str = caps.get("created")
+            let created_str = caps
+                .get("created")
                 .map(format_created)
                 .unwrap_or_else(|| "unknown".to_string());
             let append_token = caps["append"].as_str().unwrap_or("");
