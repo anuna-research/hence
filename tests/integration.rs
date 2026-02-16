@@ -41,7 +41,7 @@ fn next_shows_assignments() {
         .args(["next", &fixture("basic-tasks.spl"), "--agent", "coder"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("assign-to-models-coder"));
+        .stdout(predicate::str::contains("models @coder"));
 }
 
 #[test]
@@ -365,5 +365,5 @@ fn superiority_overrides_assignment() {
         .args(["next", &fixture("basic-tasks.spl"), "--agent", "reviewer"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("assign-to-auth-reviewer"));
+        .stdout(predicate::str::contains("auth @reviewer"));
 }
