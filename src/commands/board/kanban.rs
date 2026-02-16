@@ -133,6 +133,6 @@ fn pad(s: &str, width: usize) -> String {
     if s.len() > width {
         format!("{}..", &s[..width - 2])
     } else {
-        format!("{:width$}", s, width = width)
+        format!("{s:width$}")
     }
 }

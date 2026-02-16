@@ -1,9 +1,9 @@
 # Equivalence Report: hence vs hence-rust
 
-Generated: 2026-02-16T01:16:33Z
+Generated: 2026-02-16T01:26:38Z
 
 ## Versions
-- **hence (Racket):** hence f70922a
+- **hence (Racket):** hence 9c3bae0
 - **hence-rust:** hence 0.5.0
 
 ## Summary

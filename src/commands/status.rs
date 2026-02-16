@@ -70,13 +70,13 @@ fn print_json(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<()
     let definite: Vec<String> = conclusions
         .iter()
         .filter(|c| c.is_positive() && c.is_definite())
-        .map(|c| format_literal(c))
+        .map(format_literal)
         .collect();
 
     let defeasible: Vec<String> = conclusions
         .iter()
         .filter(|c| c.is_positive() && !c.is_definite())
-        .map(|c| format_literal(c))
+        .map(format_literal)
         .collect();
 
     let output = serde_json::json!({

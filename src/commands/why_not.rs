@@ -143,7 +143,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
 
         let suggestions: Vec<String> = missing
             .iter()
-            .map(|lit| format!("Prove or assert '{}' to enable rule", lit))
+            .map(|lit| format!("Prove or assert '{lit}' to enable rule"))
             .collect();
 
         let output = serde_json::json!({

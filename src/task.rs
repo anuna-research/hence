@@ -41,16 +41,6 @@ pub struct Assignment {
 // Literal name helpers
 // ---------------------------------------------------------------------------
 
-/// Get the display name of a conclusion's literal.
-fn literal_name(c: &Conclusion) -> String {
-    let name = c.literal.name();
-    if c.literal.negation {
-        format!("~{name}")
-    } else {
-        name.to_string()
-    }
-}
-
 /// Check if a literal name starts with a prefix followed by `_`, `-`, or `(`.
 fn has_prefix(name: &str, prefix: &str) -> bool {
     name == prefix
@@ -74,14 +64,9 @@ fn extract_by_prefix<'a>(conclusions: &'a [Conclusion], prefix: &str) -> Vec<&'a
 /// Strip a known prefix (including separator) from a literal name.
 /// E.g. strip_prefix_sep("completed-auth", "completed") -> Some("auth")
 fn strip_prefix_sep(name: &str, prefix: &str) -> Option<String> {
-    // Try prefix_ then prefix-
-    if let Some(rest) = name.strip_prefix(&format!("{prefix}_")) {
-        Some(rest.to_string())
-    } else if let Some(rest) = name.strip_prefix(&format!("{prefix}-")) {
-        Some(rest.to_string())
-    } else {
-        None
-    }
+    name.strip_prefix(&format!("{prefix}_"))
+        .or_else(|| name.strip_prefix(&format!("{prefix}-")))
+        .map(|rest| rest.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -113,7 +98,7 @@ pub fn parse_assignment(name: &str) -> Option<Assignment> {
     if let Some(rest) = name.strip_prefix("assignTo_") {
         // DFL: assignTo_task_agent
         let parts: Vec<&str> = rest.splitn(2, '_').collect();
-        split_task_agent(parts, "_", name)
+        split_task_agent(parts, name)
     } else if let Some(rest) = name.strip_prefix("assign-to-") {
         // SPL with "to": assign-to-task-agent
         let parts: Vec<&str> = rest.rsplitn(2, '-').collect();
@@ -128,14 +113,10 @@ pub fn parse_assignment(name: &str) -> Option<Assignment> {
 }
 
 /// Split "task_agent" or "task-part_agent" using last separator.
-fn split_task_agent(parts: Vec<&str>, _sep: &str, original: &str) -> Option<Assignment> {
+fn split_task_agent(parts: Vec<&str>, original: &str) -> Option<Assignment> {
     if parts.len() >= 2 {
         // For DFL: everything after prefix, split by sep, last = agent
-        let rest = if let Some(r) = original.strip_prefix("assignTo_") {
-            r
-        } else {
-            return None;
-        };
+        let rest = original.strip_prefix("assignTo_")?;
         let segments: Vec<&str> = rest.split('_').collect();
         if segments.len() >= 2 {
             let agent = segments.last().unwrap().to_string();
@@ -277,14 +258,6 @@ pub fn extract_parsed_assignments(conclusions: &[Conclusion]) -> Vec<Assignment>
 // ---------------------------------------------------------------------------
 // Filtering
 // ---------------------------------------------------------------------------
-
-/// Filter assignments to those for a specific agent.
-pub fn filter_by_agent<'a>(assignments: &'a [Assignment], agent: &str) -> Vec<&'a Assignment> {
-    assignments
-        .iter()
-        .filter(|a| a.agent == agent)
-        .collect()
-}
 
 /// Filter assignments to exclude completed tasks.
 pub fn filter_completed(assignments: Vec<Assignment>, completed: &HashSet<String>) -> Vec<Assignment> {

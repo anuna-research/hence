@@ -34,7 +34,7 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
         .conclusions
         .iter()
         .filter(|c| c.is_positive())
-        .map(|c| format_conclusion_key(c))
+        .map(format_conclusion_key)
         .collect();
 
     // Find new positive conclusions not in original

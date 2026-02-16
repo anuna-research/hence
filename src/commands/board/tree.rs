@@ -43,11 +43,11 @@ pub fn print(
     let root_tasks: Vec<&str> = all_task_names
         .iter()
         .filter(|&&name| {
-            let task_deps = deps.get(name).map_or(true, |d| d.is_empty());
+            let task_deps = deps.get(name).is_none_or(|d| d.is_empty());
             task_deps
                 || deps
                     .get(name)
-                    .map_or(true, |d| d.iter().all(|dep| completed.contains(dep.as_str())))
+                    .is_none_or(|d| d.iter().all(|dep| completed.contains(dep.as_str())))
         })
         .copied()
         .collect();

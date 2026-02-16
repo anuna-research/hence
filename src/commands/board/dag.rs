@@ -80,45 +80,33 @@ pub fn print(
         slot * slot_width + slot_width / 2
     };
 
-    let make_line = || -> Vec<char> { vec![' '; total_width] };
-    let vec_set = |v: &mut Vec<char>, pos: usize, ch: char| {
-        if pos < v.len() {
-            v[pos] = ch;
-        }
-    };
-    let rtrim = |v: &[char]| -> String {
-        let s: String = v.iter().collect();
-        s.trim_end().to_string()
-    };
+    let draw = DrawCtx { total_width };
 
     // Draw each layer
     for layer_idx in 0..=max_layer {
         let layer_tasks = &layers[layer_idx];
 
         // Draw the node row
-        let mut node_line = make_line();
+        let mut node_line = draw.make_line();
         for &task in layer_tasks {
             let node_str = format_node(task, &status_map);
             let center = task_center(task);
             let start = center.saturating_sub(node_str.chars().count() / 2);
             for (i, c) in node_str.chars().enumerate() {
-                vec_set(&mut node_line, start + i, c);
+                draw.set(&mut node_line, start + i, c);
             }
         }
-        println!("{}", rtrim(&node_line));
+        println!("{}", draw.rtrim(&node_line));
 
         // Draw edges to next layer (if not last)
         if layer_idx < max_layer {
             draw_edges(
                 layer_idx,
-                max_layer,
                 &layers,
                 &children_map,
                 &task_layer,
                 &task_center,
-                &make_line,
-                &vec_set,
-                &rtrim,
+                &draw,
             );
         }
     }
@@ -277,6 +265,28 @@ fn status_icon(task: Option<&&Task>) -> &'static str {
 // Edge drawing
 // ---------------------------------------------------------------------------
 
+/// Drawing context for DAG rendering (char buffer operations).
+struct DrawCtx {
+    total_width: usize,
+}
+
+impl DrawCtx {
+    fn make_line(&self) -> Vec<char> {
+        vec![' '; self.total_width]
+    }
+
+    fn set(&self, v: &mut [char], pos: usize, ch: char) {
+        if pos < v.len() {
+            v[pos] = ch;
+        }
+    }
+
+    fn rtrim(&self, v: &[char]) -> String {
+        let s: String = v.iter().collect();
+        s.trim_end().to_string()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum EdgeKind {
     Direct,
@@ -285,14 +295,11 @@ enum EdgeKind {
 
 fn draw_edges(
     layer_idx: usize,
-    max_layer: usize,
     layers: &[Vec<&str>],
     children_map: &HashMap<&str, Vec<&str>>,
     task_layer: &HashMap<&str, usize>,
     task_center: &dyn Fn(&str) -> usize,
-    make_line: &dyn Fn() -> Vec<char>,
-    vec_set: &dyn Fn(&mut Vec<char>, usize, char),
-    rtrim: &dyn Fn(&[char]) -> String,
+    draw: &DrawCtx,
 ) {
     let layer_tasks = &layers[layer_idx];
 
@@ -311,8 +318,8 @@ fn draw_edges(
     }
 
     // Skip edges from earlier layers landing at next layer
-    for earlier in 0..layer_idx {
-        for &parent in &layers[earlier] {
+    for layer in &layers[..layer_idx] {
+        for &parent in layer {
             if let Some(children) = children_map.get(parent) {
                 for &child in children {
                     if task_layer.get(child) == Some(&(layer_idx + 1)) {
@@ -325,8 +332,8 @@ fn draw_edges(
 
     // Pass-through positions (edges skipping this gap entirely)
     let mut pass_through: Vec<usize> = Vec::new();
-    for earlier in 0..=layer_idx {
-        for &parent in &layers[earlier] {
+    for layer in &layers[..=layer_idx] {
+        for &parent in layer {
             if let Some(children) = children_map.get(parent) {
                 for &child in children {
                     if let Some(&child_layer) = task_layer.get(child) {
@@ -361,43 +368,40 @@ fn draw_edges(
     let all_straight = skip_from.is_empty() && edges.iter().all(|e| e.0 == e.1);
 
     if all_straight && pass_through.is_empty() {
-        let mut line1 = make_line();
-        let mut line2 = make_line();
+        let mut line1 = draw.make_line();
+        let mut line2 = draw.make_line();
         for &from in &direct_from {
-            vec_set(&mut line1, from, '\u{2502}');
-            vec_set(&mut line2, from, '\u{2193}');
+            draw.set(&mut line1, from, '\u{2502}');
+            draw.set(&mut line2, from, '\u{2193}');
         }
-        println!("{}", rtrim(&line1));
-        println!("{}", rtrim(&line2));
+        println!("{}", draw.rtrim(&line1));
+        println!("{}", draw.rtrim(&line2));
     } else if all_straight {
-        let mut line1 = make_line();
-        let mut line2 = make_line();
+        let mut line1 = draw.make_line();
+        let mut line2 = draw.make_line();
         for &pos in &pass_through {
-            vec_set(&mut line1, pos, '\u{2502}');
-            vec_set(&mut line2, pos, '\u{2502}');
+            draw.set(&mut line1, pos, '\u{2502}');
+            draw.set(&mut line2, pos, '\u{2502}');
         }
         for &from in &direct_from {
-            vec_set(&mut line1, from, '\u{2502}');
-            vec_set(&mut line2, from, '\u{2193}');
+            draw.set(&mut line1, from, '\u{2502}');
+            draw.set(&mut line2, from, '\u{2193}');
         }
-        println!("{}", rtrim(&line1));
-        println!("{}", rtrim(&line2));
+        println!("{}", draw.rtrim(&line1));
+        println!("{}", draw.rtrim(&line2));
     } else {
         draw_routing_bar(
-            &all_from, &all_to, &pass_through, make_line, vec_set, rtrim,
+            &all_from, &all_to, &pass_through, draw,
         );
     }
 
-    _ = max_layer; // suppress unused warning
 }
 
 fn draw_routing_bar(
     all_from: &HashSet<usize>,
     all_to: &HashSet<usize>,
     pass_through: &[usize],
-    make_line: &dyn Fn() -> Vec<char>,
-    vec_set: &dyn Fn(&mut Vec<char>, usize, char),
-    rtrim: &dyn Fn(&[char]) -> String,
+    draw: &DrawCtx,
 ) {
     let bar_positions: HashSet<usize> = all_from.union(all_to).copied().collect();
     let min_pos = bar_positions.iter().copied().min().unwrap_or(0);
@@ -407,20 +411,20 @@ fn draw_routing_bar(
     let all_positions: HashSet<usize> = bar_positions.union(&pass_set).copied().collect();
 
     // Line 1: vertical drops from sources + pass-through
-    let mut line1 = make_line();
+    let mut line1 = draw.make_line();
     for &pos in all_from {
-        vec_set(&mut line1, pos, '\u{2502}');
+        draw.set(&mut line1, pos, '\u{2502}');
     }
     for &pos in pass_through {
-        vec_set(&mut line1, pos, '\u{2502}');
+        draw.set(&mut line1, pos, '\u{2502}');
     }
-    println!("{}", rtrim(&line1));
+    println!("{}", draw.rtrim(&line1));
 
     // Line 2: horizontal routing bar with junctions
-    let mut line2 = make_line();
+    let mut line2 = draw.make_line();
     if min_pos != max_pos {
         for pos in min_pos..=max_pos {
-            vec_set(&mut line2, pos, '\u{2500}');
+            draw.set(&mut line2, pos, '\u{2500}');
         }
     }
 
@@ -433,21 +437,21 @@ fn draw_routing_bar(
         let is_right = pos == max_pos;
 
         let ch = junction_char(is_source, is_target, is_pass, in_bar, is_left, is_right);
-        vec_set(&mut line2, pos, ch);
+        draw.set(&mut line2, pos, ch);
     }
-    println!("{}", rtrim(&line2));
+    println!("{}", draw.rtrim(&line2));
 
     // Line 3: arrows to targets + pass-through continues
-    let mut line3 = make_line();
+    let mut line3 = draw.make_line();
     for &to in all_to {
-        vec_set(&mut line3, to, '\u{2193}');
+        draw.set(&mut line3, to, '\u{2193}');
     }
     for &pos in pass_through {
         if !all_to.contains(&pos) {
-            vec_set(&mut line3, pos, '\u{2502}');
+            draw.set(&mut line3, pos, '\u{2502}');
         }
     }
-    println!("{}", rtrim(&line3));
+    println!("{}", draw.rtrim(&line3));
 }
 
 fn junction_char(
@@ -464,7 +468,7 @@ fn junction_char(
         } else {
             '\u{253c}' // ┼
         }
-    } else if is_source && is_target {
+    } else if is_target && (is_source || is_pass) {
         if is_left && is_right {
             '\u{2502}'
         } else if is_left {
@@ -473,16 +477,6 @@ fn junction_char(
             '\u{2524}' // ┤
         } else {
             '\u{253c}' // ┼
-        }
-    } else if is_target && is_pass {
-        if is_left && is_right {
-            '\u{2502}'
-        } else if is_left {
-            '\u{251c}'
-        } else if is_right {
-            '\u{2524}'
-        } else {
-            '\u{253c}'
         }
     } else if is_source {
         if is_left && is_right {

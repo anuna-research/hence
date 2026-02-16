@@ -36,7 +36,7 @@ pub fn run(file: &str, labels: &[String], json: bool) -> Result<(), CliError> {
 fn format_literal_spl(lit: &spindle_core::literal::Literal) -> String {
     let name = lit.name();
     if lit.negation {
-        format!("(not {})", name)
+        format!("(not {name})")
     } else {
         name.to_string()
     }
@@ -57,7 +57,7 @@ fn format_rule_spl(r: &spindle_core::rule::Rule) -> String {
         let body_spl = if r.body.len() == 1 {
             format_literal_spl(&r.body[0])
         } else {
-            let parts: Vec<String> = r.body.iter().map(|l| format_literal_spl(l)).collect();
+            let parts: Vec<String> = r.body.iter().map(format_literal_spl).collect();
             format!("(and {})", parts.join(" "))
         };
         format!(

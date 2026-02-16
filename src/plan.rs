@@ -2,7 +2,6 @@
 
 //! Plan loading: parse SPL files via spindle-parser, reason via spindle-core.
 
-use std::io::Read;
 use std::path::Path;
 
 use spindle_core::conclusion::Conclusion;
@@ -71,17 +70,6 @@ pub fn parse_file(path: &str) -> Result<(Theory, Format), CliError> {
     }
 }
 
-/// Read theory from stdin.
-pub fn parse_stdin() -> Result<(Theory, Format), CliError> {
-    let mut input = String::new();
-    std::io::stdin()
-        .read_to_string(&mut input)
-        .map_err(|e| CliError::new(format!("Failed to read stdin: {e}")))?;
-
-    let theory = parse_spl_string(&input)?;
-    Ok((theory, Format::Spl))
-}
-
 /// Load a plan from file or URL and run reasoning.
 /// Returns the theory, conclusions, and detected format.
 pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
@@ -113,14 +101,6 @@ fn load_remote(url: &str) -> Result<(Theory, Format), CliError> {
 
     let theory = parse_spl_string(&combined)?;
     Ok((theory, Format::Spl))
-}
-
-/// Format separator for the detected format.
-pub fn separator(fmt: Format) -> &'static str {
-    match fmt {
-        Format::Spl => "-",
-        Format::Dfl => "_",
-    }
 }
 
 #[cfg(test)]
@@ -222,8 +202,6 @@ mod tests {
                 if neg { format!("~{name}") } else { name.to_string() }
             })
             .collect();
-
-        eprintln!("Positive conclusions: {:?}", positive_names);
 
         // r2 should defeat r1, so ~flies should be concluded, not flies
         assert!(

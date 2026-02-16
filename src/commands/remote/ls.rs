@@ -40,7 +40,7 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
     if verbose {
         for (id, caps) in obj {
             let created_str = caps.get("created")
-                .map(|v| format_created(v))
+                .map(format_created)
                 .unwrap_or_else(|| "unknown".to_string());
             println!("{id} (created {created_str})");
             if let Some(append) = caps["append"].as_str() {
@@ -60,13 +60,10 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
         println!("{}", "-".repeat(80));
         for (id, caps) in obj {
             let created_str = caps.get("created")
-                .map(|v| format_created(v))
+                .map(format_created)
                 .unwrap_or_else(|| "unknown".to_string());
             let append_token = caps["append"].as_str().unwrap_or("");
-            println!(
-                "{:<40}{:<24}https://hence.run/p/{append_token}",
-                id, created_str
-            );
+            println!("{id:<40}{created_str:<24}https://hence.run/p/{append_token}");
         }
     }
 

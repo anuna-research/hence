@@ -76,7 +76,7 @@ fn proof_node_to_json(node: &ProofNode) -> serde_json::Value {
         .proof_step
         .as_ref()
         .map_or(vec![], |s| {
-            s.body_proofs.iter().map(|p| proof_node_to_json(p)).collect()
+            s.body_proofs.iter().map(proof_node_to_json).collect()
         });
 
     serde_json::json!({

@@ -107,7 +107,7 @@ fn canonicalize_json(val: &serde_json::Value) -> String {
             format!("{{{}}}", pairs.join(","))
         }
         serde_json::Value::Array(arr) => {
-            let items: Vec<String> = arr.iter().map(|v| canonicalize_json(v)).collect();
+            let items: Vec<String> = arr.iter().map(canonicalize_json).collect();
             format!("[{}]", items.join(","))
         }
         serde_json::Value::String(_) => serde_json::to_string(val).unwrap(),

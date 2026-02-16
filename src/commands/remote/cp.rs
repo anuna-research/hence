@@ -7,7 +7,7 @@ use super::client;
 
 pub fn run(src: &str, dst: Option<&str>) -> Result<(), CliError> {
     let src_is_remote = plan::is_remote_url(src);
-    let dst_is_remote = dst.is_some_and(|d| plan::is_remote_url(d));
+    let dst_is_remote = dst.is_some_and(plan::is_remote_url);
 
     match (src_is_remote, dst_is_remote) {
         // Remote → Local
