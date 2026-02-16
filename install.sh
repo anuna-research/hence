@@ -3,7 +3,8 @@
 # Usage: curl -fsSL https://hence.run/install.sh | bash
 set -euo pipefail
 
-REPO="anuna-research/hence-rust"
+REPO="anuna/hence"
+API_BASE="https://codeberg.org/api/v1"
 INSTALL_DIR="${HENCE_INSTALL_DIR:-$HOME/.local/bin}"
 
 # Detect platform
@@ -23,8 +24,8 @@ esac
 
 # Get latest release tag
 echo "Fetching latest release..."
-LATEST=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
-    | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": "\(.*\)".*/\1/')
+LATEST=$(curl -fsSL "${API_BASE}/repos/${REPO}/releases/latest" \
+    | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": *"\(.*\)".*/\1/')
 
 if [ -z "${LATEST}" ]; then
     echo "Error: Could not determine latest release" >&2
@@ -34,7 +35,7 @@ fi
 echo "Installing hence ${LATEST} for ${OS} ${ARCH}..."
 
 # Download and extract
-URL="https://github.com/${REPO}/releases/download/${LATEST}/${ARTIFACT}.tar.gz"
+URL="https://codeberg.org/${REPO}/releases/download/${LATEST}/${ARTIFACT}.tar.gz"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
