@@ -78,11 +78,12 @@ pub fn plan_delivery(provider: &ProviderDefinition, prompt: &str) -> PromptDeliv
 ///
 /// Starts with the provider's `default_args`, adds `auto_approve_flag` if
 /// present, and appends the prompt flag and prompt text for `CliFlag` delivery.
-pub fn build_command_args(
-    provider: &ProviderDefinition,
-    delivery: &PromptDelivery,
-) -> Vec<String> {
-    let mut args: Vec<String> = provider.default_args.iter().map(|s| s.to_string()).collect();
+pub fn build_command_args(provider: &ProviderDefinition, delivery: &PromptDelivery) -> Vec<String> {
+    let mut args: Vec<String> = provider
+        .default_args
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
 
     if let Some(flag) = provider.auto_approve_flag {
         args.push(flag.to_string());

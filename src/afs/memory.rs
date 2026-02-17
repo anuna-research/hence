@@ -151,8 +151,8 @@ impl MemoryStore {
     ///
     /// Creates the `~/.hence/` directory if it does not already exist.
     pub fn open() -> Result<Self, CliError> {
-        let home = dirs::home_dir()
-            .ok_or_else(|| CliError::new("could not determine home directory"))?;
+        let home =
+            dirs::home_dir().ok_or_else(|| CliError::new("could not determine home directory"))?;
         let hence_dir = home.join(".hence");
         std::fs::create_dir_all(&hence_dir)?;
         let db_path = hence_dir.join("memory.db");
@@ -277,8 +277,10 @@ impl MemoryStore {
             param_values.push(Box::new(mc));
         }
 
-        let params_ref: Vec<&dyn rusqlite::types::ToSql> =
-            param_values.iter().map(|b| b.as_ref() as &dyn rusqlite::types::ToSql).collect();
+        let params_ref: Vec<&dyn rusqlite::types::ToSql> = param_values
+            .iter()
+            .map(|b| b.as_ref() as &dyn rusqlite::types::ToSql)
+            .collect();
 
         let mut stmt = self.conn.prepare(&sql)?;
         let entries: Vec<MemoryEntry> = stmt
@@ -331,11 +333,7 @@ impl MemoryStore {
 
     /// Ensure the agent stays within `max_entries`.  If the current count
     /// exceeds the limit the lowest-value entries are evicted.
-    fn ensure_bounded(
-        &self,
-        agent_fingerprint: &str,
-        max_entries: usize,
-    ) -> Result<(), CliError> {
+    fn ensure_bounded(&self, agent_fingerprint: &str, max_entries: usize) -> Result<(), CliError> {
         let current = self.count(agent_fingerprint)?;
         if current > max_entries {
             self.evict(agent_fingerprint, current - max_entries)?;
@@ -383,12 +381,18 @@ mod tests {
         let store = tmp_store();
         let fp = "agent-1";
 
-        store.upsert(&sample_entry(fp, MemoryType::Fact, "color")).unwrap();
-        store.upsert(&sample_entry(fp, MemoryType::Fact, "size")).unwrap();
+        store
+            .upsert(&sample_entry(fp, MemoryType::Fact, "color"))
+            .unwrap();
+        store
+            .upsert(&sample_entry(fp, MemoryType::Fact, "size"))
+            .unwrap();
         assert_eq!(store.count(fp).unwrap(), 2);
 
         // Upsert same key should not increase count.
-        store.upsert(&sample_entry(fp, MemoryType::Fact, "color")).unwrap();
+        store
+            .upsert(&sample_entry(fp, MemoryType::Fact, "color"))
+            .unwrap();
         assert_eq!(store.count(fp).unwrap(), 2);
     }
 
@@ -423,9 +427,15 @@ mod tests {
         let store = tmp_store();
         let fp = "agent-2";
 
-        store.upsert(&sample_entry(fp, MemoryType::Fact, "f1")).unwrap();
-        store.upsert(&sample_entry(fp, MemoryType::Episodic, "e1")).unwrap();
-        store.upsert(&sample_entry(fp, MemoryType::Procedural, "p1")).unwrap();
+        store
+            .upsert(&sample_entry(fp, MemoryType::Fact, "f1"))
+            .unwrap();
+        store
+            .upsert(&sample_entry(fp, MemoryType::Episodic, "e1"))
+            .unwrap();
+        store
+            .upsert(&sample_entry(fp, MemoryType::Procedural, "p1"))
+            .unwrap();
 
         let facts = store
             .query(&MemoryFilter {
@@ -526,8 +536,12 @@ mod tests {
     fn agents_are_isolated() {
         let store = tmp_store();
 
-        store.upsert(&sample_entry("a", MemoryType::Fact, "k")).unwrap();
-        store.upsert(&sample_entry("b", MemoryType::Fact, "k")).unwrap();
+        store
+            .upsert(&sample_entry("a", MemoryType::Fact, "k"))
+            .unwrap();
+        store
+            .upsert(&sample_entry("b", MemoryType::Fact, "k"))
+            .unwrap();
 
         assert_eq!(store.count("a").unwrap(), 1);
         assert_eq!(store.count("b").unwrap(), 1);
@@ -535,7 +549,11 @@ mod tests {
 
     #[test]
     fn memory_type_round_trip() {
-        for mt in &[MemoryType::Fact, MemoryType::Episodic, MemoryType::Procedural] {
+        for mt in &[
+            MemoryType::Fact,
+            MemoryType::Episodic,
+            MemoryType::Procedural,
+        ] {
             let s = mt.as_str();
             let parsed = MemoryType::from_str(s).unwrap();
             assert_eq!(&parsed, mt);

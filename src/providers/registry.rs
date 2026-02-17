@@ -410,9 +410,9 @@ mod tests {
     fn all_emdash_ids_present() {
         // PROVIDER_IDS from emdash registry.ts
         let emdash_ids = [
-            "codex", "claude", "qwen", "droid", "gemini", "cursor", "copilot",
-            "amp", "opencode", "charm", "auggie", "goose", "kimi", "kilocode",
-            "kiro", "rovo", "cline", "continue", "codebuff", "mistral", "pi",
+            "codex", "claude", "qwen", "droid", "gemini", "cursor", "copilot", "amp", "opencode",
+            "charm", "auggie", "goose", "kimi", "kilocode", "kiro", "rovo", "cline", "continue",
+            "codebuff", "mistral", "pi",
         ];
         for id in &emdash_ids {
             assert!(
@@ -426,9 +426,9 @@ mod tests {
     #[test]
     fn no_extra_providers_beyond_emdash() {
         let emdash_ids: std::collections::HashSet<&str> = [
-            "codex", "claude", "qwen", "droid", "gemini", "cursor", "copilot",
-            "amp", "opencode", "charm", "auggie", "goose", "kimi", "kilocode",
-            "kiro", "rovo", "cline", "continue", "codebuff", "mistral", "pi",
+            "codex", "claude", "qwen", "droid", "gemini", "cursor", "copilot", "amp", "opencode",
+            "charm", "auggie", "goose", "kimi", "kilocode", "kiro", "rovo", "cline", "continue",
+            "codebuff", "mistral", "pi",
         ]
         .into_iter()
         .collect();
@@ -497,15 +497,30 @@ mod tests {
     ) {
         let p = get_provider(id).unwrap_or_else(|| panic!("missing provider '{}'", id));
         assert_eq!(p.cli, cli, "{}: cli", id);
-        assert_eq!(p.auto_approve_flag, auto_approve, "{}: auto_approve_flag", id);
-        assert_eq!(p.initial_prompt_flag, initial_prompt, "{}: initial_prompt_flag", id);
+        assert_eq!(
+            p.auto_approve_flag, auto_approve,
+            "{}: auto_approve_flag",
+            id
+        );
+        assert_eq!(
+            p.initial_prompt_flag, initial_prompt,
+            "{}: initial_prompt_flag",
+            id
+        );
         assert_eq!(p.resume_flag, resume, "{}: resume_flag", id);
         assert_eq!(p.default_args, default_args, "{}: default_args", id);
     }
 
     #[test]
     fn codex_matches_emdash() {
-        check("codex", "codex", Some("--full-auto"), None, Some("resume --last"), &[]);
+        check(
+            "codex",
+            "codex",
+            Some("--full-auto"),
+            None,
+            Some("resume --last"),
+            &[],
+        );
     }
 
     #[test]
@@ -523,12 +538,26 @@ mod tests {
 
     #[test]
     fn qwen_matches_emdash() {
-        check("qwen", "qwen", Some("--yolo"), Some("-i"), Some("--continue"), &[]);
+        check(
+            "qwen",
+            "qwen",
+            Some("--yolo"),
+            Some("-i"),
+            Some("--continue"),
+            &[],
+        );
     }
 
     #[test]
     fn gemini_matches_emdash() {
-        check("gemini", "gemini", Some("--yolo"), Some("-i"), Some("--resume"), &[]);
+        check(
+            "gemini",
+            "gemini",
+            Some("--yolo"),
+            Some("-i"),
+            Some("--resume"),
+            &[],
+        );
     }
 
     #[test]
@@ -543,7 +572,14 @@ mod tests {
 
     #[test]
     fn amp_matches_emdash() {
-        check("amp", "amp", Some("--dangerously-allow-all"), None, None, &[]);
+        check(
+            "amp",
+            "amp",
+            Some("--dangerously-allow-all"),
+            None,
+            None,
+            &[],
+        );
     }
 
     #[test]
@@ -563,7 +599,14 @@ mod tests {
 
     #[test]
     fn kilocode_matches_emdash() {
-        check("kilocode", "kilocode", Some("--auto"), None, Some("--continue"), &[]);
+        check(
+            "kilocode",
+            "kilocode",
+            Some("--auto"),
+            None,
+            Some("--continue"),
+            &[],
+        );
     }
 
     #[test]
@@ -590,7 +633,14 @@ mod tests {
 
     #[test]
     fn mistral_matches_emdash() {
-        check("mistral", "vibe", Some("--auto-approve"), Some("--prompt"), None, &[]);
+        check(
+            "mistral",
+            "vibe",
+            Some("--auto-approve"),
+            Some("--prompt"),
+            None,
+            &[],
+        );
     }
 
     #[test]

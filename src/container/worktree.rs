@@ -126,15 +126,11 @@ pub fn create_worktree(config: &ContainerConfig) -> Result<WorktreeContainer, Cl
     })?;
 
     // Ensure the integration branch exists.
-    let integration_branch =
-        ensure_integration_branch(&repo, &config.plan_id, &config.base_ref)?;
+    let integration_branch = ensure_integration_branch(&repo, &config.plan_id, &config.base_ref)?;
 
     // Compute paths and names.
     let name = repo_name(&config.project_root);
-    let dir_name = format!(
-        "{}-{}-v{}",
-        config.plan_id, config.task_id, config.version
-    );
+    let dir_name = format!("{}-{}-v{}", config.plan_id, config.task_id, config.version);
     let worktree_path = config
         .project_root
         .parent()
@@ -165,19 +161,13 @@ pub fn create_worktree(config: &ContainerConfig) -> Result<WorktreeContainer, Cl
                 ))
             })?;
         branch.get().peel_to_commit().map_err(|e| {
-            CliError::new(format!(
-                "Failed to peel integration branch to commit: {e}"
-            ))
+            CliError::new(format!("Failed to peel integration branch to commit: {e}"))
         })?
     };
 
     // Create the task branch from the integration branch commit.
     repo.branch(&branch_name, &integration_commit, false)
-        .map_err(|e| {
-            CliError::new(format!(
-                "Failed to create task branch '{branch_name}': {e}"
-            ))
-        })?;
+        .map_err(|e| CliError::new(format!("Failed to create task branch '{branch_name}': {e}")))?;
 
     // Add the worktree via git2.
     let task_ref = repo
@@ -271,7 +261,8 @@ pub fn cleanup_worktree(worktree_path: &Path) -> Result<(), CliError> {
     if let Some(grandparent) = worktree_path
         .parent() // worktrees/{repo-name}
         .and_then(|p| p.parent()) // worktrees/
-        .and_then(|p| p.parent()) // parent of project_root
+        .and_then(|p| p.parent())
+    // parent of project_root
     {
         // Try each subdirectory of grandparent to find the main repo.
         if let Ok(entries) = fs::read_dir(grandparent) {
@@ -309,15 +300,12 @@ fn resolve_commit<'repo>(
     }
 
     // Try as a generic revspec.
-    let obj = repo.revparse_single(refspec).map_err(|e| {
-        CliError::new(format!("Failed to resolve ref '{refspec}': {e}"))
-    })?;
+    let obj = repo
+        .revparse_single(refspec)
+        .map_err(|e| CliError::new(format!("Failed to resolve ref '{refspec}': {e}")))?;
 
-    obj.peel_to_commit().map_err(|e| {
-        CliError::new(format!(
-            "Failed to peel '{refspec}' to commit: {e}"
-        ))
-    })
+    obj.peel_to_commit()
+        .map_err(|e| CliError::new(format!("Failed to peel '{refspec}' to commit: {e}")))
 }
 
 /// Prune stale worktree references from a repository.
@@ -342,9 +330,7 @@ fn prune_worktrees(repo: &git2::Repository) {
 fn push_event(events: &mut Vec<ContainerEvent>, state: ContainerState, message: Option<&str>) {
     events.push(ContainerEvent {
         state,
-        timestamp: chrono::Utc::now()
-            .format("%Y-%m-%dT%H:%M:%SZ")
-            .to_string(),
+        timestamp: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
         message: message.map(String::from),
     });
 }
@@ -611,8 +597,7 @@ mod tests {
         let container = create_worktree(&config).unwrap();
 
         // .env should be copied.
-        let env_content =
-            fs::read_to_string(container.worktree_path.join(".env")).unwrap();
+        let env_content = fs::read_to_string(container.worktree_path.join(".env")).unwrap();
         assert_eq!(env_content, "DATABASE_URL=postgres://localhost");
 
         // .env.local does not exist in the source, so it should not appear.

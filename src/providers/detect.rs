@@ -4,7 +4,7 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
-use super::registry::{ProviderDefinition, PROVIDERS};
+use super::registry::{PROVIDERS, ProviderDefinition};
 
 /// Result of probing for a single provider CLI on the local system.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,7 +52,11 @@ pub fn detect_provider(provider: &ProviderDefinition) -> DetectionResult {
                     Some(stdout)
                 } else {
                     let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                    if stderr.is_empty() { None } else { Some(stderr) }
+                    if stderr.is_empty() {
+                        None
+                    } else {
+                        Some(stderr)
+                    }
                 }
             })
     } else {
@@ -64,9 +68,7 @@ pub fn detect_provider(provider: &ProviderDefinition) -> DetectionResult {
         installed,
         path,
         version,
-        detected_at: chrono::Utc::now()
-            .format("%Y-%m-%dT%H:%M:%SZ")
-            .to_string(),
+        detected_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
     }
 }
 

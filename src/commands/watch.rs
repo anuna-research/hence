@@ -173,7 +173,8 @@ mod tests {
     }
 
     fn make_plan_result(literals: &[&str]) -> PlanResult {
-        let conclusions: Vec<Conclusion> = literals.iter().map(|n| positive_conclusion(n)).collect();
+        let conclusions: Vec<Conclusion> =
+            literals.iter().map(|n| positive_conclusion(n)).collect();
         PlanResult {
             theory: Theory::new(),
             conclusions,

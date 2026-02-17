@@ -103,7 +103,9 @@ fn spawn_outside_git_repo_errors() {
         .current_dir(dir.path())
         .assert()
         .failure()
-        .stderr(predicate::str::contains("git repository").or(predicate::str::contains("Not inside")));
+        .stderr(
+            predicate::str::contains("git repository").or(predicate::str::contains("Not inside")),
+        );
 }
 
 // ── Spawn: plan with no ready tasks ─────────────────────────────────────
@@ -132,7 +134,16 @@ fn spawn_plan_no_ready_tasks_in_git_repo() {
         .output()
         .unwrap();
     std::process::Command::new("git")
-        .args(["-c", "user.name=Test", "-c", "user.email=test@test.com", "commit", "--allow-empty", "-m", "init"])
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@test.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "init",
+        ])
         .current_dir(dir.path())
         .output()
         .unwrap();
@@ -342,7 +353,12 @@ fn spawn_unknown_provider_errors() {
     .unwrap();
 
     hence()
-        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "nonexistent-provider-xyz"])
+        .args([
+            "spawn",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "nonexistent-provider-xyz",
+        ])
         .assert()
         .failure()
         .stderr(predicate::str::contains("Unknown provider"));
@@ -361,7 +377,16 @@ fn spawn_claims_task_in_plan_file() {
         .output()
         .unwrap();
     std::process::Command::new("git")
-        .args(["-c", "user.name=Test", "-c", "user.email=test@test.com", "commit", "--allow-empty", "-m", "init"])
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@test.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "init",
+        ])
         .current_dir(dir.path())
         .output()
         .unwrap();

@@ -182,11 +182,7 @@ pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
 // ---------------------------------------------------------------------------
 
 /// Resize the PTY in response to a SIGWINCH event.
-pub fn handle_sigwinch(
-    master: &dyn MasterPty,
-    cols: u16,
-    rows: u16,
-) -> Result<(), CliError> {
+pub fn handle_sigwinch(master: &dyn MasterPty, cols: u16, rows: u16) -> Result<(), CliError> {
     master
         .resize(PtySize {
             rows,

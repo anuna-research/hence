@@ -99,18 +99,10 @@ pub fn load_config(worktree_path: &Path) -> Result<Option<LifecycleConfig>, CliE
     if !config_path.exists() {
         return Ok(None);
     }
-    let contents = std::fs::read_to_string(&config_path).map_err(|e| {
-        CliError::new(format!(
-            "Failed to read {}: {e}",
-            config_path.display()
-        ))
-    })?;
-    let config: LifecycleConfig = serde_json::from_str(&contents).map_err(|e| {
-        CliError::new(format!(
-            "Failed to parse {}: {e}",
-            config_path.display()
-        ))
-    })?;
+    let contents = std::fs::read_to_string(&config_path)
+        .map_err(|e| CliError::new(format!("Failed to read {}: {e}", config_path.display())))?;
+    let config: LifecycleConfig = serde_json::from_str(&contents)
+        .map_err(|e| CliError::new(format!("Failed to parse {}: {e}", config_path.display())))?;
     Ok(Some(config))
 }
 
@@ -335,7 +327,10 @@ mod tests {
         assert_eq!(config.setup.as_deref(), Some("pnpm install"));
         assert_eq!(config.run.as_deref(), Some("pnpm run dev"));
         assert_eq!(config.teardown.as_deref(), Some("docker-compose down"));
-        assert_eq!(config.env.get("NODE_ENV").map(|s| s.as_str()), Some("development"));
+        assert_eq!(
+            config.env.get("NODE_ENV").map(|s| s.as_str()),
+            Some("development")
+        );
 
         let eval = config.evaluate.unwrap();
         assert_eq!(eval.checks.len(), 2);
@@ -506,8 +501,7 @@ mod tests {
             },
         ];
         let dir = TempDir::new().unwrap();
-        let results =
-            run_evaluate_checks(&checks, dir.path(), &HashMap::new()).unwrap();
+        let results = run_evaluate_checks(&checks, dir.path(), &HashMap::new()).unwrap();
         assert_eq!(results.len(), 2);
         assert!(results[0].passed);
         assert_eq!(results[0].name, "pass");
@@ -536,10 +530,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let marker = dir.path().join("env_check");
         let config = LifecycleConfig {
-            setup: Some(format!(
-                "echo $MY_VAR > {}",
-                marker.display()
-            )),
+            setup: Some(format!("echo $MY_VAR > {}", marker.display())),
             run: None,
             teardown: None,
             env: {

@@ -46,7 +46,12 @@ impl PlanFileLock {
             .write(true)
             .truncate(true)
             .open(&lock_path)
-            .map_err(|e| CliError::new(format!("Failed to create lock file {}: {e}", lock_path.display())))?;
+            .map_err(|e| {
+                CliError::new(format!(
+                    "Failed to create lock file {}: {e}",
+                    lock_path.display()
+                ))
+            })?;
 
         flock_exclusive(&lock_file)?;
 
@@ -63,11 +68,12 @@ impl PlanFileLock {
         // If the plan file doesn't exist yet, return empty string.
         match File::open(&self.plan_path) {
             Ok(mut f) => {
-                f.read_to_string(&mut buf)
-                    .map_err(|e| CliError::new(format!(
+                f.read_to_string(&mut buf).map_err(|e| {
+                    CliError::new(format!(
                         "Failed to read plan file {}: {e}",
                         self.plan_path.display()
-                    )))?;
+                    ))
+                })?;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
@@ -86,22 +92,26 @@ impl PlanFileLock {
             .create(true)
             .append(true)
             .open(&self.plan_path)
-            .map_err(|e| CliError::new(format!(
-                "Failed to open plan file for append {}: {e}",
-                self.plan_path.display()
-            )))?;
+            .map_err(|e| {
+                CliError::new(format!(
+                    "Failed to open plan file for append {}: {e}",
+                    self.plan_path.display()
+                ))
+            })?;
 
-        file.write_all(content.as_bytes())
-            .map_err(|e| CliError::new(format!(
+        file.write_all(content.as_bytes()).map_err(|e| {
+            CliError::new(format!(
                 "Failed to write to plan file {}: {e}",
                 self.plan_path.display()
-            )))?;
+            ))
+        })?;
 
-        file.sync_all()
-            .map_err(|e| CliError::new(format!(
+        file.sync_all().map_err(|e| {
+            CliError::new(format!(
                 "Failed to fsync plan file {}: {e}",
                 self.plan_path.display()
-            )))?;
+            ))
+        })?;
 
         Ok(())
     }
@@ -133,11 +143,12 @@ impl PlanFileLock {
         };
 
         let mut contents = String::new();
-        file.read_to_string(&mut contents)
-            .map_err(|e| CliError::new(format!(
+        file.read_to_string(&mut contents).map_err(|e| {
+            CliError::new(format!(
                 "Failed to read plan file {}: {e}",
                 self.plan_path.display()
-            )))?;
+            ))
+        })?;
 
         let truncate_pos = find_last_balanced_position(&contents);
 
@@ -146,20 +157,24 @@ impl PlanFileLock {
             let clean = &contents[..truncate_pos];
 
             file.seek(SeekFrom::Start(truncate_pos as u64))
-                .map_err(|e| CliError::new(format!(
-                    "Failed to seek plan file {}: {e}",
-                    self.plan_path.display()
-                )))?;
-            file.set_len(truncate_pos as u64)
-                .map_err(|e| CliError::new(format!(
+                .map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to seek plan file {}: {e}",
+                        self.plan_path.display()
+                    ))
+                })?;
+            file.set_len(truncate_pos as u64).map_err(|e| {
+                CliError::new(format!(
                     "Failed to truncate plan file {}: {e}",
                     self.plan_path.display()
-                )))?;
-            file.sync_all()
-                .map_err(|e| CliError::new(format!(
+                ))
+            })?;
+            file.sync_all().map_err(|e| {
+                CliError::new(format!(
                     "Failed to fsync plan file {}: {e}",
                     self.plan_path.display()
-                )))?;
+                ))
+            })?;
 
             Ok(clean.to_string())
         } else {
@@ -189,10 +204,7 @@ impl Drop for PlanFileLock {
 ///
 /// `foo.spl` → `foo.spl.lock`, `bar` → `bar.lock`.
 fn lock_path_for(plan_path: &Path) -> PathBuf {
-    let mut lock_name = plan_path
-        .file_name()
-        .unwrap_or_default()
-        .to_os_string();
+    let mut lock_name = plan_path.file_name().unwrap_or_default().to_os_string();
     lock_name.push(".lock");
     plan_path.with_file_name(lock_name)
 }
@@ -288,11 +300,7 @@ fn find_last_balanced_position(text: &str) -> usize {
     }
 
     // If we're at depth 0, the whole file is balanced.
-    if depth == 0 {
-        len
-    } else {
-        last_complete
-    }
+    if depth == 0 { len } else { last_complete }
 }
 
 // ---------------------------------------------------------------------------

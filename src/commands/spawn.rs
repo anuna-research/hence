@@ -58,11 +58,7 @@ pub fn run(
     // ── 2. Detect agent ──────────────────────────────────────────────────
     let agent_id = lifecycle::require_agent(agent_name)?;
     let provider = resolve_provider(agent_name)?;
-    eprintln!(
-        "Agent: {} (provider: {})",
-        agent_id,
-        provider.name
-    );
+    eprintln!("Agent: {} (provider: {})", agent_id, provider.name);
 
     // ── 3. Select task ───────────────────────────────────────────────────
     let tasks = lifecycle::available_tasks(&plan_result.conclusions, fmt);
@@ -80,7 +76,8 @@ pub fn run(
     let agent_short = &agent_id[..8.min(agent_id.len())];
     let new_ver = find_max_task_version(&plan_result.conclusions, &task, fmt) + 1;
     let timestamp = lifecycle::iso_timestamp();
-    let claim_spl = generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
+    let claim_spl =
+        generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
 
     if plan::is_remote_url(file) {
         // For remote plans, use the remote API to append
@@ -116,8 +113,7 @@ pub fn run(
 
     // ── 8. Assemble context ──────────────────────────────────────────────
     let memory_entries = load_memory_entries(&agent_id);
-    let effective_budget = token_budget
-        .or(task_meta.token_budget);
+    let effective_budget = token_budget.or(task_meta.token_budget);
 
     let constructor_config = ConstructorConfig {
         task_id: task.clone(),
@@ -153,7 +149,8 @@ pub fn run(
     let lifecycle_config = lifecycle_scripts::load_config(&container.worktree_path)?;
     if let Some(config) = lifecycle_config.as_ref() {
         eprintln!("Running lifecycle setup...");
-        let setup_code = lifecycle_scripts::run_setup(config, &container.worktree_path, &hence_env)?;
+        let setup_code =
+            lifecycle_scripts::run_setup(config, &container.worktree_path, &hence_env)?;
         if setup_code != 0 {
             eprintln!("Warning: lifecycle setup exited with code {setup_code}");
         }
@@ -222,7 +219,10 @@ pub fn run(
         };
 
         let merge_result = merge::merge_task_branch(&merge_config)?;
-        eprintln!("Merge: {:?} - {}", merge_result.status, merge_result.message);
+        eprintln!(
+            "Merge: {:?} - {}",
+            merge_result.status, merge_result.message
+        );
 
         // Append completion/failure fact to plan log
         let status_spl = generate_completion_spl(
@@ -246,13 +246,21 @@ pub fn run(
         // Report results
         match merge_result.status {
             MergeStatus::Merged => {
-                eprintln!("Task '{task}' completed and merged into '{}'", container.integration_branch);
+                eprintln!(
+                    "Task '{task}' completed and merged into '{}'",
+                    container.integration_branch
+                );
             }
             MergeStatus::Skipped => {
-                eprintln!("Task '{task}' result: {} (merge skipped)", eval_result.recommended_status);
+                eprintln!(
+                    "Task '{task}' result: {} (merge skipped)",
+                    eval_result.recommended_status
+                );
             }
             MergeStatus::Conflict => {
-                eprintln!("Task '{task}' completed but merge has conflicts (manual resolution needed)");
+                eprintln!(
+                    "Task '{task}' completed but merge has conflicts (manual resolution needed)"
+                );
             }
             MergeStatus::AlreadyMerged => {
                 eprintln!("Task '{task}' branch was already merged");
@@ -302,12 +310,17 @@ fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinit
         for provider in registry::PROVIDERS {
             let result = crate::providers::detect::detect_provider(provider);
             if result.installed {
-                eprintln!("Auto-detected provider: {} ({})", provider.name, provider.cli);
+                eprintln!(
+                    "Auto-detected provider: {} ({})",
+                    provider.name, provider.cli
+                );
                 return Ok(provider);
             }
         }
         Err(CliError {
-            message: "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>.".to_string(),
+            message:
+                "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>."
+                    .to_string(),
             code: 2,
         })
     }
@@ -418,9 +431,7 @@ pub fn generate_agent_claim_spl(
     let n = new_ver;
 
     let mut lines = Vec::new();
-    lines.push(format!(
-        "\n(claims agent:{agent_id}\n  :at \"{timestamp}\""
-    ));
+    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
     // Trigger fact
     lines.push(format!(
         "  (given claim{s}v{n}{s}{task}{s}by{s}{agent_short})"
@@ -525,10 +536,7 @@ fn detect_base_ref(project_root: &Path) -> String {
 
     // Try common branch names
     for name in &["main", "master"] {
-        if repo
-            .find_branch(name, git2::BranchType::Local)
-            .is_ok()
-        {
+        if repo.find_branch(name, git2::BranchType::Local).is_ok() {
             return name.to_string();
         }
     }
@@ -644,7 +652,10 @@ fn build_evaluate_checks(
         for check_cmd in &task_meta.evaluate_checks {
             // Parse "name:command" or just treat whole string as command
             let (name, command) = if let Some(idx) = check_cmd.find(':') {
-                (check_cmd[..idx].to_string(), check_cmd[idx + 1..].to_string())
+                (
+                    check_cmd[..idx].to_string(),
+                    check_cmd[idx + 1..].to_string(),
+                )
             } else {
                 (format!("plan-check-{}", checks.len()), check_cmd.clone())
             };
@@ -773,16 +784,22 @@ mod tests {
         let mut theory = Theory::new();
         theory.add_meta_string("task-auth", "description", "Implement authentication");
         theory.add_meta_string("task-auth", "token-budget", "5000");
-        theory.add_meta_list("task-auth", "context-files", vec![
-            "src/auth.rs".to_string(),
-            "src/middleware.rs".to_string(),
-        ]);
-        theory.add_meta_list("task-auth", "evaluate-checks", vec![
-            "cargo test".to_string(),
-        ]);
+        theory.add_meta_list(
+            "task-auth",
+            "context-files",
+            vec!["src/auth.rs".to_string(), "src/middleware.rs".to_string()],
+        );
+        theory.add_meta_list(
+            "task-auth",
+            "evaluate-checks",
+            vec!["cargo test".to_string()],
+        );
 
         let meta = extract_task_meta(&theory, "auth");
-        assert_eq!(meta.description, Some("Implement authentication".to_string()));
+        assert_eq!(
+            meta.description,
+            Some("Implement authentication".to_string())
+        );
         assert_eq!(meta.token_budget, Some(5000));
         assert_eq!(meta.context_files, vec!["src/auth.rs", "src/middleware.rs"]);
         assert_eq!(meta.evaluate_checks, vec!["cargo test"]);
@@ -797,28 +814,16 @@ mod tests {
 
     #[test]
     fn test_generate_completion_spl_completed() {
-        let spl = generate_completion_spl(
-            "agent-abc",
-            "auth",
-            1,
-            "agent-ab",
-            Format::Spl,
-            "completed",
-        );
+        let spl =
+            generate_completion_spl("agent-abc", "auth", 1, "agent-ab", Format::Spl, "completed");
         assert!(spl.contains("(given completed-auth)"));
         assert!(spl.contains("spawn-result-v1-auth-by-agent-ab"));
     }
 
     #[test]
     fn test_generate_completion_spl_failed() {
-        let spl = generate_completion_spl(
-            "agent-abc",
-            "tests",
-            2,
-            "agent-ab",
-            Format::Spl,
-            "failed",
-        );
+        let spl =
+            generate_completion_spl("agent-abc", "tests", 2, "agent-ab", Format::Spl, "failed");
         assert!(spl.contains("(given failed-tests)"));
     }
 

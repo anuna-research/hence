@@ -147,7 +147,11 @@ pub fn assemble_prompt(config: &ConstructorConfig) -> Result<(String, ContextMan
 
     // ----- Layer 1: Agent Memory (sorted by confidence descending) -----
     let mut memories = config.memory_entries.clone();
-    memories.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal));
+    memories.sort_by(|a, b| {
+        b.confidence
+            .partial_cmp(&a.confidence)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     for mem in &memories {
         candidates.push((
             format!("memory/{}/{}", mem.memory_type, mem.key),
@@ -237,14 +241,20 @@ pub fn format_prompt(task_id: &str, elements: &[ContextElement]) -> String {
     out.push_str(&format!("# Task: {task_id}\n"));
 
     // Description
-    if let Some(el) = elements.iter().find(|e| e.source == "plan-meta/description") {
+    if let Some(el) = elements
+        .iter()
+        .find(|e| e.source == "plan-meta/description")
+    {
         out.push_str("\n## Description\n");
         out.push_str(&el.content);
         out.push('\n');
     }
 
     // Dependency context
-    if let Some(el) = elements.iter().find(|e| e.source == "plan-meta/depends-context") {
+    if let Some(el) = elements
+        .iter()
+        .find(|e| e.source == "plan-meta/depends-context")
+    {
         out.push_str("\n## Dependency Context\n");
         out.push_str(&el.content);
         out.push('\n');
@@ -290,7 +300,10 @@ pub fn format_prompt(task_id: &str, elements: &[ContextElement]) -> String {
     if !file_elements.is_empty() {
         out.push_str("\n## Relevant Files\n");
         for el in &file_elements {
-            let filename = el.source.strip_prefix("context-file/").unwrap_or(&el.source);
+            let filename = el
+                .source
+                .strip_prefix("context-file/")
+                .unwrap_or(&el.source);
             out.push_str(&format!("### {filename}\n"));
             out.push_str(&el.content);
             out.push('\n');
@@ -453,7 +466,10 @@ mod tests {
         // Depends context should be excluded (too large).
         assert!(!prompt.contains("A very long dependency context"));
         assert!(!manifest.elements_excluded.is_empty());
-        assert_eq!(manifest.elements_excluded[0].reason, "token budget exceeded");
+        assert_eq!(
+            manifest.elements_excluded[0].reason,
+            "token budget exceeded"
+        );
     }
 
     #[test]
@@ -498,7 +514,11 @@ mod tests {
         let (_, manifest) = assemble_prompt(&config).unwrap();
         assert_eq!(manifest.elements_excluded.len(), 1);
         assert_eq!(manifest.elements_excluded[0].reason, "file not found");
-        assert!(manifest.elements_excluded[0].source.contains("nonexistent.rs"));
+        assert!(
+            manifest.elements_excluded[0]
+                .source
+                .contains("nonexistent.rs")
+        );
     }
 
     #[test]

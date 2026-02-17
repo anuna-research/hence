@@ -172,9 +172,9 @@ pub fn merge_task_branch(config: &MergeConfig) -> Result<MergeResult, CliError> 
     let mut index = repo.index()?;
     let tree_oid = index.write_tree()?;
     let tree = repo.find_tree(tree_oid)?;
-    let sig = repo.signature().or_else(|_| {
-        git2::Signature::now("hence", "hence@localhost")
-    })?;
+    let sig = repo
+        .signature()
+        .or_else(|_| git2::Signature::now("hence", "hence@localhost"))?;
     let head_commit = repo.head()?.peel_to_commit()?;
     let commit_msg = format!(
         "Merge '{}' into '{}'",
@@ -256,16 +256,18 @@ pub fn is_branch_merged(
     let branch_ref = repo
         .find_branch(branch, git2::BranchType::Local)
         .map_err(|e| CliError::new(format!("Failed to find branch '{branch}': {e}")))?;
-    let branch_commit = branch_ref.get().peel_to_commit().map_err(|e| {
-        CliError::new(format!("Failed to peel branch '{branch}' to commit: {e}"))
-    })?;
+    let branch_commit = branch_ref
+        .get()
+        .peel_to_commit()
+        .map_err(|e| CliError::new(format!("Failed to peel branch '{branch}' to commit: {e}")))?;
 
     let into_ref = repo
         .find_branch(into, git2::BranchType::Local)
         .map_err(|e| CliError::new(format!("Failed to find branch '{into}': {e}")))?;
-    let into_commit = into_ref.get().peel_to_commit().map_err(|e| {
-        CliError::new(format!("Failed to peel branch '{into}' to commit: {e}"))
-    })?;
+    let into_commit = into_ref
+        .get()
+        .peel_to_commit()
+        .map_err(|e| CliError::new(format!("Failed to peel branch '{into}' to commit: {e}")))?;
 
     // If the merge base of both branches equals the branch commit,
     // then `branch` is an ancestor of `into` (i.e. already merged).
@@ -288,11 +290,7 @@ pub fn is_branch_merged(
 fn checkout_branch(repo: &git2::Repository, branch_name: &str) -> Result<(), CliError> {
     let branch = repo
         .find_branch(branch_name, git2::BranchType::Local)
-        .map_err(|e| {
-            CliError::new(format!(
-                "Failed to find branch '{branch_name}': {e}",
-            ))
-        })?;
+        .map_err(|e| CliError::new(format!("Failed to find branch '{branch_name}': {e}",)))?;
     let refname = branch
         .get()
         .name()
@@ -411,9 +409,17 @@ mod tests {
     }
 
     /// Helper to create a commit on a branch in the test repo.
-    fn add_commit_on_branch(repo: &git2::Repository, dir: &Path, branch_name: &str, filename: &str, content: &str) {
+    fn add_commit_on_branch(
+        repo: &git2::Repository,
+        dir: &Path,
+        branch_name: &str,
+        filename: &str,
+        content: &str,
+    ) {
         // Checkout the branch.
-        let branch = repo.find_branch(branch_name, git2::BranchType::Local).expect("find branch");
+        let branch = repo
+            .find_branch(branch_name, git2::BranchType::Local)
+            .expect("find branch");
         let refname = branch.get().name().expect("ref name").to_string();
         repo.set_head(&refname).expect("set head");
         let mut co = git2::build::CheckoutBuilder::new();
@@ -539,7 +545,8 @@ mod tests {
 
         // Create integration branch from main.
         let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
-        repo.branch("hence/plan-IMPL-005", &main_commit, false).unwrap();
+        repo.branch("hence/plan-IMPL-005", &main_commit, false)
+            .unwrap();
 
         // Create task branch from integration branch and add a commit.
         repo.branch("hence/task-v1", &main_commit, false).unwrap();
@@ -559,9 +566,15 @@ mod tests {
         assert!(result.message.contains("Merge"));
 
         // Verify the merge commit exists on the integration branch.
-        let integ_branch = repo.find_branch("hence/plan-IMPL-005", git2::BranchType::Local).unwrap();
+        let integ_branch = repo
+            .find_branch("hence/plan-IMPL-005", git2::BranchType::Local)
+            .unwrap();
         let integ_commit = integ_branch.get().peel_to_commit().unwrap();
-        assert_eq!(integ_commit.parent_count(), 2, "merge commit should have 2 parents");
+        assert_eq!(
+            integ_commit.parent_count(),
+            2,
+            "merge commit should have 2 parents"
+        );
 
         // Verify that the task file is present in the integration branch tree.
         let tree = integ_commit.tree().unwrap();
@@ -581,7 +594,8 @@ mod tests {
 
         // Create integration and task branches.
         let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
-        repo.branch("hence/plan-IMPL-005", &main_commit, false).unwrap();
+        repo.branch("hence/plan-IMPL-005", &main_commit, false)
+            .unwrap();
         repo.branch("hence/task-v1", &main_commit, false).unwrap();
         add_commit_on_branch(&repo, &dir, "hence/task-v1", "task_file.rs", "fn task() {}");
 
@@ -617,13 +631,15 @@ mod tests {
 
         // Create integration and task branches from main.
         let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
-        repo.branch("hence/plan-IMPL-005", &main_commit, false).unwrap();
+        repo.branch("hence/plan-IMPL-005", &main_commit, false)
+            .unwrap();
         repo.branch("hence/task-v1", &main_commit, false).unwrap();
 
         // Add conflicting changes on both branches to the SAME file.
         // Integration branch: modify README.md.
         add_commit_on_branch(
-            &repo, &dir,
+            &repo,
+            &dir,
             "hence/plan-IMPL-005",
             "README.md",
             "Integration branch content — line A\nline B\n",
@@ -631,7 +647,8 @@ mod tests {
 
         // Task branch: modify README.md differently.
         add_commit_on_branch(
-            &repo, &dir,
+            &repo,
+            &dir,
             "hence/task-v1",
             "README.md",
             "Task branch content — line X\nline Y\n",

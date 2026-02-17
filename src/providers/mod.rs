@@ -3,5 +3,5 @@
 pub mod detect;
 pub mod registry;
 
-pub use detect::{detect_provider, DetectionResult};
-pub use registry::{get_provider, ProviderDefinition, PROVIDERS};
+pub use detect::{DetectionResult, detect_provider};
+pub use registry::{PROVIDERS, ProviderDefinition, get_provider};
