@@ -6,287 +6,134 @@ const SPL_REFERENCE: &str = r##"# SPL (Spindle Lisp) Reference
 
 Spindle Lisp is a LISP-based DSL for defeasible logic. Use `.spl` extension.
 
-## Grammar Overview
+## How to Write a Plan
 
-```
-statement    ::= fact | rule | prefer | meta | import | provide | claims
-fact         ::= (given atom arg*)
-               | (given predicate)
-rule         ::= (always body head)          ; strict rule
-               | (always label body head)    ; labeled strict rule
-               | (normally body head)        ; defeasible rule
-               | (normally label body head)  ; labeled defeasible rule
-               | (except body head)          ; defeater
-               | (except label body head)    ; labeled defeater
-prefer       ::= (prefer label label+)
-meta         ::= (meta label property+)
-claims       ::= (claims source meta* statement+)
-source       ::= IDENTIFIER LOCALNAME        ; e.g., agent:coder (no space)
-literal      ::= atom | (atom arg*) | (not literal) | modal | temporal
-modal        ::= (must literal) | (may literal) | (forbidden literal)
-temporal     ::= (during literal start end) | allen-relation
-allen        ::= (before|after|meets|... ?t1 ?t2)
-body/head    ::= literal | (and literal+)
-variable     ::= ?name
-```
-
-## Quickstart: Plan Coordination
-
-The core pattern for multi-agent task plans:
+A complete annotated plan. Every plan follows this structure:
 
 ```lisp
-;; 1. Declare agents and tasks
-(given agent-coder-available)
-(given task-auth)
-(given no-deps-auth)
-
-;; 2. Readiness rules: when is a task ready?
-(normally r-ready-auth
-  (and task-auth no-deps-auth)
-  ready-auth)
-
-;; 3. Assignment rules: who should work on it?
-(normally r-assign-auth
-  (and ready-auth agent-coder-available)
-  assign-to-auth-coder)
-
-;; 4. Dependencies: task-tests needs completed-auth
-(normally r-ready-tests
-  (and task-tests completed-auth)
-  ready-tests)
-```
-
-**Tip:** Set `HENCE_AGENT` to avoid repeating `--agent` on every command:
-```bash
-export HENCE_AGENT=coder
-hence claim plan.spl auth        # uses HENCE_AGENT
-hence complete plan.spl auth     # uses HENCE_AGENT
-```
-
-## Facts
-
-```lisp
-;; Unary facts
-(given bird)
-(given penguin)
-
-;; Relations (flat, no extra parens)
-(given employed alice acme)
-(given parent alice bob)
-```
-
-## Rules
-
-```lisp
-;; Strict rule: if body then head (cannot be defeated)
-(always bird animal)
-(always r1 bird animal)          ; labeled
-
-;; Defeasible rule: if body then typically head
-(normally bird flies)
-(normally r1 bird flies)         ; labeled
-
-;; Defeater: body blocks head (doesn't conclude, only blocks)
-(except broken-wing flies)
-(except d1 broken-wing flies)    ; labeled
-```
-
-## Negation
-
-```lisp
-(not flies)
-(not (loves john mary))
-
-;; In rules
-(normally penguin (not flies))
-```
-
-## Conjunction
-
-Use `and` for multiple conditions:
-```lisp
-(normally (and bird healthy) flies)
-(normally (and (parent ?x ?y) (ancestor ?y ?z)) (ancestor ?x ?z))
-```
-
-## Variables
-
-Variables start with `?`:
-```lisp
-(normally (parent ?x ?y) (ancestor ?x ?y))
-(normally (employed ?x ?company) (pays ?company ?x))
-
-;; Wildcard (matches anything)
-_
-```
-
-## Superiority
-
-First label beats subsequent:
-```lisp
-(prefer r2 r1)           ; r2 > r1
-(prefer r3 r2 r1)        ; r3 > r2 > r1
-```
-
-## Modal Operators
-
-```lisp
-(must pay)               ; obligation
-(may access)             ; permission
-(forbidden enter)        ; prohibition
-
-;; In rules
-(normally (signed-contract ?x ?y) (must (pay ?x ?y)))
-(normally member (may access))
-```
-
-## Temporal
-
-```lisp
-;; during literal start end
-(given (during bird 1 10))
-(given (during (employed alice acme) (moment 2020) (moment 2023)))
-
-;; Time expressions
-(moment 2024)                          ; year only
-(moment 2024 6 15)                     ; year month day
-(moment 2024 6 15 14 30 0 "UTC")       ; full timestamp
-(moment "2024-06-15T14:30:00Z")        ; ISO 8601 string
-inf                                    ; positive infinity
--inf                                   ; negative infinity
-
-;; In rules
-(normally (during bird ?t) (during flies ?t))
-```
-
-## Metadata
-
-```lisp
-(meta r1 (confidence 0.9))
-(meta r1
-  (description "Birds normally fly")
-  (source "ornithology-handbook")
-  (confidence 0.85))
-```
-
-## Plan Metadata
-
-Plans SHOULD include a `(meta plan ...)` block at the top with standardized properties.
-This is queryable via `hence info <file>`.
-
-```lisp
+;; Plan metadata — always start here (queryable via `hence info`)
 (meta plan
   (id "IMPL-014")
-  (title "User Authentication Implementation")
+  (title "User Authentication")
   (version "1.0.0")
   (status "active")
   (created "2026-02-14")
-  (updated "2026-02-14")
   (author "agent:architect")
   (spec "SPEC-014")
-  (description "Implementation plan for user auth"))
-```
+  (description "Implement login, session management, and token refresh"))
 
-Standard properties:
-
-| Property | Purpose | Example |
-|----------|---------|---------|
-| `id` | Document identifier | `"IMPL-014"` |
-| `title` | Human-readable title | `"Auth Implementation"` |
-| `version` | Plan version | `"1.0.0"` |
-| `status` | Lifecycle state: draft, active, completed, archived | `"active"` |
-| `created` | Creation date (ISO 8601) | `"2026-02-14"` |
-| `updated` | Last modified date | `"2026-02-14"` |
-| `author` | Creator identity | `"agent:architect"` |
-| `spec` | Traces to upstream specification | `"SPEC-014"` |
-| `description` | Summary of the plan's purpose | `"..."` |
-
-## Import/Provide
-
-```lisp
-(import "path/to/file.spl")
-(import "module.spl" as m)
-
-(provide bird flies r1 r2)    ; specific items
-(provide all)                  ; everything
-(provide conclusions)          ; computed results only
-```
-
-## Claims (Source Attribution)
-
-Wrap statements with source identity and timestamp for audit trails:
-
-```lisp
-(claims agent:coder
-  :at "2026-01-21T14:30:00Z"
-  :note "Completing auth task"
-
-  (given completed-auth))
-
-(claims agent:security
-  :at "2026-01-21T15:00:00Z"
-  :note "Security review findings"
-
-  (given security-reviewed)
-  (normally r-sec-ok security-reviewed security-approved)
-  (except d-vuln found-vulnerability (not security-approved)))
-```
-
-Source format: `category:name` (e.g., `agent:coder`, `system:policy`)
-
-**Note:** The `hence claim` and `hence complete` commands generate `(claims ...)` blocks automatically. Set `HENCE_AGENT` or use `--agent` to specify the agent name.
-
-Metadata attributes:
-- `:at` - ISO 8601 timestamp
-- `:note` - Human-readable description
-- `:sig` - Optional signature
-
-## Plan Pattern Example
-
-```lisp
-;; 0. Plan metadata
-(meta plan
-  (title "Auth Sprint")
-  (status "active"))
-
-;; 1. Agent availability
+;; Agents
 (given agent-coder-available)
 (given agent-security-available)
 
-;; 2. Tasks
+;; Tasks and their properties
 (given task-auth)
 (given task-tests)
-
-;; 3. Task properties
 (given no-deps-auth)
 (given security-sensitive-auth)
 
-;; 4. Readiness rules
+;; Task metadata — annotate every task with description + acceptance
+(meta task-auth
+  (description "Implement JWT auth with refresh tokens")
+  (acceptance "Login endpoint returns valid JWT; refresh works; tests pass"))
+(meta task-tests
+  (description "Integration tests for auth endpoints")
+  (acceptance "Coverage > 80%; all auth flows tested"))
+
+;; Readiness rules — when can a task start?
 (normally r-ready-auth
   (and task-auth no-deps-auth)
   ready-auth)
-
 (normally r-ready-tests
   (and task-tests completed-auth)
   ready-tests)
 
-;; 5. Assignment rules (format: assign-to-TASK-AGENT)
+;; Assignment rules — who works on what? (format: assign-to-TASK-AGENT)
 (normally r-assign-coder
   (and ready-auth agent-coder-available)
   assign-to-auth-coder)
-
 (normally r-assign-security
   (and ready-auth security-sensitive-auth agent-security-available)
   assign-to-auth-security)
 
-;; 6. Superiority (security overrides default)
+;; Superiority — resolve conflicts (first label wins)
 (prefer r-assign-security r-assign-coder)
 
-;; 7. Metadata
+;; Rule metadata — annotate rules with description + justification
 (meta r-assign-security
-  (description "Security-sensitive tasks require security agent")
+  (description "Security-sensitive tasks go to security agent")
   (justification "Per security policy section 3.2"))
 ```
+
+**Tip:** Set `HENCE_AGENT` to avoid repeating `--agent`:
+```bash
+export HENCE_AGENT=coder
+hence next plan.spl              # find my tasks
+hence claim plan.spl auth        # claim
+hence complete plan.spl auth     # done
+```
+
+## Annotating with Metadata
+
+Annotate everything — metadata makes plans queryable and self-documenting.
+
+**Plan metadata** — required at the top of every plan:
+```lisp
+(meta plan (id "X") (title "Y") (status "active") (description "Z"))
+```
+Standard properties: `id`, `title`, `version`, `status`, `created`, `updated`, `author`, `spec`, `description`.
+
+**Task metadata** — describe what and when it's done:
+```lisp
+(meta task-auth
+  (description "Implement JWT auth with refresh tokens")
+  (acceptance "Login returns valid JWT; refresh works; tests pass"))
+```
+
+**Rule metadata** — explain why a rule exists:
+```lisp
+(meta r-assign-security
+  (description "Security tasks need security agent")
+  (justification "Per security policy section 3.2"))
+```
+
+**Arbitrary metadata** on any labeled element:
+```lisp
+(meta r1 (confidence 0.9) (source "handbook"))
+```
+
+## Syntax Quick Reference
+
+```
+statement    ::= fact | rule | prefer | meta | import | provide | claims
+fact         ::= (given atom arg*)
+rule         ::= (always [label] body head)          ; strict
+               | (normally [label] body head)        ; defeasible
+               | (except [label] body head)          ; defeater
+prefer       ::= (prefer label label+)
+meta         ::= (meta label property+)
+claims       ::= (claims source [:at T] [:note S] statement+)
+literal      ::= atom | (atom arg*) | (not literal) | modal | temporal
+modal        ::= (must literal) | (may literal) | (forbidden literal)
+temporal     ::= (during literal start end)
+body/head    ::= literal | (and literal+)
+variable     ::= ?name | _
+```
+
+**Facts:** `(given atom)` or `(given predicate arg1 arg2)`
+**Negation:** `(not literal)` — e.g. `(not flies)`, `(not (loves john mary))`
+**Conjunction:** `(and literal literal+)` — e.g. `(and bird healthy)`
+**Variables:** `?name` — e.g. `(normally (parent ?x ?y) (ancestor ?x ?y))`; wildcard: `_`
+**Strict rule:** `(always body head)` or `(always label body head)` — cannot be defeated
+**Defeasible rule:** `(normally body head)` or `(normally label body head)` — can be defeated
+**Defeater:** `(except body head)` or `(except label body head)` — blocks but doesn't conclude
+**Superiority:** `(prefer winner loser+)` — e.g. `(prefer r2 r1)`
+**Metadata:** `(meta label (key "value")+)`
+**Claims:** `(claims agent:name :at "ISO-8601" :note "text" statements...)` — source attribution
+**Import:** `(import "file.spl")` or `(import "file.spl" as alias)`
+**Provide:** `(provide name+)` or `(provide all)` or `(provide conclusions)`
+**Modal:** `(must lit)`, `(may lit)`, `(forbidden lit)`
+**Temporal:** `(during lit start end)` with `(moment year [month day ...])`, `inf`, `-inf`
 
 ## Naming Conventions (kebab-case)
 
