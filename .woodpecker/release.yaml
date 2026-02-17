@@ -25,9 +25,9 @@ steps:
         curl -fsSL https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz -o tarballs/MacOSX14.5.sdk.tar.xz
         UNATTENDED=1 ./build.sh
         export PATH="/tmp/osxcross/target/bin:$PATH"
-        export CC_aarch64_apple_darwin=aarch64-apple-darwin23-clang
-        export CXX_aarch64_apple_darwin=aarch64-apple-darwin23-clang++
-        export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=aarch64-apple-darwin23-clang
+        export CC_aarch64_apple_darwin=aarch64-apple-darwin23.5-clang
+        export CXX_aarch64_apple_darwin=aarch64-apple-darwin23.5-clang++
+        export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=aarch64-apple-darwin23.5-clang
         cd -
         cargo build --release --target aarch64-apple-darwin
         mkdir -p dist
@@ -46,9 +46,9 @@ steps:
         curl -fsSL https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz -o tarballs/MacOSX14.5.sdk.tar.xz
         UNATTENDED=1 ./build.sh
         export PATH="/tmp/osxcross/target/bin:$PATH"
-        export CC_x86_64_apple_darwin=x86_64-apple-darwin23-clang
-        export CXX_x86_64_apple_darwin=x86_64-apple-darwin23-clang++
-        export CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER=x86_64-apple-darwin23-clang
+        export CC_x86_64_apple_darwin=x86_64-apple-darwin23.5-clang
+        export CXX_x86_64_apple_darwin=x86_64-apple-darwin23.5-clang++
+        export CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER=x86_64-apple-darwin23.5-clang
         cd -
         cargo build --release --target x86_64-apple-darwin
         mkdir -p dist
