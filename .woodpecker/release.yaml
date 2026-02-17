@@ -58,7 +58,7 @@ steps:
   - name: build-windows
     image: rust:1-bookworm
     commands:
-      - apt-get update && apt-get install -y gcc-mingw-w64-x86-64
+      - apt-get update && apt-get install -y gcc-mingw-w64-x86-64 zip
       - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
       - rustup target add x86_64-pc-windows-gnu
       - cargo build --release --target x86_64-pc-windows-gnu
