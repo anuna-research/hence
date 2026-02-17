@@ -112,6 +112,6 @@ mod tests {
         // we can at least verify the function compiles and the provider
         // count matches.
         let _ = get_provider("claude"); // ensure registry is linked
-        assert!(PROVIDERS.len() >= 22);
+        assert!(PROVIDERS.len() >= 21);
     }
 }

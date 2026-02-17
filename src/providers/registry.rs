@@ -72,7 +72,7 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         doc_url: Some("https://docs.anthropic.com/claude/docs/claude-code"),
         version_args: &["--version"],
         auto_approve_flag: Some("--dangerously-skip-permissions"),
-        initial_prompt_flag: Some("-p"),
+        initial_prompt_flag: None,
         resume_flag: Some("-c -r"),
         default_args: &[],
         use_keystroke_injection: false,
@@ -123,8 +123,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("cursor.svg"),
     },
     // ── 6. copilot ────────────────────────────────────────────────────
@@ -139,8 +139,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("gh-copilot.svg"),
     },
     // ── 7. amp ────────────────────────────────────────────────────────
@@ -237,8 +237,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &["chat"],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("kiro.png"),
     },
     // ── 13. cline ─────────────────────────────────────────────────────
@@ -253,13 +253,13 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("cline.png"),
     },
-    // ── 14. continue-dev ──────────────────────────────────────────────
+    // ── 14. continue ──────────────────────────────────────────────────
     ProviderDefinition {
-        id: "continue-dev",
+        id: "continue",
         name: "Continue",
         cli: "cn",
         install_command: Some("npm i -g @continuedev/cli"),
@@ -285,8 +285,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("codebuff.png"),
     },
     // ── 16. mistral ───────────────────────────────────────────────────
@@ -317,8 +317,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: Some("-r"),
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("droid.svg"),
     },
     // ── 18. charm ─────────────────────────────────────────────────────
@@ -333,8 +333,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("charm.png"),
     },
     // ── 19. auggie ────────────────────────────────────────────────────
@@ -349,8 +349,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &["--allow-indexing"],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("Auggie.svg"),
     },
     // ── 20. rovo ──────────────────────────────────────────────────────
@@ -367,8 +367,8 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: None,
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("atlassian.png"),
     },
     // ── 21. pi ────────────────────────────────────────────────────────
@@ -383,25 +383,9 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         initial_prompt_flag: None,
         resume_flag: Some("-c"),
         default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
-        icon: Some("pi.png"),
-    },
-    // ── 22. aider ─────────────────────────────────────────────────────
-    ProviderDefinition {
-        id: "aider",
-        name: "Aider",
-        cli: "aider",
-        install_command: Some("pip install aider-chat"),
-        doc_url: Some("https://aider.chat"),
-        version_args: &["--version"],
-        auto_approve_flag: Some("--yes"),
-        initial_prompt_flag: Some("--message"),
-        resume_flag: None,
-        default_args: &[],
         use_keystroke_injection: false,
         keystroke_delay_ms: 0,
-        icon: None,
+        icon: Some("pi.png"),
     },
 ];
 
@@ -416,7 +400,7 @@ mod tests {
 
     #[test]
     fn provider_count() {
-        assert!(PROVIDERS.len() >= 22, "expected at least 22 providers");
+        assert!(PROVIDERS.len() >= 21, "expected at least 21 providers");
     }
 
     #[test]
