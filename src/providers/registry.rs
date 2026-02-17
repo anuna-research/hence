@@ -44,8 +44,8 @@ const DEFAULT_KEYSTROKE_DELAY_MS: u64 = 12;
 
 /// Static array of all known provider definitions.
 ///
-/// The order follows the emdash reference registry.  Additional providers
-/// that are not present in emdash (e.g. `aider`) are appended at the end.
+/// Fields are sourced from `emdash/src/shared/providers/registry.ts`.
+/// Order follows the emdash reference registry.
 pub static PROVIDERS: &[ProviderDefinition] = &[
     // ── 1. codex ──────────────────────────────────────────────────────
     ProviderDefinition {
@@ -398,24 +398,47 @@ pub fn get_provider(id: &str) -> Option<&'static ProviderDefinition> {
 mod tests {
     use super::*;
 
+    // ── Structural tests ────────────────────────────────────────────
+
     #[test]
-    fn provider_count() {
-        assert!(PROVIDERS.len() >= 21, "expected at least 21 providers");
+    fn provider_count_matches_emdash() {
+        // emdash/src/shared/providers/registry.ts defines 21 providers.
+        assert_eq!(PROVIDERS.len(), 21, "provider count must match emdash");
     }
 
     #[test]
-    fn get_known_provider() {
-        let claude = get_provider("claude").expect("claude should exist");
-        assert_eq!(claude.cli, "claude");
-        assert_eq!(
-            claude.auto_approve_flag,
-            Some("--dangerously-skip-permissions")
-        );
+    fn all_emdash_ids_present() {
+        // PROVIDER_IDS from emdash registry.ts
+        let emdash_ids = [
+            "codex", "claude", "qwen", "droid", "gemini", "cursor", "copilot",
+            "amp", "opencode", "charm", "auggie", "goose", "kimi", "kilocode",
+            "kiro", "rovo", "cline", "continue", "codebuff", "mistral", "pi",
+        ];
+        for id in &emdash_ids {
+            assert!(
+                get_provider(id).is_some(),
+                "emdash provider '{}' missing from hence registry",
+                id
+            );
+        }
     }
 
     #[test]
-    fn get_unknown_provider_returns_none() {
-        assert!(get_provider("nonexistent").is_none());
+    fn no_extra_providers_beyond_emdash() {
+        let emdash_ids: std::collections::HashSet<&str> = [
+            "codex", "claude", "qwen", "droid", "gemini", "cursor", "copilot",
+            "amp", "opencode", "charm", "auggie", "goose", "kimi", "kilocode",
+            "kiro", "rovo", "cline", "continue", "codebuff", "mistral", "pi",
+        ]
+        .into_iter()
+        .collect();
+        for p in PROVIDERS {
+            assert!(
+                emdash_ids.contains(p.id),
+                "provider '{}' not in emdash registry — add to emdash first",
+                p.id
+            );
+        }
     }
 
     #[test]
@@ -424,6 +447,11 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), PROVIDERS.len(), "duplicate provider ids found");
+    }
+
+    #[test]
+    fn get_unknown_provider_returns_none() {
+        assert!(get_provider("nonexistent").is_none());
     }
 
     #[test]
@@ -437,5 +465,156 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn only_emdash_keystroke_providers() {
+        // Only amp and opencode have useKeystrokeInjection: true in emdash.
+        let expected_keystroke: std::collections::HashSet<&str> =
+            ["amp", "opencode"].into_iter().collect();
+        for p in PROVIDERS {
+            assert_eq!(
+                p.use_keystroke_injection,
+                expected_keystroke.contains(p.id),
+                "provider '{}' keystroke_injection={} but emdash says {}",
+                p.id,
+                p.use_keystroke_injection,
+                expected_keystroke.contains(p.id),
+            );
+        }
+    }
+
+    // ── Per-provider field verification (emdash source of truth) ────
+
+    /// Helper: assert provider fields match emdash values.
+    fn check(
+        id: &str,
+        cli: &str,
+        auto_approve: Option<&str>,
+        initial_prompt: Option<&str>,
+        resume: Option<&str>,
+        default_args: &[&str],
+    ) {
+        let p = get_provider(id).unwrap_or_else(|| panic!("missing provider '{}'", id));
+        assert_eq!(p.cli, cli, "{}: cli", id);
+        assert_eq!(p.auto_approve_flag, auto_approve, "{}: auto_approve_flag", id);
+        assert_eq!(p.initial_prompt_flag, initial_prompt, "{}: initial_prompt_flag", id);
+        assert_eq!(p.resume_flag, resume, "{}: resume_flag", id);
+        assert_eq!(p.default_args, default_args, "{}: default_args", id);
+    }
+
+    #[test]
+    fn codex_matches_emdash() {
+        check("codex", "codex", Some("--full-auto"), None, Some("resume --last"), &[]);
+    }
+
+    #[test]
+    fn claude_matches_emdash() {
+        // emdash: initialPromptFlag: '' (empty = no flag), resumeFlag: '-c -r'
+        check(
+            "claude",
+            "claude",
+            Some("--dangerously-skip-permissions"),
+            None,
+            Some("-c -r"),
+            &[],
+        );
+    }
+
+    #[test]
+    fn qwen_matches_emdash() {
+        check("qwen", "qwen", Some("--yolo"), Some("-i"), Some("--continue"), &[]);
+    }
+
+    #[test]
+    fn gemini_matches_emdash() {
+        check("gemini", "gemini", Some("--yolo"), Some("-i"), Some("--resume"), &[]);
+    }
+
+    #[test]
+    fn cursor_matches_emdash() {
+        check("cursor", "cursor-agent", Some("-p"), None, None, &[]);
+    }
+
+    #[test]
+    fn copilot_matches_emdash() {
+        check("copilot", "copilot", None, None, None, &[]);
+    }
+
+    #[test]
+    fn amp_matches_emdash() {
+        check("amp", "amp", Some("--dangerously-allow-all"), None, None, &[]);
+    }
+
+    #[test]
+    fn opencode_matches_emdash() {
+        check("opencode", "opencode", None, None, None, &[]);
+    }
+
+    #[test]
+    fn goose_matches_emdash() {
+        check("goose", "goose", None, Some("-t"), None, &["run", "-s"]);
+    }
+
+    #[test]
+    fn kimi_matches_emdash() {
+        check("kimi", "kimi", None, Some("-c"), None, &[]);
+    }
+
+    #[test]
+    fn kilocode_matches_emdash() {
+        check("kilocode", "kilocode", Some("--auto"), None, Some("--continue"), &[]);
+    }
+
+    #[test]
+    fn kiro_matches_emdash() {
+        check("kiro", "kiro-cli", None, None, None, &["chat"]);
+    }
+
+    #[test]
+    fn cline_matches_emdash() {
+        let p = get_provider("cline").unwrap();
+        assert_eq!(p.cli, "cline");
+        assert_eq!(p.version_args, &["help"]);
+    }
+
+    #[test]
+    fn continue_matches_emdash() {
+        check("continue", "cn", None, Some("-p"), Some("--resume"), &[]);
+    }
+
+    #[test]
+    fn codebuff_matches_emdash() {
+        check("codebuff", "codebuff", None, None, None, &[]);
+    }
+
+    #[test]
+    fn mistral_matches_emdash() {
+        check("mistral", "vibe", Some("--auto-approve"), Some("--prompt"), None, &[]);
+    }
+
+    #[test]
+    fn droid_matches_emdash() {
+        check("droid", "droid", None, None, Some("-r"), &[]);
+    }
+
+    #[test]
+    fn charm_matches_emdash() {
+        check("charm", "crush", None, None, None, &[]);
+    }
+
+    #[test]
+    fn auggie_matches_emdash() {
+        check("auggie", "auggie", None, None, None, &["--allow-indexing"]);
+    }
+
+    #[test]
+    fn rovo_matches_emdash() {
+        check("rovo", "rovodev", Some("--yolo"), None, None, &[]);
+    }
+
+    #[test]
+    fn pi_matches_emdash() {
+        check("pi", "pi", None, None, Some("-c"), &[]);
     }
 }

@@ -107,11 +107,13 @@ mod tests {
     }
 
     #[test]
-    fn detect_all_returns_all_providers() {
-        // We don't actually run detect_all in CI (it would be slow), but
-        // we can at least verify the function compiles and the provider
-        // count matches.
-        let _ = get_provider("claude"); // ensure registry is linked
-        assert!(PROVIDERS.len() >= 21);
+    fn detect_all_covers_all_providers() {
+        // Verify detect_all compiles and returns one result per provider.
+        let results = detect_all();
+        assert_eq!(
+            results.len(),
+            PROVIDERS.len(),
+            "detect_all should return one result per provider"
+        );
     }
 }
