@@ -44,6 +44,7 @@ pub enum ContextLayer {
     PlanMeta = 0,
     AgentMemory = 1,
     RepoContext = 2,
+    #[allow(dead_code)]
     LiveEvents = 3,
 }
 
@@ -83,10 +84,12 @@ pub struct TaskMeta {
 pub struct ConstructorConfig {
     pub task_id: String,
     pub worktree_path: PathBuf,
+    #[allow(dead_code)]
     pub agent_fingerprint: String,
     pub token_budget: Option<usize>,
     pub task_meta: TaskMeta,
     pub memory_entries: Vec<MemoryContext>,
+    #[allow(dead_code)]
     pub plan_ref: String,
 }
 

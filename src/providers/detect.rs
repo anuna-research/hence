@@ -73,6 +73,7 @@ pub fn detect_provider(provider: &ProviderDefinition) -> DetectionResult {
 }
 
 /// Probe every provider in the registry and return the results.
+#[allow(dead_code)]
 pub fn detect_all() -> Vec<DetectionResult> {
     PROVIDERS.iter().map(detect_provider).collect()
 }

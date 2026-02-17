@@ -28,10 +28,13 @@ pub enum PromptDelivery {
     /// Type prompt into the agent's TUI after a startup delay.
     KeystrokeInjection {
         /// The prompt text.
+        #[allow(dead_code)]
         prompt: String,
         /// Delay before starting injection (ms).
+        #[allow(dead_code)]
         delay_ms: u64,
         /// Delay between each keystroke (ms).
+        #[allow(dead_code)]
         keystroke_delay_ms: u64,
     },
     /// No prompt delivery (agent starts without initial context).
@@ -50,13 +53,13 @@ pub enum PromptDelivery {
 ///   with a 2000ms startup delay.
 /// - Otherwise returns `None`.
 pub fn plan_delivery(provider: &ProviderDefinition, prompt: &str) -> PromptDelivery {
-    if let Some(flag) = provider.initial_prompt_flag {
-        if !provider.use_keystroke_injection {
-            return PromptDelivery::CliFlag {
-                flag: flag.to_string(),
-                prompt: prompt.to_string(),
-            };
-        }
+    if let Some(flag) = provider.initial_prompt_flag
+        && !provider.use_keystroke_injection
+    {
+        return PromptDelivery::CliFlag {
+            flag: flag.to_string(),
+            prompt: prompt.to_string(),
+        };
     }
 
     if provider.use_keystroke_injection {
@@ -105,6 +108,7 @@ pub fn build_command_args(provider: &ProviderDefinition, delivery: &PromptDelive
 ///
 /// Each character is written individually with `keystroke_delay_ms` between
 /// them.  A newline is appended at the end to submit the prompt.
+#[allow(dead_code)]
 pub fn inject_keystrokes(
     master: &mut dyn Write,
     prompt: &str,

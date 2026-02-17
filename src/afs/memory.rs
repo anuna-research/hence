@@ -116,6 +116,7 @@ pub struct MemoryEntry {
 
 /// Ordering strategy when querying memories.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub enum MemoryOrder {
     /// Most recently accessed first.
     Recency,

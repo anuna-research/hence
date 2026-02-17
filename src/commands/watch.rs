@@ -115,11 +115,11 @@ pub fn run(
                     }
 
                     // Check if we've hit the max tasks limit
-                    if let Some(max) = max_tasks {
-                        if tasks_completed >= max {
-                            eprintln!("Reached max tasks limit ({max}). Exiting.");
-                            return Ok(());
-                        }
+                    if let Some(max) = max_tasks
+                        && tasks_completed >= max
+                    {
+                        eprintln!("Reached max tasks limit ({max}). Exiting.");
+                        return Ok(());
                     }
 
                     // Only spawn one task per loop iteration

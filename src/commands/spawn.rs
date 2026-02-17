@@ -401,15 +401,15 @@ pub fn find_max_task_version(conclusions: &[Conclusion], task: &str, fmt: Format
             continue;
         }
         let name = c.literal.name();
-        if let Some(caps) = claim_re.captures(name) {
-            if let Ok(v) = caps[1].parse::<u32>() {
-                max_ver = max_ver.max(v);
-            }
+        if let Some(caps) = claim_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            max_ver = max_ver.max(v);
         }
-        if let Some(caps) = unclaim_re.captures(name) {
-            if let Ok(v) = caps[1].parse::<u32>() {
-                max_ver = max_ver.max(v);
-            }
+        if let Some(caps) = unclaim_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            max_ver = max_ver.max(v);
         }
     }
 
@@ -542,10 +542,10 @@ fn detect_base_ref(project_root: &Path) -> String {
     }
 
     // Fall back to HEAD
-    if let Ok(head) = repo.head() {
-        if let Some(name) = head.shorthand() {
-            return name.to_string();
-        }
+    if let Ok(head) = repo.head()
+        && let Some(name) = head.shorthand()
+    {
+        return name.to_string();
     }
 
     "main".to_string()
@@ -587,10 +587,10 @@ fn sanitize_branch_name(name: &str) -> String {
 
 /// Load preserve patterns from lifecycle config or return defaults.
 fn load_preserve_patterns(project_root: &Path) -> Vec<String> {
-    if let Ok(Some(config)) = lifecycle_scripts::load_config(project_root) {
-        if !config.preserve_files.is_empty() {
-            return config.preserve_files;
-        }
+    if let Ok(Some(config)) = lifecycle_scripts::load_config(project_root)
+        && !config.preserve_files.is_empty()
+    {
+        return config.preserve_files;
     }
     lifecycle_scripts::default_preserve_patterns()
 }
@@ -635,15 +635,15 @@ fn build_evaluate_checks(
     let mut checks = Vec::new();
 
     // From lifecycle config (.hence.json)
-    if let Some(config) = lifecycle_config {
-        if let Some(ref eval) = config.evaluate {
-            for check in &eval.checks {
-                checks.push(EvaluateCheck {
-                    name: check.name.clone(),
-                    command: check.command.clone(),
-                    weight: check.weight,
-                });
-            }
+    if let Some(config) = lifecycle_config
+        && let Some(ref eval) = config.evaluate
+    {
+        for check in &eval.checks {
+            checks.push(EvaluateCheck {
+                name: check.name.clone(),
+                command: check.command.clone(),
+                weight: check.weight,
+            });
         }
     }
 

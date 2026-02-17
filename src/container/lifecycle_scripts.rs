@@ -70,6 +70,7 @@ fn default_weight() -> f64 {
 
 /// Result of running a single evaluation check.
 #[derive(Debug, Serialize)]
+#[allow(dead_code)]
 pub struct EvaluateCheckResult {
     pub name: String,
     pub passed: bool,
@@ -78,6 +79,7 @@ pub struct EvaluateCheckResult {
 
 /// Aggregate result bag returned after a full lifecycle pass.
 #[derive(Debug, Serialize)]
+#[allow(dead_code)]
 pub struct LifecycleResult {
     pub setup_exit_code: Option<i32>,
     pub run_pid: Option<u32>,
@@ -114,6 +116,7 @@ pub fn load_config(worktree_path: &Path) -> Result<Option<LifecycleConfig>, CliE
 ///
 /// Checked in order: pnpm, yarn, npm, bun.  Returns `None` when no lock file
 /// is found.
+#[allow(dead_code)]
 pub fn detect_package_manager(worktree_path: &Path) -> Option<String> {
     if worktree_path.join("pnpm-lock.yaml").exists() {
         Some("pnpm".into())
@@ -176,6 +179,7 @@ pub fn run_setup(
 ///
 /// Returns `Ok(None)` when no `run` command is configured.  The caller owns
 /// the returned `Child` and is responsible for killing / waiting on it.
+#[allow(dead_code)]
 pub fn start_background(
     config: &LifecycleConfig,
     worktree_path: &Path,
@@ -220,6 +224,7 @@ pub fn run_teardown(
 // ---------------------------------------------------------------------------
 
 /// Run every check in `checks`, capturing pass/fail and wall-clock duration.
+#[allow(dead_code)]
 pub fn run_evaluate_checks(
     checks: &[EvaluateCheck],
     worktree_path: &Path,

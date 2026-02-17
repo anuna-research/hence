@@ -51,6 +51,7 @@ pub struct PtyResult {
     /// Process exit code.
     pub exit_code: i32,
     /// Signal that terminated the process, if any.
+    #[allow(dead_code)]
     pub signal: Option<i32>,
 }
 
@@ -182,6 +183,7 @@ pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
 // ---------------------------------------------------------------------------
 
 /// Resize the PTY in response to a SIGWINCH event.
+#[allow(dead_code)]
 pub fn handle_sigwinch(master: &dyn MasterPty, cols: u16, rows: u16) -> Result<(), CliError> {
     master
         .resize(PtySize {

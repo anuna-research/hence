@@ -64,6 +64,7 @@ pub struct EvaluatorConfig {
 /// A named check command to run during evaluation.
 #[derive(Debug, Clone)]
 pub struct EvaluateCheck {
+    #[allow(dead_code)]
     pub name: String,
     pub command: String,
     pub weight: f64,
@@ -227,7 +228,7 @@ pub fn write_eval_result(result: &EvaluatorResult, worktree_path: &Path) -> Resu
 /// ` 3 files changed, 42 insertions(+), 10 deletions(-)`
 fn parse_diff_stat(stat_output: &str) -> (usize, usize, usize) {
     // Find the summary line (the last non-empty line).
-    let summary = stat_output.lines().filter(|l| !l.is_empty()).last();
+    let summary = stat_output.lines().rfind(|l| !l.is_empty());
     let summary = match summary {
         Some(s) => s,
         None => return (0, 0, 0),

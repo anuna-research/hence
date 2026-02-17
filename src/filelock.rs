@@ -63,6 +63,7 @@ impl PlanFileLock {
     }
 
     /// Read the entire plan file contents under the lock.
+    #[allow(dead_code)]
     pub fn read_plan(&self) -> Result<String, CliError> {
         let mut buf = String::new();
         // If the plan file doesn't exist yet, return empty string.
@@ -123,6 +124,7 @@ impl PlanFileLock {
     /// A "complete" top-level form is a balanced `(…)` at nesting depth 0.
     /// If the file ends mid-form (unbalanced parens), bytes after the last
     /// complete form are removed from the file on disk.
+    #[allow(dead_code)]
     pub fn read_and_recover(&self) -> Result<String, CliError> {
         // Open for read+write so we can truncate if needed.
         let mut file = match OpenOptions::new()
@@ -183,6 +185,7 @@ impl PlanFileLock {
     }
 
     /// Path to the plan file.
+    #[allow(dead_code)]
     pub fn plan_path(&self) -> &Path {
         &self.plan_path
     }
@@ -238,6 +241,7 @@ fn flock_exclusive(_file: &File) -> Result<(), CliError> {
 /// after the closing `)` of the last complete top-level form, including
 /// any trailing whitespace that follows it. If no forms are found, returns 0.
 /// If the entire text is balanced, returns `text.len()`.
+#[allow(dead_code)]
 fn find_last_balanced_position(text: &str) -> usize {
     let bytes = text.as_bytes();
     let len = bytes.len();

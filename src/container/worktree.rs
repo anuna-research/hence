@@ -35,6 +35,7 @@ pub struct ContainerConfig {
 
 /// State of a container.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[allow(dead_code)]
 pub enum ContainerState {
     Provisioning,
     Ready,
@@ -57,7 +58,9 @@ pub struct WorktreeContainer {
     pub worktree_path: PathBuf,
     pub branch_name: String,
     pub integration_branch: String,
+    #[allow(dead_code)]
     pub events: Vec<ContainerEvent>,
+    #[allow(dead_code)]
     pub state: ContainerState,
 }
 
@@ -268,11 +271,11 @@ pub fn cleanup_worktree(worktree_path: &Path) -> Result<(), CliError> {
         if let Ok(entries) = fs::read_dir(grandparent) {
             for entry in entries.flatten() {
                 let candidate = entry.path();
-                if candidate.join(".git").exists() {
-                    if let Ok(repo) = git2::Repository::open(&candidate) {
-                        prune_worktrees(&repo);
-                        return Ok(());
-                    }
+                if candidate.join(".git").exists()
+                    && let Ok(repo) = git2::Repository::open(&candidate)
+                {
+                    prune_worktrees(&repo);
+                    return Ok(());
                 }
             }
         }
