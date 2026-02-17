@@ -3,7 +3,7 @@
 
 PREFIX ?= $(HOME)/.local
 
-.PHONY: all build test check install uninstall clean help
+.PHONY: all build test check lint clippy fmt fmt-fix install uninstall clean help
 
 all: build
 
@@ -13,9 +13,20 @@ build:
 test:
 	cargo test
 
-check:
+check: test lint
+
+lint:
 	cargo fmt --check
 	cargo clippy -- -D warnings
+
+clippy:
+	cargo clippy -- -D warnings
+
+fmt:
+	cargo fmt --check
+
+fmt-fix:
+	cargo fmt
 
 install: build
 	install -d $(PREFIX)/bin
@@ -33,7 +44,11 @@ help:
 	@echo "Targets:"
 	@echo "  make build     - Build release binary"
 	@echo "  make test      - Run test suite"
-	@echo "  make check     - Run fmt + clippy"
+	@echo "  make check     - Run tests and lint"
+	@echo "  make lint      - Run fmt check and clippy"
+	@echo "  make clippy    - Run clippy lints"
+	@echo "  make fmt       - Check formatting"
+	@echo "  make fmt-fix   - Auto-fix formatting"
 	@echo "  make install   - Install to $(PREFIX)/bin"
 	@echo "  make uninstall - Remove from $(PREFIX)/bin"
 	@echo "  make clean     - Remove build artifacts"

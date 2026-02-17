@@ -9,6 +9,7 @@ pub mod assign;
 pub mod board;
 pub mod next;
 pub mod status;
+pub mod summary;
 
 // Task lifecycle
 pub mod assert;
@@ -32,6 +33,9 @@ pub mod llm;
 pub mod trace;
 pub mod validate;
 pub mod whoami;
+
+// Shell completions
+pub mod completions;
 
 // Skill management
 pub mod skill;

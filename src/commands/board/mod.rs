@@ -67,25 +67,24 @@ fn extract_dependencies(
     conclusions: &[spindle_core::conclusion::Conclusion],
     theory: &spindle_core::theory::Theory,
 ) -> HashMap<String, Vec<String>> {
-    let all_tasks: HashSet<String> = task::extract_task_names(conclusions)
-        .into_iter()
-        .collect();
+    let all_tasks: HashSet<String> = task::extract_task_names(conclusions).into_iter().collect();
     let mut deps: HashMap<String, Vec<String>> = HashMap::new();
 
     // Scan rules for patterns like: body contains "completed-X" → head is "ready-Y"
     for rule in theory.rules() {
         for head_lit in rule.head.iter() {
             let head_name = head_lit.name();
-            if let Some(target_task) = task::task_from_ready(head_name) {
-                if all_tasks.contains(&target_task) {
-                    let entry = deps.entry(target_task).or_default();
-                    for body_lit in rule.body.iter() {
-                        let body_name = body_lit.name();
-                        if let Some(dep_task) = task::task_from_completed(body_name) {
-                            if all_tasks.contains(&dep_task) && !entry.contains(&dep_task) {
-                                entry.push(dep_task);
-                            }
-                        }
+            if let Some(target_task) = task::task_from_ready(head_name)
+                && all_tasks.contains(&target_task)
+            {
+                let entry = deps.entry(target_task).or_default();
+                for body_lit in rule.body.iter() {
+                    let body_name = body_lit.name();
+                    if let Some(dep_task) = task::task_from_completed(body_name)
+                        && all_tasks.contains(&dep_task)
+                        && !entry.contains(&dep_task)
+                    {
+                        entry.push(dep_task);
                     }
                 }
             }

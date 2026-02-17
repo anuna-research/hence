@@ -28,8 +28,16 @@ pub fn run(traces: &[PathBuf], against: &Path, format: Option<&str>) -> Result<(
     let existing_count = existing_rules.len();
 
     // Categorize by confidence
-    let high_conf: Vec<_> = result.rules.iter().filter(|lr| lr.confidence >= 0.7).collect();
-    let low_conf: Vec<_> = result.rules.iter().filter(|lr| lr.confidence < 0.7).collect();
+    let high_conf: Vec<_> = result
+        .rules
+        .iter()
+        .filter(|lr| lr.confidence >= 0.7)
+        .collect();
+    let low_conf: Vec<_> = result
+        .rules
+        .iter()
+        .filter(|lr| lr.confidence < 0.7)
+        .collect();
 
     match fmt {
         "summary" => {

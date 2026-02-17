@@ -15,7 +15,9 @@ pub fn print(
     theory: &spindle_core::theory::Theory,
     tasks: &[Task],
 ) -> Result<(), CliError> {
-    println!("Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog");
+    println!(
+        "Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog"
+    );
     println!();
 
     let status_map: HashMap<&str, &Task> = tasks.iter().map(|t| (t.name.as_str(), t)).collect();
@@ -336,12 +338,12 @@ fn draw_edges(
         for &parent in layer {
             if let Some(children) = children_map.get(parent) {
                 for &child in children {
-                    if let Some(&child_layer) = task_layer.get(child) {
-                        if child_layer > layer_idx + 1 {
-                            let pos = task_center(parent);
-                            if !pass_through.contains(&pos) {
-                                pass_through.push(pos);
-                            }
+                    if let Some(&child_layer) = task_layer.get(child)
+                        && child_layer > layer_idx + 1
+                    {
+                        let pos = task_center(parent);
+                        if !pass_through.contains(&pos) {
+                            pass_through.push(pos);
                         }
                     }
                 }
@@ -390,11 +392,8 @@ fn draw_edges(
         println!("{}", draw.rtrim(&line1));
         println!("{}", draw.rtrim(&line2));
     } else {
-        draw_routing_bar(
-            &all_from, &all_to, &pass_through, draw,
-        );
+        draw_routing_bar(&all_from, &all_to, &pass_through, draw);
     }
-
 }
 
 fn draw_routing_bar(

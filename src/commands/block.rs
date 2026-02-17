@@ -18,7 +18,7 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
     if versions.last_action == Some(ActionKind::Action) {
         println!("Task '{task}' is already blocked (v{}).", versions.max_ver);
         println!();
-        return lifecycle::show_next(file, Some(agent));
+        return lifecycle::show_next(file, Some(&agent));
     }
 
     // Find most recent unblock version (if any)
@@ -26,7 +26,7 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
 
     let timestamp = lifecycle::iso_timestamp();
     let content = lifecycle::generate_action_spl(
-        agent,
+        &agent,
         &timestamp,
         &task,
         new_ver,
@@ -39,7 +39,7 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
 
     lifecycle::append_to_file(file, &content)?;
     lifecycle::print_action_added(
-        agent,
+        &agent,
         &timestamp,
         &task,
         new_ver,
@@ -50,5 +50,5 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
         "unblock",
     );
     println!();
-    lifecycle::show_next(file, Some(agent))
+    lifecycle::show_next(file, Some(&agent))
 }

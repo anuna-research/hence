@@ -202,10 +202,10 @@ pub fn extract_task_names(conclusions: &[Conclusion]) -> Vec<String> {
             continue;
         }
         let name = c.literal.name();
-        if let Some(task) = strip_prefix_sep(name, "task") {
-            if seen.insert(task.clone()) {
-                tasks.push(task);
-            }
+        if let Some(task) = strip_prefix_sep(name, "task")
+            && seen.insert(task.clone())
+        {
+            tasks.push(task);
         }
     }
     tasks
@@ -260,7 +260,10 @@ pub fn extract_parsed_assignments(conclusions: &[Conclusion]) -> Vec<Assignment>
 // ---------------------------------------------------------------------------
 
 /// Filter assignments to exclude completed tasks.
-pub fn filter_completed(assignments: Vec<Assignment>, completed: &HashSet<String>) -> Vec<Assignment> {
+pub fn filter_completed(
+    assignments: Vec<Assignment>,
+    completed: &HashSet<String>,
+) -> Vec<Assignment> {
     assignments
         .into_iter()
         .filter(|a| !completed.contains(&a.task))
@@ -283,10 +286,7 @@ pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
     // Group assignments by task
     let mut assign_map: HashMap<&str, Vec<String>> = HashMap::new();
     for a in &assignments {
-        assign_map
-            .entry(&a.task)
-            .or_default()
-            .push(a.agent.clone());
+        assign_map.entry(&a.task).or_default().push(a.agent.clone());
     }
 
     task_names
@@ -304,10 +304,7 @@ pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
                 TaskState::Backlog
             };
 
-            let assigned_to = assign_map
-                .get(name.as_str())
-                .cloned()
-                .unwrap_or_default();
+            let assigned_to = assign_map.get(name.as_str()).cloned().unwrap_or_default();
 
             Task {
                 name,
@@ -320,10 +317,7 @@ pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
 
 /// Extract next actions: assignments for ready tasks that are not completed,
 /// claimed, or blocked.
-pub fn extract_next_actions(
-    conclusions: &[Conclusion],
-    _theory: &Theory,
-) -> Vec<Assignment> {
+pub fn extract_next_actions(conclusions: &[Conclusion], _theory: &Theory) -> Vec<Assignment> {
     let ready = extract_ready(conclusions);
     let completed = extract_completed(conclusions);
     let claimed = extract_claimed(conclusions);
@@ -363,8 +357,14 @@ mod tests {
 
     #[test]
     fn test_strip_prefix_sep() {
-        assert_eq!(strip_prefix_sep("completed-auth", "completed"), Some("auth".into()));
-        assert_eq!(strip_prefix_sep("completed_auth", "completed"), Some("auth".into()));
+        assert_eq!(
+            strip_prefix_sep("completed-auth", "completed"),
+            Some("auth".into())
+        );
+        assert_eq!(
+            strip_prefix_sep("completed_auth", "completed"),
+            Some("auth".into())
+        );
         assert_eq!(strip_prefix_sep("completedauth", "completed"), None);
     }
 

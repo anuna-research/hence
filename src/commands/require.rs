@@ -17,11 +17,10 @@ pub fn run(
     let target = parse_literal(literal_str);
 
     // Check if already provable
-    let already_provable = result.conclusions.iter().find(|c| {
-        c.is_positive()
-            && !c.literal.negation
-            && c.literal.name() == literal_str
-    });
+    let already_provable = result
+        .conclusions
+        .iter()
+        .find(|c| c.is_positive() && !c.literal.negation && c.literal.name() == literal_str);
 
     if let Some(ap) = already_provable {
         let type_str = ap.conclusion_type.symbol();
@@ -34,9 +33,7 @@ pub fn run(
             });
             println!("{}", serde_json::to_string_pretty(&output)?);
         } else {
-            println!(
-                "{literal_str} is already provable ({type_str}). No additional facts needed."
-            );
+            println!("{literal_str} is already provable ({type_str}). No additional facts needed.");
         }
         return Ok(());
     }
@@ -46,7 +43,9 @@ pub fn run(
         .theory
         .rules()
         .filter(|r| {
-            r.head.iter().any(|h| h.name() == literal_str && !h.negation)
+            r.head
+                .iter()
+                .any(|h| h.name() == literal_str && !h.negation)
                 && !r.is_fact()
         })
         .map(|r| r.label.clone())
@@ -91,8 +90,7 @@ pub fn run(
             println!();
 
             for (i, solution) in abduce_result.solutions.iter().enumerate() {
-                let facts: Vec<String> =
-                    solution.facts.iter().map(|l| l.to_string()).collect();
+                let facts: Vec<String> = solution.facts.iter().map(|l| l.to_string()).collect();
                 if facts.is_empty() {
                     println!("  Path {} (no additional facts needed):", i + 1);
                 } else {

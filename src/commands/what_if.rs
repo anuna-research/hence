@@ -111,5 +111,9 @@ fn format_conclusion_name(c: &spindle_core::conclusion::Conclusion) -> String {
 /// Key that includes conclusion type for unique identification.
 /// Racket counts +D and +d for the same literal as separate conclusions.
 fn format_conclusion_key(c: &spindle_core::conclusion::Conclusion) -> String {
-    format!("{} {}", c.conclusion_type.symbol(), format_conclusion_name(c))
+    format!(
+        "{} {}",
+        c.conclusion_type.symbol(),
+        format_conclusion_name(c)
+    )
 }

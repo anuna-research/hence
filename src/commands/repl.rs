@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use rustyline::error::ReadlineError;
 use rustyline::DefaultEditor;
+use rustyline::error::ReadlineError;
 
 use spindle_core::conclusion::ConclusionType;
 use spindle_core::literal::Literal;
@@ -112,7 +112,8 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
                     }
                     _ if input.starts_with("what-if ") => {
                         let facts_str = input.strip_prefix("what-if ").unwrap().trim();
-                        let facts: Vec<String> = facts_str.split(',').map(|s| s.trim().to_string()).collect();
+                        let facts: Vec<String> =
+                            facts_str.split(',').map(|s| s.trim().to_string()).collect();
                         run_what_if(&spl_buffer, &facts);
                     }
                     _ if input.starts_with('(') => {
@@ -213,10 +214,7 @@ fn reason_buffer(buffer: &str) -> Option<(Theory, Vec<spindle_core::conclusion::
 
 fn show_status(buffer: &str) {
     if let Some((_theory, conclusions)) = reason_buffer(buffer) {
-        let positive: Vec<_> = conclusions
-            .iter()
-            .filter(|c| c.is_positive())
-            .collect();
+        let positive: Vec<_> = conclusions.iter().filter(|c| c.is_positive()).collect();
 
         if positive.is_empty() {
             println!("No positive conclusions.");
@@ -236,9 +234,9 @@ fn show_status(buffer: &str) {
 
 fn run_query(buffer: &str, literal_str: &str) {
     if let Some((_theory, conclusions)) = reason_buffer(buffer) {
-        let found = conclusions.iter().find(|c| {
-            c.is_positive() && !c.literal.negation && c.literal.name() == literal_str
-        });
+        let found = conclusions
+            .iter()
+            .find(|c| c.is_positive() && !c.literal.negation && c.literal.name() == literal_str);
 
         match found {
             Some(c) => {
@@ -311,7 +309,8 @@ fn run_what_if(buffer: &str, facts: &[String]) {
     if let Some((theory, conclusions)) = reason_buffer(buffer) {
         let mut hyp_theory = theory.clone();
         for (i, f) in facts.iter().enumerate() {
-            let clean = f.trim()
+            let clean = f
+                .trim()
                 .strip_prefix("(given ")
                 .and_then(|s| s.strip_suffix(')'))
                 .unwrap_or(f.trim());
@@ -328,16 +327,26 @@ fn run_what_if(buffer: &str, facts: &[String]) {
                     .filter(|c| c.is_positive())
                     .map(|c| {
                         let n = c.literal.name();
-                        if c.literal.negation { format!("~{n}") } else { n.to_string() }
+                        if c.literal.negation {
+                            format!("~{n}")
+                        } else {
+                            n.to_string()
+                        }
                     })
                     .collect();
 
                 let new_only: Vec<_> = new_conclusions
                     .iter()
                     .filter(|c| {
-                        if !c.is_positive() { return false; }
+                        if !c.is_positive() {
+                            return false;
+                        }
                         let n = c.literal.name();
-                        let key = if c.literal.negation { format!("~{n}") } else { n.to_string() };
+                        let key = if c.literal.negation {
+                            format!("~{n}")
+                        } else {
+                            n.to_string()
+                        };
                         !orig_set.contains(&key)
                     })
                     .collect();

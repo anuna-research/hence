@@ -31,7 +31,10 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
                             obj.insert(
                                 k.clone(),
                                 serde_json::Value::Array(
-                                    items.iter().map(|s| serde_json::Value::String(s.clone())).collect(),
+                                    items
+                                        .iter()
+                                        .map(|s| serde_json::Value::String(s.clone()))
+                                        .collect(),
                                 ),
                             );
                         }

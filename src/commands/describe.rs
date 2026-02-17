@@ -85,20 +85,22 @@ fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
         .collect();
 
     // Check if this is a concluded literal
-    let concluded = result.conclusions.iter().find(|c| {
-        c.is_positive() && !c.literal.negation && c.literal.name() == label
-    });
+    let concluded = result
+        .conclusions
+        .iter()
+        .find(|c| c.is_positive() && !c.literal.negation && c.literal.name() == label);
 
     // Find rules that conclude this literal
-    let rules_concluding: Vec<_> = if matching_rules.is_empty() && matching_facts.is_empty() && concluded.is_some() {
-        result
-            .theory
-            .rules()
-            .filter(|r| r.rule_type != RuleType::Fact && r.head_literal().name() == label)
-            .collect()
-    } else {
-        vec![]
-    };
+    let rules_concluding: Vec<_> =
+        if matching_rules.is_empty() && matching_facts.is_empty() && concluded.is_some() {
+            result
+                .theory
+                .rules()
+                .filter(|r| r.rule_type != RuleType::Fact && r.head_literal().name() == label)
+                .collect()
+        } else {
+            vec![]
+        };
 
     // Get metadata
     let meta = result.theory.get_meta(label);
@@ -177,7 +179,10 @@ fn meta_to_json(meta: Option<&spindle_core::theory::Meta>) -> serde_json::Value 
                         obj.insert(
                             k.clone(),
                             serde_json::Value::Array(
-                                items.iter().map(|s| serde_json::Value::String(s.clone())).collect(),
+                                items
+                                    .iter()
+                                    .map(|s| serde_json::Value::String(s.clone()))
+                                    .collect(),
                             ),
                         );
                     }
@@ -243,19 +248,19 @@ fn display_meta_human(meta: Option<&serde_json::Value>) {
             // Standard keys first
             let standard = ["description", "source", "confidence", "justification"];
             for key in &standard {
-                if let Some(v) = obj.get(*key) {
-                    if let Some(s) = v.as_str() {
-                        println!("  {key}: {s}");
-                    }
+                if let Some(v) = obj.get(*key)
+                    && let Some(s) = v.as_str()
+                {
+                    println!("  {key}: {s}");
                 }
             }
             // Extra keys
             let standard_set: std::collections::HashSet<&str> = standard.iter().copied().collect();
             for (k, v) in obj {
-                if !standard_set.contains(k.as_str()) {
-                    if let Some(s) = v.as_str() {
-                        println!("  {k}: {s}");
-                    }
+                if !standard_set.contains(k.as_str())
+                    && let Some(s) = v.as_str()
+                {
+                    println!("  {k}: {s}");
                 }
             }
         }

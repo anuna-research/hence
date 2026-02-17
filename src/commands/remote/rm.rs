@@ -9,8 +9,7 @@ pub fn run(url: &str) -> Result<(), CliError> {
         .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
 
     // Try to find admin token — the URL might be read/append, we need admin
-    let admin_token = client::find_admin_token(&token)?
-        .unwrap_or_else(|| token.clone());
+    let admin_token = client::find_admin_token(&token)?.unwrap_or_else(|| token.clone());
 
     // Archive the plan
     client::archive_plan(&admin_token)?;

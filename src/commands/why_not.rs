@@ -11,11 +11,10 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
     let target = parse_literal(literal_str);
 
     // Check if literal is actually positively concluded
-    let positive_conclusion = result.conclusions.iter().find(|c| {
-        c.is_positive()
-            && !c.literal.negation
-            && c.literal.name() == literal_str
-    });
+    let positive_conclusion = result
+        .conclusions
+        .iter()
+        .find(|c| c.is_positive() && !c.literal.negation && c.literal.name() == literal_str);
 
     if let Some(pc) = positive_conclusion {
         // It's actually concluded
@@ -33,9 +32,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             println!("Why not: {literal_str}");
             println!("═══════════════════════════════════════════════════════════════");
             println!();
-            println!(
-                "Actually, {literal_str} IS concluded ({type_str})."
-            );
+            println!("Actually, {literal_str} IS concluded ({type_str}).");
             println!();
             println!("Use 'hence explain' to see the derivation.");
         }
@@ -51,14 +48,19 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
         .theory
         .rules()
         .filter(|r| {
-            r.head.iter().any(|h| h.name() == literal_str && !h.negation)
+            r.head
+                .iter()
+                .any(|h| h.name() == literal_str && !h.negation)
                 && !r.is_fact()
         })
         .collect();
 
     // Determine condition states for Racket-compatible output
     let has_rules = !target_rules.is_empty();
-    let any_applicable = why_result.blocked_by.iter().all(|b| b.missing_literals.is_empty());
+    let any_applicable = why_result
+        .blocked_by
+        .iter()
+        .all(|b| b.missing_literals.is_empty());
     let missing = why_result.get_missing_premises();
 
     if json {
@@ -137,9 +139,10 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
         };
 
         // Count blocking conditions, excluding definitely_provable (always false for defeasible)
-        let blocking_count = conditions.iter().filter(|c| {
-            c["passed"] == false && c["name"] != "definitely_provable"
-        }).count();
+        let blocking_count = conditions
+            .iter()
+            .filter(|c| c["passed"] == false && c["name"] != "definitely_provable")
+            .count();
 
         let suggestions: Vec<String> = missing
             .iter()
@@ -212,7 +215,12 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                     // Format rule display: [label] body => head
                     let body_strs: Vec<String> =
                         r.body.iter().map(|l| l.name().to_string()).collect();
-                    let head_str = r.head.iter().map(|l| l.name().to_string()).collect::<Vec<_>>().join(", ");
+                    let head_str = r
+                        .head
+                        .iter()
+                        .map(|l| l.name().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     println!(
                         "      {icon} {}: [{}] {} => {}",
                         r.label,

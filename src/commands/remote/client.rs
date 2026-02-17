@@ -34,19 +34,17 @@ pub fn extract_token(url: &str) -> Option<String> {
 /// Make a GET request and return parsed JSON.
 fn api_get(path: &str) -> Result<serde_json::Value, CliError> {
     let url = format!("{BASE_URL}{path}");
-    let response = ureq::get(&url)
-        .header("Accept", "application/json")
-        .call();
+    let response = ureq::get(&url).header("Accept", "application/json").call();
 
     match response {
         Ok(mut resp) => {
-            let body: serde_json::Value = resp.body_mut().read_json()
+            let body: serde_json::Value = resp
+                .body_mut()
+                .read_json()
                 .map_err(|e| CliError::new(format!("Failed to parse response: {e}")))?;
             Ok(body)
         }
-        Err(ureq::Error::StatusCode(code)) => {
-            Err(map_status_error("GET", code, path))
-        }
+        Err(ureq::Error::StatusCode(code)) => Err(map_status_error("GET", code, path)),
         Err(e) => Err(CliError::new(format!("HTTP request failed: {e}"))),
     }
 }
@@ -61,13 +59,13 @@ fn api_post(path: &str, body: &serde_json::Value) -> Result<serde_json::Value, C
 
     match response {
         Ok(mut resp) => {
-            let body: serde_json::Value = resp.body_mut().read_json()
+            let body: serde_json::Value = resp
+                .body_mut()
+                .read_json()
                 .map_err(|e| CliError::new(format!("Failed to parse response: {e}")))?;
             Ok(body)
         }
-        Err(ureq::Error::StatusCode(code)) => {
-            Err(map_status_error("POST", code, path))
-        }
+        Err(ureq::Error::StatusCode(code)) => Err(map_status_error("POST", code, path)),
         Err(e) => Err(CliError::new(format!("HTTP request failed: {e}"))),
     }
 }
@@ -118,10 +116,7 @@ fn canonicalize_json(val: &serde_json::Value) -> String {
 }
 
 /// Sign a payload with Ed25519 and return the signed envelope.
-fn sign_payload(
-    payload: &serde_json::Value,
-    key: &SigningKey,
-) -> serde_json::Value {
+fn sign_payload(payload: &serde_json::Value, key: &SigningKey) -> serde_json::Value {
     let canonical = canonicalize_json(payload);
     let signature = key.sign(canonical.as_bytes());
     let pub_bytes = key.verifying_key().to_bytes();
@@ -149,9 +144,7 @@ pub fn create_plan() -> Result<serde_json::Value, CliError> {
 pub fn fetch_log(token: &str) -> Result<Vec<String>, CliError> {
     let resp = api_get(&format!("/p/{token}/log"))?;
     let empty = vec![];
-    let entries = resp["entries"]
-        .as_array()
-        .unwrap_or(&empty);
+    let entries = resp["entries"].as_array().unwrap_or(&empty);
 
     let mut forms = Vec::new();
     for entry in entries {
@@ -199,8 +192,7 @@ pub fn load_plans() -> Result<serde_json::Value, CliError> {
     }
     let content = std::fs::read_to_string(&path)
         .map_err(|e| CliError::new(format!("Failed to read plans.json: {e}")))?;
-    serde_json::from_str(&content)
-        .map_err(|e| CliError::new(format!("Invalid plans.json: {e}")))
+    serde_json::from_str(&content).map_err(|e| CliError::new(format!("Invalid plans.json: {e}")))
 }
 
 /// Save plan capabilities to plans.json.
