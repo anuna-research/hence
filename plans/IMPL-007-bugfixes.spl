@@ -1,0 +1,201 @@
+; =============================================================================
+; IMPL-007 Bug Fixes (SPEC-006 + SPEC-007)
+; =============================================================================
+
+(meta plan
+  (id "IMPL-007")
+  (title "Bug Fixes: SPEC-006 and SPEC-007 Findings")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-17")
+  (author "agent:architect")
+  (spec "SPEC-006, SPEC-007")
+  (description "Fix all bugs identified in the v0.6.1 LLM agent audit and post-refactor testing"))
+
+; --- AGENTS ---
+(given agent-dev-available)
+
+; --- TASKS ---
+; SPEC-006 bugs
+(given task-remote-mutations)
+(given task-validate-exit-code)
+(given task-tree-dag-json)
+; SPEC-007 bugs
+(given task-schemeless-urls)
+(given task-strict-false-positives)
+; SPEC-007 high-priority UX
+(given task-init-template-metadata)
+
+; --- TASK METADATA ---
+(meta task-remote-mutations
+  (description "BUG-001: All mutation commands (claim, unclaim, complete, block, unblock, assert) fail on hence.run remote URLs. Extract remote-aware write pattern from spawn.rs into shared function.")
+  (acceptance "All six mutation commands succeed against a hence.run URL. TEST-001 through TEST-006 pass.")
+  (spec "SPEC-006/BUG-001")
+  (severity "critical"))
+
+(meta task-validate-exit-code
+  (description "BUG-002: validate returns exit code 0 for invalid files and parse errors. Should return exit code 1 on failure.")
+  (acceptance "hence validate bad.spl returns exit code 1. hence validate nonexistent.spl returns exit code 1. TEST-007, TEST-008 pass.")
+  (spec "SPEC-006/BUG-002")
+  (severity "medium"))
+
+(meta task-tree-dag-json
+  (description "BUG-003: --tree and --dag flags are silently ignored when combined with --json. Either return structured tree/DAG JSON or return an error.")
+  (acceptance "hence board plan.spl --tree --json either returns tree-structured JSON or returns an incompatibility error. TEST-009 passes.")
+  (spec "SPEC-006/BUG-003")
+  (severity "low"))
+
+(meta task-schemeless-urls
+  (description "BUG-004: hence.run/p/TOKEN without https:// scheme fails with misleading 'File not found'. Add hence.run/ prefix detection to is_remote_url() and auto-prepend https://.")
+  (acceptance "hence board hence.run/p/TOKEN works. Or: clear error says 'Did you mean https://hence.run/...?' TEST-017 passes.")
+  (spec "SPEC-007/BUG-004")
+  (severity "medium"))
+
+(meta task-strict-false-positives
+  (description "BUG-005: validate --strict produces false ERROR for completed-X literals (pending task deps) and false WARNINGS for rules inside (claims ...) blocks. Make --strict plan-aware.")
+  (acceptance "validate --strict on a plan with pending tasks and lifecycle history produces no false positives. TEST-018, TEST-019 pass.")
+  (spec "SPEC-007/BUG-005")
+  (severity "low"))
+
+(meta task-init-template-metadata
+  (description "UX-007: init template lacks (meta task-...) and (meta rule-...) annotations. Add description + acceptance to tasks and description to rules in the template.")
+  (acceptance "hence init plan.spl generates a plan with (meta task-design ...) blocks including description and acceptance properties. TEST-020 passes.")
+  (spec "SPEC-007/UX-007")
+  (severity "high"))
+
+; --- DEPENDENCIES ---
+; schemeless-urls touches is_remote_url(), which remote-mutations depends on
+(given no-deps-schemeless-urls)
+(given no-deps-validate-exit-code)
+(given no-deps-tree-dag-json)
+(given no-deps-strict-false-positives)
+(given no-deps-init-template-metadata)
+
+; --- READINESS RULES ---
+(normally r-ready-schemeless-urls
+  (and task-schemeless-urls no-deps-schemeless-urls)
+  ready-schemeless-urls)
+
+(normally r-ready-remote-mutations
+  (and task-remote-mutations completed-schemeless-urls)
+  ready-remote-mutations)
+
+(normally r-ready-validate-exit-code
+  (and task-validate-exit-code no-deps-validate-exit-code)
+  ready-validate-exit-code)
+
+(normally r-ready-tree-dag-json
+  (and task-tree-dag-json no-deps-tree-dag-json)
+  ready-tree-dag-json)
+
+(normally r-ready-strict-false-positives
+  (and task-strict-false-positives no-deps-strict-false-positives)
+  ready-strict-false-positives)
+
+(normally r-ready-init-template-metadata
+  (and task-init-template-metadata no-deps-init-template-metadata)
+  ready-init-template-metadata)
+
+; --- RULE METADATA ---
+(meta r-ready-remote-mutations
+  (description "Remote mutations depend on schemeless URL fix")
+  (justification "BUG-004 touches is_remote_url() which BUG-001 relies on — fix the URL detection first, then build the mutation routing on top"))
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-schemeless-urls
+  (and ready-schemeless-urls agent-dev-available)
+  assign-to-schemeless-urls-dev)
+
+(normally r-assign-remote-mutations
+  (and ready-remote-mutations agent-dev-available)
+  assign-to-remote-mutations-dev)
+
+(normally r-assign-validate-exit-code
+  (and ready-validate-exit-code agent-dev-available)
+  assign-to-validate-exit-code-dev)
+
+(normally r-assign-tree-dag-json
+  (and ready-tree-dag-json agent-dev-available)
+  assign-to-tree-dag-json-dev)
+
+(normally r-assign-strict-false-positives
+  (and ready-strict-false-positives agent-dev-available)
+  assign-to-strict-false-positives-dev)
+
+(normally r-assign-init-template-metadata
+  (and ready-init-template-metadata agent-dev-available)
+  assign-to-init-template-metadata-dev)
+
+(claims agent:dev
+  :at "2026-02-17T12:11:55Z"
+  (given claim-v1-init-template-metadata)
+  (normally r-cl-state-v1-init-template-metadata claim-v1-init-template-metadata state-claimed-v1-init-template-metadata)
+  (normally r-cl-chain-v1-init-template-metadata state-claimed-v1-init-template-metadata claimed-init-template-metadata)
+)
+
+(claims agent:dev
+  :at "2026-02-17T12:11:57Z"
+  (given claim-v1-validate-exit-code)
+  (normally r-cl-state-v1-validate-exit-code claim-v1-validate-exit-code state-claimed-v1-validate-exit-code)
+  (normally r-cl-chain-v1-validate-exit-code state-claimed-v1-validate-exit-code claimed-validate-exit-code)
+)
+
+(claims agent:dev
+  :at "2026-02-17T12:11:59Z"
+  (given claim-v1-schemeless-urls)
+  (normally r-cl-state-v1-schemeless-urls claim-v1-schemeless-urls state-claimed-v1-schemeless-urls)
+  (normally r-cl-chain-v1-schemeless-urls state-claimed-v1-schemeless-urls claimed-schemeless-urls)
+)
+
+(claims agent:dev
+  :at "2026-02-17T12:12:00Z"
+  (given claim-v1-tree-dag-json)
+  (normally r-cl-state-v1-tree-dag-json claim-v1-tree-dag-json state-claimed-v1-tree-dag-json)
+  (normally r-cl-chain-v1-tree-dag-json state-claimed-v1-tree-dag-json claimed-tree-dag-json)
+)
+
+(claims agent:dev
+  :at "2026-02-17T12:12:02Z"
+  (given claim-v1-strict-false-positives)
+  (normally r-cl-state-v1-strict-false-positives claim-v1-strict-false-positives state-claimed-v1-strict-false-positives)
+  (normally r-cl-chain-v1-strict-false-positives state-claimed-v1-strict-false-positives claimed-strict-false-positives)
+)
+
+(claims agent:dev
+  :at "2026-02-17T12:14:16Z"
+  (given discovered-bug001-already-fixed))
+
+(claims agent:dev
+  :at "2026-02-17T12:14:17Z"
+  (given discovered-bug002-already-fixed))
+
+(claims agent:dev
+  :at "2026-02-17T12:14:18Z"
+  (given completed-validate-exit-code))
+
+(claims agent:dev
+  :at "2026-02-17T12:18:14Z"
+  (given completed-schemeless-urls))
+
+(claims agent:dev
+  :at "2026-02-17T12:18:16Z"
+  (given completed-tree-dag-json))
+
+(claims agent:dev
+  :at "2026-02-17T12:18:18Z"
+  (given completed-strict-false-positives))
+
+(claims agent:dev
+  :at "2026-02-17T12:18:19Z"
+  (given completed-init-template-metadata))
+
+(claims agent:dev
+  :at "2026-02-17T12:18:25Z"
+  (given claim-v1-remote-mutations)
+  (normally r-cl-state-v1-remote-mutations claim-v1-remote-mutations state-claimed-v1-remote-mutations)
+  (normally r-cl-chain-v1-remote-mutations state-claimed-v1-remote-mutations claimed-remote-mutations)
+)
+
+(claims agent:dev
+  :at "2026-02-17T12:18:25Z"
+  (given completed-remote-mutations))

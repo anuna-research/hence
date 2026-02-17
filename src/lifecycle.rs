@@ -154,6 +154,8 @@ pub fn find_versions(
 /// For remote URLs, uses the hence.run API to append signed forms.
 /// For local files, appends directly to the file.
 pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::error::CliError> {
+    let normalized = crate::plan::normalize_file_arg(file_or_url);
+    let file_or_url = normalized.as_str();
     if crate::plan::is_remote_url(file_or_url) {
         use crate::commands::remote::client;
         let token = client::extract_token(file_or_url).ok_or_else(|| {

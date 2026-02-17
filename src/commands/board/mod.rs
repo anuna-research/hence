@@ -31,7 +31,9 @@ pub fn run(
 
     if json {
         if tree || dag {
-            eprintln!("Warning: --tree/--dag flags are ignored with --json output");
+            return Err(CliError::new(
+                "--tree/--dag flags are incompatible with --json output",
+            ));
         }
         json::print(&tasks, agent)
     } else if dag {

@@ -402,14 +402,14 @@ fn validate_missing_file_exits_nonzero() {
         .failure();
 }
 
-// BUG-003: --tree/--dag with --json should warn
+// BUG-003: --tree/--dag with --json should error
 #[test]
-fn board_tree_json_warns() {
+fn board_tree_json_errors() {
     hence()
         .args(["board", &fixture("basic-tasks.spl"), "--tree", "--json"])
         .assert()
-        .success()
-        .stderr(predicate::str::contains("--tree/--dag flags are ignored"));
+        .failure()
+        .stderr(predicate::str::contains("incompatible with --json"));
 }
 
 // UX-001: claim should reject non-ready tasks

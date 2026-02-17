@@ -411,6 +411,7 @@ fn spawn_claims_task_in_plan_file() {
     let _ = hence()
         .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .current_dir(dir.path())
+        .timeout(std::time::Duration::from_secs(10))
         .assert();
 
     // Verify the plan file was modified to contain a claim

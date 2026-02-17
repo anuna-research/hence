@@ -34,9 +34,20 @@ pub fn detect_format(path: &str) -> Format {
     }
 }
 
-/// Check if a string is a hence.run URL.
+/// Check if a string is a hence.run URL (with or without scheme).
 pub fn is_remote_url(s: &str) -> bool {
-    s.starts_with("https://hence.run/") || s.starts_with("http://hence.run/")
+    s.starts_with("https://hence.run/")
+        || s.starts_with("http://hence.run/")
+        || s.starts_with("hence.run/")
+}
+
+/// Normalize a file-or-URL argument: prepend `https://` for schemeless hence.run URLs.
+pub fn normalize_file_arg(s: &str) -> String {
+    if s.starts_with("hence.run/") {
+        format!("https://{s}")
+    } else {
+        s.to_string()
+    }
 }
 
 /// Parse an SPL string into a Theory.
@@ -73,6 +84,8 @@ pub fn parse_file(path: &str) -> Result<(Theory, Format), CliError> {
 /// Load a plan from file or URL and run reasoning.
 /// Returns the theory, conclusions, and detected format.
 pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
+    let normalized = normalize_file_arg(file_or_url);
+    let file_or_url = normalized.as_str();
     let (theory, fmt) = if is_remote_url(file_or_url) {
         load_remote(file_or_url)?
     } else {
@@ -118,8 +131,22 @@ mod tests {
     fn test_is_remote_url() {
         assert!(is_remote_url("https://hence.run/p/abc123"));
         assert!(is_remote_url("http://hence.run/p/abc123"));
+        assert!(is_remote_url("hence.run/p/abc123"));
         assert!(!is_remote_url("plan.spl"));
         assert!(!is_remote_url("/path/to/plan.spl"));
+    }
+
+    #[test]
+    fn test_normalize_file_arg() {
+        assert_eq!(
+            normalize_file_arg("hence.run/p/abc123"),
+            "https://hence.run/p/abc123"
+        );
+        assert_eq!(
+            normalize_file_arg("https://hence.run/p/abc123"),
+            "https://hence.run/p/abc123"
+        );
+        assert_eq!(normalize_file_arg("plan.spl"), "plan.spl");
     }
 
     #[test]
