@@ -47,6 +47,25 @@ thiserror = "2"
 anyhow = "1"
 clap_complete = "4.5.66"
 
+# PTY management (REQ-005.6)
+portable-pty = "0.8"
+
+# Agent memory persistence (REQ-005.11)
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Git worktree operations (REQ-005.4)
+git2 = "0.19"
+
+# WebSocket for Context Updater (REQ-005.14)
+tungstenite = "0.24"
+
+# File watching for local plan Updater (RD-3)
+notify = "7"
+
+# Advisory file locking (REQ-005.18) — already a transitive dep
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 assert_cmd = "2"
 predicates = "3"

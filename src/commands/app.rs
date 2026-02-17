@@ -337,6 +337,58 @@ pub enum Commands {
         action: String,
     },
 
+    // ── Agent spawn ───────────────────────────────────────────
+    /// Spawn an agent to execute a task
+    Spawn {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Agent provider (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Specific task to execute (auto-selects if omitted)
+        #[arg(long)]
+        task: Option<String>,
+        /// Clean up worktree after completion
+        #[arg(long)]
+        cleanup: bool,
+        /// Skip merge and result reporting (used by watch)
+        #[arg(long)]
+        no_merge: bool,
+        /// Print assembled prompt to stderr
+        #[arg(long)]
+        show_prompt: bool,
+        /// Token budget for context assembly
+        #[arg(long)]
+        token_budget: Option<usize>,
+        /// Trust evaluate-checks from plan meta (remote plans)
+        #[arg(long)]
+        trust_plan_checks: bool,
+    },
+
+    /// Watch a plan for state changes and optionally auto-spawn agents
+    Watch {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Auto-spawn agents for ready tasks
+        #[arg(long)]
+        spawn: bool,
+        /// Clean up worktrees after task completion
+        #[arg(long)]
+        cleanup: bool,
+        /// Maximum tasks to auto-spawn before exiting
+        #[arg(long)]
+        max_tasks: Option<usize>,
+        /// Delay in seconds between task checks (default 5)
+        #[arg(long, default_value = "5")]
+        delay: u64,
+        /// Enable worktree pool pre-allocation
+        #[arg(long)]
+        pool: bool,
+        /// Output state changes as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
     // ── Interactive ──────────────────────────────────────────
     /// Start interactive REPL
     Repl {

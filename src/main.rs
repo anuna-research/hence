@@ -7,11 +7,16 @@
 //! assignments, and completion. Multiple agents query the same plan and
 //! accumulate facts as work progresses.
 
+mod afs;
 mod commands;
+mod container;
+mod context;
 mod error;
+mod filelock;
 mod identity;
 mod lifecycle;
 mod plan;
+mod providers;
 mod task;
 
 use clap::Parser;
@@ -154,6 +159,52 @@ fn main() {
             ref against,
             ref format,
         } => commands::mining::validate_rules::run(traces, against, format.as_deref()),
+
+        // --- Agent spawn ---
+        Commands::Spawn {
+            ref file,
+            agent: ref spawn_agent,
+            ref task,
+            cleanup,
+            no_merge,
+            show_prompt,
+            token_budget,
+            trust_plan_checks,
+        } => {
+            // For spawn, --agent flag on the Spawn variant takes precedence,
+            // then the global --agent / HENCE_AGENT.
+            let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
+            commands::spawn::run(
+                file,
+                effective_agent,
+                task.as_deref(),
+                cleanup,
+                no_merge,
+                show_prompt,
+                token_budget,
+                trust_plan_checks,
+            )
+        }
+
+        // --- Watch ---
+        Commands::Watch {
+            ref file,
+            spawn,
+            cleanup,
+            max_tasks,
+            delay,
+            pool,
+            json,
+        } => commands::watch::run(
+            file,
+            spawn,
+            agent.as_deref(),
+            cleanup,
+            max_tasks,
+            delay,
+            pool,
+            json,
+        ),
 
         // --- Interactive ---
         Commands::Repl { ref file } => commands::repl::run(file.as_deref()),
