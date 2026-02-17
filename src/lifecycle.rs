@@ -156,8 +156,9 @@ pub fn find_versions(
 pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::error::CliError> {
     if crate::plan::is_remote_url(file_or_url) {
         use crate::commands::remote::client;
-        let token = client::extract_token(file_or_url)
-            .ok_or_else(|| crate::error::CliError::new(format!("Invalid hence.run URL: {file_or_url}")))?;
+        let token = client::extract_token(file_or_url).ok_or_else(|| {
+            crate::error::CliError::new(format!("Invalid hence.run URL: {file_or_url}"))
+        })?;
         client::append_forms(&token, &[content.to_string()])?;
         Ok(())
     } else {
@@ -165,9 +166,12 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
         let mut file = std::fs::OpenOptions::new()
             .append(true)
             .open(file_or_url)
-            .map_err(|e| crate::error::CliError::new(format!("Failed to open {file_or_url}: {e}")))?;
-        file.write_all(content.as_bytes())
-            .map_err(|e| crate::error::CliError::new(format!("Failed to write to {file_or_url}: {e}")))?;
+            .map_err(|e| {
+                crate::error::CliError::new(format!("Failed to open {file_or_url}: {e}"))
+            })?;
+        file.write_all(content.as_bytes()).map_err(|e| {
+            crate::error::CliError::new(format!("Failed to write to {file_or_url}: {e}"))
+        })?;
         Ok(())
     }
 }
