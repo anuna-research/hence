@@ -248,20 +248,18 @@ fn display_meta_human(meta: Option<&serde_json::Value>) {
             // Standard keys first
             let standard = ["description", "source", "confidence", "justification"];
             for key in &standard {
-                if let Some(v) = obj.get(*key) {
-                    if let Some(s) = v.as_str() {
+                if let Some(v) = obj.get(*key)
+                    && let Some(s) = v.as_str() {
                         println!("  {key}: {s}");
                     }
-                }
             }
             // Extra keys
             let standard_set: std::collections::HashSet<&str> = standard.iter().copied().collect();
             for (k, v) in obj {
-                if !standard_set.contains(k.as_str()) {
-                    if let Some(s) = v.as_str() {
+                if !standard_set.contains(k.as_str())
+                    && let Some(s) = v.as_str() {
                         println!("  {k}: {s}");
                     }
-                }
             }
         }
         _ => {

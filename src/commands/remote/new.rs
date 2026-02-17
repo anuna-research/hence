@@ -102,12 +102,11 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
     }
 
     // If we uploaded forms, append them with signature
-    if !forms.is_empty() {
-        if let Some(append_token) = caps["append"].as_str() {
+    if !forms.is_empty()
+        && let Some(append_token) = caps["append"].as_str() {
             client::append_forms(append_token, &forms)?;
             println!("Uploaded {} claims", forms.len());
         }
-    }
 
     // Output URLs
     if let Some(append_url) = urls["append"].as_str() {

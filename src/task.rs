@@ -202,11 +202,10 @@ pub fn extract_task_names(conclusions: &[Conclusion]) -> Vec<String> {
             continue;
         }
         let name = c.literal.name();
-        if let Some(task) = strip_prefix_sep(name, "task") {
-            if seen.insert(task.clone()) {
+        if let Some(task) = strip_prefix_sep(name, "task")
+            && seen.insert(task.clone()) {
                 tasks.push(task);
             }
-        }
     }
     tasks
 }

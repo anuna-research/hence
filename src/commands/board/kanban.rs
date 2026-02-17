@@ -92,11 +92,10 @@ pub fn print(
             println!();
             println!("BACKLOG (waiting on):");
             for t in &backlog_tasks {
-                if let Some(task_deps) = deps.get(&t.name) {
-                    if !task_deps.is_empty() {
+                if let Some(task_deps) = deps.get(&t.name)
+                    && !task_deps.is_empty() {
                         println!("  {} - needs: {}", t.name, task_deps.join(", "));
                     }
-                }
             }
         }
 
