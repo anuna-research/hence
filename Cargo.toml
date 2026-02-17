@@ -54,7 +54,7 @@ portable-pty = "0.8"
 rusqlite = { version = "0.32", features = ["bundled"] }
 
 # Git worktree operations (REQ-005.4)
-git2 = "0.19"
+git2 = { version = "0.19", default-features = false }
 
 # WebSocket for Context Updater (REQ-005.14)
 tungstenite = "0.24"
