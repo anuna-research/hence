@@ -81,7 +81,6 @@ pub fn detect_all() -> Vec<DetectionResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::registry::get_provider;
 
     #[test]
     fn detection_result_has_timestamp() {
