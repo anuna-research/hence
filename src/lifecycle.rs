@@ -149,16 +149,27 @@ pub fn find_versions(
     }
 }
 
-/// Append content to a local file.
-pub fn append_to_file(path: &str, content: &str) -> Result<(), crate::error::CliError> {
-    use std::io::Write;
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(path)
-        .map_err(|e| crate::error::CliError::new(format!("Failed to open {path}: {e}")))?;
-    file.write_all(content.as_bytes())
-        .map_err(|e| crate::error::CliError::new(format!("Failed to write to {path}: {e}")))?;
-    Ok(())
+/// Append content to a plan (local file or remote hence.run URL).
+///
+/// For remote URLs, uses the hence.run API to append signed forms.
+/// For local files, appends directly to the file.
+pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::error::CliError> {
+    if crate::plan::is_remote_url(file_or_url) {
+        use crate::commands::remote::client;
+        let token = client::extract_token(file_or_url)
+            .ok_or_else(|| crate::error::CliError::new(format!("Invalid hence.run URL: {file_or_url}")))?;
+        client::append_forms(&token, &[content.to_string()])?;
+        Ok(())
+    } else {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(file_or_url)
+            .map_err(|e| crate::error::CliError::new(format!("Failed to open {file_or_url}: {e}")))?;
+        file.write_all(content.as_bytes())
+            .map_err(|e| crate::error::CliError::new(format!("Failed to write to {file_or_url}: {e}")))?;
+        Ok(())
+    }
 }
 
 /// Show next actions after a lifecycle mutation (calls next::run internally).
@@ -166,18 +177,14 @@ pub fn show_next(file: &str, agent: Option<&str>) -> Result<(), crate::error::Cl
     crate::commands::next::run(file, false, agent)
 }
 
-/// Require an agent name, returning error if None.
-/// Falls back to deriving a short name from the Ed25519 identity if no agent is provided.
+/// Require an agent name for mutation commands.
+/// Returns error if no agent is specified via --agent flag or HENCE_AGENT env var.
 pub fn require_agent(agent: Option<&str>) -> Result<String, crate::error::CliError> {
     match agent {
         Some(name) => Ok(name.to_string()),
-        None => {
-            // Fall back to Ed25519 identity short name
-            let signing_key = crate::identity::load_or_create_identity()?;
-            let pub_id = crate::identity::public_key_id(&signing_key);
-            // Use first 8 chars as agent name
-            Ok(pub_id.chars().take(8).collect())
-        }
+        None => Err(crate::error::CliError::new(
+            "--agent is required for mutations. Set HENCE_AGENT or pass --agent NAME.",
+        )),
     }
 }
 

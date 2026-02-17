@@ -377,3 +377,133 @@ fn superiority_overrides_assignment() {
         .success()
         .stdout(predicate::str::contains("auth @reviewer"));
 }
+
+// ── SPEC-006 bug fixes ──────────────────────────────────
+
+// BUG-002: validate should return exit code 1 for invalid plans
+#[test]
+fn validate_invalid_plan_exits_nonzero() {
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, "(given broken").unwrap();
+
+    hence()
+        .args(["validate", &path])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Invalid"));
+}
+
+#[test]
+fn validate_missing_file_exits_nonzero() {
+    hence()
+        .args(["validate", "nonexistent-file-12345.spl"])
+        .assert()
+        .failure();
+}
+
+// BUG-003: --tree/--dag with --json should warn
+#[test]
+fn board_tree_json_warns() {
+    hence()
+        .args(["board", &fixture("basic-tasks.spl"), "--tree", "--json"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("--tree/--dag flags are ignored"));
+}
+
+// UX-001: claim should reject non-ready tasks
+#[test]
+fn claim_non_ready_task_fails() {
+    let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    // crud depends on completed-models, so it's not ready
+    hence()
+        .args(["claim", &path, "crud", "--agent", "coder"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("not ready"));
+}
+
+#[test]
+fn claim_non_ready_task_force_succeeds() {
+    let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    hence()
+        .args(["claim", &path, "crud", "--agent", "coder", "--force"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("claim"));
+}
+
+// UX-001: unclaim should reject completed tasks
+#[test]
+fn unclaim_completed_task_fails() {
+    let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    // Claim then complete a task
+    hence()
+        .args(["claim", &path, "models", "--agent", "coder"])
+        .assert()
+        .success();
+    hence()
+        .args(["complete", &path, "models", "--agent", "coder"])
+        .assert()
+        .success();
+
+    // Now try to unclaim it — should fail
+    hence()
+        .args(["unclaim", &path, "models", "--agent", "coder"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("already completed"));
+}
+
+// UX-001: block should reject completed tasks
+#[test]
+fn block_completed_task_fails() {
+    let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    hence()
+        .args(["claim", &path, "models", "--agent", "coder"])
+        .assert()
+        .success();
+    hence()
+        .args(["complete", &path, "models", "--agent", "coder"])
+        .assert()
+        .success();
+
+    hence()
+        .args(["block", &path, "models", "test-reason", "--agent", "coder"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("already completed"));
+}
+
+// UX-002: mutations without --agent should fail
+#[test]
+fn mutation_without_agent_fails() {
+    let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    hence()
+        .env_remove("HENCE_AGENT")
+        .args(["complete", &path, "models"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--agent is required"));
+}

@@ -10,6 +10,15 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
     let fmt = result.format;
     let task = lifecycle::strip_task_prefix(task_raw, fmt);
 
+    // Prevent blocking a completed task
+    let completed_literal = lifecycle::format_literal("completed", &task, fmt);
+    if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
+        println!("Error: Task '{task}' is already completed. Cannot block.");
+        return Err(CliError::new(format!(
+            "Task '{task}' is completed, cannot block"
+        )));
+    }
+
     // Find block/unblock versions
     let versions = lifecycle::find_versions(&result.conclusions, "block", "unblock", &task, fmt);
     let new_ver = versions.max_ver + 1;
@@ -37,7 +46,7 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
         "unblock",
     );
 
-    lifecycle::append_to_file(file, &content)?;
+    lifecycle::append_to_plan(file, &content)?;
     lifecycle::print_action_added(
         &agent,
         &timestamp,

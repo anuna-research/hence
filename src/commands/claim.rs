@@ -4,7 +4,7 @@ use crate::error::CliError;
 use crate::lifecycle::{self, ActionKind};
 use crate::plan;
 
-pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliError> {
+pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Result<(), CliError> {
     let agent = lifecycle::require_agent(agent)?;
     let result = plan::load_and_reason(file)?;
     let fmt = result.format;
@@ -21,6 +21,15 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
             println!("  task{}{t}", lifecycle::sep(fmt));
         }
         return Err(CliError::new(format!("Task '{task}' not found")));
+    }
+
+    // Check task is ready (unless --force)
+    let ready_literal = lifecycle::format_literal("ready", &task, fmt);
+    if !force && !lifecycle::is_concluded(&result.conclusions, &ready_literal) {
+        println!("Error: Task '{task}' is not ready.");
+        println!("Use 'hence why-not {file} {ready_literal}' to see why.");
+        println!("Use --force to claim anyway.");
+        return Err(CliError::new(format!("Task '{task}' is not ready")));
     }
 
     // Find claim/unclaim versions
@@ -50,7 +59,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         "unclaim",
     );
 
-    lifecycle::append_to_file(file, &content)?;
+    lifecycle::append_to_plan(file, &content)?;
     lifecycle::print_action_added(
         &agent,
         &timestamp,

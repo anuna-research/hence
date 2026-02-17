@@ -111,6 +111,9 @@ pub enum Commands {
         file: String,
         /// Task name
         task: String,
+        /// Force claim even if task is not ready
+        #[arg(long)]
+        force: bool,
     },
 
     /// Release a claimed task

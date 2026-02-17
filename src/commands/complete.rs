@@ -37,7 +37,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     let content =
         format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given completed-{task}))\n");
 
-    lifecycle::append_to_file(file, &content)?;
+    lifecycle::append_to_plan(file, &content)?;
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
     println!();
     lifecycle::show_next(file, Some(&agent))

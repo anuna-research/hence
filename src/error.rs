@@ -18,8 +18,18 @@ impl CliError {
         }
     }
 
+    /// Create a silent error that exits with a code but prints nothing.
+    pub fn silent(code: i32) -> Self {
+        Self {
+            message: String::new(),
+            code,
+        }
+    }
+
     pub fn exit(&self) -> ! {
-        eprintln!("Error: {}", self.message);
+        if !self.message.is_empty() {
+            eprintln!("Error: {}", self.message);
+        }
         std::process::exit(self.code);
     }
 }

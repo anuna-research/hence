@@ -1,0 +1,224 @@
+; =============================================================================
+; IMPL-006: Fix SPEC-006 Bugs and UX Issues
+; =============================================================================
+;
+; Fixes all bugs and high-severity UX issues from SPEC-006 (v0.6.1 LLM agent
+; testing report). Ordered by priority: critical bug first, then medium bugs,
+; then high UX issues.
+
+(meta plan
+  (id "IMPL-006")
+  (title "Fix SPEC-006 Bugs and UX Issues")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-17")
+  (author "agent:claude")
+  (spec "SPEC-006")
+  (description "Fix 3 bugs and 2 high-severity UX issues from the v0.6.1 LLM agent testing report"))
+
+; --- AGENTS ---
+(given agent-dev-available)
+
+; =============================================================================
+; TASKS
+; =============================================================================
+
+; --- BUG-001: Remote mutation commands (Critical) ---
+(given task-remote-mutations)
+(given no-deps-remote-mutations)
+
+(meta task-remote-mutations
+  (description "Fix all 6 mutation commands (complete, claim, unclaim, block, unblock, assert) to work with hence.run remote URLs. Extract remote-aware append from spawn.rs into a shared function in lifecycle.rs that checks plan::is_remote_url() and routes to client::append_forms() for remote or PlanFileLock for local. Replace all lifecycle::append_to_file() call sites.")
+  (acceptance "All 6 mutation commands succeed against a hence.run URL: complete, claim, unclaim, block, unblock, assert. Integration tests TEST-001 through TEST-006 pass.")
+  (spec-ref "SPEC-006/BUG-001")
+  (severity "critical")
+  (files "src/lifecycle.rs src/commands/claim.rs src/commands/unclaim.rs src/commands/complete.rs src/commands/block.rs src/commands/unblock.rs src/commands/assert.rs src/commands/spawn.rs"))
+
+; --- BUG-002: Validate exit codes (Medium) ---
+(given task-validate-exit-codes)
+(given no-deps-validate-exit-codes)
+
+(meta task-validate-exit-codes
+  (description "Fix hence validate to return exit code 1 when validation fails (parse errors, file not found). Currently returns 0 for all cases. The --json output already correctly sets valid:false, so this is only a process::exit code issue in src/commands/validate.rs.")
+  (acceptance "hence validate bad.spl returns exit code 1. hence validate nonexistent.spl returns exit code 1. hence validate good.spl returns exit code 0. Integration tests TEST-007 and TEST-008 pass.")
+  (spec-ref "SPEC-006/BUG-002")
+  (severity "medium")
+  (files "src/commands/validate.rs"))
+
+; --- BUG-003: Board tree/dag with --json (Low) ---
+(given task-board-json-tree)
+(given no-deps-board-json-tree)
+
+(meta task-board-json-tree
+  (description "When --tree or --dag is combined with --json on hence board, currently the tree/dag flags are silently ignored and standard JSON is returned. Either return a JSON representation of the tree/dag structure (with parent-child relationships), or emit a clear error that --tree/--dag are incompatible with --json.")
+  (acceptance "hence board plan.spl --tree --json either returns tree-structured JSON or returns an error. Same for --dag --json. No silent flag-ignoring.")
+  (spec-ref "SPEC-006/BUG-003")
+  (severity "low")
+  (files "src/commands/board/mod.rs"))
+
+; --- UX-001: State transition guards (High) ---
+(given task-state-guards)
+
+(meta task-state-guards
+  (description "Add validation checks before task mutations to prevent plan state corruption. claim: reject if task is not in ready-X conclusions (error: Task X is not ready. Use --force to override.). unclaim: reject if task has completed-X (error: Task X is already completed. Cannot unclaim.). block: reject if task has completed-X. Add --force flag to claim to allow overriding the ready check for power users.")
+  (acceptance "hence claim plan.spl TASK fails with clear error when task is not ready. hence unclaim plan.spl TASK fails when task is completed. hence claim plan.spl TASK --force overrides the ready check. Tests TEST-010 and TEST-011 pass.")
+  (spec-ref "SPEC-006/UX-001")
+  (severity "high")
+  (files "src/commands/claim.rs src/commands/unclaim.rs src/commands/block.rs"))
+
+; --- UX-002: Require agent identity for mutations (High) ---
+(given task-require-agent)
+
+(meta task-require-agent
+  (description "When --agent is not set and HENCE_AGENT env var is not set, mutation commands (complete, claim, unclaim, block, unblock, assert) should return a clear error instead of silently using the Ed25519 key hash. Error message: 'Error: --agent is required for mutations. Set HENCE_AGENT or pass --agent NAME.' This prevents plans from being polluted with unrecognizable agent:zhT3QZyz attributions.")
+  (acceptance "All 6 mutation commands without --agent or HENCE_AGENT return the error message and exit code 1. Commands with --agent or HENCE_AGENT continue to work. Read-only commands (status, board, next, etc.) continue to work without --agent. Test TEST-012 passes.")
+  (spec-ref "SPEC-006/UX-002")
+  (severity "high")
+  (files "src/commands/claim.rs src/commands/unclaim.rs src/commands/complete.rs src/commands/block.rs src/commands/unblock.rs src/commands/assert.rs"))
+
+; --- Integration tests task ---
+(given task-integration-tests)
+
+(meta task-integration-tests
+  (description "Add integration tests for all fixes: TEST-001 through TEST-012. Remote mutation tests (TEST-001 to TEST-006) require a hence.run plan. Validate exit code tests (TEST-007, TEST-008) use local fixtures. State guard tests (TEST-010, TEST-011) use local fixtures. Agent identity test (TEST-012) uses local fixture without --agent or HENCE_AGENT.")
+  (acceptance "All new integration tests pass. All existing 229 tests continue to pass. cargo test reports 0 failures.")
+  (spec-ref "SPEC-006/TEST-001 through TEST-012")
+  (files "tests/integration.rs tests/spawn_integration.rs"))
+
+; =============================================================================
+; DEPENDENCIES
+; =============================================================================
+
+; remote-mutations and validate-exit-codes have no deps (can start immediately)
+; board-json-tree has no deps (independent)
+; state-guards depends on remote-mutations (guards should work for remote too)
+(normally r-dep-guards
+  (and task-state-guards completed-remote-mutations)
+  ready-state-guards)
+
+; require-agent depends on remote-mutations (agent check should happen before remote write)
+(normally r-dep-agent
+  (and task-require-agent completed-remote-mutations)
+  ready-require-agent)
+
+; integration-tests depends on all fixes being done
+(normally r-dep-tests
+  (and task-integration-tests
+       completed-remote-mutations
+       completed-validate-exit-codes
+       completed-board-json-tree
+       completed-state-guards
+       completed-require-agent)
+  ready-integration-tests)
+
+; =============================================================================
+; READINESS RULES
+; =============================================================================
+
+(normally r-ready-remote-mutations
+  (and task-remote-mutations no-deps-remote-mutations)
+  ready-remote-mutations)
+
+(normally r-ready-validate-exit-codes
+  (and task-validate-exit-codes no-deps-validate-exit-codes)
+  ready-validate-exit-codes)
+
+(normally r-ready-board-json-tree
+  (and task-board-json-tree no-deps-board-json-tree)
+  ready-board-json-tree)
+
+; state-guards and require-agent readiness defined above in DEPENDENCIES
+
+; =============================================================================
+; ASSIGNMENT RULES
+; =============================================================================
+
+(normally r-assign-remote-mutations
+  (and ready-remote-mutations agent-dev-available)
+  assign-to-remote-mutations-dev)
+
+(normally r-assign-validate-exit-codes
+  (and ready-validate-exit-codes agent-dev-available)
+  assign-to-validate-exit-codes-dev)
+
+(normally r-assign-board-json-tree
+  (and ready-board-json-tree agent-dev-available)
+  assign-to-board-json-tree-dev)
+
+(normally r-assign-state-guards
+  (and ready-state-guards agent-dev-available)
+  assign-to-state-guards-dev)
+
+(normally r-assign-require-agent
+  (and ready-require-agent agent-dev-available)
+  assign-to-require-agent-dev)
+
+(normally r-assign-integration-tests
+  (and ready-integration-tests agent-dev-available)
+  assign-to-integration-tests-dev)
+
+(claims agent:dev
+  :at "2026-02-17T11:43:23Z"
+  (given claim-v1-remote-mutations)
+  (normally r-cl-state-v1-remote-mutations claim-v1-remote-mutations state-claimed-v1-remote-mutations)
+  (normally r-cl-chain-v1-remote-mutations state-claimed-v1-remote-mutations claimed-remote-mutations)
+)
+
+(claims agent:dev
+  :at "2026-02-17T11:47:04Z"
+  (given completed-remote-mutations))
+
+(claims agent:dev
+  :at "2026-02-17T11:47:10Z"
+  (given claim-v1-validate-exit-codes)
+  (normally r-cl-state-v1-validate-exit-codes claim-v1-validate-exit-codes state-claimed-v1-validate-exit-codes)
+  (normally r-cl-chain-v1-validate-exit-codes state-claimed-v1-validate-exit-codes claimed-validate-exit-codes)
+)
+
+(claims agent:dev
+  :at "2026-02-17T11:48:36Z"
+  (given completed-validate-exit-codes))
+
+(claims agent:dev
+  :at "2026-02-17T11:48:36Z"
+  (given claim-v1-board-json-tree)
+  (normally r-cl-state-v1-board-json-tree claim-v1-board-json-tree state-claimed-v1-board-json-tree)
+  (normally r-cl-chain-v1-board-json-tree state-claimed-v1-board-json-tree claimed-board-json-tree)
+)
+
+(claims agent:dev
+  :at "2026-02-17T11:49:31Z"
+  (given completed-board-json-tree))
+
+(claims agent:dev
+  :at "2026-02-17T11:49:31Z"
+  (given claim-v1-state-guards)
+  (normally r-cl-state-v1-state-guards claim-v1-state-guards state-claimed-v1-state-guards)
+  (normally r-cl-chain-v1-state-guards state-claimed-v1-state-guards claimed-state-guards)
+)
+
+(claims agent:dev
+  :at "2026-02-17T11:49:31Z"
+  (given claim-v1-require-agent)
+  (normally r-cl-state-v1-require-agent claim-v1-require-agent state-claimed-v1-require-agent)
+  (normally r-cl-chain-v1-require-agent state-claimed-v1-require-agent claimed-require-agent)
+)
+
+(claims agent:dev
+  :at "2026-02-17T11:51:58Z"
+  (given completed-state-guards))
+
+(claims agent:dev
+  :at "2026-02-17T11:51:58Z"
+  (given completed-require-agent))
+
+(claims agent:dev
+  :at "2026-02-17T11:52:04Z"
+  (given claim-v1-integration-tests)
+  (normally r-cl-state-v1-integration-tests claim-v1-integration-tests state-claimed-v1-integration-tests)
+  (normally r-cl-chain-v1-integration-tests state-claimed-v1-integration-tests claimed-integration-tests)
+)
+
+(claims agent:dev
+  :at "2026-02-17T11:54:10Z"
+  (given completed-integration-tests))

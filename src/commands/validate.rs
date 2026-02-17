@@ -57,7 +57,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
             } else {
                 println!("Invalid: {e}");
             }
-            return Ok(());
+            return Err(CliError::silent(1));
         }
     };
 
@@ -237,6 +237,10 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
         for (msg, _) in &warnings_only {
             println!("  WARNING: {msg}");
         }
+    }
+
+    if !valid {
+        return Err(CliError::silent(1));
     }
 
     Ok(())

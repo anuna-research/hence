@@ -62,9 +62,11 @@ fn main() {
         Commands::Complete { ref file, ref task } => {
             commands::complete::run(file, task, agent.as_deref())
         }
-        Commands::Claim { ref file, ref task } => {
-            commands::claim::run(file, task, agent.as_deref())
-        }
+        Commands::Claim {
+            ref file,
+            ref task,
+            force,
+        } => commands::claim::run(file, task, agent.as_deref(), force),
         Commands::Unclaim { ref file, ref task } => {
             commands::unclaim::run(file, task, agent.as_deref())
         }

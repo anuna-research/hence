@@ -11,6 +11,15 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     let task = lifecycle::strip_task_prefix(task_raw, fmt);
 
     let claimed_literal = lifecycle::format_literal("claimed", &task, fmt);
+    let completed_literal = lifecycle::format_literal("completed", &task, fmt);
+
+    // Prevent unclaiming a completed task
+    if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
+        println!("Error: Task '{task}' is already completed. Cannot unclaim.");
+        return Err(CliError::new(format!(
+            "Task '{task}' is completed, cannot unclaim"
+        )));
+    }
 
     // Find claim/unclaim versions
     let versions = lifecycle::find_versions(&result.conclusions, "claim", "unclaim", &task, fmt);
@@ -50,7 +59,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         "claim",
     );
 
-    lifecycle::append_to_file(file, &content)?;
+    lifecycle::append_to_plan(file, &content)?;
     lifecycle::print_counter_added(
         &agent,
         &timestamp,

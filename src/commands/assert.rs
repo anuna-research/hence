@@ -16,12 +16,8 @@ pub fn run(
     // Wrap content in claims block
     let wrapped = format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  {spl_content})\n");
 
-    // Validate by parsing original + new content together
-    let original = std::fs::read_to_string(file)
-        .map_err(|e| CliError::new(format!("Failed to read {file}: {e}")))?;
-    let combined = format!("{original}{wrapped}");
-
-    plan::parse_spl_string(&combined).map_err(|_| {
+    // Validate the wrapped content parses as valid SPL on its own
+    plan::parse_spl_string(&wrapped).map_err(|_| {
         eprintln!("Error: Invalid SPL syntax in discovery.");
         eprintln!();
         eprintln!("Your input was:");
@@ -29,8 +25,8 @@ pub fn run(
         CliError::new("Invalid SPL syntax")
     })?;
 
-    // Validation passed — append to file
-    lifecycle::append_to_file(file, &wrapped)?;
+    // Validation passed — append to plan (local or remote)
+    lifecycle::append_to_plan(file, &wrapped)?;
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
     println!("  {spl_content}");
     println!();

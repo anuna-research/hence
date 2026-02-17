@@ -50,7 +50,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         "block",
     );
 
-    lifecycle::append_to_file(file, &content)?;
+    lifecycle::append_to_plan(file, &content)?;
     lifecycle::print_counter_added(
         &agent,
         &timestamp,
