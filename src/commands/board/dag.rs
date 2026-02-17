@@ -339,12 +339,13 @@ fn draw_edges(
             if let Some(children) = children_map.get(parent) {
                 for &child in children {
                     if let Some(&child_layer) = task_layer.get(child)
-                        && child_layer > layer_idx + 1 {
-                            let pos = task_center(parent);
-                            if !pass_through.contains(&pos) {
-                                pass_through.push(pos);
-                            }
+                        && child_layer > layer_idx + 1
+                    {
+                        let pos = task_center(parent);
+                        if !pass_through.contains(&pos) {
+                            pass_through.push(pos);
                         }
+                    }
                 }
             }
         }

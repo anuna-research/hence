@@ -75,16 +75,19 @@ fn extract_dependencies(
         for head_lit in rule.head.iter() {
             let head_name = head_lit.name();
             if let Some(target_task) = task::task_from_ready(head_name)
-                && all_tasks.contains(&target_task) {
-                    let entry = deps.entry(target_task).or_default();
-                    for body_lit in rule.body.iter() {
-                        let body_name = body_lit.name();
-                        if let Some(dep_task) = task::task_from_completed(body_name)
-                            && all_tasks.contains(&dep_task) && !entry.contains(&dep_task) {
-                                entry.push(dep_task);
-                            }
+                && all_tasks.contains(&target_task)
+            {
+                let entry = deps.entry(target_task).or_default();
+                for body_lit in rule.body.iter() {
+                    let body_name = body_lit.name();
+                    if let Some(dep_task) = task::task_from_completed(body_name)
+                        && all_tasks.contains(&dep_task)
+                        && !entry.contains(&dep_task)
+                    {
+                        entry.push(dep_task);
                     }
                 }
+            }
         }
     }
 

@@ -81,9 +81,10 @@ pub fn available_tasks(conclusions: &[Conclusion], fmt: Format) -> Vec<String> {
         }
         let name = c.literal.name();
         if let Some(task) = name.strip_prefix(&prefix)
-            && seen.insert(task.to_string()) {
-                tasks.push(task.to_string());
-            }
+            && seen.insert(task.to_string())
+        {
+            tasks.push(task.to_string());
+        }
     }
     tasks
 }
@@ -120,22 +121,24 @@ pub fn find_versions(
         let name = c.literal.name();
 
         if let Some(caps) = action_pat.captures(name)
-            && let Ok(ver) = caps[1].parse::<u32>() {
-                action_versions.push(ver);
-                if ver > max_ver {
-                    max_ver = ver;
-                    last_action = Some(ActionKind::Action);
-                }
+            && let Ok(ver) = caps[1].parse::<u32>()
+        {
+            action_versions.push(ver);
+            if ver > max_ver {
+                max_ver = ver;
+                last_action = Some(ActionKind::Action);
             }
+        }
 
         if let Some(caps) = counter_pat.captures(name)
-            && let Ok(ver) = caps[1].parse::<u32>() {
-                counter_versions.push(ver);
-                if ver > max_ver {
-                    max_ver = ver;
-                    last_action = Some(ActionKind::Counter);
-                }
+            && let Ok(ver) = caps[1].parse::<u32>()
+        {
+            counter_versions.push(ver);
+            if ver > max_ver {
+                max_ver = ver;
+                last_action = Some(ActionKind::Counter);
             }
+        }
     }
 
     VersionInfo {
