@@ -391,6 +391,20 @@ fn spawn_claims_task_in_plan_file() {
         .output()
         .unwrap();
 
+    // Create a dummy "claude" script that exits immediately, so spawn doesn't
+    // try to launch the real CLI (which would hang or not exist in CI).
+    let bin_dir = dir.path().join("bin");
+    std::fs::create_dir(&bin_dir).unwrap();
+    let dummy_claude = bin_dir.join("claude");
+    std::fs::write(&dummy_claude, "#!/bin/sh\nexit 0\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dummy_claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path_var = std::env::var("PATH").unwrap_or_default();
+    let new_path = format!("{}:{}", bin_dir.display(), path_var);
+
     let plan_path = dir.path().join("plan.spl");
     std::fs::write(
         &plan_path,
@@ -405,13 +419,13 @@ fn spawn_claims_task_in_plan_file() {
     )
     .unwrap();
 
-    // Run spawn -- it will claim the task then fail when trying to create the
-    // worktree (because our test repo is minimal), but the claim should be
-    // written to the plan file first.
+    // Spawn claims the task, creates a worktree, then launches the dummy
+    // "claude" which exits immediately. The claim should be in the plan file.
     let _ = hence()
         .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .env("PATH", &new_path)
         .current_dir(dir.path())
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
         .assert();
 
     // Verify the plan file was modified to contain a claim
