@@ -214,15 +214,19 @@ Scope values: `0x00` = read, `0x01` = append, `0x02` = admin
 {
   "payload": {
     "type": "append",
-    "forms": ["(given completed-design)", "(given task-impl)"]
+    "forms": ["(given completed-design)", "(given task-impl)"],
+    "expected_version": 3
   },
   "sig": "base64url Ed25519 signature of JSON.stringify(payload)",
   "pubkey": "base64url Ed25519 public key (32 bytes)"
 }
 ```
 
+The `expected_version` field is **required** when `forms` contain versioned literals (`claim-v*` or `unclaim-v*`) and **omitted** for unversioned mutations (result entries like `completed-*`, `failed-*`, `needs-review-*`). See "Concurrent Claim Safety Contract" below.
+
 ### POST /p/{token}/append Response
 
+**Success:**
 ```json
 {
   "seq": 42,
@@ -230,6 +234,23 @@ Scope values: `0x00` = read, `0x01` = append, `0x02` = admin
   "agent": "ed25519:abc12345"
 }
 ```
+
+**Version conflict** (when `expected_version` doesn't match):
+```json
+{
+  "error": "version_conflict",
+  "current_max": 2
+}
+```
+HTTP 409. The client should recompute N = `current_max` + 1, re-construct the SPL forms with the new N, re-sign, and retry.
+
+**Missing expected_version** (versioned forms submitted without CAS):
+```json
+{
+  "error": "missing_expected_version"
+}
+```
+HTTP 400. The client must include `expected_version` for claim/unclaim entries.
 
 ### GET /p/{token}/log Response
 
@@ -268,6 +289,8 @@ Scope values: `0x00` = read, `0x01` = append, `0x02` = admin
 | `FORBIDDEN` | 403 | Token invalid, expired, or insufficient scope |
 | `PLAN_NOT_FOUND` | 404 | Plan does not exist |
 | `PLAN_ARCHIVED` | 410 | Plan has been archived |
+| `VERSION_CONFLICT` | 409 | `expected_version` does not match current max for task (CAS failure) |
+| `MISSING_EXPECTED_VERSION` | 400 | Versioned forms (`claim-v*`/`unclaim-v*`) submitted without `expected_version` |
 | `RATE_LIMITED` | 429 | Too many requests |
 
 ### Capability Scopes
@@ -277,6 +300,32 @@ Scope values: `0x00` = read, `0x01` = append, `0x02` = admin
 | `read` | 0x00 | GET /log, WS connect |
 | `append` | 0x01 | read + POST /append |
 | `admin` | 0x02 | append + GET /metrics, POST /archive |
+
+---
+
+## Concurrent Claim Safety Contract
+
+These guarantees are **hard dependencies** for `hence spawn` concurrent multi-agent claims (REQ-005.17). They ensure the first-in-log winner rule and Lamport clock versioning work correctly across agents.
+
+### 1. Read-after-write visibility
+
+A `GET /p/{token}/log` call that follows a successful `POST /p/{token}/append` response MUST return the appended entry. The backend must not serve stale reads from a replica that hasn't received the write.
+
+### 2. Stable monotonic ordering
+
+Each appended entry receives a `seq` number that is strictly monotonic and immutable. The order returned by `/log` must be identical across all clients and must not change after assignment.
+
+### 3. Version CAS (compare-and-swap)
+
+When `POST /p/{token}/append` includes an `expected_version: N` field and the forms contain versioned literals for task T (`claim-vN-{T}-by-*` or `unclaim-vN-{T}-by-*`):
+
+- The backend computes M = max(all `claim-vX-{T}-by-*` and `unclaim-vX-{T}-by-*` versions in the log).
+- If N = M + 1: the entry is accepted (HTTP 200).
+- If N ≠ M + 1: the entry is rejected with `{ "error": "version_conflict", "current_max": M }` (HTTP 409).
+
+**Enforcement:** If submitted forms contain versioned literals (`claim-v*` or `unclaim-v*`) but `expected_version` is absent, the backend MUST reject with `{ "error": "missing_expected_version" }` (HTTP 400). Appends containing only unversioned forms (e.g., `completed-*`, `failed-*`) are accepted without `expected_version`.
+
+**Trace:** REQ-005.17, REQ-005.4
 
 ---
 
