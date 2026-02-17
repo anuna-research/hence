@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 Anuna Research
 
-PREFIX ?= /usr/local
+PREFIX ?= $(HOME)/.local
 
 .PHONY: all build test check lint clippy fmt fmt-fix install uninstall clean help
 
@@ -11,7 +11,7 @@ build:
 	cargo build --release
 
 test:
-	cargo test --verbose
+	cargo test
 
 check: test lint
 
@@ -42,16 +42,16 @@ help:
 	@echo "hence - Multi-agent LLM plan coordination CLI"
 	@echo ""
 	@echo "Targets:"
-	@echo "  make build    - Build release binary"
-	@echo "  make test     - Run test suite"
-	@echo "  make check    - Run tests and lint"
-	@echo "  make lint     - Run fmt check and clippy"
-	@echo "  make clippy   - Run clippy lints"
-	@echo "  make fmt      - Check formatting"
-	@echo "  make fmt-fix  - Auto-fix formatting"
-	@echo "  make install  - Install to $(PREFIX)/bin"
-	@echo "  make uninstall - Remove from $(PREFIX)"
-	@echo "  make clean    - Remove build artifacts"
+	@echo "  make build     - Build release binary"
+	@echo "  make test      - Run test suite"
+	@echo "  make check     - Run tests and lint"
+	@echo "  make lint      - Run fmt check and clippy"
+	@echo "  make clippy    - Run clippy lints"
+	@echo "  make fmt       - Check formatting"
+	@echo "  make fmt-fix   - Auto-fix formatting"
+	@echo "  make install   - Install to $(PREFIX)/bin"
+	@echo "  make uninstall - Remove from $(PREFIX)/bin"
+	@echo "  make clean     - Remove build artifacts"
 	@echo ""
 	@echo "Options:"
-	@echo "  PREFIX=<path>  - Install prefix (default: /usr/local)"
+	@echo "  PREFIX=<path>  - Install prefix (default: ~/.local)"

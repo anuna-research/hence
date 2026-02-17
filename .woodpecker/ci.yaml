@@ -7,6 +7,7 @@ steps:
     commands:
       - rustup component add rustfmt clippy
       - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
+      - rustup component add rustfmt clippy
       - cargo test --verbose
       - cargo fmt --check
       - cargo clippy -- -D warnings

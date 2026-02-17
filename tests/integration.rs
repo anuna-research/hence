@@ -8,7 +8,7 @@ use predicates::prelude::*;
 use tempfile::NamedTempFile;
 
 fn hence() -> Command {
-    cargo_bin_cmd!("hence")
+    Command::from(cargo_bin_cmd!("hence"))
 }
 
 fn fixture(name: &str) -> String {
