@@ -1,0 +1,593 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Context Constructor — assembles an agent prompt from the 4-layer context model.
+//!
+//! Layers (in priority order):
+//! 1. **Plan Meta** — description, depends-context, note from `(meta task-X ...)`
+//! 2. **Agent Memory** — high-confidence entries from the agent's memory store
+//! 3. **Repo Context** — CLAUDE.md / .cursorrules from the worktree
+//! 4. **Live Events** — (reserved for future use via the Context Updater)
+//!
+//! Each element is tracked with an estimated token cost (`content.len() / 4`).
+//! When the cumulative cost exceeds the token budget the remaining candidates
+//! are recorded as excluded and the assembly stops.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::error::CliError;
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+/// Default token budget when neither the task meta nor the CLI flag specifies one.
+const DEFAULT_TOKEN_BUDGET: usize = 8000;
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/// A single context element selected for inclusion in the prompt.
+#[derive(Debug, Clone, Serialize)]
+pub struct ContextElement {
+    pub source: String,
+    pub content: String,
+    pub token_cost: usize,
+    pub priority: ContextLayer,
+}
+
+/// The four context layers, ordered from highest to lowest priority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum ContextLayer {
+    PlanMeta = 0,
+    AgentMemory = 1,
+    RepoContext = 2,
+    #[allow(dead_code)]
+    LiveEvents = 3,
+}
+
+/// Manifest recording what was included and what was excluded from the prompt.
+#[derive(Debug, Clone, Serialize)]
+pub struct ContextManifest {
+    pub task_id: String,
+    pub token_budget: usize,
+    pub tokens_used: usize,
+    pub elements_selected: Vec<ContextElement>,
+    pub elements_excluded: Vec<ExcludedElement>,
+    pub constructed_at: String,
+}
+
+/// An element that was considered but not included in the prompt.
+#[derive(Debug, Clone, Serialize)]
+pub struct ExcludedElement {
+    pub source: String,
+    pub reason: String,
+    pub token_cost: usize,
+}
+
+/// Plan-level metadata extracted from `(meta task-X ...)`.
+#[derive(Debug, Clone, Default)]
+pub struct TaskMeta {
+    pub description: Option<String>,
+    pub context_files: Vec<String>,
+    pub token_budget: Option<usize>,
+    pub provider: Option<String>,
+    pub depends_context: Option<String>,
+    pub note: Option<String>,
+    pub evaluate_checks: Vec<String>,
+    pub evaluate_threshold: Option<f64>,
+}
+
+/// Configuration passed to [`assemble_prompt`].
+pub struct ConstructorConfig {
+    pub task_id: String,
+    pub worktree_path: PathBuf,
+    #[allow(dead_code)]
+    pub agent_fingerprint: String,
+    pub token_budget: Option<usize>,
+    pub task_meta: TaskMeta,
+    pub memory_entries: Vec<MemoryContext>,
+    #[allow(dead_code)]
+    pub plan_ref: String,
+}
+
+/// A pre-queried memory entry for context inclusion.
+#[derive(Debug, Clone)]
+pub struct MemoryContext {
+    pub key: String,
+    pub content: String,
+    pub memory_type: String,
+    pub confidence: f64,
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/// Assemble the agent prompt from the 4-layer context model.
+///
+/// Returns `(prompt_text, manifest)`.
+pub fn assemble_prompt(config: &ConstructorConfig) -> Result<(String, ContextManifest), CliError> {
+    // Determine effective token budget (task meta > CLI flag > default).
+    let budget = config
+        .task_meta
+        .token_budget
+        .or(config.token_budget)
+        .unwrap_or(DEFAULT_TOKEN_BUDGET);
+
+    let mut selected: Vec<ContextElement> = Vec::new();
+    let mut excluded: Vec<ExcludedElement> = Vec::new();
+    let mut tokens_used: usize = 0;
+
+    // Collect all candidate elements in priority order, then filter by budget.
+
+    // ----- Layer 0: Plan Meta -----
+    let mut candidates: Vec<(String, String, ContextLayer)> = Vec::new();
+
+    if let Some(ref desc) = config.task_meta.description {
+        candidates.push((
+            "plan-meta/description".to_string(),
+            desc.clone(),
+            ContextLayer::PlanMeta,
+        ));
+    }
+    if let Some(ref dep) = config.task_meta.depends_context {
+        candidates.push((
+            "plan-meta/depends-context".to_string(),
+            dep.clone(),
+            ContextLayer::PlanMeta,
+        ));
+    }
+    if let Some(ref note) = config.task_meta.note {
+        candidates.push((
+            "plan-meta/note".to_string(),
+            note.clone(),
+            ContextLayer::PlanMeta,
+        ));
+    }
+
+    // ----- Layer 1: Agent Memory (sorted by confidence descending) -----
+    let mut memories = config.memory_entries.clone();
+    memories.sort_by(|a, b| {
+        b.confidence
+            .partial_cmp(&a.confidence)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    for mem in &memories {
+        candidates.push((
+            format!("memory/{}/{}", mem.memory_type, mem.key),
+            mem.content.clone(),
+            ContextLayer::AgentMemory,
+        ));
+    }
+
+    // ----- Layer 2: Repo Context (CLAUDE.md or .cursorrules) -----
+    let repo_files = ["CLAUDE.md", ".cursorrules"];
+    for name in &repo_files {
+        let path = config.worktree_path.join(name);
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            candidates.push((
+                format!("repo-context/{name}"),
+                content,
+                ContextLayer::RepoContext,
+            ));
+        }
+    }
+
+    // ----- Plan meta context-files (read from worktree) -----
+    for cf in &config.task_meta.context_files {
+        let path = config.worktree_path.join(cf);
+        match std::fs::read_to_string(&path) {
+            Ok(content) => {
+                candidates.push((
+                    format!("context-file/{cf}"),
+                    content,
+                    ContextLayer::RepoContext,
+                ));
+            }
+            Err(_) => {
+                excluded.push(ExcludedElement {
+                    source: format!("context-file/{cf}"),
+                    reason: "file not found".to_string(),
+                    token_cost: 0,
+                });
+            }
+        }
+    }
+
+    // Apply token budget.
+    for (source, content, layer) in candidates {
+        let cost = estimate_tokens(&content);
+        if tokens_used + cost <= budget {
+            tokens_used += cost;
+            selected.push(ContextElement {
+                source,
+                content,
+                token_cost: cost,
+                priority: layer,
+            });
+        } else {
+            excluded.push(ExcludedElement {
+                source,
+                reason: "token budget exceeded".to_string(),
+                token_cost: cost,
+            });
+        }
+    }
+
+    let prompt = format_prompt(&config.task_id, &selected);
+
+    let manifest = ContextManifest {
+        task_id: config.task_id.clone(),
+        token_budget: budget,
+        tokens_used,
+        elements_selected: selected,
+        elements_excluded: excluded,
+        constructed_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+    };
+
+    Ok((prompt, manifest))
+}
+
+/// Estimate the number of tokens in a text string.
+///
+/// Uses a simple heuristic: `text.len() / 4`.
+pub fn estimate_tokens(text: &str) -> usize {
+    text.len() / 4
+}
+
+/// Format the assembled context elements into a structured prompt.
+pub fn format_prompt(task_id: &str, elements: &[ContextElement]) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("# Task: {task_id}\n"));
+
+    // Description
+    if let Some(el) = elements
+        .iter()
+        .find(|e| e.source == "plan-meta/description")
+    {
+        out.push_str("\n## Description\n");
+        out.push_str(&el.content);
+        out.push('\n');
+    }
+
+    // Dependency context
+    if let Some(el) = elements
+        .iter()
+        .find(|e| e.source == "plan-meta/depends-context")
+    {
+        out.push_str("\n## Dependency Context\n");
+        out.push_str(&el.content);
+        out.push('\n');
+    }
+
+    // Note
+    if let Some(el) = elements.iter().find(|e| e.source == "plan-meta/note") {
+        out.push_str("\n## Note\n");
+        out.push_str(&el.content);
+        out.push('\n');
+    }
+
+    // Agent memory
+    let memory_elements: Vec<&ContextElement> = elements
+        .iter()
+        .filter(|e| e.priority == ContextLayer::AgentMemory)
+        .collect();
+    if !memory_elements.is_empty() {
+        out.push_str("\n## Agent Memory\n");
+        for el in &memory_elements {
+            out.push_str(&format!("- **{}**: {}\n", el.source, el.content));
+        }
+    }
+
+    // Project instructions (CLAUDE.md, .cursorrules)
+    let project_elements: Vec<&ContextElement> = elements
+        .iter()
+        .filter(|e| e.source.starts_with("repo-context/"))
+        .collect();
+    if !project_elements.is_empty() {
+        out.push_str("\n## Project Instructions\n");
+        for el in &project_elements {
+            out.push_str(&el.content);
+            out.push('\n');
+        }
+    }
+
+    // Relevant files (context-files)
+    let file_elements: Vec<&ContextElement> = elements
+        .iter()
+        .filter(|e| e.source.starts_with("context-file/"))
+        .collect();
+    if !file_elements.is_empty() {
+        out.push_str("\n## Relevant Files\n");
+        for el in &file_elements {
+            let filename = el
+                .source
+                .strip_prefix("context-file/")
+                .unwrap_or(&el.source);
+            out.push_str(&format!("### {filename}\n"));
+            out.push_str(&el.content);
+            out.push('\n');
+        }
+    }
+
+    out
+}
+
+/// Write the context manifest to `{worktree_path}/.hence/context-manifest.json`.
+pub fn write_manifest(manifest: &ContextManifest, worktree_path: &Path) -> Result<(), CliError> {
+    let hence_dir = worktree_path.join(".hence");
+    std::fs::create_dir_all(&hence_dir)?;
+    let path = hence_dir.join("context-manifest.json");
+    let json = serde_json::to_string_pretty(manifest)?;
+    std::fs::write(path, json)?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_estimate_tokens() {
+        assert_eq!(estimate_tokens(""), 0);
+        assert_eq!(estimate_tokens("abcd"), 1);
+        assert_eq!(estimate_tokens("abcdefgh"), 2);
+        // 20 chars => 5 tokens
+        assert_eq!(estimate_tokens("12345678901234567890"), 5);
+    }
+
+    #[test]
+    fn test_assemble_prompt_empty_meta() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = ConstructorConfig {
+            task_id: "task-1".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-abc".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta::default(),
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, manifest) = assemble_prompt(&config).unwrap();
+        assert!(prompt.contains("# Task: task-1"));
+        assert_eq!(manifest.task_id, "task-1");
+        assert_eq!(manifest.token_budget, DEFAULT_TOKEN_BUDGET);
+        assert_eq!(manifest.tokens_used, 0);
+        assert!(manifest.elements_selected.is_empty());
+    }
+
+    #[test]
+    fn test_assemble_prompt_full_meta() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Write a context file into the worktree.
+        let ctx_file = dir.path().join("schema.sql");
+        std::fs::write(&ctx_file, "CREATE TABLE t (id INT);").unwrap();
+
+        // Write a CLAUDE.md
+        std::fs::write(dir.path().join("CLAUDE.md"), "Use Rust 2024 edition.").unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "task-2".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-xyz".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                description: Some("Implement the frobnicator.".to_string()),
+                context_files: vec!["schema.sql".to_string()],
+                token_budget: None,
+                provider: None,
+                depends_context: Some("task-1 completed migration.".to_string()),
+                note: Some("Watch out for edge cases.".to_string()),
+                evaluate_checks: vec![],
+                evaluate_threshold: None,
+            },
+            memory_entries: vec![
+                MemoryContext {
+                    key: "drizzle".to_string(),
+                    content: "Project uses drizzle ORM.".to_string(),
+                    memory_type: "fact".to_string(),
+                    confidence: 0.9,
+                },
+                MemoryContext {
+                    key: "last-run".to_string(),
+                    content: "Last run failed on lint.".to_string(),
+                    memory_type: "episodic".to_string(),
+                    confidence: 0.6,
+                },
+            ],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, manifest) = assemble_prompt(&config).unwrap();
+
+        // Check prompt structure.
+        assert!(prompt.contains("## Description"));
+        assert!(prompt.contains("Implement the frobnicator."));
+        assert!(prompt.contains("## Dependency Context"));
+        assert!(prompt.contains("task-1 completed migration."));
+        assert!(prompt.contains("## Note"));
+        assert!(prompt.contains("Watch out for edge cases."));
+        assert!(prompt.contains("## Agent Memory"));
+        assert!(prompt.contains("drizzle"));
+        assert!(prompt.contains("## Project Instructions"));
+        assert!(prompt.contains("Use Rust 2024 edition."));
+        assert!(prompt.contains("## Relevant Files"));
+        assert!(prompt.contains("CREATE TABLE t"));
+
+        // Memory entries should be sorted by confidence (drizzle 0.9 first).
+        let drizzle_pos = prompt.find("drizzle").unwrap();
+        let last_run_pos = prompt.find("last-run").unwrap();
+        assert!(drizzle_pos < last_run_pos);
+
+        // Check manifest.
+        assert_eq!(manifest.token_budget, DEFAULT_TOKEN_BUDGET);
+        assert!(manifest.tokens_used > 0);
+        assert!(!manifest.elements_selected.is_empty());
+    }
+
+    #[test]
+    fn test_assemble_prompt_budget_exceeded() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Set a very small budget (10 tokens = ~40 chars).
+        let config = ConstructorConfig {
+            task_id: "task-3".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-123".to_string(),
+            token_budget: Some(10),
+            task_meta: TaskMeta {
+                description: Some("Short desc.".to_string()),
+                context_files: vec![],
+                token_budget: None,
+                provider: None,
+                depends_context: Some(
+                    "A very long dependency context string that should exceed the budget by a lot and get excluded from the prompt entirely."
+                        .to_string(),
+                ),
+                note: None,
+                evaluate_checks: vec![],
+                evaluate_threshold: None,
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, manifest) = assemble_prompt(&config).unwrap();
+
+        // Description fits (11 chars / 4 = 2 tokens).
+        assert!(prompt.contains("Short desc."));
+
+        // Depends context should be excluded (too large).
+        assert!(!prompt.contains("A very long dependency context"));
+        assert!(!manifest.elements_excluded.is_empty());
+        assert_eq!(
+            manifest.elements_excluded[0].reason,
+            "token budget exceeded"
+        );
+    }
+
+    #[test]
+    fn test_assemble_prompt_task_meta_budget_wins() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "task-4".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-999".to_string(),
+            token_budget: Some(5000),
+            task_meta: TaskMeta {
+                token_budget: Some(200),
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (_, manifest) = assemble_prompt(&config).unwrap();
+        // Task meta budget (200) should win over CLI flag (5000).
+        assert_eq!(manifest.token_budget, 200);
+    }
+
+    #[test]
+    fn test_assemble_prompt_missing_context_file() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "task-5".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-abc".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                context_files: vec!["nonexistent.rs".to_string()],
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (_, manifest) = assemble_prompt(&config).unwrap();
+        assert_eq!(manifest.elements_excluded.len(), 1);
+        assert_eq!(manifest.elements_excluded[0].reason, "file not found");
+        assert!(
+            manifest.elements_excluded[0]
+                .source
+                .contains("nonexistent.rs")
+        );
+    }
+
+    #[test]
+    fn test_write_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = ContextManifest {
+            task_id: "task-m".to_string(),
+            token_budget: 8000,
+            tokens_used: 100,
+            elements_selected: vec![],
+            elements_excluded: vec![],
+            constructed_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+
+        write_manifest(&manifest, dir.path()).unwrap();
+
+        let path = dir.path().join(".hence/context-manifest.json");
+        assert!(path.exists());
+
+        let content = std::fs::read_to_string(&path).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&content).unwrap();
+        assert_eq!(parsed["task_id"], "task-m");
+        assert_eq!(parsed["token_budget"], 8000);
+    }
+
+    #[test]
+    fn test_format_prompt_empty() {
+        let prompt = format_prompt("task-empty", &[]);
+        assert_eq!(prompt, "# Task: task-empty\n");
+    }
+
+    #[test]
+    fn test_format_prompt_sections() {
+        let elements = vec![
+            ContextElement {
+                source: "plan-meta/description".to_string(),
+                content: "Do the thing.".to_string(),
+                token_cost: 3,
+                priority: ContextLayer::PlanMeta,
+            },
+            ContextElement {
+                source: "memory/fact/lang".to_string(),
+                content: "Rust project".to_string(),
+                token_cost: 3,
+                priority: ContextLayer::AgentMemory,
+            },
+            ContextElement {
+                source: "repo-context/CLAUDE.md".to_string(),
+                content: "Follow conventions.".to_string(),
+                token_cost: 5,
+                priority: ContextLayer::RepoContext,
+            },
+            ContextElement {
+                source: "context-file/src/lib.rs".to_string(),
+                content: "fn main() {}".to_string(),
+                token_cost: 3,
+                priority: ContextLayer::RepoContext,
+            },
+        ];
+
+        let prompt = format_prompt("task-fmt", &elements);
+        assert!(prompt.contains("# Task: task-fmt"));
+        assert!(prompt.contains("## Description\nDo the thing."));
+        assert!(prompt.contains("## Agent Memory"));
+        assert!(prompt.contains("## Project Instructions"));
+        assert!(prompt.contains("## Relevant Files"));
+        assert!(prompt.contains("### src/lib.rs"));
+    }
+}

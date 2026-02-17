@@ -19,6 +19,10 @@ pub mod complete;
 pub mod unblock;
 pub mod unclaim;
 
+// Spawn
+pub mod spawn;
+pub mod watch;
+
 // Explanation commands
 pub mod describe;
 pub mod explain;

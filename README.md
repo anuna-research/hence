@@ -39,36 +39,44 @@ Plans can be local files or hosted on [hence.run](https://hence.run) for multi-a
 ```
 ┌─────────────┐  ┌─────────────┐  ┌─────────────┐
 │ LLM Agent   │  │ LLM Agent   │  │ LLM Agent   │
-│ (coder)     │  │ (security)  │  │ (architect) │
+│ (claude)    │  │ (codex)     │  │ (gemini)    │
 └──────┬──────┘  └──────┬──────┘  └──────┬──────┘
        │                │                │
        └────────────────┼────────────────┘
                         │
-                        ▼
-               ┌─────────────────┐
-               │   hence CLI     │
-               │ next | complete │
-               │ claim | assert  │
-               └────────┬────────┘
-                        │
-          ┌─────────────┴─────────────┐
-          │                           │
-          ▼                           ▼
-   ┌─────────────┐           ┌─────────────────┐
-   │  plan.spl   │           │   hence.run     │
-   │ (local file)│           │ (hosted plan)   │
-   └──────┬──────┘           └────────┬────────┘
-          │                           │
-          └─────────────┬─────────────┘
-                        │
-                        ▼
-               ┌─────────────────┐
-               │ spindle-racket  │
-               │ (DFL reasoner)  │
-               └────────┬────────┘
-                        │
-                        ▼
-               conclusions (+D, +d)
+           ┌────────────┴────────────┐
+           │                         │
+           ▼                         ▼
+  ┌─────────────────┐     ┌──────────────────┐
+  │   hence CLI     │     │  hence spawn     │
+  │ next | complete │     │ (PTY + worktree) │
+  │ claim | assert  │     └────────┬─────────┘
+  └────────┬────────┘              │
+           │              ┌────────┴─────────┐
+           │              │  hence watch     │
+           │              │ (auto-spawn loop)│
+           │              └────────┬─────────┘
+           │                       │
+           └───────────┬───────────┘
+                       │
+         ┌─────────────┴─────────────┐
+         │                           │
+         ▼                           ▼
+  ┌─────────────┐           ┌─────────────────┐
+  │  plan.spl   │           │   hence.run     │
+  │ (local file)│           │ (hosted plan)   │
+  └──────┬──────┘           └────────┬────────┘
+         │                           │
+         └─────────────┬─────────────┘
+                       │
+                       ▼
+              ┌─────────────────┐
+              │ spindle-racket  │
+              │ (DFL reasoner)  │
+              └────────┬────────┘
+                       │
+                       ▼
+              conclusions (+D, +d)
 ```
 
 Local files work for single-machine use. [hence.run](https://hence.run) enables multi-agent coordination across machines with ~32k simultaneous agents per plan.
@@ -141,6 +149,18 @@ hence unblock plan.spl auth
 hence assert plan.spl '(given discovered-issue)' --agent coder
 hence assert plan.spl '(normally r1 found-bug needs-fix)' --agent coder
 
+# Spawn an agent to work a task (auto-selects ready task)
+hence spawn plan.spl --agent claude
+
+# Spawn a specific task
+hence spawn plan.spl --agent codex --task auth
+
+# Watch plan and auto-spawn agents for ready tasks
+hence watch plan.spl --spawn --agent claude
+
+# Watch with a task limit
+hence watch plan.spl --spawn --agent claude --max-tasks 5
+
 # Why was this concluded?
 hence explain plan.spl ready-crud
 
@@ -195,6 +215,26 @@ hence llm dfl
 | `hence unblock <file> <task>` | Remove block fact and defeater rule |
 | `hence assert <file> <dfl> [--agent NAME] [--task NAME]` | Assert discovery with full DSL power |
 | `hence validate <file>` | Check plan syntax |
+
+### Agent Spawn
+
+| Command | Description |
+|---------|-------------|
+| `hence spawn <file> --agent <name>` | Spawn an agent to execute a ready task in an isolated worktree |
+| `hence watch <file> [--spawn --agent <name>]` | Watch plan for state changes, optionally auto-spawning agents |
+
+`spawn` handles the full lifecycle: claim task, create git worktree, assemble context prompt, launch agent via PTY, evaluate results, merge back. Supports 21 agent CLIs (claude, codex, qwen, gemini, cursor, copilot, amp, and more).
+
+| Flag | Command | Description |
+|------|---------|-------------|
+| `--task <name>` | spawn | Execute a specific task instead of auto-selecting |
+| `--cleanup` | spawn, watch | Remove worktree after completion |
+| `--no-merge` | spawn | Skip merging task branch into integration branch |
+| `--show-prompt` | spawn | Print assembled context prompt to stderr |
+| `--token-budget <n>` | spawn | Token budget for context assembly |
+| `--max-tasks <n>` | watch | Exit after spawning N tasks |
+| `--delay <secs>` | watch | Polling interval (default 5s) |
+| `--json` | watch | Output state changes as JSON |
 
 ### Explanation
 
@@ -794,7 +834,7 @@ When generating a plan:
 7. Add defeasible rules for readiness based on completed dependencies
 8. Add superiority relations to resolve conflicts
 
-When working on a plan:
+When working on a plan manually:
 
 ```bash
 # Get the format reference
@@ -812,6 +852,18 @@ hence new plan.spl
 5. If blocked, run `hence block <plan> <task> <reason>`
 6. To unblock, run `hence unblock <plan> <task>`
 7. Re-query to see what's next
+
+Or use `hence spawn` to automate the full lifecycle:
+
+```bash
+# Spawn one agent to work the next ready task
+hence spawn plan.spl --agent claude
+
+# Watch and auto-spawn agents as tasks become ready
+hence watch plan.spl --spawn --agent claude
+```
+
+Spawn handles claiming, worktree isolation, context assembly, agent launch, evaluation, and merging — no manual coordination needed.
 
 Where `<plan>` is either a local file (`plan.spl`) or a hence.run URL (`https://hence.run/p/...`).
 

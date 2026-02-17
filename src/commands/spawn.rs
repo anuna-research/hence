@@ -1,0 +1,896 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Spawn command — launch an agent to execute a task from a plan.
+//!
+//! Implements the full spawn lifecycle:
+//! 1. Load plan and reason
+//! 2. Detect/resolve agent provider
+//! 3. Select a ready, unclaimed task
+//! 4. Claim the task with agent-scoped versioned claims
+//! 5. Create a worktree container
+//! 6. Assemble context prompt
+//! 7. Run lifecycle setup
+//! 8. Spawn agent via PTY
+//! 9. Evaluate results
+//! 10. Write learnings to memory
+//! 11. Merge and report (unless --no-merge)
+//! 12. Optional cleanup
+
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+use spindle_core::conclusion::Conclusion;
+use spindle_core::theory::{MetaValue, Theory};
+
+use crate::container::lifecycle_scripts;
+use crate::container::prompt;
+use crate::container::pty::{self, HenceEnvVars, PtyConfig};
+use crate::container::worktree::{self, ContainerConfig};
+use crate::context::constructor::{self, ConstructorConfig, MemoryContext, TaskMeta};
+use crate::context::evaluator::{self, EvaluateCheck, EvaluatorConfig};
+use crate::context::merge::{self, MergeConfig, MergeStatus};
+use crate::error::CliError;
+use crate::lifecycle;
+use crate::plan::{self, Format, PlanResult};
+use crate::providers::registry::{self, ProviderDefinition};
+
+// ---------------------------------------------------------------------------
+// Public entry point
+// ---------------------------------------------------------------------------
+
+/// Run the spawn lifecycle.
+#[allow(clippy::too_many_arguments)]
+pub fn run(
+    file: &str,
+    agent_name: Option<&str>,
+    task_override: Option<&str>,
+    cleanup: bool,
+    no_merge: bool,
+    show_prompt: bool,
+    token_budget: Option<usize>,
+    trust_plan_checks: bool,
+) -> Result<(), CliError> {
+    // ── 1. Load plan ─────────────────────────────────────────────────────
+    eprintln!("Loading plan: {file}");
+    let plan_result = plan::load_and_reason(file)?;
+    let fmt = plan_result.format;
+
+    // ── 2. Detect agent ──────────────────────────────────────────────────
+    let agent_id = lifecycle::require_agent(agent_name)?;
+    let provider = resolve_provider(agent_name)?;
+    eprintln!("Agent: {} (provider: {})", agent_id, provider.name);
+
+    // ── 3. Select task ───────────────────────────────────────────────────
+    let tasks = lifecycle::available_tasks(&plan_result.conclusions, fmt);
+    let selected = select_task(&plan_result.conclusions, &tasks, task_override, fmt)?;
+    let task = match selected {
+        Some(t) => t,
+        None => {
+            eprintln!("No ready tasks found in plan.");
+            return Ok(());
+        }
+    };
+    eprintln!("Selected task: {task}");
+
+    // ── 4. Claim task ────────────────────────────────────────────────────
+    let agent_short = &agent_id[..8.min(agent_id.len())];
+    let new_ver = find_max_task_version(&plan_result.conclusions, &task, fmt) + 1;
+    let timestamp = lifecycle::iso_timestamp();
+    let claim_spl =
+        generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
+
+    if plan::is_remote_url(file) {
+        // For remote plans, use the remote API to append
+        append_to_remote(file, &claim_spl)?;
+    } else {
+        // For local plans, use file locking
+        let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+        lock.append(&claim_spl)?;
+    }
+    eprintln!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
+
+    // ── 5. Determine project root and plan ID ────────────────────────────
+    let project_root = find_project_root()?;
+    let plan_id = extract_plan_id(file, &plan_result);
+    let base_ref = detect_base_ref(&project_root);
+
+    // ── 6. Create worktree ───────────────────────────────────────────────
+    eprintln!("Creating worktree for task '{task}' v{new_ver}...");
+    let preserve_patterns = load_preserve_patterns(&project_root);
+    let container_config = ContainerConfig {
+        plan_id: plan_id.clone(),
+        task_id: task.clone(),
+        version: new_ver,
+        base_ref,
+        project_root: project_root.clone(),
+        preserve_patterns,
+    };
+    let container = worktree::create_worktree(&container_config)?;
+    eprintln!("Worktree created at: {}", container.worktree_path.display());
+
+    // ── 7. Read task meta ────────────────────────────────────────────────
+    let task_meta = extract_task_meta(&plan_result.theory, &task);
+
+    // ── 8. Assemble context ──────────────────────────────────────────────
+    let memory_entries = load_memory_entries(&agent_id);
+    let effective_budget = token_budget.or(task_meta.token_budget);
+
+    let constructor_config = ConstructorConfig {
+        task_id: task.clone(),
+        worktree_path: container.worktree_path.clone(),
+        agent_fingerprint: agent_id.clone(),
+        token_budget: effective_budget,
+        task_meta: task_meta.clone(),
+        memory_entries,
+        plan_ref: file.to_string(),
+    };
+    let (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)?;
+    constructor::write_manifest(&manifest, &container.worktree_path)?;
+
+    if show_prompt {
+        eprintln!("--- ASSEMBLED PROMPT ---");
+        eprintln!("{prompt_text}");
+        eprintln!("--- END PROMPT ---");
+    }
+    eprintln!(
+        "Context assembled: {} tokens used / {} budget",
+        manifest.tokens_used, manifest.token_budget
+    );
+
+    // ── 9. Run lifecycle setup ───────────────────────────────────────────
+    let hence_env = pty::build_hence_env(&HenceEnvVars {
+        task_id: task.clone(),
+        task_name: task.clone(),
+        plan_ref: file.to_string(),
+        worktree_path: container.worktree_path.to_string_lossy().to_string(),
+        agent_id: agent_id.clone(),
+    });
+
+    let lifecycle_config = lifecycle_scripts::load_config(&container.worktree_path)?;
+    if let Some(config) = lifecycle_config.as_ref() {
+        eprintln!("Running lifecycle setup...");
+        let setup_code =
+            lifecycle_scripts::run_setup(config, &container.worktree_path, &hence_env)?;
+        if setup_code != 0 {
+            eprintln!("Warning: lifecycle setup exited with code {setup_code}");
+        }
+    }
+
+    // ── 10. Determine prompt delivery and build command args ─────────────
+    let delivery = prompt::plan_delivery(provider, &prompt_text);
+    let args = prompt::build_command_args(provider, &delivery);
+
+    // ── 11. Spawn agent via PTY ──────────────────────────────────────────
+    eprintln!("Spawning agent: {} {}", provider.cli, args.join(" "));
+    let pty_config = PtyConfig {
+        command: provider.cli.to_string(),
+        args,
+        working_dir: container.worktree_path.clone(),
+        env_vars: hence_env.clone(),
+        ..PtyConfig::default()
+    };
+
+    let pty_result = pty::spawn_agent(&pty_config)?;
+    eprintln!("Agent exited with code: {}", pty_result.exit_code);
+
+    // ── 12. Run lifecycle teardown ───────────────────────────────────────
+    if let Some(config) = lifecycle_config.as_ref() {
+        let _ = lifecycle_scripts::run_teardown(config, &container.worktree_path, &hence_env);
+    }
+
+    // ── 13. Evaluate results ─────────────────────────────────────────────
+    let evaluate_checks = build_evaluate_checks(&task_meta, trust_plan_checks, &lifecycle_config);
+    let evaluate_threshold = task_meta.evaluate_threshold.unwrap_or(0.7);
+
+    let eval_config = EvaluatorConfig {
+        worktree_path: container.worktree_path.clone(),
+        branch_name: container.branch_name.clone(),
+        integration_branch: container.integration_branch.clone(),
+        exit_code: pty_result.exit_code,
+        task_id: task.clone(),
+        evaluate_checks,
+        evaluate_threshold,
+    };
+    let eval_result = evaluator::evaluate(&eval_config)?;
+    evaluator::write_eval_result(&eval_result, &container.worktree_path)?;
+
+    eprintln!(
+        "Evaluation: status={}, confidence={:.2}",
+        eval_result.recommended_status, eval_result.confidence
+    );
+
+    // ── 14. Write learnings to memory ────────────────────────────────────
+    if let Err(e) = write_learnings_to_memory(&agent_id, &task, file, &eval_result) {
+        eprintln!("Warning: failed to write learnings to memory: {e}");
+    }
+
+    // ── 15. Merge and report (unless --no-merge) ─────────────────────────
+    if !no_merge {
+        // Acquire merge lock
+        let _merge_lock = merge::acquire_merge_lock(&project_root)?;
+
+        let merge_config = MergeConfig {
+            project_root: project_root.clone(),
+            task_id: task.clone(),
+            branch_name: container.branch_name.clone(),
+            integration_branch: container.integration_branch.clone(),
+            eval_result: eval_result.clone(),
+            threshold: evaluate_threshold,
+        };
+
+        let merge_result = merge::merge_task_branch(&merge_config)?;
+        eprintln!(
+            "Merge: {:?} - {}",
+            merge_result.status, merge_result.message
+        );
+
+        // Append completion/failure fact to plan log
+        let status_spl = generate_completion_spl(
+            &agent_id,
+            &task,
+            new_ver,
+            agent_short,
+            fmt,
+            &eval_result.recommended_status,
+        );
+
+        if plan::is_remote_url(file) {
+            if let Err(e) = append_to_remote(file, &status_spl) {
+                eprintln!("Warning: failed to append status to remote plan: {e}");
+            }
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+            lock.append(&status_spl)?;
+        }
+
+        // Report results
+        match merge_result.status {
+            MergeStatus::Merged => {
+                eprintln!(
+                    "Task '{task}' completed and merged into '{}'",
+                    container.integration_branch
+                );
+            }
+            MergeStatus::Skipped => {
+                eprintln!(
+                    "Task '{task}' result: {} (merge skipped)",
+                    eval_result.recommended_status
+                );
+            }
+            MergeStatus::Conflict => {
+                eprintln!(
+                    "Task '{task}' completed but merge has conflicts (manual resolution needed)"
+                );
+            }
+            MergeStatus::AlreadyMerged => {
+                eprintln!("Task '{task}' branch was already merged");
+            }
+        }
+    } else {
+        eprintln!("--no-merge: skipping merge and result reporting");
+    }
+
+    // ── 16. Optional cleanup ─────────────────────────────────────────────
+    if cleanup {
+        eprintln!("Cleaning up worktree...");
+        worktree::cleanup_worktree(&container.worktree_path)?;
+        eprintln!("Worktree cleaned up.");
+    }
+
+    // Exit code based on agent result
+    if pty_result.exit_code != 0 {
+        return Err(CliError {
+            message: format!("Agent exited with code {}", pty_result.exit_code),
+            code: 1,
+        });
+    }
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Provider resolution
+// ---------------------------------------------------------------------------
+
+/// Resolve the provider definition from an explicit name or by auto-detection.
+fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinition, CliError> {
+    if let Some(name) = agent_name {
+        registry::get_provider(name).ok_or_else(|| {
+            let available: Vec<&str> = registry::PROVIDERS.iter().map(|p| p.id).collect();
+            CliError {
+                message: format!(
+                    "Unknown provider: '{name}'. Available: {}",
+                    available.join(", ")
+                ),
+                code: 2,
+            }
+        })
+    } else {
+        // Auto-detect: try each provider in priority order
+        for provider in registry::PROVIDERS {
+            let result = crate::providers::detect::detect_provider(provider);
+            if result.installed {
+                eprintln!(
+                    "Auto-detected provider: {} ({})",
+                    provider.name, provider.cli
+                );
+                return Ok(provider);
+            }
+        }
+        Err(CliError {
+            message:
+                "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>."
+                    .to_string(),
+            code: 2,
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Task selection
+// ---------------------------------------------------------------------------
+
+/// Select a task to execute. If `task_override` is provided, use it directly.
+/// Otherwise, find the first ready and unclaimed task.
+fn select_task(
+    conclusions: &[Conclusion],
+    tasks: &[String],
+    task_override: Option<&str>,
+    fmt: Format,
+) -> Result<Option<String>, CliError> {
+    if let Some(override_task) = task_override {
+        let stripped = lifecycle::strip_task_prefix(override_task, fmt);
+        if !lifecycle::task_exists(conclusions, &stripped, fmt) {
+            return Err(CliError::new(format!(
+                "Specified task '{stripped}' not found in plan"
+            )));
+        }
+        return Ok(Some(stripped));
+    }
+
+    // Find the first ready and unclaimed task
+    for t in tasks {
+        let ready_lit = lifecycle::format_literal("ready", t, fmt);
+        let claimed_lit = lifecycle::format_literal("claimed", t, fmt);
+        let completed_lit = lifecycle::format_literal("completed", t, fmt);
+
+        if lifecycle::is_concluded(conclusions, &ready_lit)
+            && !lifecycle::is_concluded(conclusions, &claimed_lit)
+            && !lifecycle::is_concluded(conclusions, &completed_lit)
+        {
+            return Ok(Some(t.clone()));
+        }
+    }
+
+    Ok(None)
+}
+
+// ---------------------------------------------------------------------------
+// Versioned claim helpers
+// ---------------------------------------------------------------------------
+
+/// Find the maximum version number across ALL agents for a task.
+/// Scans for patterns like claim-vN-{task}-by-* and unclaim-vN-{task}-by-*
+/// as well as the existing task-global claim/unclaim patterns.
+pub fn find_max_task_version(conclusions: &[Conclusion], task: &str, fmt: Format) -> u32 {
+    let s = lifecycle::sep(fmt);
+
+    // Agent-scoped patterns: claim-vN-{task}-by-*
+    let claim_re = Regex::new(&format!(
+        r"^claim{}v(\d+){}{}{}by{}",
+        s,
+        s,
+        regex::escape(task),
+        s,
+        s
+    ))
+    .unwrap();
+    let unclaim_re = Regex::new(&format!(
+        r"^unclaim{}v(\d+){}{}{}by{}",
+        s,
+        s,
+        regex::escape(task),
+        s,
+        s
+    ))
+    .unwrap();
+
+    let mut max_ver: u32 = 0;
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let name = c.literal.name();
+        if let Some(caps) = claim_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            max_ver = max_ver.max(v);
+        }
+        if let Some(caps) = unclaim_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            max_ver = max_ver.max(v);
+        }
+    }
+
+    // Also check task-global claims from existing lifecycle
+    let ver_info = lifecycle::find_versions(conclusions, "claim", "unclaim", task, fmt);
+    max_ver.max(ver_info.max_ver)
+}
+
+/// Generate the agent-scoped claim SPL with chain cancellation.
+pub fn generate_agent_claim_spl(
+    agent_id: &str,
+    task: &str,
+    new_ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+    let n = new_ver;
+
+    let mut lines = Vec::new();
+    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    // Trigger fact
+    lines.push(format!(
+        "  (given claim{s}v{n}{s}{task}{s}by{s}{agent_short})"
+    ));
+    // State rule: trigger -> state-claimed
+    lines.push(format!(
+        "  (normally r{s}cl{s}state{s}v{n}{s}{task}{s}by{s}{agent_short} claim{s}v{n}{s}{task}{s}by{s}{agent_short} state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short})"
+    ));
+    // Chain rule: state-claimed -> claimed-task
+    lines.push(format!(
+        "  (normally r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short} claimed{s}{task})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL to record task completion or failure status.
+fn generate_completion_spl(
+    agent_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    status: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+    let timestamp = lifecycle::iso_timestamp();
+
+    let status_literal = match status {
+        "completed" => format!("completed{s}{task}"),
+        "failed" => format!("failed{s}{task}"),
+        _ => format!("needs{s}review{s}{task}"),
+    };
+
+    format!(
+        "\n(claims agent:{agent_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Task meta extraction
+// ---------------------------------------------------------------------------
+
+/// Extract task metadata from the theory's `(meta task-{id} ...)` block.
+fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
+    let label = format!("task-{task_id}");
+    let mut meta = TaskMeta::default();
+
+    if let Some(meta_block) = theory.get_meta(&label) {
+        if let Some(MetaValue::String(desc)) = meta_block.properties.get("description") {
+            meta.description = Some(desc.clone());
+        }
+        if let Some(MetaValue::List(files)) = meta_block.properties.get("context-files") {
+            meta.context_files = files.clone();
+        }
+        if let Some(MetaValue::String(budget)) = meta_block.properties.get("token-budget") {
+            meta.token_budget = budget.parse().ok();
+        }
+        if let Some(MetaValue::String(prov)) = meta_block.properties.get("provider") {
+            meta.provider = Some(prov.clone());
+        }
+        if let Some(MetaValue::String(dep)) = meta_block.properties.get("depends-context") {
+            meta.depends_context = Some(dep.clone());
+        }
+        if let Some(MetaValue::String(note)) = meta_block.properties.get("note") {
+            meta.note = Some(note.clone());
+        }
+        if let Some(MetaValue::List(checks)) = meta_block.properties.get("evaluate-checks") {
+            meta.evaluate_checks = checks.clone();
+        }
+        if let Some(MetaValue::String(thresh)) = meta_block.properties.get("evaluate-threshold") {
+            meta.evaluate_threshold = thresh.parse().ok();
+        }
+    }
+    meta
+}
+
+// ---------------------------------------------------------------------------
+// Helper functions
+// ---------------------------------------------------------------------------
+
+/// Find the git repository root by walking up from the current directory.
+fn find_project_root() -> Result<PathBuf, CliError> {
+    let cwd = std::env::current_dir()
+        .map_err(|e| CliError::new(format!("Failed to get current directory: {e}")))?;
+
+    let repo = git2::Repository::discover(&cwd)
+        .map_err(|e| CliError::new(format!("Not inside a git repository: {e}")))?;
+
+    repo.workdir()
+        .map(|p| p.to_path_buf())
+        .ok_or_else(|| CliError::new("Git repository has no working directory (bare repo)"))
+}
+
+/// Detect the base ref (usually "main" or "master").
+fn detect_base_ref(project_root: &Path) -> String {
+    let repo = match git2::Repository::open(project_root) {
+        Ok(r) => r,
+        Err(_) => return "main".to_string(),
+    };
+
+    // Try common branch names
+    for name in &["main", "master"] {
+        if repo.find_branch(name, git2::BranchType::Local).is_ok() {
+            return name.to_string();
+        }
+    }
+
+    // Fall back to HEAD
+    if let Ok(head) = repo.head()
+        && let Some(name) = head.shorthand()
+    {
+        return name.to_string();
+    }
+
+    "main".to_string()
+}
+
+/// Extract a plan ID from the file path or plan metadata.
+fn extract_plan_id(file: &str, plan_result: &PlanResult) -> String {
+    // Try to get plan ID from metadata
+    if let Some(meta) = plan_result.theory.get_meta("plan") {
+        if let Some(MetaValue::String(id)) = meta.properties.get("id") {
+            return id.clone();
+        }
+        if let Some(MetaValue::String(title)) = meta.properties.get("title") {
+            // Sanitize title for use as branch name
+            return sanitize_branch_name(title);
+        }
+    }
+
+    // Fall back to filename (without extension)
+    let path = Path::new(file);
+    path.file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "plan".to_string())
+}
+
+/// Sanitize a string for use as a git branch name component.
+fn sanitize_branch_name(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// Load preserve patterns from lifecycle config or return defaults.
+fn load_preserve_patterns(project_root: &Path) -> Vec<String> {
+    if let Ok(Some(config)) = lifecycle_scripts::load_config(project_root)
+        && !config.preserve_files.is_empty()
+    {
+        return config.preserve_files;
+    }
+    lifecycle_scripts::default_preserve_patterns()
+}
+
+/// Load memory entries for the agent from the memory store.
+fn load_memory_entries(agent_id: &str) -> Vec<MemoryContext> {
+    use crate::afs::memory::{MemoryFilter, MemoryOrder, MemoryStore};
+
+    let store = match MemoryStore::open() {
+        Ok(s) => s,
+        Err(_) => return vec![],
+    };
+
+    let filter = MemoryFilter {
+        agent_fingerprint: agent_id.to_string(),
+        memory_type: None,
+        min_confidence: Some(0.5),
+        limit: Some(20),
+        order_by: MemoryOrder::Confidence,
+    };
+
+    match store.query(&filter) {
+        Ok(entries) => entries
+            .into_iter()
+            .map(|e| MemoryContext {
+                key: e.key,
+                content: e.content,
+                memory_type: e.memory_type.as_str().to_string(),
+                confidence: e.confidence,
+            })
+            .collect(),
+        Err(_) => vec![],
+    }
+}
+
+/// Build the list of evaluate checks from task meta and lifecycle config.
+fn build_evaluate_checks(
+    task_meta: &TaskMeta,
+    trust_plan_checks: bool,
+    lifecycle_config: &Option<lifecycle_scripts::LifecycleConfig>,
+) -> Vec<EvaluateCheck> {
+    let mut checks = Vec::new();
+
+    // From lifecycle config (.hence.json)
+    if let Some(config) = lifecycle_config
+        && let Some(ref eval) = config.evaluate
+    {
+        for check in &eval.checks {
+            checks.push(EvaluateCheck {
+                name: check.name.clone(),
+                command: check.command.clone(),
+                weight: check.weight,
+            });
+        }
+    }
+
+    // From plan meta (only if --trust-plan-checks is set for security)
+    if trust_plan_checks {
+        for check_cmd in &task_meta.evaluate_checks {
+            // Parse "name:command" or just treat whole string as command
+            let (name, command) = if let Some(idx) = check_cmd.find(':') {
+                (
+                    check_cmd[..idx].to_string(),
+                    check_cmd[idx + 1..].to_string(),
+                )
+            } else {
+                (format!("plan-check-{}", checks.len()), check_cmd.clone())
+            };
+            checks.push(EvaluateCheck {
+                name,
+                command,
+                weight: 1.0,
+            });
+        }
+    }
+
+    checks
+}
+
+/// Write evaluation learnings to the agent memory store.
+fn write_learnings_to_memory(
+    agent_id: &str,
+    task_id: &str,
+    plan_ref: &str,
+    eval_result: &evaluator::EvaluatorResult,
+) -> Result<(), CliError> {
+    use crate::afs::memory::{MemoryEntry, MemoryStore, MemoryType};
+
+    let store = MemoryStore::open()?;
+
+    for learning in &eval_result.learnings {
+        let memory_type = match learning.memory_type.as_str() {
+            "fact" => MemoryType::Fact,
+            "episodic" => MemoryType::Episodic,
+            "procedural" => MemoryType::Procedural,
+            _ => MemoryType::Episodic,
+        };
+
+        let entry = MemoryEntry {
+            id: None,
+            agent_fingerprint: agent_id.to_string(),
+            memory_type,
+            key: learning.key.clone(),
+            content: learning.content.clone(),
+            source_task: Some(task_id.to_string()),
+            source_plan: Some(plan_ref.to_string()),
+            confidence: learning.confidence,
+            created_at: String::new(),
+            last_accessed: String::new(),
+            access_count: 0,
+        };
+
+        store.upsert(&entry)?;
+    }
+
+    Ok(())
+}
+
+/// Append content to a remote plan via the hence.run API.
+fn append_to_remote(url: &str, content: &str) -> Result<(), CliError> {
+    use crate::commands::remote::client;
+
+    let token = client::extract_token(url)
+        .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+
+    client::append_forms(&token, &[content.to_string()])?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    #[test]
+    fn test_generate_agent_claim_spl_basic() {
+        let spl = generate_agent_claim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+        );
+
+        assert!(spl.contains("claims agent:agent-abc123"));
+        assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
+        assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
+        assert!(spl.contains("(normally r-cl-state-v1-auth-by-agent-ab"));
+        assert!(spl.contains("state-claimed-v1-auth-by-agent-ab"));
+        assert!(spl.contains("claimed-auth"));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_version_2() {
+        let spl = generate_agent_claim_spl(
+            "agent-xyz",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T00:00:00Z",
+        );
+
+        assert!(spl.contains("claim-v2-tests-by-agent-xy"));
+        assert!(spl.contains("state-claimed-v2-tests-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_find_max_task_version_empty() {
+        let conclusions: Vec<Conclusion> = vec![];
+        assert_eq!(find_max_task_version(&conclusions, "auth", Format::Spl), 0);
+    }
+
+    #[test]
+    fn test_extract_task_meta_empty_theory() {
+        let theory = Theory::new();
+        let meta = extract_task_meta(&theory, "auth");
+        assert!(meta.description.is_none());
+        assert!(meta.context_files.is_empty());
+        assert!(meta.token_budget.is_none());
+    }
+
+    #[test]
+    fn test_extract_task_meta_with_data() {
+        let mut theory = Theory::new();
+        theory.add_meta_string("task-auth", "description", "Implement authentication");
+        theory.add_meta_string("task-auth", "token-budget", "5000");
+        theory.add_meta_list(
+            "task-auth",
+            "context-files",
+            vec!["src/auth.rs".to_string(), "src/middleware.rs".to_string()],
+        );
+        theory.add_meta_list(
+            "task-auth",
+            "evaluate-checks",
+            vec!["cargo test".to_string()],
+        );
+
+        let meta = extract_task_meta(&theory, "auth");
+        assert_eq!(
+            meta.description,
+            Some("Implement authentication".to_string())
+        );
+        assert_eq!(meta.token_budget, Some(5000));
+        assert_eq!(meta.context_files, vec!["src/auth.rs", "src/middleware.rs"]);
+        assert_eq!(meta.evaluate_checks, vec!["cargo test"]);
+    }
+
+    #[test]
+    fn test_sanitize_branch_name() {
+        assert_eq!(sanitize_branch_name("My Cool Plan!"), "my-cool-plan-");
+        assert_eq!(sanitize_branch_name("IMPL-005"), "impl-005");
+        assert_eq!(sanitize_branch_name("feature/auth"), "feature-auth");
+    }
+
+    #[test]
+    fn test_generate_completion_spl_completed() {
+        let spl =
+            generate_completion_spl("agent-abc", "auth", 1, "agent-ab", Format::Spl, "completed");
+        assert!(spl.contains("(given completed-auth)"));
+        assert!(spl.contains("spawn-result-v1-auth-by-agent-ab"));
+    }
+
+    #[test]
+    fn test_generate_completion_spl_failed() {
+        let spl =
+            generate_completion_spl("agent-abc", "tests", 2, "agent-ab", Format::Spl, "failed");
+        assert!(spl.contains("(given failed-tests)"));
+    }
+
+    #[test]
+    fn test_generate_completion_spl_needs_review() {
+        let spl = generate_completion_spl(
+            "agent-abc",
+            "api",
+            3,
+            "agent-ab",
+            Format::Spl,
+            "needs-review",
+        );
+        assert!(spl.contains("(given needs-review-api)"));
+    }
+
+    #[test]
+    fn test_build_evaluate_checks_empty() {
+        let meta = TaskMeta::default();
+        let checks = build_evaluate_checks(&meta, false, &None);
+        assert!(checks.is_empty());
+    }
+
+    #[test]
+    fn test_build_evaluate_checks_from_lifecycle() {
+        let meta = TaskMeta::default();
+        let config = lifecycle_scripts::LifecycleConfig {
+            setup: None,
+            run: None,
+            teardown: None,
+            env: HashMap::new(),
+            evaluate: Some(lifecycle_scripts::EvaluateConfig {
+                checks: vec![lifecycle_scripts::EvaluateCheck {
+                    name: "lint".to_string(),
+                    command: "cargo clippy".to_string(),
+                    weight: 0.5,
+                }],
+                threshold: 0.8,
+            }),
+            preserve_files: vec![],
+        };
+        let checks = build_evaluate_checks(&meta, false, &Some(config));
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].name, "lint");
+        assert_eq!(checks[0].command, "cargo clippy");
+    }
+
+    #[test]
+    fn test_build_evaluate_checks_plan_meta_trusted() {
+        let meta = TaskMeta {
+            evaluate_checks: vec!["test:cargo test".to_string()],
+            ..TaskMeta::default()
+        };
+        let checks = build_evaluate_checks(&meta, true, &None);
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].name, "test");
+        assert_eq!(checks[0].command, "cargo test");
+    }
+
+    #[test]
+    fn test_build_evaluate_checks_plan_meta_untrusted() {
+        let meta = TaskMeta {
+            evaluate_checks: vec!["cargo test".to_string()],
+            ..TaskMeta::default()
+        };
+        // Without trust_plan_checks, plan meta checks are ignored
+        let checks = build_evaluate_checks(&meta, false, &None);
+        assert!(checks.is_empty());
+    }
+}

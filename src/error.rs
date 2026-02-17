@@ -49,3 +49,15 @@ impl From<serde_json::Error> for CliError {
         Self::new(e.to_string())
     }
 }
+
+impl From<rusqlite::Error> for CliError {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::new(e.to_string())
+    }
+}
+
+impl From<git2::Error> for CliError {
+    fn from(e: git2::Error) -> Self {
+        Self::new(e.to_string())
+    }
+}

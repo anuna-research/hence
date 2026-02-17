@@ -1,0 +1,226 @@
+;; ============================================================================
+;; IMPL-005: Hence Spawn Subsystem Implementation
+;; Spec: REQ-005-spawn.md, REQ-004-hence-run-integration.md (CAS changes)
+;; ============================================================================
+
+(meta plan
+  (id "IMPL-005")
+  (title "Hence Spawn Subsystem")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-17")
+  (author "agent:architect")
+  (spec "REQ-005")
+  (description "Implement hence spawn: agent execution, container isolation, context pipeline, and watch command"))
+
+;; ── Agent availability ──────────────────────────────────────────────────────
+(given agent-claude-available)
+
+;; ── Tasks ───────────────────────────────────────────────────────────────────
+
+(given task-deps)
+(given task-providers)
+(given task-container)
+(given task-pty)
+(given task-lifecycle-scripts)
+(given task-memory)
+(given task-context)
+(given task-merge)
+(given task-filelock)
+(given task-spawn-cmd)
+(given task-watch-cmd)
+(given task-tests)
+
+;; ── Task metadata ───────────────────────────────────────────────────────────
+
+(meta task-deps
+  (description "Add new crate dependencies to Cargo.toml: portable-pty 0.8, rusqlite 0.32 (bundled), git2 0.19, tungstenite 0.24, notify 7. Create module directory stubs: src/providers/, src/container/, src/afs/, src/context/. Add mod declarations to main.rs.")
+  (context-files ("Cargo.toml" "src/main.rs"))
+  (provider "claude"))
+
+(meta task-providers
+  (description "Implement Provider Registry (REQ-005.1) and Agent Detection (REQ-005.2). Create src/providers/mod.rs with ProviderDefinition struct and PROVIDERS static registry containing 22+ agents (claude, codex, qwen, gemini, cursor, copilot, amp, opencode, goose, kimi, kilocode, kiro, cline, continue-dev, codebuff, mistral, droid, charm, auggie, rovo, pi, aider). Each entry: id, name, cli, install_command, doc_url, version_args, auto_approve_flag, initial_prompt_flag, resume_flag, default_args, use_keystroke_injection, keystroke_delay, icon. Create src/providers/detect.rs with detect_provider() that runs `which {cli}` and version detection. Cache results to ~/.config/hence/provider-cache.json with TTL. Reference emdash src/shared/providers/registry.ts for provider data.")
+  (context-files ("src/providers/" "specs/REQ-005-spawn.md"))
+  (provider "claude"))
+
+(meta task-container
+  (description "Implement Git Worktree Isolation (REQ-005.4) and Container Lifecycle (REQ-005.3). Create src/container/mod.rs with ContainerConfig, ContainerState, ContainerEvent structs. Create src/container/worktree.rs: ensure_integration_branch() creates hence/plan-{id} from base ref if needed; create_worktree() creates ../worktrees/{repo-name}/{plan-id}-{task-id}-v{N}/ with branch hence/{task-id}-v{N} from integration branch; copy_preserve_files() copies .env, .env.local etc. from main repo. Use git2 crate for all Git operations. The version N comes from the claim version (Lamport clock).")
+  (context-files ("src/container/" "specs/REQ-005-spawn.md"))
+  (provider "claude"))
+
+(meta task-pty
+  (description "Implement PTY Management (REQ-005.6) and Prompt Delivery (REQ-005.7) and Env Var Injection (REQ-005.9). Create src/container/pty.rs: spawn_agent() creates PTY via portable-pty crate, sets CWD to worktree, injects HENCE_* env vars (HENCE_TASK_ID, HENCE_TASK_NAME, HENCE_PLAN_REF (redacted for remote), HENCE_WORKTREE_PATH, HENCE_AGENT_ID). Create src/container/prompt.rs: deliver_prompt() uses either CLI flag (initialPromptFlag) or keystroke injection based on provider definition. Stream PTY output to operator terminal. Handle SIGWINCH for resize. Capture exit code.")
+  (context-files ("src/container/pty.rs" "src/container/prompt.rs" "specs/REQ-005-spawn.md"))
+  (depends-context "task-providers provides ProviderDefinition with prompt delivery flags")
+  (provider "claude"))
+
+(meta task-lifecycle-scripts
+  (description "Implement Lifecycle Scripts (REQ-005.8). Create src/container/lifecycle_scripts.rs: read .hence.json from worktree root; run setup command (blocking) before agent; start run command as background process; run teardown after agent exit. Auto-detect package manager from lock files. Support evaluate.checks with weighted quality gates. Define LifecycleConfig, EvaluateConfig, EvaluateCheck structs matching CON-005.4.")
+  (context-files ("src/container/" "specs/REQ-005-spawn.md"))
+  (provider "claude"))
+
+(meta task-memory
+  (description "Implement Agent Memory Persistence (REQ-005.11). Create src/afs/memory.rs: MemoryStore backed by SQLite at ~/.hence/memory.db. Schema: memory table with id, agent_fingerprint, type (fact/episodic/procedural), key, content, source_task, source_plan, confidence, created_at, last_accessed, access_count. UNIQUE on (agent_fingerprint, type, key). Indexes on agent, type, confidence, recency. Methods: upsert(), query() with MemoryFilter, evict() for bounded size (default 10000), count(). Use rusqlite with bundled feature. Create DB and tables on first access.")
+  (context-files ("src/afs/memory.rs" "specs/REQ-005-spawn.md"))
+  (provider "claude"))
+
+(meta task-context
+  (description "Implement Context Constructor (REQ-005.13), Plan Meta Context (REQ-005.24), and Context Evaluator (REQ-005.15). Create src/context/constructor.rs: assemble prompt from 4-layer priority (plan meta > agent memory > repo context > live events). Read (meta task-X ...) for description, context-files, token-budget, depends-context. Create src/context/evaluator.rs: EvaluatorResult struct with recommended_status, confidence, diff_summary, learnings, branch_name. Confidence: 1.0 if exit 0 + diff non-empty, 0.5 if exit 0 + empty diff, 0.0 if non-zero exit. Run evaluate-checks from plan meta or .hence.json. Write learnings to agent memory. Write eval-result.json to worktree.")
+  (context-files ("src/context/" "specs/REQ-005-spawn.md"))
+  (depends-context "task-memory provides MemoryStore for querying/writing learnings")
+  (provider "claude"))
+
+(meta task-merge
+  (description "Implement Merge Coordinator (REQ-005.25). Create src/context/merge.rs: MergeCoordinator with merge_task_branch() that takes EvaluatorResult. If recommended_status is completed and confidence >= threshold: git merge --no-ff task branch into integration branch. On conflict: git merge --abort, mark needs-review. File lock at ../worktrees/{repo-name}/.hence-merge.lock for cross-process safety. Sequential execution only. Use git2 crate. Return MergeResult with status and details.")
+  (context-files ("src/context/merge.rs" "specs/REQ-005-spawn.md"))
+  (depends-context "task-container provides worktree/integration branch management")
+  (provider "claude"))
+
+(meta task-filelock
+  (description "Implement plan-file locking for local plans (REQ-005.18 partial). Create src/filelock.rs: PlanFileLock that acquires advisory lock on {plan-path}.lock using flock. Critical section: read file, detect/recover partial writes (truncate to last complete form), compute version if needed, append, fsync, release lock. Lock auto-released on crash. Used by spawn for claim/result appends to local plan files.")
+  (context-files ("src/lifecycle.rs" "src/filelock.rs" "specs/REQ-005-spawn.md"))
+  (provider "claude"))
+
+(meta task-spawn-cmd
+  (description "Implement `hence spawn` command (REQ-005.16-18, 20, 22-23). Create src/commands/spawn.rs: full spawn lifecycle - load plan, run spindle, select ready+unclaimed task (or --task override), claim with agent-scoped versioned literal (claim-vN-{task}-by-{agent-short}), ensure integration branch, create worktree, assemble context, spawn agent via PTY, evaluate results, merge coordinator, report results, optional cleanup. Add Spawn variant to Commands enum in app.rs. CLI flags: --agent, --task, --cleanup, --no-merge, --show-prompt, --token-budget, --trust-plan-checks. Exit codes: 0=success/no-tasks, 1=agent-failure, 2=config-error, 130=SIGINT.")
+  (context-files ("src/commands/spawn.rs" "src/commands/app.rs" "src/main.rs" "src/lifecycle.rs" "specs/REQ-005-spawn.md"))
+  (depends-context "Depends on providers, container, pty, context, merge, filelock modules")
+  (provider "claude"))
+
+(meta task-watch-cmd
+  (description "Implement `hence watch` command (REQ-005.19). Create src/commands/watch.rs: continuous plan monitoring. Watch-only mode: display task state changes. Auto-spawn mode (--spawn --agent): invoke hence spawn for each ready task. Use notify crate for local file watching, tungstenite for remote WebSocket. Support --max-tasks, --delay, --cleanup, --pool flags. SIGINT handling: draining flag, wait for current spawn. Spawn in separate process group so SIGINT doesn't propagate. Add Watch variant to Commands enum.")
+  (context-files ("src/commands/watch.rs" "src/commands/app.rs" "specs/REQ-005-spawn.md"))
+  (depends-context "task-spawn-cmd provides the spawn subprocess that watch invokes")
+  (provider "claude"))
+
+(meta task-tests
+  (description "Write integration tests for the spawn subsystem. Test provider registry completeness (22+ providers). Test agent detection mock. Test worktree creation and cleanup. Test spawn command with mock agent (echo-based). Test file locking. Test merge coordinator with test branches. Test evaluator confidence scoring. Add tests to tests/integration.rs and tests/spawn/.")
+  (context-files ("tests/" "specs/REQ-005-spawn.md"))
+  (depends-context "All spawn modules must be implemented first")
+  (provider "claude"))
+
+;; ── Task properties (no-deps for root tasks) ──────────────────────────────
+
+(given no-deps-deps)
+(given no-deps-providers)
+(given no-deps-memory)
+(given no-deps-filelock)
+(given no-deps-lifecycle-scripts)
+
+;; ── Readiness rules ─────────────────────────────────────────────────────────
+
+;; Phase 1: Foundation (no dependencies)
+(normally r-ready-deps
+  (and task-deps no-deps-deps)
+  ready-deps)
+
+(normally r-ready-providers
+  (and task-providers no-deps-providers)
+  ready-providers)
+
+(normally r-ready-memory
+  (and task-memory no-deps-memory)
+  ready-memory)
+
+(normally r-ready-filelock
+  (and task-filelock no-deps-filelock)
+  ready-filelock)
+
+(normally r-ready-lifecycle-scripts
+  (and task-lifecycle-scripts no-deps-lifecycle-scripts)
+  ready-lifecycle-scripts)
+
+;; Phase 2: Container + PTY (depend on deps/providers)
+(normally r-ready-container
+  (and task-container completed-deps)
+  ready-container)
+
+(normally r-ready-pty
+  (and task-pty completed-deps completed-providers)
+  ready-pty)
+
+;; Phase 3: Context + Merge (depend on earlier phases)
+(normally r-ready-context
+  (and task-context completed-memory completed-deps)
+  ready-context)
+
+(normally r-ready-merge
+  (and task-merge completed-container completed-deps)
+  ready-merge)
+
+;; Phase 4: Commands (depend on all components)
+(normally r-ready-spawn-cmd
+  (and task-spawn-cmd completed-providers completed-container completed-pty completed-context completed-merge completed-filelock completed-lifecycle-scripts)
+  ready-spawn-cmd)
+
+(normally r-ready-watch-cmd
+  (and task-watch-cmd completed-spawn-cmd)
+  ready-watch-cmd)
+
+;; Phase 5: Tests (depend on commands)
+(normally r-ready-tests
+  (and task-tests completed-spawn-cmd)
+  ready-tests)
+
+;; ── Assignment rules ────────────────────────────────────────────────────────
+
+(normally r-assign-deps (and ready-deps agent-claude-available) assign-to-deps-claude)
+(normally r-assign-providers (and ready-providers agent-claude-available) assign-to-providers-claude)
+(normally r-assign-container (and ready-container agent-claude-available) assign-to-container-claude)
+(normally r-assign-pty (and ready-pty agent-claude-available) assign-to-pty-claude)
+(normally r-assign-lifecycle-scripts (and ready-lifecycle-scripts agent-claude-available) assign-to-lifecycle-scripts-claude)
+(normally r-assign-memory (and ready-memory agent-claude-available) assign-to-memory-claude)
+(normally r-assign-context (and ready-context agent-claude-available) assign-to-context-claude)
+(normally r-assign-merge (and ready-merge agent-claude-available) assign-to-merge-claude)
+(normally r-assign-filelock (and ready-filelock agent-claude-available) assign-to-filelock-claude)
+(normally r-assign-spawn-cmd (and ready-spawn-cmd agent-claude-available) assign-to-spawn-cmd-claude)
+(normally r-assign-watch-cmd (and ready-watch-cmd agent-claude-available) assign-to-watch-cmd-claude)
+(normally r-assign-tests (and ready-tests agent-claude-available) assign-to-tests-claude)
+
+(claims agent:claude
+  :at "2026-02-17T05:27:13Z"
+  (given completed-deps))
+
+(claims agent:claude
+  :at "2026-02-17T05:27:14Z"
+  (given completed-providers))
+
+(claims agent:claude
+  :at "2026-02-17T05:27:15Z"
+  (given completed-memory))
+
+(claims agent:claude
+  :at "2026-02-17T05:27:17Z"
+  (given completed-filelock))
+
+(claims agent:claude
+  :at "2026-02-17T05:27:18Z"
+  (given completed-lifecycle-scripts))
+
+(claims agent:claude
+  :at "2026-02-17T05:34:42Z"
+  (given completed-container))
+
+(claims agent:claude
+  :at "2026-02-17T05:34:43Z"
+  (given completed-pty))
+
+(claims agent:claude
+  :at "2026-02-17T05:34:44Z"
+  (given completed-context))
+
+(claims agent:claude
+  :at "2026-02-17T05:38:17Z"
+  (given completed-merge))
+
+(claims agent:claude
+  :at "2026-02-17T05:45:47Z"
+  (given completed-spawn-cmd))
+
+(claims agent:claude
+  :at "2026-02-17T05:51:52Z"
+  (given completed-watch-cmd))
+
+(claims agent:claude
+  :at "2026-02-17T05:51:52Z"
+  (given completed-tests))
