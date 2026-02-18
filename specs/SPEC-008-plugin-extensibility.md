@@ -232,7 +232,7 @@ Trace:
 
 #### REQ-005: Lifecycle Hook Execution
 
-The system SHALL execute hook scripts at defined lifecycle points (post-claim, post-complete, post-block, post-unblock, post-assert) by invoking executables found in `~/.hence/hooks/` and `.hence/hooks/` directories FOR all users WITH the plan file path, task name, and agent name passed as arguments.
+The system SHALL execute hook scripts at defined lifecycle points (post-claim, post-complete, post-block, post-unblock, post-assert, post-plan-complete) by invoking executables found in `~/.hence/hooks/` and `.hence/hooks/` directories FOR all users WITH the plan file path, task name, and agent name passed as arguments. The post-plan-complete hook SHALL fire automatically when `hence complete` causes all tasks in the plan to reach the completed state.
 
 Trace:
 - TEST-005
@@ -478,7 +478,7 @@ Schema:
   [hooks]
   post_claim = "notify.sh"    # Optional: override default hook name
   post_complete = true        # Optional: true = use default, false = disable
-  # Default hook names: post-claim, post-complete, post-block, post-unblock, post-assert
+  # Default hook names: post-claim, post-complete, post-block, post-unblock, post-assert, post-plan-complete
 
 Merge semantics:
   - Local config values override global config values
@@ -556,11 +556,12 @@ Verified by:
 Interface: Hook scripts in ~/.hence/hooks/ and .hence/hooks/
 
 Hook points:
-  post-claim     — After a task is claimed
-  post-complete  — After a task is completed
-  post-block     — After a task is blocked
-  post-unblock   — After a task is unblocked
-  post-assert    — After a fact/rule is asserted
+  post-claim          — After a task is claimed
+  post-complete       — After a task is completed
+  post-block          — After a task is blocked
+  post-unblock        — After a task is unblocked
+  post-assert         — After a fact/rule is asserted
+  post-plan-complete  — After all tasks in a plan are completed
 
 Invocation:
   .hence/hooks/{hook-name} <plan-file> <task> <agent>
@@ -574,7 +575,7 @@ Environment variables:
   HENCE_PLAN       — Absolute path to the plan file
   HENCE_TASK       — Task name (empty for post-assert)
   HENCE_AGENT      — Agent name
-  HENCE_EVENT      — Event type (claim, complete, block, unblock, assert)
+  HENCE_EVENT      — Event type (claim, complete, block, unblock, assert, plan-complete)
 
 Search order:
   1. .hence/hooks/{hook-name} (plan-local, checked first)
@@ -765,6 +766,7 @@ Verified by:
 | 2 | Both hooks run | Local and global `post-complete` exist | `hence complete` | Both execute (local first) |
 | 3 | Hook receives env vars | `post-claim` hook prints env | `hence claim` | HENCE_HOOK, HENCE_PLAN, HENCE_TASK, HENCE_AGENT all set |
 | 4 | No hooks | No hook files exist | `hence complete` | Command succeeds normally |
+| 5 | Plan complete hook | `post-plan-complete` hook exists, all tasks completed | `hence complete` on last task | `post-plan-complete` hook fires after `post-complete` |
 
 ### TEST-006: Hook Failure Isolation
 

@@ -65,7 +65,7 @@
   (estimate "small"))
 
 (meta task-lifecycle-hooks
-  (description "Implement hook discovery and execution for post-claim, post-complete, post-block, post-unblock, post-assert. Search .hence/hooks/ then ~/.hence/hooks/. Execute both if both exist. Pass plan file, task, agent as args. Set HENCE_HOOK, HENCE_PLAN, HENCE_TASK, HENCE_AGENT, HENCE_EVENT env vars. Implement timeout with SIGTERM/SIGKILL. Hook failures produce warnings but do not affect command exit code.")
+  (description "Implement hook discovery and execution for post-claim, post-complete, post-block, post-unblock, post-assert, post-plan-complete. Search .hence/hooks/ then ~/.hence/hooks/. Execute both if both exist. Pass plan file, task, agent as args. Set HENCE_HOOK, HENCE_PLAN, HENCE_TASK, HENCE_AGENT, HENCE_EVENT env vars. Implement timeout with SIGTERM/SIGKILL. Hook failures produce warnings but do not affect command exit code. The post-plan-complete hook fires automatically when hence complete causes all tasks to reach completed state.")
   (implements "REQ-005 REQ-006")
   (contracts "CON-004")
   (estimate "medium"))
