@@ -75,6 +75,25 @@ pub fn run(
             }
         }
 
+        // Exit if all tasks have reached a terminal state (completed or failed).
+        if !tasks.is_empty()
+            && tasks.iter().all(|t| {
+                let s = known_states.get(t).map(|s| s.as_str());
+                matches!(s, Some("completed" | "failed"))
+            })
+        {
+            if json {
+                let msg = serde_json::json!({
+                    "event": "plan_complete",
+                    "timestamp": lifecycle::iso_timestamp(),
+                });
+                println!("{msg}");
+            } else {
+                eprintln!("All tasks complete. Exiting.");
+            }
+            return Ok(());
+        }
+
         // Auto-spawn if enabled
         if spawn_mode {
             // Find ready+unclaimed tasks
@@ -218,5 +237,30 @@ mod tests {
     fn test_determine_task_state_backlog() {
         let pr = make_plan_result(&["task-auth"]);
         assert_eq!(determine_task_state(&pr, "auth", Format::Spl), "backlog");
+    }
+
+    #[test]
+    fn test_all_terminal_detection() {
+        // Simulate known_states after all tasks reach terminal states.
+        let tasks = vec!["auth".to_string(), "api".to_string()];
+        let mut known_states: HashMap<String, String> = HashMap::new();
+        known_states.insert("auth".to_string(), "completed".to_string());
+        known_states.insert("api".to_string(), "failed".to_string());
+
+        let all_terminal = !tasks.is_empty()
+            && tasks.iter().all(|t| {
+                let s = known_states.get(t).map(|s| s.as_str());
+                matches!(s, Some("completed" | "failed"))
+            });
+        assert!(all_terminal);
+
+        // One task still in progress — not terminal.
+        known_states.insert("api".to_string(), "in-progress".to_string());
+        let all_terminal = !tasks.is_empty()
+            && tasks.iter().all(|t| {
+                let s = known_states.get(t).map(|s| s.as_str());
+                matches!(s, Some("completed" | "failed"))
+            });
+        assert!(!all_terminal);
     }
 }
