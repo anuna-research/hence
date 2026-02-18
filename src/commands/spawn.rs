@@ -92,6 +92,7 @@ pub fn run(
     // ── 5. Determine project root and plan ID ────────────────────────────
     let project_root = find_project_root()?;
     let plan_id = extract_plan_id(file, &plan_result);
+    ensure_initial_commit(&project_root)?;
     let base_ref = detect_base_ref(&project_root);
 
     // ── 6. Create worktree ───────────────────────────────────────────────
@@ -516,6 +517,44 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
 // ---------------------------------------------------------------------------
 // Helper functions
 // ---------------------------------------------------------------------------
+
+/// Ensure the repository has at least one commit so branches can be created.
+///
+/// A freshly `git init`-ed repo has no commits, which means no branch can be
+/// resolved and worktree creation fails. This creates an empty initial commit
+/// if HEAD is unborn.
+fn ensure_initial_commit(project_root: &Path) -> Result<(), CliError> {
+    let repo = git2::Repository::open(project_root)
+        .map_err(|e| CliError::new(format!("Failed to open repository: {e}")))?;
+
+    if !repo.is_empty().unwrap_or(false) {
+        return Ok(());
+    }
+
+    eprintln!("Empty repository detected — creating initial commit...");
+
+    let sig = repo
+        .signature()
+        .or_else(|_| git2::Signature::now("hence", "hence@localhost"))
+        .map_err(|e| CliError::new(format!("Failed to create signature: {e}")))?;
+
+    // Build an empty tree.
+    let tree_id = repo
+        .index()
+        .and_then(|mut idx| {
+            idx.write()?;
+            idx.write_tree()
+        })
+        .map_err(|e| CliError::new(format!("Failed to write tree: {e}")))?;
+    let tree = repo
+        .find_tree(tree_id)
+        .map_err(|e| CliError::new(format!("Failed to find tree: {e}")))?;
+
+    repo.commit(Some("HEAD"), &sig, &sig, "initial commit", &tree, &[])
+        .map_err(|e| CliError::new(format!("Failed to create initial commit: {e}")))?;
+
+    Ok(())
+}
 
 /// Find the git repository root by walking up from the current directory.
 fn find_project_root() -> Result<PathBuf, CliError> {
