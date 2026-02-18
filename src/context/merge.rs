@@ -801,4 +801,87 @@ mod tests {
         let result = merge_task_branch(&config).unwrap();
         assert_eq!(result.status, MergeStatus::Skipped);
     }
+
+    // -----------------------------------------------------------------------
+    // merge_task_branch: working directory preservation (regression test)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_merge_does_not_modify_working_directory() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("myrepo");
+        fs::create_dir_all(&dir).unwrap();
+        let repo = init_test_repo(&dir);
+
+        // Write a plan.spl with claims to the working directory and commit it.
+        let plan_content = r#"(meta plan (id "TEST") (title "Test") (status "active"))
+(given task-a)
+(claims agent:claude
+  :at "2026-01-01T00:00:00Z"
+  (given completed-a)
+)
+"#;
+        fs::write(dir.join("plan.spl"), plan_content).unwrap();
+        {
+            let mut index = repo.index().unwrap();
+            index.add_path(Path::new("plan.spl")).unwrap();
+            index.write().unwrap();
+            let tree_oid = index.write_tree().unwrap();
+            let tree = repo.find_tree(tree_oid).unwrap();
+            let sig = repo.signature().unwrap();
+            let head = repo.head().unwrap().peel_to_commit().unwrap();
+            repo.commit(Some("HEAD"), &sig, &sig, "add plan with claims", &tree, &[&head])
+                .unwrap();
+        }
+
+        // Create integration branch (shares the plan.spl with claims).
+        let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("hence/plan-P1", &main_commit, false).unwrap();
+
+        // Create task branch and add a new file (non-conflicting).
+        repo.branch("hence/task-v1", &main_commit, false).unwrap();
+        add_commit_on_branch(&repo, &dir, "hence/task-v1", "task_file.rs", "fn task() {}");
+
+        // Point HEAD back to main so the working directory has plan.spl with claims.
+        checkout_main(&repo, &dir);
+
+        // Verify plan.spl has claims before merge.
+        let before = fs::read_to_string(dir.join("plan.spl")).unwrap();
+        assert!(before.contains("completed-a"), "plan.spl should have claims before merge");
+
+        // Perform the merge.
+        let config = MergeConfig {
+            project_root: dir.clone(),
+            task_id: "task-wd".to_string(),
+            branch_name: "hence/task-v1".to_string(),
+            integration_branch: "hence/plan-P1".to_string(),
+            eval_result: passing_eval_result("hence/task-v1"),
+            threshold: 0.7,
+        };
+        let result = merge_task_branch(&config).unwrap();
+        assert_eq!(result.status, MergeStatus::Merged);
+
+        // Verify plan.spl in working directory is UNCHANGED.
+        let after = fs::read_to_string(dir.join("plan.spl")).unwrap();
+        assert_eq!(
+            before, after,
+            "plan.spl must not be modified by merge_task_branch"
+        );
+
+        // Also verify HEAD hasn't moved (still on main, not integration branch).
+        let head_name = repo.head().unwrap().shorthand().unwrap().to_string();
+        assert_eq!(head_name, "main", "HEAD should still point to main");
+    }
+
+    /// Helper to checkout main and restore working directory.
+    fn checkout_main(repo: &git2::Repository, dir: &Path) {
+        let branch = repo.find_branch("main", git2::BranchType::Local).unwrap();
+        let refname = branch.get().name().unwrap().to_string();
+        repo.set_head(&refname).unwrap();
+        let mut co = git2::build::CheckoutBuilder::new();
+        co.force();
+        repo.checkout_head(Some(&mut co)).unwrap();
+        // Re-read index from disk to match working directory.
+        let _ = dir; // used by caller for path context
+    }
 }
