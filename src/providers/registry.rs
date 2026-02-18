@@ -72,7 +72,7 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         doc_url: Some("https://docs.anthropic.com/claude/docs/claude-code"),
         version_args: &["--version"],
         auto_approve_flag: Some("--dangerously-skip-permissions"),
-        initial_prompt_flag: None,
+        initial_prompt_flag: Some("-p"),
         resume_flag: Some("-c -r"),
         default_args: &[],
         use_keystroke_injection: false,
@@ -525,12 +525,12 @@ mod tests {
 
     #[test]
     fn claude_matches_emdash() {
-        // emdash: initialPromptFlag: '' (empty = no flag), resumeFlag: '-c -r'
+        // emdash: initialPromptFlag: '-p', resumeFlag: '-c -r'
         check(
             "claude",
             "claude",
             Some("--dangerously-skip-permissions"),
-            None,
+            Some("-p"),
             Some("-c -r"),
             &[],
         );

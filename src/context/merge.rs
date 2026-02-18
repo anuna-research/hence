@@ -401,6 +401,7 @@ mod tests {
                 insertions: 5,
                 deletions: 0,
                 file_list: vec!["src/main.rs".into()],
+                dirty_files: 0,
             },
             learnings: vec![],
             branch_name: branch.to_string(),
