@@ -642,12 +642,11 @@ fn load_preserve_patterns(project_root: &Path) -> Vec<String> {
 
 /// Detect a stable repo identity from the git remote URL or directory name.
 fn detect_repo_identity(project_root: &Path) -> String {
-    if let Ok(repo) = git2::Repository::open(project_root) {
-        if let Ok(remote) = repo.find_remote("origin") {
-            if let Some(url) = remote.url() {
-                return url.to_string();
-            }
-        }
+    if let Ok(repo) = git2::Repository::open(project_root)
+        && let Ok(remote) = repo.find_remote("origin")
+        && let Some(url) = remote.url()
+    {
+        return url.to_string();
     }
     // Fall back to the directory name.
     project_root
@@ -661,6 +660,7 @@ fn detect_repo_identity(project_root: &Path) -> String {
 /// Makes two queries and merges:
 ///   1. Fact + Procedural: filter by agent + source_repo (no source_plan) — limit 10 each
 ///   2. Episodic: filter by agent + source_repo + source_plan — limit 10
+///
 /// Merged, sorted by confidence, truncated to 20.
 fn load_memory_entries(agent_id: &str, plan_ref: &str, repo_id: &str) -> Vec<MemoryContext> {
     use crate::afs::memory::{MemoryFilter, MemoryOrder, MemoryStore, MemoryType};
