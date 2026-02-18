@@ -91,13 +91,12 @@ pub fn run(
                 {
                     eprintln!("Spawning agent for task: {task}");
 
-                    // Call spawn with --no-merge (watch owns merge)
                     let result = crate::commands::spawn::run(
                         file,
                         agent_name,
                         Some(task.as_str()),
                         cleanup,
-                        true,  // no_merge = true (watch owns merge)
+                        false, // no_merge: let spawn handle merge + completion reporting
                         false, // show_prompt
                         None,  // token_budget
                         false, // trust_plan_checks
