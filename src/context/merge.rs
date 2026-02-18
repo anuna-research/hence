@@ -122,10 +122,23 @@ pub fn merge_task_branch(config: &MergeConfig) -> Result<MergeResult, CliError> 
         });
     }
 
-    // Checkout the integration branch so HEAD points to it.
-    checkout_branch(&repo, &config.integration_branch)?;
+    // Resolve the integration branch (our) commit.
+    let our_branch = repo
+        .find_branch(&config.integration_branch, git2::BranchType::Local)
+        .map_err(|e| {
+            CliError::new(format!(
+                "Failed to find integration branch '{}': {e}",
+                config.integration_branch,
+            ))
+        })?;
+    let our_commit = our_branch.get().peel_to_commit().map_err(|e| {
+        CliError::new(format!(
+            "Failed to peel integration branch '{}' to commit: {e}",
+            config.integration_branch,
+        ))
+    })?;
 
-    // Find the task branch commit and create an annotated commit for merge.
+    // Resolve the task branch (their) commit.
     let their_branch = repo
         .find_branch(&config.branch_name, git2::BranchType::Local)
         .map_err(|e| {
@@ -140,22 +153,32 @@ pub fn merge_task_branch(config: &MergeConfig) -> Result<MergeResult, CliError> 
             config.branch_name,
         ))
     })?;
-    let annotated = repo.find_annotated_commit(their_commit.id())?;
 
-    // Perform the merge.
-    let mut merge_opts = git2::MergeOptions::new();
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.force();
-    repo.merge(&[&annotated], Some(&mut merge_opts), Some(&mut checkout))?;
+    // Find the merge base (common ancestor).
+    let merge_base_oid = repo
+        .merge_base(our_commit.id(), their_commit.id())
+        .map_err(|e| {
+            CliError::new(format!(
+                "Failed to find merge base between '{}' and '{}': {e}",
+                config.integration_branch, config.branch_name,
+            ))
+        })?;
+    let ancestor_commit = repo.find_commit(merge_base_oid).map_err(|e| {
+        CliError::new(format!("Failed to find merge base commit: {e}"))
+    })?;
+
+    // Perform in-memory 3-way tree merge (no working directory changes).
+    let ancestor_tree = ancestor_commit.tree()?;
+    let our_tree = our_commit.tree()?;
+    let their_tree = their_commit.tree()?;
+
+    let merge_opts = git2::MergeOptions::new();
+    let mut merged_index = repo
+        .merge_trees(&ancestor_tree, &our_tree, &their_tree, Some(&merge_opts))
+        .map_err(|e| CliError::new(format!("Failed to merge trees: {e}")))?;
 
     // Check for conflicts.
-    let index = repo.index()?;
-    if index.has_conflicts() {
-        // Abort: reset to HEAD and clean up merge state.
-        repo.cleanup_state()?;
-        let head_commit = repo.head()?.peel_to_commit()?;
-        repo.reset(head_commit.as_object(), git2::ResetType::Hard, None)?;
-
+    if merged_index.has_conflicts() {
         return Ok(MergeResult {
             status: MergeStatus::Conflict,
             task_id: config.task_id.clone(),
@@ -168,29 +191,28 @@ pub fn merge_task_branch(config: &MergeConfig) -> Result<MergeResult, CliError> 
         });
     }
 
-    // Create the merge commit.
-    let mut index = repo.index()?;
-    let tree_oid = index.write_tree()?;
+    // Write the merged tree to the repository object database.
+    let tree_oid = merged_index.write_tree_to(&repo)?;
     let tree = repo.find_tree(tree_oid)?;
+
+    // Create the merge commit, updating the integration branch ref directly
+    // (no HEAD checkout, no working directory changes).
     let sig = repo
         .signature()
         .or_else(|_| git2::Signature::now("hence", "hence@localhost"))?;
-    let head_commit = repo.head()?.peel_to_commit()?;
     let commit_msg = format!(
         "Merge '{}' into '{}'",
         config.branch_name, config.integration_branch,
     );
+    let integration_ref = format!("refs/heads/{}", config.integration_branch);
     repo.commit(
-        Some("HEAD"),
+        Some(&integration_ref),
         &sig,
         &sig,
         &commit_msg,
         &tree,
-        &[&head_commit, &their_commit],
+        &[&our_commit, &their_commit],
     )?;
-
-    // Clean up the merge state.
-    repo.cleanup_state()?;
 
     Ok(MergeResult {
         status: MergeStatus::Merged,
@@ -285,28 +307,6 @@ pub fn is_branch_merged(
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-/// Checkout a local branch by name, updating HEAD and the working directory.
-fn checkout_branch(repo: &git2::Repository, branch_name: &str) -> Result<(), CliError> {
-    let branch = repo
-        .find_branch(branch_name, git2::BranchType::Local)
-        .map_err(|e| CliError::new(format!("Failed to find branch '{branch_name}': {e}",)))?;
-    let refname = branch
-        .get()
-        .name()
-        .ok_or_else(|| CliError::new(format!("Branch '{branch_name}' has invalid UTF-8 name")))?
-        .to_string();
-
-    // Point HEAD at the branch.
-    repo.set_head(&refname)?;
-
-    // Update the working directory to match.
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.force();
-    repo.checkout_head(Some(&mut checkout))?;
-
-    Ok(())
-}
 
 /// Acquire an exclusive `flock` on the given file (blocking).
 #[cfg(unix)]
