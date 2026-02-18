@@ -527,7 +527,9 @@ fn ensure_initial_commit(project_root: &Path) -> Result<(), CliError> {
     let repo = git2::Repository::open(project_root)
         .map_err(|e| CliError::new(format!("Failed to open repository: {e}")))?;
 
-    if !repo.is_empty().unwrap_or(false) {
+    // Check if HEAD resolves to a commit. After `git init` with no commits,
+    // repo.head() returns Err (unborn branch) even if files exist in the workdir.
+    if repo.head().is_ok() {
         return Ok(());
     }
 
