@@ -497,30 +497,6 @@ Import conclusions from other files:
 
 This allows splitting plans into reusable modules (e.g., agent definitions, common rules).
 
-## DFL Format (Alternative)
-
-DFL (Defeasible Logic Format) is also supported for simpler propositional plans:
-
-```dfl
-# Facts
-f1: >> task_models
-f2: >> agent_coder_available
-
-# Strict rule
-r1: goal, requires_security -> needs_review
-
-# Defeasible rule
-r10: task_models, agent_coder_available => assignTo_models_coder
-
-# Defeater
-d1: blocked_deploy ~> ¬ready_deploy
-
-# Superiority
-r12 > r11
-```
-
-Run `hence llm dfl` for full DFL format reference.
-
 ## Discoveries
 
 Agents can assert discoveries during execution using `hence assert`. Discoveries support full SPL power: facts, rules, defeaters, and superiority relations.
