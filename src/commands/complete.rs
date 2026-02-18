@@ -39,6 +39,32 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     lifecycle::append_to_plan(file, &content)?;
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
+
+    crate::hooks::run_hooks(
+        crate::hooks::HookEvent::PostComplete,
+        &crate::hooks::HookContext {
+            plan_file: file,
+            task: &task,
+            agent: &agent,
+        },
+    );
+
+    // Check if all tasks are now completed → fire post-plan-complete hook
+    let updated = plan::load_and_reason(file)?;
+    let all_tasks = crate::task::extract_task_names(&updated.conclusions);
+    let completed_tasks = crate::task::extract_completed(&updated.conclusions);
+    if !all_tasks.is_empty() && all_tasks.iter().all(|t| completed_tasks.contains(t)) {
+        println!("All tasks completed — plan is done!");
+        crate::hooks::run_hooks(
+            crate::hooks::HookEvent::PostPlanComplete,
+            &crate::hooks::HookContext {
+                plan_file: file,
+                task: &task,
+                agent: &agent,
+            },
+        );
+    }
+
     println!();
     lifecycle::show_next(file, Some(&agent))
 }

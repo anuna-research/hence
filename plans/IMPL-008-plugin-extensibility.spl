@@ -1,0 +1,242 @@
+;; IMPL-008: Hence Plugin Extensibility
+;; Implementation plan for SPEC-008
+;; Traces: SPEC-008-plugin-extensibility.md
+
+(meta plan
+  (id "IMPL-008")
+  (title "Hence Plugin Extensibility")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-18")
+  (updated "2026-02-18")
+  (author "agent:architect")
+  (spec "SPEC-008")
+  (description "Implementation plan for hence plugin extensibility — external commands, config file, custom providers, lifecycle hooks, validators, and formatter plugins"))
+
+;; ============================================================
+;; Agents
+;; ============================================================
+
+(given agent-core-available)
+(given agent-test-available)
+
+;; ============================================================
+;; Tasks
+;; ============================================================
+
+;; Phase 1: Foundation (config + discovery)
+(given task-config-loader)
+(given task-external-commands)
+
+;; Phase 2: Provider extensibility
+(given task-custom-providers)
+
+;; Phase 3: Hooks and validators
+(given task-lifecycle-hooks)
+(given task-custom-validators)
+
+;; Phase 4: Formatter plugins
+(given task-formatter-plugins)
+
+;; Phase 5: Integration and docs
+(given task-help-integration)
+(given task-integration-tests)
+
+;; ============================================================
+;; Task metadata
+;; ============================================================
+
+(meta task-config-loader
+  (description "Implement TOML configuration file loading from ~/.hence/config.toml (global) and .hence/config.toml (local). Add toml and serde crate deps. Create Config struct with settings, providers, and hooks sections. Implement merge semantics (local overrides global). Validate on load with file:line error reporting.")
+  (implements "REQ-003 REQ-010")
+  (contracts "CON-002")
+  (estimate "medium"))
+
+(meta task-external-commands
+  (description "Implement git-style external command discovery. Scan PATH for hence-{name} executables. Add 'External Commands' section to help output. Dispatch unknown commands to external executables with argument passthrough, environment inheritance, and exit code propagation. Built-in commands must take precedence.")
+  (implements "REQ-001 REQ-002 REQ-009")
+  (contracts "CON-001")
+  (estimate "medium"))
+
+(meta task-custom-providers
+  (description "Extend the provider registry to merge built-in providers with custom providers from config.toml. Modify spawn and watch commands to check config providers. Custom provider with same id as built-in overrides it. Validate provider CLI exists before spawn.")
+  (implements "REQ-004")
+  (contracts "CON-003")
+  (estimate "small"))
+
+(meta task-lifecycle-hooks
+  (description "Implement hook discovery and execution for post-claim, post-complete, post-block, post-unblock, post-assert, post-plan-complete. Search .hence/hooks/ then ~/.hence/hooks/. Execute both if both exist. Pass plan file, task, agent as args. Set HENCE_HOOK, HENCE_PLAN, HENCE_TASK, HENCE_AGENT, HENCE_EVENT env vars. Implement timeout with SIGTERM/SIGKILL. Hook failures produce warnings but do not affect command exit code. The post-plan-complete hook fires automatically when hence complete causes all tasks to reach completed state.")
+  (implements "REQ-005 REQ-006")
+  (contracts "CON-004")
+  (estimate "medium"))
+
+(meta task-custom-validators
+  (description "Implement validator plugin discovery from .hence/validators/ and ~/.hence/validators/. Execute all found validators, parse JSON diagnostic output, merge with built-in validation results. Prefix diagnostics with [validator-name]. In --strict mode, custom warnings become errors. Handle malformed output gracefully.")
+  (implements "REQ-007")
+  (contracts "CON-005")
+  (estimate "medium"))
+
+(meta task-formatter-plugins
+  (description "Add --format flag to hence board. For non-built-in formats, discover hence-board-{format} in PATH, pipe board JSON to stdin, display stdout. Built-in formats (kanban, tree, dag, json) take precedence. Report error for unknown formats with no matching plugin.")
+  (implements "REQ-008")
+  (contracts "CON-006")
+  (estimate "small"))
+
+(meta task-help-integration
+  (description "Update hence help to show external commands in a separate 'External Commands' section. Forward hence {name} --help and hence help {name} to hence-{name} --help. Integrate with completions generation.")
+  (implements "REQ-009")
+  (contracts "CON-001")
+  (estimate "small"))
+
+(meta task-integration-tests
+  (description "Write integration tests covering all plugin extension points. Test external command discovery, config loading/merging, custom providers, hook execution/failure/timeout, validator output merging, formatter piping. Test zero-plugin baseline performance. Test plugin isolation (crash, hang). Covers TEST-001 through TEST-015.")
+  (implements "TEST-001 through TEST-015")
+  (estimate "large"))
+
+;; ============================================================
+;; Dependencies
+;; ============================================================
+
+(given no-deps-config-loader)
+(given no-deps-external-commands)
+(given depends-on-config-custom-providers)
+(given depends-on-config-lifecycle-hooks)
+(given depends-on-config-custom-validators)
+(given depends-on-external-commands-formatter-plugins)
+(given depends-on-external-commands-help-integration)
+
+;; ============================================================
+;; Readiness rules
+;; ============================================================
+
+;; Phase 1: Foundation — no dependencies
+(normally r-ready-config-loader
+  (and task-config-loader no-deps-config-loader)
+  ready-config-loader)
+
+(normally r-ready-external-commands
+  (and task-external-commands no-deps-external-commands)
+  ready-external-commands)
+
+;; Phase 2: Depends on config
+(normally r-ready-custom-providers
+  (and task-custom-providers completed-config-loader)
+  ready-custom-providers)
+
+;; Phase 3: Depends on config
+(normally r-ready-lifecycle-hooks
+  (and task-lifecycle-hooks completed-config-loader)
+  ready-lifecycle-hooks)
+
+(normally r-ready-custom-validators
+  (and task-custom-validators completed-config-loader)
+  ready-custom-validators)
+
+;; Phase 4: Depends on external commands
+(normally r-ready-formatter-plugins
+  (and task-formatter-plugins completed-external-commands)
+  ready-formatter-plugins)
+
+(normally r-ready-help-integration
+  (and task-help-integration completed-external-commands)
+  ready-help-integration)
+
+;; Phase 5: Depends on everything else
+(normally r-ready-integration-tests
+  (and task-integration-tests
+       completed-config-loader
+       completed-external-commands
+       completed-custom-providers
+       completed-lifecycle-hooks
+       completed-custom-validators
+       completed-formatter-plugins
+       completed-help-integration)
+  ready-integration-tests)
+
+;; ============================================================
+;; Assignment rules
+;; ============================================================
+
+;; Phase 1: core agent handles foundation
+(normally r-assign-config-loader
+  (and ready-config-loader agent-core-available)
+  assign-to-config-loader-core)
+
+(normally r-assign-external-commands
+  (and ready-external-commands agent-core-available)
+  assign-to-external-commands-core)
+
+;; Phase 2-4: core agent handles implementation
+(normally r-assign-custom-providers
+  (and ready-custom-providers agent-core-available)
+  assign-to-custom-providers-core)
+
+(normally r-assign-lifecycle-hooks
+  (and ready-lifecycle-hooks agent-core-available)
+  assign-to-lifecycle-hooks-core)
+
+(normally r-assign-custom-validators
+  (and ready-custom-validators agent-core-available)
+  assign-to-custom-validators-core)
+
+(normally r-assign-formatter-plugins
+  (and ready-formatter-plugins agent-core-available)
+  assign-to-formatter-plugins-core)
+
+(normally r-assign-help-integration
+  (and ready-help-integration agent-core-available)
+  assign-to-help-integration-core)
+
+;; Phase 5: test agent handles integration tests
+(normally r-assign-integration-tests
+  (and ready-integration-tests agent-test-available)
+  assign-to-integration-tests-test)
+
+;; ============================================================
+;; Task metadata for descriptions shown by hence board -v
+;; ============================================================
+
+(meta r-ready-config-loader
+  (description "Config loader has no dependencies, ready immediately"))
+(meta r-ready-external-commands
+  (description "External command discovery has no dependencies, ready immediately"))
+(meta r-ready-custom-providers
+  (description "Custom providers require config loader to be complete"))
+(meta r-ready-lifecycle-hooks
+  (description "Lifecycle hooks require config loader to be complete"))
+(meta r-ready-custom-validators
+  (description "Custom validators require config loader to be complete"))
+(meta r-ready-formatter-plugins
+  (description "Formatter plugins require external command discovery to be complete"))
+(meta r-ready-help-integration
+  (description "Help integration requires external command discovery to be complete"))
+(meta r-ready-integration-tests
+  (description "Integration tests require all implementation tasks to be complete"))
+
+(claims agent:core
+  :at "2026-02-18T12:03:19Z"
+  (given completed-config-loader))
+
+(claims agent:core
+  :at "2026-02-18T12:03:28Z"
+  (given completed-external-commands))
+
+(claims agent:core
+  :at "2026-02-18T12:03:29Z"
+  (given completed-custom-providers))
+
+(claims agent:core
+  :at "2026-02-18T12:03:29Z"
+  (given completed-lifecycle-hooks))
+
+(claims agent:core
+  :at "2026-02-18T12:03:30Z"
+  (given completed-custom-validators))
+
+(claims agent:core
+  :at "2026-02-18T12:03:31Z"
+  (given completed-formatter-plugins))
+
+(claims agent:core
+  :at "2026-02-18T12:03:31Z"
+  (given completed-help-integration))

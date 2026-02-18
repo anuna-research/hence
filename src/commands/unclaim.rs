@@ -72,6 +72,9 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         "claimed",
         "claim",
     );
+
+    // Note: unclaim hooks not fired (unclaim is an undo, not a lifecycle event)
+
     println!();
     lifecycle::show_next(file, Some(&agent))
 }

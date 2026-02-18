@@ -57,26 +57,23 @@ Plans can be local files or hosted on [hence.run](https://hence.run) for multi-a
            │              │ (auto-spawn loop)│
            │              └────────┬─────────┘
            │                       │
-           └───────────┬───────────┘
-                       │
-         ┌─────────────┴─────────────┐
-         │                           │
-         ▼                           ▼
-  ┌─────────────┐           ┌─────────────────┐
-  │  plan.spl   │           │   hence.run     │
-  │ (local file)│           │ (hosted plan)   │
-  └──────┬──────┘           └────────┬────────┘
-         │                           │
-         └─────────────┬─────────────┘
-                       │
-                       ▼
-              ┌─────────────────┐
-              │ spindle-racket  │
-              │ (DFL reasoner)  │
-              └────────┬────────┘
-                       │
-                       ▼
-              conclusions (+D, +d)
+           ├───────────────────────┘
+           │
+           ├── hooks/          (lifecycle scripts)
+           ├── validators/     (custom validation)
+           ├── hence-*         (external commands)
+           ├── config.toml     (providers, settings)
+           │
+         ┌─┴───────────┬─────────────┐
+         │             │             │
+         ▼             ▼             ▼
+  ┌─────────────┐ ┌──────────┐ ┌──────────────┐
+  │  plan.spl   │ │hence.run │ │ spindle-core │
+  │ (local file)│ │ (hosted) │ │(DFL reasoner)│
+  └─────────────┘ └──────────┘ └──────┬───────┘
+                                      │
+                                      ▼
+                             conclusions (+D, +d)
 ```
 
 Local files work for single-machine use. [hence.run](https://hence.run) enables multi-agent coordination across machines with ~32k simultaneous agents per plan.
@@ -208,7 +205,7 @@ hence llm dfl
 | `hence next <file> [--agent NAME] [--json]` | Show next actions based on current state |
 | `hence status <file> [--json]` | Show all conclusions |
 | `hence assign <file> [--agent NAME] [--json]` | Show agent assignments |
-| `hence board <file> [--agent NAME] [-v] [--json]` | Kanban board view of task states |
+| `hence board <file> [--agent NAME] [-v] [--json] [--format FMT]` | Kanban board view of task states |
 | `hence complete <file> <task>` | Add completion fact, re-reason (validates task exists) |
 | `hence claim <file> <task>` | Mark task in-progress (prevents other agents from taking it) |
 | `hence block <file> <task> <reason>` | Block task with annotated defeater rule |
@@ -223,7 +220,7 @@ hence llm dfl
 | `hence spawn <file> --agent <name>` | Spawn an agent to execute a ready task in an isolated worktree |
 | `hence watch <file> [--spawn --agent <name>]` | Watch plan for state changes, optionally auto-spawning agents |
 
-`spawn` handles the full lifecycle: claim task, create git worktree, assemble context prompt, launch agent via PTY, evaluate results, merge back. Supports 21 agent CLIs (claude, codex, qwen, gemini, cursor, copilot, amp, and more).
+`spawn` handles the full lifecycle: claim task, create git worktree, assemble context prompt, launch agent via PTY, evaluate results, merge back. Supports 21 built-in agent CLIs (claude, codex, qwen, gemini, cursor, copilot, amp, and more) plus custom providers via `config.toml`.
 
 | Flag | Command | Description |
 |------|---------|-------------|
@@ -499,30 +496,6 @@ Import conclusions from other files:
 ```
 
 This allows splitting plans into reusable modules (e.g., agent definitions, common rules).
-
-## DFL Format (Alternative)
-
-DFL (Defeasible Logic Format) is also supported for simpler propositional plans:
-
-```dfl
-# Facts
-f1: >> task_models
-f2: >> agent_coder_available
-
-# Strict rule
-r1: goal, requires_security -> needs_review
-
-# Defeasible rule
-r10: task_models, agent_coder_available => assignTo_models_coder
-
-# Defeater
-d1: blocked_deploy ~> ¬ready_deploy
-
-# Superiority
-r12 > r11
-```
-
-Run `hence llm dfl` for full DFL format reference.
 
 ## Discoveries
 
@@ -868,6 +841,97 @@ Spawn handles claiming, worktree isolation, context assembly, agent launch, eval
 Where `<plan>` is either a local file (`plan.spl`) or a hence.run URL (`https://hence.run/p/...`).
 
 Discoveries accumulate in the plan and are visible to all agents. Use the naming conventions (`discovered-`, `verified-`, `blocked-by-`, etc.) for cross-agent coordination.
+
+## Plugins
+
+Hence supports git-style plugin extensibility. No source modifications or recompilation required.
+
+### External Commands
+
+Any executable named `hence-{name}` in your PATH becomes a subcommand:
+
+```bash
+# Create a plugin
+echo '#!/bin/sh
+echo "Hello from hence-hello!"' > ~/.local/bin/hence-hello
+chmod +x ~/.local/bin/hence-hello
+
+# Use it
+hence hello        # → "Hello from hence-hello!"
+hence hello --flag # args are passed through
+```
+
+Built-in commands always take precedence over external commands.
+
+### Configuration
+
+TOML configuration at `~/.hence/config.toml` (global) and `.hence/config.toml` (project-local). Local values override global.
+
+```toml
+[settings]
+hook_timeout = 30         # seconds before killing a hook (default: 30)
+plugin_path = []          # additional directories to search for plugins
+
+# Custom agent providers for spawn/watch
+[[providers]]
+id = "myagent"
+name = "My Custom Agent"
+cli = "myagent-cli"
+initial_prompt_flag = "-p"
+auto_approve_flag = "--yes"
+```
+
+Custom providers are available to `hence spawn` and `hence watch` via `(meta task-X (provider "myagent"))` in plan files.
+
+### Lifecycle Hooks
+
+Executable scripts in `~/.hence/hooks/` or `.hence/hooks/` run after lifecycle events:
+
+| Hook | Triggered after |
+|------|----------------|
+| `post-claim` | `hence claim` |
+| `post-complete` | `hence complete` |
+| `post-block` | `hence block` |
+| `post-unblock` | `hence unblock` |
+| `post-assert` | `hence assert` |
+| `post-plan-complete` | All tasks in plan completed |
+
+Hooks receive `<plan-file> <task> <agent>` as arguments and environment variables `HENCE_HOOK`, `HENCE_PLAN`, `HENCE_TASK`, `HENCE_AGENT`, `HENCE_EVENT`. Hook failures produce warnings but never affect the primary operation.
+
+```bash
+# Example: Slack notification on task completion
+cat > .hence/hooks/post-complete << 'EOF'
+#!/bin/sh
+curl -s -X POST "$SLACK_WEBHOOK" \
+  -d "{\"text\": \"Task $2 completed by $3 in $1\"}"
+EOF
+chmod +x .hence/hooks/post-complete
+```
+
+### Custom Validators
+
+Executable scripts in `~/.hence/validators/` or `.hence/validators/` run during `hence validate`. They receive the plan file path as `$1` and output JSON diagnostics to stdout:
+
+```json
+[
+  {"level": "warning", "message": "Task auth has no description"},
+  {"level": "error", "message": "Missing agent availability fact", "line": 42}
+]
+```
+
+In `--strict` mode, custom validator warnings become errors.
+
+### Board Formatter Plugins
+
+Custom output formats for `hence board` via the `--format` flag:
+
+```bash
+# Built-in formats: json, kanban, tree, dag
+hence board plan.spl --format json
+
+# External formatter: hence-board-{format} receives board JSON on stdin
+hence board plan.spl --format html  # invokes hence-board-html
+```
 
 ## License
 

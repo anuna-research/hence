@@ -58,6 +58,16 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
         "unblocked",
         "unblock",
     );
+
+    crate::hooks::run_hooks(
+        crate::hooks::HookEvent::PostBlock,
+        &crate::hooks::HookContext {
+            plan_file: file,
+            task: &task,
+            agent: &agent,
+        },
+    );
+
     println!();
     lifecycle::show_next(file, Some(&agent))
 }
