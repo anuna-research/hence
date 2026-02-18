@@ -712,7 +712,11 @@ fn load_memory_entries(agent_id: &str, plan_ref: &str, repo_id: &str) -> Vec<Mem
     }
 
     // Sort by confidence descending, truncate to 20.
-    all_entries.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal));
+    all_entries.sort_by(|a, b| {
+        b.confidence
+            .partial_cmp(&a.confidence)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     all_entries.truncate(20);
 
     all_entries
