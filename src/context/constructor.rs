@@ -313,6 +313,10 @@ pub fn format_prompt(task_id: &str, elements: &[ContextElement]) -> String {
         }
     }
 
+    // Workflow instructions
+    out.push_str("\n## Workflow\n");
+    out.push_str("When you are done, commit all your changes with a descriptive message.\n");
+
     out
 }
 
@@ -550,7 +554,9 @@ mod tests {
     #[test]
     fn test_format_prompt_empty() {
         let prompt = format_prompt("task-empty", &[]);
-        assert_eq!(prompt, "# Task: task-empty\n");
+        assert!(prompt.starts_with("# Task: task-empty\n"));
+        assert!(prompt.contains("## Workflow"));
+        assert!(prompt.contains("commit all your changes"));
     }
 
     #[test]

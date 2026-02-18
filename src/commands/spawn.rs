@@ -204,7 +204,10 @@ pub fn run(
         eprintln!("Warning: failed to write learnings to memory: {e}");
     }
 
-    // ── 15. Merge and report (unless --no-merge) ─────────────────────────
+    // ── 15. Auto-commit any uncommitted work in the worktree ────────────
+    auto_commit_worktree(&container.worktree_path, &task)?;
+
+    // ── 16. Merge and report (unless --no-merge) ─────────────────────────
     if !no_merge {
         // Acquire merge lock
         let _merge_lock = merge::acquire_merge_lock(&project_root)?;
@@ -704,6 +707,50 @@ fn write_learnings_to_memory(
         };
 
         store.upsert(&entry)?;
+    }
+
+    Ok(())
+}
+
+/// Auto-commit any uncommitted work in the task worktree.
+///
+/// If the worktree has untracked or modified files, stages everything and
+/// creates a commit so the merge coordinator has something to merge.
+fn auto_commit_worktree(worktree_path: &Path, task_id: &str) -> Result<(), CliError> {
+    use std::process::Command;
+
+    let status = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(worktree_path)
+        .output()
+        .map_err(|e| CliError::new(format!("Failed to run git status: {e}")))?;
+
+    let dirty = String::from_utf8_lossy(&status.stdout)
+        .lines()
+        .any(|l| !l.is_empty());
+
+    if !dirty {
+        return Ok(());
+    }
+
+    eprintln!("Auto-committing uncommitted work in worktree...");
+
+    Command::new("git")
+        .args(["add", "-A"])
+        .current_dir(worktree_path)
+        .output()
+        .map_err(|e| CliError::new(format!("Failed to git add: {e}")))?;
+
+    let msg = format!("hence: complete task '{task_id}'");
+    let commit = Command::new("git")
+        .args(["commit", "-m", &msg])
+        .current_dir(worktree_path)
+        .output()
+        .map_err(|e| CliError::new(format!("Failed to git commit: {e}")))?;
+
+    if !commit.status.success() {
+        let stderr = String::from_utf8_lossy(&commit.stderr);
+        eprintln!("Warning: auto-commit failed: {stderr}");
     }
 
     Ok(())

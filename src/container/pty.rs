@@ -126,6 +126,9 @@ pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
     let mut cmd = CommandBuilder::new(&config.command);
     cmd.args(&config.args);
     cmd.cwd(&config.working_dir);
+    // Remove nesting-guard env vars so agents don't refuse to start
+    // when spawned from within another agent session (e.g. CLAUDECODE).
+    cmd.env_remove("CLAUDECODE");
     for (k, v) in &config.env_vars {
         cmd.env(k, v);
     }

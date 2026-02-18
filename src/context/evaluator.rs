@@ -39,6 +39,8 @@ pub struct DiffSummary {
     pub insertions: usize,
     pub deletions: usize,
     pub file_list: Vec<String>,
+    /// Number of untracked or unstaged files in the worktree.
+    pub dirty_files: usize,
 }
 
 /// A learning extracted from the agent's execution for memory persistence.
@@ -139,11 +141,24 @@ pub fn compute_diff_summary(
         .map(|l| l.to_string())
         .collect();
 
+    // Count untracked and unstaged files (work the agent did but didn't commit).
+    let status_output = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(worktree_path)
+        .output()
+        .map_err(|e| CliError::new(format!("Failed to run git status: {e}")))?;
+
+    let dirty_files = String::from_utf8_lossy(&status_output.stdout)
+        .lines()
+        .filter(|l| !l.is_empty())
+        .count();
+
     Ok(DiffSummary {
         files_changed,
         insertions,
         deletions,
         file_list,
+        dirty_files,
     })
 }
 
@@ -184,7 +199,7 @@ pub fn compute_confidence(
 ) -> f64 {
     let base = if exit_code != 0 {
         0.0
-    } else if diff.files_changed > 0 {
+    } else if diff.files_changed > 0 || diff.dirty_files > 0 {
         1.0
     } else {
         0.5
@@ -354,6 +369,7 @@ mod tests {
             insertions: 10,
             deletions: 2,
             file_list: vec!["a.rs".into()],
+            dirty_files: 0,
         };
         let c = compute_confidence(0, &diff, &[]);
         assert!((c - 1.0).abs() < f64::EPSILON);
@@ -366,6 +382,7 @@ mod tests {
             insertions: 0,
             deletions: 0,
             file_list: vec![],
+            dirty_files: 0,
         };
         let c = compute_confidence(0, &diff, &[]);
         assert!((c - 0.5).abs() < f64::EPSILON);
@@ -378,6 +395,7 @@ mod tests {
             insertions: 100,
             deletions: 0,
             file_list: vec!["a.rs".into()],
+            dirty_files: 0,
         };
         let c = compute_confidence(1, &diff, &[]);
         assert!((c - 0.0).abs() < f64::EPSILON);
@@ -390,6 +408,7 @@ mod tests {
             insertions: 5,
             deletions: 0,
             file_list: vec!["a.rs".into()],
+            dirty_files: 0,
         };
         let checks = vec![
             (
@@ -420,6 +439,7 @@ mod tests {
             insertions: 5,
             deletions: 0,
             file_list: vec!["a.rs".into()],
+            dirty_files: 0,
         };
         let checks = vec![
             (
@@ -450,6 +470,7 @@ mod tests {
             insertions: 5,
             deletions: 0,
             file_list: vec!["a.rs".into()],
+            dirty_files: 0,
         };
         let checks = vec![(
             EvaluateCheck {
@@ -471,6 +492,7 @@ mod tests {
             insertions: 5,
             deletions: 0,
             file_list: vec!["a.rs".into()],
+            dirty_files: 0,
         };
         let checks = vec![(
             EvaluateCheck {
@@ -495,6 +517,7 @@ mod tests {
             insertions: 0,
             deletions: 0,
             file_list: vec![],
+            dirty_files: 0,
         };
         let learnings = extract_learnings("task-1", &diff);
         assert!(learnings.is_empty());
@@ -507,6 +530,7 @@ mod tests {
             insertions: 10,
             deletions: 3,
             file_list: vec!["src/main.rs".into(), "src/lib.rs".into()],
+            dirty_files: 0,
         };
         let learnings = extract_learnings("task-2", &diff);
         assert_eq!(learnings.len(), 1);
@@ -522,6 +546,7 @@ mod tests {
             insertions: 50,
             deletions: 10,
             file_list: (1..=7).map(|i| format!("file{i}.rs")).collect(),
+            dirty_files: 0,
         };
         let learnings = extract_learnings("task-3", &diff);
         assert_eq!(learnings.len(), 1);
@@ -544,6 +569,7 @@ mod tests {
                 insertions: 5,
                 deletions: 2,
                 file_list: vec!["src/main.rs".into()],
+                dirty_files: 0,
             },
             learnings: vec![],
             branch_name: "hence/task-1-v1".to_string(),

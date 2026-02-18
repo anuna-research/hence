@@ -168,31 +168,39 @@ pub fn create_worktree(config: &ContainerConfig) -> Result<WorktreeContainer, Cl
         })?
     };
 
-    // Create the task branch from the integration branch commit.
-    repo.branch(&branch_name, &integration_commit, false)
-        .map_err(|e| CliError::new(format!("Failed to create task branch '{branch_name}': {e}")))?;
-
-    // Add the worktree via git2.
-    let task_ref = repo
+    // Create the task branch from the integration branch commit (idempotent).
+    let branch_exists = repo
         .find_branch(&branch_name, git2::BranchType::Local)
+        .is_ok();
+
+    if !branch_exists {
+        repo.branch(&branch_name, &integration_commit, false)
+            .map_err(|e| {
+                CliError::new(format!("Failed to create task branch '{branch_name}': {e}"))
+            })?;
+    }
+
+    // Reuse existing worktree if it already exists, otherwise create it.
+    if worktree_path.exists() {
+        eprintln!("Reusing existing worktree at: {}", worktree_path.display());
+    } else {
+        let task_ref = repo
+            .find_branch(&branch_name, git2::BranchType::Local)
+            .map_err(|e| CliError::new(format!("Failed to find branch '{branch_name}': {e}")))?
+            .into_reference();
+
+        repo.worktree(
+            &dir_name,
+            &worktree_path,
+            Some(git2::WorktreeAddOptions::new().reference(Some(&task_ref))),
+        )
         .map_err(|e| {
             CliError::new(format!(
-                "Failed to find newly created branch '{branch_name}': {e}"
+                "Failed to create worktree at '{}': {e}",
+                worktree_path.display()
             ))
-        })?
-        .into_reference();
-
-    repo.worktree(
-        &dir_name,
-        &worktree_path,
-        Some(git2::WorktreeAddOptions::new().reference(Some(&task_ref))),
-    )
-    .map_err(|e| {
-        CliError::new(format!(
-            "Failed to create worktree at '{}': {e}",
-            worktree_path.display()
-        ))
-    })?;
+        })?;
+    }
 
     // Copy preserve files.
     copy_preserve_files(
