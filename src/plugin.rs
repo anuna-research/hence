@@ -158,9 +158,8 @@ mod tests {
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
 
-        let cmds = discover_in_dirs(
-            [dir1.path().to_path_buf(), dir2.path().to_path_buf()].into_iter(),
-        );
+        let cmds =
+            discover_in_dirs([dir1.path().to_path_buf(), dir2.path().to_path_buf()].into_iter());
         let count = cmds.iter().filter(|c| *c == "duptest").count();
         assert_eq!(count, 1, "expected exactly 1 'duptest', got {count}");
     }
