@@ -211,3 +211,72 @@ fn is_executable(path: &Path) -> bool {
 fn is_executable(path: &Path) -> bool {
     path.exists()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_valid_json() {
+        let json =
+            r#"[{"level":"warning","message":"task has no deps","line":5,"rule":"no-orphan"}]"#;
+        let result = parse_validator_output("test-val", json);
+        assert!(result.is_some());
+        let vr = result.unwrap();
+        assert_eq!(vr.name, "test-val");
+        assert_eq!(vr.diagnostics.len(), 1);
+        assert_eq!(vr.diagnostics[0].level, "warning");
+        assert_eq!(vr.diagnostics[0].message, "task has no deps");
+        assert_eq!(vr.diagnostics[0].line, Some(5));
+        assert_eq!(vr.diagnostics[0].rule.as_deref(), Some("no-orphan"));
+    }
+
+    #[test]
+    fn parse_empty_string() {
+        let result = parse_validator_output("test-val", "");
+        assert!(result.is_some());
+        assert!(result.unwrap().diagnostics.is_empty());
+    }
+
+    #[test]
+    fn parse_whitespace_only() {
+        let result = parse_validator_output("test-val", "   \n\t  ");
+        assert!(result.is_some());
+        assert!(result.unwrap().diagnostics.is_empty());
+    }
+
+    #[test]
+    fn parse_malformed_json() {
+        let result = parse_validator_output("test-val", "not json at all");
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn parse_empty_array() {
+        let result = parse_validator_output("test-val", "[]");
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().diagnostics.len(), 0);
+    }
+
+    #[test]
+    fn parse_multiple_diagnostics() {
+        let json = r#"[
+            {"level":"warning","message":"a"},
+            {"level":"error","message":"b"},
+            {"level":"info","message":"c"}
+        ]"#;
+        let result = parse_validator_output("test-val", json);
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().diagnostics.len(), 3);
+    }
+
+    #[test]
+    fn parse_optional_fields_omitted() {
+        let json = r#"[{"level":"warning","message":"missing optional fields"}]"#;
+        let result = parse_validator_output("test-val", json);
+        assert!(result.is_some());
+        let d = &result.unwrap().diagnostics[0];
+        assert!(d.line.is_none());
+        assert!(d.rule.is_none());
+    }
+}

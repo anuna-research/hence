@@ -104,4 +104,81 @@ mod tests {
     fn find_nonexistent_returns_none() {
         assert!(find_external_command("__nonexistent_test_command_12345__").is_none());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn discover_finds_hence_prefixed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("hence-foo");
+        std::fs::write(&script, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let new_path = format!("{}:{}", dir.path().display(), orig_path);
+        // SAFETY: test is single-threaded for this env var usage
+        unsafe { std::env::set_var("PATH", &new_path) };
+
+        let cmds = discover_external_commands();
+        assert!(
+            cmds.contains(&"foo".to_string()),
+            "expected 'foo' in {cmds:?}"
+        );
+
+        unsafe { std::env::set_var("PATH", &orig_path) };
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discover_ignores_nonexecutable() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("hence-bar");
+        std::fs::write(&script, "#!/bin/sh\n").unwrap();
+        // Explicitly no execute permission
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let new_path = format!("{}:{}", dir.path().display(), orig_path);
+        unsafe { std::env::set_var("PATH", &new_path) };
+
+        let cmds = discover_external_commands();
+        assert!(
+            !cmds.contains(&"bar".to_string()),
+            "non-executable 'bar' should not appear in {cmds:?}"
+        );
+
+        unsafe { std::env::set_var("PATH", &orig_path) };
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discover_deduplicates_across_path_dirs() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir1 = tempfile::tempdir().unwrap();
+        let dir2 = tempfile::tempdir().unwrap();
+        for dir in [dir1.path(), dir2.path()] {
+            let script = dir.join("hence-duptest");
+            std::fs::write(&script, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let new_path = format!(
+            "{}:{}:{}",
+            dir1.path().display(),
+            dir2.path().display(),
+            orig_path
+        );
+        unsafe { std::env::set_var("PATH", &new_path) };
+
+        let cmds = discover_external_commands();
+        let count = cmds.iter().filter(|c| *c == "duptest").count();
+        assert_eq!(count, 1, "expected exactly 1 'duptest', got {count}");
+
+        unsafe { std::env::set_var("PATH", &orig_path) };
+    }
 }

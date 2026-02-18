@@ -182,7 +182,7 @@ fn is_executable(path: &Path) -> bool {
     path.exists()
 }
 
-/// Extension trait for Child to support wait with timeout.
+/// Extension trait for `Child` to support wait with timeout.
 trait WaitTimeout {
     fn wait_timeout(
         &mut self,
@@ -209,5 +209,106 @@ impl WaitTimeout for std::process::Child {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hook_event_script_names() {
+        assert_eq!(HookEvent::PostClaim.script_name(), "post-claim");
+        assert_eq!(HookEvent::PostComplete.script_name(), "post-complete");
+        assert_eq!(HookEvent::PostBlock.script_name(), "post-block");
+        assert_eq!(HookEvent::PostUnblock.script_name(), "post-unblock");
+        assert_eq!(HookEvent::PostAssert.script_name(), "post-assert");
+        assert_eq!(
+            HookEvent::PostPlanComplete.script_name(),
+            "post-plan-complete"
+        );
+    }
+
+    #[test]
+    fn hook_event_types() {
+        assert_eq!(HookEvent::PostClaim.event_type(), "claim");
+        assert_eq!(HookEvent::PostComplete.event_type(), "complete");
+        assert_eq!(HookEvent::PostBlock.event_type(), "block");
+        assert_eq!(HookEvent::PostUnblock.event_type(), "unblock");
+        assert_eq!(HookEvent::PostAssert.event_type(), "assert");
+        assert_eq!(HookEvent::PostPlanComplete.event_type(), "plan-complete");
+    }
+
+    #[test]
+    fn is_hook_disabled_for_false() {
+        let cfg = config::Config {
+            hooks: config::HooksConfig {
+                post_claim: Some(config::HookSetting::Enabled(false)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(is_hook_disabled(HookEvent::PostClaim, &cfg));
+    }
+
+    #[test]
+    fn is_hook_disabled_for_true() {
+        let cfg = config::Config {
+            hooks: config::HooksConfig {
+                post_claim: Some(config::HookSetting::Enabled(true)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(!is_hook_disabled(HookEvent::PostClaim, &cfg));
+    }
+
+    #[test]
+    fn is_hook_disabled_for_none() {
+        let cfg = config::Config::default();
+        assert!(!is_hook_disabled(HookEvent::PostClaim, &cfg));
+    }
+
+    #[test]
+    fn is_hook_disabled_for_script() {
+        let cfg = config::Config {
+            hooks: config::HooksConfig {
+                post_claim: Some(config::HookSetting::Script("notify.sh".into())),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(!is_hook_disabled(HookEvent::PostClaim, &cfg));
+    }
+
+    #[test]
+    fn is_hook_disabled_all_events() {
+        let cfg = config::Config {
+            hooks: config::HooksConfig {
+                post_claim: Some(config::HookSetting::Enabled(false)),
+                post_complete: Some(config::HookSetting::Enabled(false)),
+                post_block: Some(config::HookSetting::Enabled(false)),
+                post_unblock: Some(config::HookSetting::Enabled(false)),
+                post_assert: Some(config::HookSetting::Enabled(false)),
+                post_plan_complete: Some(config::HookSetting::Enabled(false)),
+            },
+            ..Default::default()
+        };
+        assert!(is_hook_disabled(HookEvent::PostClaim, &cfg));
+        assert!(is_hook_disabled(HookEvent::PostComplete, &cfg));
+        assert!(is_hook_disabled(HookEvent::PostBlock, &cfg));
+        assert!(is_hook_disabled(HookEvent::PostUnblock, &cfg));
+        assert!(is_hook_disabled(HookEvent::PostAssert, &cfg));
+        assert!(is_hook_disabled(HookEvent::PostPlanComplete, &cfg));
+    }
+
+    #[test]
+    fn wait_timeout_returns_some_for_fast_process() {
+        let mut child = Command::new("true").spawn().unwrap();
+        let result = child.wait_timeout(Duration::from_secs(5));
+        assert!(result.is_ok());
+        let status = result.unwrap();
+        assert!(status.is_some());
+        assert!(status.unwrap().success());
     }
 }

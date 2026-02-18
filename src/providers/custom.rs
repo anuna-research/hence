@@ -91,3 +91,78 @@ pub fn all_providers() -> Vec<&'static ProviderDefinition> {
 
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn convert_maps_all_fields() {
+        let cp = CustomProvider {
+            id: "test".into(),
+            name: "Test Agent".into(),
+            cli: "/usr/bin/test-agent".into(),
+            install_command: Some("brew install test".into()),
+            version_args: vec!["--version".into()],
+            auto_approve_flag: Some("--yes".into()),
+            initial_prompt_flag: Some("-p".into()),
+            resume_flag: Some("-r".into()),
+            default_args: vec!["--verbose".into()],
+            use_keystroke_injection: true,
+            keystroke_delay_ms: 50,
+        };
+        let pd = convert(&cp);
+        assert_eq!(pd.id, "test");
+        assert_eq!(pd.name, "Test Agent");
+        assert_eq!(pd.cli, "/usr/bin/test-agent");
+        assert_eq!(pd.install_command, Some("brew install test"));
+        assert_eq!(pd.version_args, &["--version"]);
+        assert_eq!(pd.auto_approve_flag, Some("--yes"));
+        assert_eq!(pd.initial_prompt_flag, Some("-p"));
+        assert_eq!(pd.resume_flag, Some("-r"));
+        assert_eq!(pd.default_args, &["--verbose"]);
+        assert!(pd.use_keystroke_injection);
+        assert_eq!(pd.keystroke_delay_ms, 50);
+        assert!(pd.doc_url.is_none());
+        assert!(pd.icon.is_none());
+    }
+
+    #[test]
+    fn convert_handles_empty_optionals() {
+        let cp = CustomProvider {
+            id: "min".into(),
+            name: "Minimal".into(),
+            cli: "min-cli".into(),
+            install_command: None,
+            version_args: vec![],
+            auto_approve_flag: None,
+            initial_prompt_flag: None,
+            resume_flag: None,
+            default_args: vec![],
+            use_keystroke_injection: false,
+            keystroke_delay_ms: 100,
+        };
+        let pd = convert(&cp);
+        assert_eq!(pd.id, "min");
+        assert!(pd.install_command.is_none());
+        assert!(pd.auto_approve_flag.is_none());
+        assert!(pd.initial_prompt_flag.is_none());
+        assert!(pd.resume_flag.is_none());
+        assert!(pd.version_args.is_empty());
+        assert!(pd.default_args.is_empty());
+    }
+
+    #[test]
+    fn leak_str_empty_returns_static() {
+        let s = leak_str("");
+        assert_eq!(s, "");
+        // Verify it's the static empty string, not a leaked allocation
+        assert!(std::ptr::eq(s, ""));
+    }
+
+    #[test]
+    fn leak_str_nonempty() {
+        let s = leak_str("hello");
+        assert_eq!(s, "hello");
+    }
+}

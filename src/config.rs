@@ -386,4 +386,236 @@ post_claim = false
         assert_eq!(config.settings.hook_timeout, 30);
         assert!(config.providers.is_empty());
     }
+
+    // ── Hook merge tests (CON-001) ───────────────────────────
+
+    #[test]
+    fn merge_hooks_local_overrides_global() {
+        let global = Config {
+            hooks: HooksConfig {
+                post_claim: Some(HookSetting::Enabled(true)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            hooks: HooksConfig {
+                post_claim: Some(HookSetting::Enabled(false)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert!(matches!(
+            merged.hooks.post_claim,
+            Some(HookSetting::Enabled(false))
+        ));
+    }
+
+    #[test]
+    fn merge_hooks_global_used_when_local_none() {
+        let global = Config {
+            hooks: HooksConfig {
+                post_complete: Some(HookSetting::Script("notify.sh".into())),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config::default();
+        let merged = merge(global, local);
+        assert!(matches!(
+            merged.hooks.post_complete,
+            Some(HookSetting::Script(ref s)) if s == "notify.sh"
+        ));
+    }
+
+    #[test]
+    fn merge_hooks_post_plan_complete_included() {
+        let global = Config {
+            hooks: HooksConfig {
+                post_plan_complete: Some(HookSetting::Enabled(true)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            hooks: HooksConfig {
+                post_plan_complete: Some(HookSetting::Enabled(false)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert!(matches!(
+            merged.hooks.post_plan_complete,
+            Some(HookSetting::Enabled(false))
+        ));
+    }
+
+    #[test]
+    fn merge_hooks_all_six_fields() {
+        let global = Config {
+            hooks: HooksConfig {
+                post_claim: Some(HookSetting::Script("g1.sh".into())),
+                post_complete: Some(HookSetting::Script("g2.sh".into())),
+                post_block: Some(HookSetting::Script("g3.sh".into())),
+                post_unblock: Some(HookSetting::Script("g4.sh".into())),
+                post_assert: Some(HookSetting::Script("g5.sh".into())),
+                post_plan_complete: Some(HookSetting::Script("g6.sh".into())),
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            hooks: HooksConfig {
+                post_claim: Some(HookSetting::Script("l1.sh".into())),
+                post_complete: None, // fall through to global
+                post_block: Some(HookSetting::Enabled(false)),
+                post_unblock: None, // fall through to global
+                post_assert: Some(HookSetting::Script("l5.sh".into())),
+                post_plan_complete: None, // fall through to global
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert!(
+            matches!(merged.hooks.post_claim, Some(HookSetting::Script(ref s)) if s == "l1.sh")
+        );
+        assert!(
+            matches!(merged.hooks.post_complete, Some(HookSetting::Script(ref s)) if s == "g2.sh")
+        );
+        assert!(matches!(
+            merged.hooks.post_block,
+            Some(HookSetting::Enabled(false))
+        ));
+        assert!(
+            matches!(merged.hooks.post_unblock, Some(HookSetting::Script(ref s)) if s == "g4.sh")
+        );
+        assert!(
+            matches!(merged.hooks.post_assert, Some(HookSetting::Script(ref s)) if s == "l5.sh")
+        );
+        assert!(
+            matches!(merged.hooks.post_plan_complete, Some(HookSetting::Script(ref s)) if s == "g6.sh")
+        );
+    }
+
+    #[test]
+    fn merge_hook_timeout_local_overrides() {
+        let global = Config {
+            settings: Settings {
+                hook_timeout: 60,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            settings: Settings {
+                hook_timeout: 10,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert_eq!(merged.settings.hook_timeout, 10);
+    }
+
+    #[test]
+    fn merge_hook_timeout_global_when_local_default() {
+        let global = Config {
+            settings: Settings {
+                hook_timeout: 60,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config::default(); // hook_timeout = 30 (default)
+        let merged = merge(global, local);
+        assert_eq!(merged.settings.hook_timeout, 60);
+    }
+
+    #[test]
+    fn merge_plugin_path_concatenates() {
+        let global = Config {
+            settings: Settings {
+                plugin_path: vec!["/global/plugins".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            settings: Settings {
+                plugin_path: vec!["/local/plugins".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert_eq!(merged.settings.plugin_path.len(), 2);
+        assert_eq!(merged.settings.plugin_path[0], "/global/plugins");
+        assert_eq!(merged.settings.plugin_path[1], "/local/plugins");
+    }
+
+    #[test]
+    fn merge_plugin_path_global_when_local_empty() {
+        let global = Config {
+            settings: Settings {
+                plugin_path: vec!["/global/plugins".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config::default();
+        let merged = merge(global, local);
+        assert_eq!(merged.settings.plugin_path, vec!["/global/plugins"]);
+    }
+
+    #[test]
+    fn parse_hooks_post_plan_complete() {
+        let toml_str = r#"
+[hooks]
+post_plan_complete = false
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert!(matches!(
+            config.hooks.post_plan_complete,
+            Some(HookSetting::Enabled(false))
+        ));
+    }
+
+    #[test]
+    fn parse_hooks_all_disabled() {
+        let toml_str = r#"
+[hooks]
+post_claim = false
+post_complete = false
+post_block = false
+post_unblock = false
+post_assert = false
+post_plan_complete = false
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert!(matches!(
+            config.hooks.post_claim,
+            Some(HookSetting::Enabled(false))
+        ));
+        assert!(matches!(
+            config.hooks.post_complete,
+            Some(HookSetting::Enabled(false))
+        ));
+        assert!(matches!(
+            config.hooks.post_block,
+            Some(HookSetting::Enabled(false))
+        ));
+        assert!(matches!(
+            config.hooks.post_unblock,
+            Some(HookSetting::Enabled(false))
+        ));
+        assert!(matches!(
+            config.hooks.post_assert,
+            Some(HookSetting::Enabled(false))
+        ));
+        assert!(matches!(
+            config.hooks.post_plan_complete,
+            Some(HookSetting::Enabled(false))
+        ));
+    }
 }
