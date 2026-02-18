@@ -21,6 +21,7 @@ pub enum HookEvent {
     PostBlock,
     PostUnblock,
     PostAssert,
+    PostPlanComplete,
 }
 
 impl HookEvent {
@@ -32,6 +33,7 @@ impl HookEvent {
             Self::PostBlock => "post-block",
             Self::PostUnblock => "post-unblock",
             Self::PostAssert => "post-assert",
+            Self::PostPlanComplete => "post-plan-complete",
         }
     }
 
@@ -43,6 +45,7 @@ impl HookEvent {
             Self::PostBlock => "block",
             Self::PostUnblock => "unblock",
             Self::PostAssert => "assert",
+            Self::PostPlanComplete => "plan-complete",
         }
     }
 }
@@ -84,6 +87,7 @@ fn is_hook_disabled(event: HookEvent, cfg: &config::Config) -> bool {
         HookEvent::PostBlock => &cfg.hooks.post_block,
         HookEvent::PostUnblock => &cfg.hooks.post_unblock,
         HookEvent::PostAssert => &cfg.hooks.post_assert,
+        HookEvent::PostPlanComplete => &cfg.hooks.post_plan_complete,
     };
     matches!(setting, Some(config::HookSetting::Enabled(false)))
 }

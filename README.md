@@ -894,6 +894,7 @@ Executable scripts in `~/.hence/hooks/` or `.hence/hooks/` run after lifecycle e
 | `post-block` | `hence block` |
 | `post-unblock` | `hence unblock` |
 | `post-assert` | `hence assert` |
+| `post-plan-complete` | All tasks in plan completed |
 
 Hooks receive `<plan-file> <task> <agent>` as arguments and environment variables `HENCE_HOOK`, `HENCE_PLAN`, `HENCE_TASK`, `HENCE_AGENT`, `HENCE_EVENT`. Hook failures produce warnings but never affect the primary operation.
 

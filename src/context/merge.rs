@@ -163,9 +163,9 @@ pub fn merge_task_branch(config: &MergeConfig) -> Result<MergeResult, CliError> 
                 config.integration_branch, config.branch_name,
             ))
         })?;
-    let ancestor_commit = repo.find_commit(merge_base_oid).map_err(|e| {
-        CliError::new(format!("Failed to find merge base commit: {e}"))
-    })?;
+    let ancestor_commit = repo
+        .find_commit(merge_base_oid)
+        .map_err(|e| CliError::new(format!("Failed to find merge base commit: {e}")))?;
 
     // Perform in-memory 3-way tree merge (no working directory changes).
     let ancestor_tree = ancestor_commit.tree()?;
@@ -830,8 +830,15 @@ mod tests {
             let tree = repo.find_tree(tree_oid).unwrap();
             let sig = repo.signature().unwrap();
             let head = repo.head().unwrap().peel_to_commit().unwrap();
-            repo.commit(Some("HEAD"), &sig, &sig, "add plan with claims", &tree, &[&head])
-                .unwrap();
+            repo.commit(
+                Some("HEAD"),
+                &sig,
+                &sig,
+                "add plan with claims",
+                &tree,
+                &[&head],
+            )
+            .unwrap();
         }
 
         // Create integration branch (shares the plan.spl with claims).
@@ -847,7 +854,10 @@ mod tests {
 
         // Verify plan.spl has claims before merge.
         let before = fs::read_to_string(dir.join("plan.spl")).unwrap();
-        assert!(before.contains("completed-a"), "plan.spl should have claims before merge");
+        assert!(
+            before.contains("completed-a"),
+            "plan.spl should have claims before merge"
+        );
 
         // Perform the merge.
         let config = MergeConfig {

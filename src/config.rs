@@ -78,6 +78,7 @@ pub struct HooksConfig {
     pub post_block: Option<HookSetting>,
     pub post_unblock: Option<HookSetting>,
     pub post_assert: Option<HookSetting>,
+    pub post_plan_complete: Option<HookSetting>,
 }
 
 /// A hook can be a custom script path (String) or enabled/disabled (bool).
@@ -151,6 +152,10 @@ fn merge(global: Config, local: Config) -> Config {
         post_block: local.hooks.post_block.or(global.hooks.post_block),
         post_unblock: local.hooks.post_unblock.or(global.hooks.post_unblock),
         post_assert: local.hooks.post_assert.or(global.hooks.post_assert),
+        post_plan_complete: local
+            .hooks
+            .post_plan_complete
+            .or(global.hooks.post_plan_complete),
     };
 
     Config {
