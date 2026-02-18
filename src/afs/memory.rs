@@ -104,6 +104,7 @@ pub struct MemoryEntry {
     pub content: String,
     pub source_task: Option<String>,
     pub source_plan: Option<String>,
+    pub source_repo: Option<String>,
     pub confidence: f64,
     pub created_at: String,
     pub last_accessed: String,
@@ -132,6 +133,8 @@ pub struct MemoryFilter {
     pub agent_fingerprint: String,
     pub memory_type: Option<MemoryType>,
     pub min_confidence: Option<f64>,
+    pub source_repo: Option<String>,
+    pub source_plan: Option<String>,
     pub limit: Option<usize>,
     pub order_by: MemoryOrder,
 }
@@ -173,6 +176,12 @@ impl MemoryStore {
         // Apply schema migration (idempotent).
         conn.execute_batch(SCHEMA)?;
 
+        // Migration: add source_repo column (idempotent — ignore error if it exists).
+        let _ = conn.execute_batch(
+            "ALTER TABLE memory ADD COLUMN source_repo TEXT;
+             CREATE INDEX IF NOT EXISTS idx_memory_repo ON memory(source_repo);",
+        );
+
         Ok(Self { conn })
     }
 
@@ -186,13 +195,14 @@ impl MemoryStore {
     /// incremented.
     pub fn upsert(&self, entry: &MemoryEntry) -> Result<(), CliError> {
         self.conn.execute(
-            "INSERT INTO memory (agent_fingerprint, type, key, content, source_task, source_plan, confidence)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO memory (agent_fingerprint, type, key, content, source_task, source_plan, source_repo, confidence)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(agent_fingerprint, type, key) DO UPDATE SET
                content       = excluded.content,
                confidence    = excluded.confidence,
                source_task   = excluded.source_task,
                source_plan   = excluded.source_plan,
+               source_repo   = excluded.source_repo,
                last_accessed = datetime('now'),
                access_count  = access_count + 1",
             params![
@@ -202,6 +212,7 @@ impl MemoryStore {
                 entry.content,
                 entry.source_task,
                 entry.source_plan,
+                entry.source_repo,
                 entry.confidence,
             ],
         )?;
@@ -240,8 +251,8 @@ impl MemoryStore {
         // Build dynamic SQL.
         let mut sql = String::from(
             "SELECT id, agent_fingerprint, type, key, content, source_task,
-                    source_plan, confidence, created_at, last_accessed,
-                    access_count
+                    source_plan, source_repo, confidence, created_at,
+                    last_accessed, access_count
              FROM memory
              WHERE agent_fingerprint = ?1",
         );
@@ -254,6 +265,16 @@ impl MemoryStore {
 
         if filter.min_confidence.is_some() {
             sql.push_str(&format!(" AND confidence >= ?{param_idx}"));
+            param_idx += 1;
+        }
+
+        if filter.source_repo.is_some() {
+            sql.push_str(&format!(" AND source_repo = ?{param_idx}"));
+            param_idx += 1;
+        }
+
+        if filter.source_plan.is_some() {
+            sql.push_str(&format!(" AND source_plan = ?{param_idx}"));
             param_idx += 1;
         }
         let _ = param_idx; // suppress unused warning
@@ -277,6 +298,12 @@ impl MemoryStore {
         if let Some(mc) = filter.min_confidence {
             param_values.push(Box::new(mc));
         }
+        if let Some(ref sr) = filter.source_repo {
+            param_values.push(Box::new(sr.clone()));
+        }
+        if let Some(ref sp) = filter.source_plan {
+            param_values.push(Box::new(sp.clone()));
+        }
 
         let params_ref: Vec<&dyn rusqlite::types::ToSql> = param_values
             .iter()
@@ -295,10 +322,11 @@ impl MemoryStore {
                     content: row.get(4)?,
                     source_task: row.get(5)?,
                     source_plan: row.get(6)?,
-                    confidence: row.get(7)?,
-                    created_at: row.get(8)?,
-                    last_accessed: row.get(9)?,
-                    access_count: row.get(10)?,
+                    source_repo: row.get(7)?,
+                    confidence: row.get(8)?,
+                    created_at: row.get(9)?,
+                    last_accessed: row.get(10)?,
+                    access_count: row.get(11)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -370,6 +398,7 @@ mod tests {
             content: format!("content for {key}"),
             source_task: None,
             source_plan: None,
+            source_repo: None,
             confidence: 0.8,
             created_at: String::new(),
             last_accessed: String::new(),
@@ -414,6 +443,8 @@ mod tests {
                 agent_fingerprint: fp.to_string(),
                 memory_type: Some(MemoryType::Fact),
                 min_confidence: None,
+                source_repo: None,
+                source_plan: None,
                 limit: None,
                 order_by: MemoryOrder::Recency,
             })
@@ -443,6 +474,8 @@ mod tests {
                 agent_fingerprint: fp.to_string(),
                 memory_type: Some(MemoryType::Fact),
                 min_confidence: None,
+                source_repo: None,
+                source_plan: None,
                 limit: None,
                 order_by: MemoryOrder::Recency,
             })
@@ -469,6 +502,8 @@ mod tests {
                 agent_fingerprint: fp.to_string(),
                 memory_type: None,
                 min_confidence: Some(0.5),
+                source_repo: None,
+                source_plan: None,
                 limit: None,
                 order_by: MemoryOrder::Confidence,
             })
@@ -503,6 +538,8 @@ mod tests {
                 agent_fingerprint: fp.to_string(),
                 memory_type: None,
                 min_confidence: None,
+                source_repo: None,
+                source_plan: None,
                 limit: None,
                 order_by: MemoryOrder::Confidence,
             })
@@ -526,6 +563,8 @@ mod tests {
                 agent_fingerprint: fp.to_string(),
                 memory_type: None,
                 min_confidence: None,
+                source_repo: None,
+                source_plan: None,
                 limit: Some(2),
                 order_by: MemoryOrder::Recency,
             })
@@ -559,5 +598,54 @@ mod tests {
             let parsed = MemoryType::from_str(s).unwrap();
             assert_eq!(&parsed, mt);
         }
+    }
+
+    #[test]
+    fn query_with_source_repo_filter() {
+        let store = tmp_store();
+        let fp = "agent-repo";
+
+        // Insert entries for two different repos.
+        let mut entry_a = sample_entry(fp, MemoryType::Fact, "fact-a");
+        entry_a.source_repo = Some("repo-alpha".to_string());
+        store.upsert(&entry_a).unwrap();
+
+        let mut entry_b = sample_entry(fp, MemoryType::Fact, "fact-b");
+        entry_b.source_repo = Some("repo-beta".to_string());
+        store.upsert(&entry_b).unwrap();
+
+        let mut entry_none = sample_entry(fp, MemoryType::Fact, "fact-none");
+        entry_none.source_repo = None;
+        store.upsert(&entry_none).unwrap();
+
+        // Query for repo-alpha only.
+        let results = store
+            .query(&MemoryFilter {
+                agent_fingerprint: fp.to_string(),
+                memory_type: None,
+                min_confidence: None,
+                source_repo: Some("repo-alpha".to_string()),
+                source_plan: None,
+                limit: None,
+                order_by: MemoryOrder::Confidence,
+            })
+            .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].key, "fact-a");
+        assert_eq!(results[0].source_repo, Some("repo-alpha".to_string()));
+
+        // Query without repo filter returns all three.
+        let all = store
+            .query(&MemoryFilter {
+                agent_fingerprint: fp.to_string(),
+                memory_type: None,
+                min_confidence: None,
+                source_repo: None,
+                source_plan: None,
+                limit: None,
+                order_by: MemoryOrder::Confidence,
+            })
+            .unwrap();
+        assert_eq!(all.len(), 3);
     }
 }

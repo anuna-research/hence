@@ -94,6 +94,7 @@ pub fn run(
     let plan_id = extract_plan_id(file, &plan_result);
     ensure_initial_commit(&project_root)?;
     let base_ref = detect_base_ref(&project_root);
+    let repo_id = detect_repo_identity(&project_root);
 
     // ── 6. Create worktree ───────────────────────────────────────────────
     eprintln!("Creating worktree for task '{task}' v{new_ver}...");
@@ -113,7 +114,7 @@ pub fn run(
     let task_meta = extract_task_meta(&plan_result.theory, &task);
 
     // ── 8. Assemble context ──────────────────────────────────────────────
-    let memory_entries = load_memory_entries(&agent_id);
+    let memory_entries = load_memory_entries(&agent_id, file, &repo_id);
     let effective_budget = token_budget.or(task_meta.token_budget);
 
     let constructor_config = ConstructorConfig {
@@ -201,7 +202,7 @@ pub fn run(
     );
 
     // ── 14. Write learnings to memory ────────────────────────────────────
-    if let Err(e) = write_learnings_to_memory(&agent_id, &task, file, &eval_result) {
+    if let Err(e) = write_learnings_to_memory(&agent_id, &task, file, &repo_id, &eval_result) {
         eprintln!("Warning: failed to write learnings to memory: {e}");
     }
 
@@ -639,35 +640,90 @@ fn load_preserve_patterns(project_root: &Path) -> Vec<String> {
     lifecycle_scripts::default_preserve_patterns()
 }
 
-/// Load memory entries for the agent from the memory store.
-fn load_memory_entries(agent_id: &str) -> Vec<MemoryContext> {
-    use crate::afs::memory::{MemoryFilter, MemoryOrder, MemoryStore};
+/// Detect a stable repo identity from the git remote URL or directory name.
+fn detect_repo_identity(project_root: &Path) -> String {
+    if let Ok(repo) = git2::Repository::open(project_root) {
+        if let Ok(remote) = repo.find_remote("origin") {
+            if let Some(url) = remote.url() {
+                return url.to_string();
+            }
+        }
+    }
+    // Fall back to the directory name.
+    project_root
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// Load memory entries for the agent from the memory store, scoped by repo.
+///
+/// Makes two queries and merges:
+///   1. Fact + Procedural: filter by agent + source_repo (no source_plan) — limit 10 each
+///   2. Episodic: filter by agent + source_repo + source_plan — limit 10
+/// Merged, sorted by confidence, truncated to 20.
+fn load_memory_entries(agent_id: &str, plan_ref: &str, repo_id: &str) -> Vec<MemoryContext> {
+    use crate::afs::memory::{MemoryFilter, MemoryOrder, MemoryStore, MemoryType};
 
     let store = match MemoryStore::open() {
         Ok(s) => s,
         Err(_) => return vec![],
     };
 
-    let filter = MemoryFilter {
-        agent_fingerprint: agent_id.to_string(),
-        memory_type: None,
-        min_confidence: Some(0.5),
-        limit: Some(20),
-        order_by: MemoryOrder::Confidence,
-    };
+    let mut all_entries = Vec::new();
 
-    match store.query(&filter) {
-        Ok(entries) => entries
-            .into_iter()
-            .map(|e| MemoryContext {
-                key: e.key,
-                content: e.content,
-                memory_type: e.memory_type.as_str().to_string(),
-                confidence: e.confidence,
-            })
-            .collect(),
-        Err(_) => vec![],
+    // Query 1a: Facts scoped to repo (no plan filter).
+    if let Ok(entries) = store.query(&MemoryFilter {
+        agent_fingerprint: agent_id.to_string(),
+        memory_type: Some(MemoryType::Fact),
+        min_confidence: Some(0.5),
+        source_repo: Some(repo_id.to_string()),
+        source_plan: None,
+        limit: Some(10),
+        order_by: MemoryOrder::Confidence,
+    }) {
+        all_entries.extend(entries);
     }
+
+    // Query 1b: Procedural scoped to repo (no plan filter).
+    if let Ok(entries) = store.query(&MemoryFilter {
+        agent_fingerprint: agent_id.to_string(),
+        memory_type: Some(MemoryType::Procedural),
+        min_confidence: Some(0.5),
+        source_repo: Some(repo_id.to_string()),
+        source_plan: None,
+        limit: Some(10),
+        order_by: MemoryOrder::Confidence,
+    }) {
+        all_entries.extend(entries);
+    }
+
+    // Query 2: Episodic scoped to repo + plan.
+    if let Ok(entries) = store.query(&MemoryFilter {
+        agent_fingerprint: agent_id.to_string(),
+        memory_type: Some(MemoryType::Episodic),
+        min_confidence: Some(0.5),
+        source_repo: Some(repo_id.to_string()),
+        source_plan: Some(plan_ref.to_string()),
+        limit: Some(10),
+        order_by: MemoryOrder::Confidence,
+    }) {
+        all_entries.extend(entries);
+    }
+
+    // Sort by confidence descending, truncate to 20.
+    all_entries.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal));
+    all_entries.truncate(20);
+
+    all_entries
+        .into_iter()
+        .map(|e| MemoryContext {
+            key: e.key,
+            content: e.content,
+            memory_type: e.memory_type.as_str().to_string(),
+            confidence: e.confidence,
+        })
+        .collect()
 }
 
 /// Build the list of evaluate checks from task meta and lifecycle config.
@@ -719,6 +775,7 @@ fn write_learnings_to_memory(
     agent_id: &str,
     task_id: &str,
     plan_ref: &str,
+    repo_id: &str,
     eval_result: &evaluator::EvaluatorResult,
 ) -> Result<(), CliError> {
     use crate::afs::memory::{MemoryEntry, MemoryStore, MemoryType};
@@ -741,6 +798,7 @@ fn write_learnings_to_memory(
             content: learning.content.clone(),
             source_task: Some(task_id.to_string()),
             source_plan: Some(plan_ref.to_string()),
+            source_repo: Some(repo_id.to_string()),
             confidence: learning.confidence,
             created_at: String::new(),
             last_accessed: String::new(),
