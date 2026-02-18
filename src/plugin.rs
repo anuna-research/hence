@@ -18,9 +18,14 @@ pub fn discover_external_commands() -> Vec<String> {
         Ok(p) => p,
         Err(_) => return Vec::new(),
     };
+    discover_in_dirs(std::env::split_paths(&path_var))
+}
 
+/// Scan the given directories for `hence-*` executables.
+/// Returns a sorted, deduplicated list of subcommand names.
+fn discover_in_dirs(dirs: impl Iterator<Item = PathBuf>) -> Vec<String> {
     let mut commands = std::collections::BTreeSet::new();
-    for dir in std::env::split_paths(&path_var) {
+    for dir in dirs {
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let name = entry.file_name();
@@ -34,7 +39,6 @@ pub fn discover_external_commands() -> Vec<String> {
             }
         }
     }
-
     commands.into_iter().collect()
 }
 
@@ -116,18 +120,11 @@ mod tests {
         std::fs::write(&script, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let orig_path = std::env::var("PATH").unwrap_or_default();
-        let new_path = format!("{}:{}", dir.path().display(), orig_path);
-        // SAFETY: test is single-threaded for this env var usage
-        unsafe { std::env::set_var("PATH", &new_path) };
-
-        let cmds = discover_external_commands();
+        let cmds = discover_in_dirs([dir.path().to_path_buf()].into_iter());
         assert!(
             cmds.contains(&"foo".to_string()),
             "expected 'foo' in {cmds:?}"
         );
-
-        unsafe { std::env::set_var("PATH", &orig_path) };
     }
 
     #[cfg(unix)]
@@ -141,17 +138,11 @@ mod tests {
         // Explicitly no execute permission
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
 
-        let orig_path = std::env::var("PATH").unwrap_or_default();
-        let new_path = format!("{}:{}", dir.path().display(), orig_path);
-        unsafe { std::env::set_var("PATH", &new_path) };
-
-        let cmds = discover_external_commands();
+        let cmds = discover_in_dirs([dir.path().to_path_buf()].into_iter());
         assert!(
             !cmds.contains(&"bar".to_string()),
             "non-executable 'bar' should not appear in {cmds:?}"
         );
-
-        unsafe { std::env::set_var("PATH", &orig_path) };
     }
 
     #[cfg(unix)]
@@ -167,19 +158,10 @@ mod tests {
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
 
-        let orig_path = std::env::var("PATH").unwrap_or_default();
-        let new_path = format!(
-            "{}:{}:{}",
-            dir1.path().display(),
-            dir2.path().display(),
-            orig_path
+        let cmds = discover_in_dirs(
+            [dir1.path().to_path_buf(), dir2.path().to_path_buf()].into_iter(),
         );
-        unsafe { std::env::set_var("PATH", &new_path) };
-
-        let cmds = discover_external_commands();
         let count = cmds.iter().filter(|c| *c == "duptest").count();
         assert_eq!(count, 1, "expected exactly 1 'duptest', got {count}");
-
-        unsafe { std::env::set_var("PATH", &orig_path) };
     }
 }
