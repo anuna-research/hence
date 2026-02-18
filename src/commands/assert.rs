@@ -29,6 +29,16 @@ pub fn run(
     lifecycle::append_to_plan(file, &wrapped)?;
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
     println!("  {spl_content}");
+
+    crate::hooks::run_hooks(
+        crate::hooks::HookEvent::PostAssert,
+        &crate::hooks::HookContext {
+            plan_file: file,
+            task: _task.unwrap_or(""),
+            agent: &agent,
+        },
+    );
+
     println!();
     lifecycle::show_next(file, Some(&agent))
 }

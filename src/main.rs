@@ -9,15 +9,19 @@
 
 mod afs;
 mod commands;
+mod config;
 mod container;
 mod context;
 mod error;
 mod filelock;
+mod hooks;
 mod identity;
 mod lifecycle;
 mod plan;
+mod plugin;
 mod providers;
 mod task;
+mod validators;
 
 use clap::Parser;
 
@@ -51,9 +55,10 @@ fn main() {
             tree,
             dag,
             agent: ref board_agent,
+            ref format,
         } => {
             let effective_agent = board_agent.as_deref().or(agent.as_deref());
-            commands::board::run(file, json, verbose, tree, dag, effective_agent)
+            commands::board::run(file, json, verbose, tree, dag, effective_agent, format.as_deref())
         }
         Commands::Assign { ref file, json } => commands::assign::run(file, json, agent.as_deref()),
         Commands::Summary { ref file, json } => commands::summary::run(file, json),
@@ -210,6 +215,17 @@ fn main() {
 
         // --- Interactive ---
         Commands::Repl { ref file } => commands::repl::run(file.as_deref()),
+
+        // --- External plugin commands ---
+        Commands::External(ref args) => {
+            if args.is_empty() {
+                Err(error::CliError::new("No external command specified"))
+            } else {
+                let name = &args[0];
+                let rest: Vec<String> = args[1..].to_vec();
+                plugin::exec_external_command(name, &rest)
+            }
+        }
     };
 
     if let Err(e) = result {

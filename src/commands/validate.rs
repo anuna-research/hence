@@ -188,23 +188,40 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
         all_warnings.push((w.clone(), "consistency".to_string()));
     }
 
-    // In strict mode: undefined-literal warnings become errors (missing-meta stays as warning)
+    // Run custom validator plugins
+    let validator_results = crate::validators::run_validators(file, strict);
+    for vr in &validator_results {
+        for diag in &vr.diagnostics {
+            let prefixed_msg = format!("[{}] {}", vr.name, diag.message);
+            let typ = format!("plugin-{}", diag.level);
+            all_warnings.push((prefixed_msg, typ));
+        }
+    }
+
+    // In strict mode: undefined-literal and plugin warnings become errors
     let errors: Vec<&(String, String)> = if strict {
         all_warnings
             .iter()
-            .filter(|(_, t)| t == "undefined-literal")
+            .filter(|(_, t)| t == "undefined-literal" || t == "plugin-warning")
             .collect()
     } else {
-        vec![]
+        // Plugin errors are always errors regardless of strict mode
+        all_warnings
+            .iter()
+            .filter(|(_, t)| t == "plugin-error")
+            .collect()
     };
 
     let warnings_only: Vec<&(String, String)> = if strict {
         all_warnings
             .iter()
-            .filter(|(_, t)| t != "undefined-literal")
+            .filter(|(_, t)| t != "undefined-literal" && t != "plugin-warning" && t != "plugin-error")
             .collect()
     } else {
-        all_warnings.iter().collect()
+        all_warnings
+            .iter()
+            .filter(|(_, t)| t != "plugin-error")
+            .collect()
     };
 
     let valid = errors.is_empty();

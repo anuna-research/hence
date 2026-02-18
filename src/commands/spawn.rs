@@ -32,7 +32,7 @@ use crate::context::merge::{self, MergeConfig, MergeStatus};
 use crate::error::CliError;
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
-use crate::providers::registry::{self, ProviderDefinition};
+use crate::providers::registry::ProviderDefinition;
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -298,10 +298,16 @@ pub fn run(
 // ---------------------------------------------------------------------------
 
 /// Resolve the provider definition from an explicit name or by auto-detection.
+/// Checks custom providers from config first, then built-in registry.
 fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinition, CliError> {
+    use crate::providers::custom;
+
+    // Ensure custom providers are initialized
+    custom::init_custom_providers();
+
     if let Some(name) = agent_name {
-        registry::get_provider(name).ok_or_else(|| {
-            let available: Vec<&str> = registry::PROVIDERS.iter().map(|p| p.id).collect();
+        custom::get_provider(name).ok_or_else(|| {
+            let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
             CliError {
                 message: format!(
                     "Unknown provider: '{name}'. Available: {}",
@@ -311,8 +317,8 @@ fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinit
             }
         })
     } else {
-        // Auto-detect: try each provider in priority order
-        for provider in registry::PROVIDERS {
+        // Auto-detect: try each provider in priority order (custom first, then built-in)
+        for provider in custom::all_providers() {
             let result = crate::providers::detect::detect_provider(provider);
             if result.installed {
                 eprintln!(

@@ -28,6 +28,7 @@ impl Cli {
 }
 
 #[derive(Subcommand, Debug)]
+#[command(allow_external_subcommands = true)]
 pub enum Commands {
     // ── Display commands ─────────────────────────────────────
     /// Show all derived conclusions
@@ -76,6 +77,9 @@ pub enum Commands {
         /// Filter by agent
         #[arg(long)]
         agent: Option<String>,
+        /// Output format (use external formatter plugin: hence-board-{format})
+        #[arg(long)]
+        format: Option<String>,
     },
 
     /// Show agent-to-task assignments
@@ -398,4 +402,9 @@ pub enum Commands {
         /// Optional plan file to preload
         file: Option<PathBuf>,
     },
+
+    // ── External subcommands (plugin discovery) ──────────────
+    /// External plugin command (hence-{name} in PATH)
+    #[command(external_subcommand)]
+    External(Vec<String>),
 }

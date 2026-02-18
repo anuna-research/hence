@@ -20,6 +20,7 @@ pub fn run(
     tree: bool,
     dag: bool,
     agent: Option<&str>,
+    format: Option<&str>,
 ) -> Result<(), CliError> {
     let result = plan::load_and_reason(file)?;
     let mut tasks = task::build_task_list(&result.conclusions);
@@ -27,6 +28,18 @@ pub fn run(
     // Filter by agent if specified
     if let Some(name) = agent {
         tasks.retain(|t| t.assigned_to.iter().any(|a| a == name));
+    }
+
+    // External formatter plugin: hence-board-{format}
+    if let Some(fmt_name) = format {
+        // Built-in formats take precedence
+        match fmt_name {
+            "json" => return json::print(&tasks, agent),
+            "kanban" => return kanban::print(&tasks, verbose, &result.conclusions, &result.theory),
+            "tree" => return tree::print(file, &result.conclusions, &result.theory, &tasks),
+            "dag" => return dag::print(file, &result.conclusions, &result.theory, &tasks),
+            _ => return run_external_formatter(fmt_name, &tasks, agent),
+        }
     }
 
     if json {
@@ -43,6 +56,55 @@ pub fn run(
     } else {
         kanban::print(&tasks, verbose, &result.conclusions, &result.theory)
     }
+}
+
+/// Run an external formatter plugin by piping board JSON to its stdin.
+fn run_external_formatter(
+    format: &str,
+    tasks: &[Task],
+    agent: Option<&str>,
+) -> Result<(), CliError> {
+    let bin_name = format!("hence-board-{format}");
+
+    // Find the formatter in PATH
+    let bin_path = crate::plugin::find_external_command(&format!("board-{format}"))
+        .ok_or_else(|| {
+            CliError::new(format!(
+                "Unknown board format: '{format}'. No '{bin_name}' found in PATH.\n\
+                 Built-in formats: json, kanban, tree, dag"
+            ))
+        })?;
+
+    // Generate JSON representation
+    let json_data = json::build_json(tasks, agent)?;
+    let json_str = serde_json::to_string_pretty(&json_data)?;
+
+    // Pipe to formatter
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new(&bin_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|e| CliError::new(format!("Failed to execute {}: {e}", bin_path.display())))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(json_str.as_bytes());
+    }
+
+    let status = child.wait()
+        .map_err(|e| CliError::new(format!("Formatter '{format}' wait failed: {e}")))?;
+
+    if !status.success() {
+        return Err(CliError::new(format!(
+            "Formatter '{format}' failed (exit {})",
+            status.code().unwrap_or(-1)
+        )));
+    }
+
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

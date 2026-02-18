@@ -71,6 +71,12 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
         "unclaimed",
         "unclaim",
     );
+
+    crate::hooks::run_hooks(
+        crate::hooks::HookEvent::PostClaim,
+        &crate::hooks::HookContext { plan_file: file, task: &task, agent: &agent },
+    );
+
     println!();
     lifecycle::show_next(file, Some(&agent))
 }

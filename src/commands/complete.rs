@@ -39,6 +39,12 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     lifecycle::append_to_plan(file, &content)?;
     println!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
+
+    crate::hooks::run_hooks(
+        crate::hooks::HookEvent::PostComplete,
+        &crate::hooks::HookContext { plan_file: file, task: &task, agent: &agent },
+    );
+
     println!();
     lifecycle::show_next(file, Some(&agent))
 }

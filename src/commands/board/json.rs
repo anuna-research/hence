@@ -5,7 +5,8 @@
 use crate::error::CliError;
 use crate::task::{Task, TaskState};
 
-pub fn print(tasks: &[Task], agent: Option<&str>) -> Result<(), CliError> {
+/// Build the JSON representation of the board (used by both print and external formatters).
+pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Value, CliError> {
     let mut backlog = Vec::new();
     let mut ready = Vec::new();
     let mut in_progress = Vec::new();
@@ -46,6 +47,11 @@ pub fn print(tasks: &[Task], agent: Option<&str>) -> Result<(), CliError> {
         output["agent"] = serde_json::json!(name);
     }
 
+    Ok(output)
+}
+
+pub fn print(tasks: &[Task], agent: Option<&str>) -> Result<(), CliError> {
+    let output = build_json(tasks, agent)?;
     println!("{}", serde_json::to_string_pretty(&output)?);
     Ok(())
 }
