@@ -58,7 +58,15 @@ fn main() {
             ref format,
         } => {
             let effective_agent = board_agent.as_deref().or(agent.as_deref());
-            commands::board::run(file, json, verbose, tree, dag, effective_agent, format.as_deref())
+            commands::board::run(
+                file,
+                json,
+                verbose,
+                tree,
+                dag,
+                effective_agent,
+                format.as_deref(),
+            )
         }
         Commands::Assign { ref file, json } => commands::assign::run(file, json, agent.as_deref()),
         Commands::Summary { ref file, json } => commands::summary::run(file, json),

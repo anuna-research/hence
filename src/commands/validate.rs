@@ -215,7 +215,9 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     let warnings_only: Vec<&(String, String)> = if strict {
         all_warnings
             .iter()
-            .filter(|(_, t)| t != "undefined-literal" && t != "plugin-warning" && t != "plugin-error")
+            .filter(|(_, t)| {
+                t != "undefined-literal" && t != "plugin-warning" && t != "plugin-error"
+            })
             .collect()
     } else {
         all_warnings

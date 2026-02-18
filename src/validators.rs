@@ -78,15 +78,13 @@ pub fn run_validators(plan_file: &str, strict: bool) -> Vec<ValidatorResult> {
 
     let cfg = config::load().unwrap_or_default();
     let timeout = Duration::from_secs(cfg.settings.hook_timeout);
-    let plan_abs = std::fs::canonicalize(plan_file)
-        .unwrap_or_else(|_| PathBuf::from(plan_file));
+    let plan_abs = std::fs::canonicalize(plan_file).unwrap_or_else(|_| PathBuf::from(plan_file));
 
     let mut results = Vec::new();
 
     for (name, path) in validators {
-        match run_single_validator(&path, &name, &plan_abs, strict, timeout) {
-            Some(result) => results.push(result),
-            None => {} // Warning already printed
+        if let Some(result) = run_single_validator(&path, &name, &plan_abs, strict, timeout) {
+            results.push(result);
         }
     }
 
@@ -126,7 +124,9 @@ fn run_single_validator(
             Ok(Some(status)) => {
                 if !status.success() {
                     // Try to parse stdout anyway
-                    let stdout = child.stdout.take()
+                    let stdout = child
+                        .stdout
+                        .take()
                         .and_then(|mut s| {
                             use std::io::Read;
                             let mut buf = String::new();
@@ -135,14 +135,19 @@ fn run_single_validator(
                         .unwrap_or_default();
 
                     if stdout.is_empty() {
-                        eprintln!("Warning: validator '{name}' failed (exit {})", status.code().unwrap_or(-1));
+                        eprintln!(
+                            "Warning: validator '{name}' failed (exit {})",
+                            status.code().unwrap_or(-1)
+                        );
                         return None;
                     }
                     // Parse what we got
                     return parse_validator_output(name, &stdout);
                 }
 
-                let stdout = child.stdout.take()
+                let stdout = child
+                    .stdout
+                    .take()
                     .and_then(|mut s| {
                         use std::io::Read;
                         let mut buf = String::new();
@@ -156,7 +161,10 @@ fn run_single_validator(
                 if start.elapsed() >= timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    eprintln!("Warning: validator '{name}' timed out after {}s", timeout.as_secs());
+                    eprintln!(
+                        "Warning: validator '{name}' timed out after {}s",
+                        timeout.as_secs()
+                    );
                     return None;
                 }
                 std::thread::sleep(poll_interval);

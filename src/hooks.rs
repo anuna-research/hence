@@ -14,6 +14,7 @@ use crate::config;
 
 /// A lifecycle event that triggers hooks.
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::enum_variant_names)]
 pub enum HookEvent {
     PostClaim,
     PostComplete,
@@ -102,8 +103,8 @@ pub fn run_hooks(event: HookEvent, ctx: &HookContext<'_>) {
     }
 
     let timeout = Duration::from_secs(cfg.settings.hook_timeout);
-    let plan_abs = std::fs::canonicalize(ctx.plan_file)
-        .unwrap_or_else(|_| PathBuf::from(ctx.plan_file));
+    let plan_abs =
+        std::fs::canonicalize(ctx.plan_file).unwrap_or_else(|_| PathBuf::from(ctx.plan_file));
 
     for hook_path in hooks {
         run_single_hook(&hook_path, event, ctx, &plan_abs, timeout);
@@ -179,11 +180,17 @@ fn is_executable(path: &Path) -> bool {
 
 /// Extension trait for Child to support wait with timeout.
 trait WaitTimeout {
-    fn wait_timeout(&mut self, timeout: Duration) -> std::io::Result<Option<std::process::ExitStatus>>;
+    fn wait_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> std::io::Result<Option<std::process::ExitStatus>>;
 }
 
 impl WaitTimeout for std::process::Child {
-    fn wait_timeout(&mut self, timeout: Duration) -> std::io::Result<Option<std::process::ExitStatus>> {
+    fn wait_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> std::io::Result<Option<std::process::ExitStatus>> {
         let start = std::time::Instant::now();
         let poll_interval = Duration::from_millis(100);
 

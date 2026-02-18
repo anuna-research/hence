@@ -109,12 +109,10 @@ fn load_file(path: &Path) -> Result<Option<Config>, CliError> {
     if !path.exists() {
         return Ok(None);
     }
-    let content = std::fs::read_to_string(path).map_err(|e| {
-        CliError::new(format!("Failed to read {}: {e}", path.display()))
-    })?;
-    let config: Config = toml::from_str(&content).map_err(|e| {
-        CliError::new(format!("{}: {e}", path.display()))
-    })?;
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| CliError::new(format!("Failed to read {}: {e}", path.display())))?;
+    let config: Config =
+        toml::from_str(&content).map_err(|e| CliError::new(format!("{}: {e}", path.display())))?;
     Ok(Some(config))
 }
 
@@ -189,10 +187,16 @@ pub fn validate(config: &Config) -> Vec<String> {
             warnings.push("Custom provider missing required field 'id'".to_string());
         }
         if p.name.is_empty() {
-            warnings.push(format!("Custom provider '{}' missing required field 'name'", p.id));
+            warnings.push(format!(
+                "Custom provider '{}' missing required field 'name'",
+                p.id
+            ));
         }
         if p.cli.is_empty() {
-            warnings.push(format!("Custom provider '{}' missing required field 'cli'", p.id));
+            warnings.push(format!(
+                "Custom provider '{}' missing required field 'cli'",
+                p.id
+            ));
         }
         if !seen_ids.insert(&p.id) {
             warnings.push(format!("Duplicate custom provider id: '{}'", p.id));

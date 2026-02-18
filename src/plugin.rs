@@ -64,12 +64,7 @@ pub fn exec_external_command(name: &str, args: &[String]) -> Result<(), CliError
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
         .status()
-        .map_err(|e| {
-            CliError::new(format!(
-                "Failed to execute {}: {e}",
-                bin_path.display()
-            ))
-        })?;
+        .map_err(|e| CliError::new(format!("Failed to execute {}: {e}", bin_path.display())))?;
 
     if status.success() {
         Ok(())

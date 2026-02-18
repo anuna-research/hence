@@ -61,7 +61,11 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
 
     crate::hooks::run_hooks(
         crate::hooks::HookEvent::PostBlock,
-        &crate::hooks::HookContext { plan_file: file, task: &task, agent: &agent },
+        &crate::hooks::HookContext {
+            plan_file: file,
+            task: &task,
+            agent: &agent,
+        },
     );
 
     println!();

@@ -67,8 +67,8 @@ fn run_external_formatter(
     let bin_name = format!("hence-board-{format}");
 
     // Find the formatter in PATH
-    let bin_path = crate::plugin::find_external_command(&format!("board-{format}"))
-        .ok_or_else(|| {
+    let bin_path =
+        crate::plugin::find_external_command(&format!("board-{format}")).ok_or_else(|| {
             CliError::new(format!(
                 "Unknown board format: '{format}'. No '{bin_name}' found in PATH.\n\
                  Built-in formats: json, kanban, tree, dag"
@@ -94,7 +94,8 @@ fn run_external_formatter(
         let _ = stdin.write_all(json_str.as_bytes());
     }
 
-    let status = child.wait()
+    let status = child
+        .wait()
         .map_err(|e| CliError::new(format!("Formatter '{format}' wait failed: {e}")))?;
 
     if !status.success() {

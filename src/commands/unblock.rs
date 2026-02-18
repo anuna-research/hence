@@ -66,7 +66,11 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     crate::hooks::run_hooks(
         crate::hooks::HookEvent::PostUnblock,
-        &crate::hooks::HookContext { plan_file: file, task: &task, agent: &agent },
+        &crate::hooks::HookContext {
+            plan_file: file,
+            task: &task,
+            agent: &agent,
+        },
     );
 
     println!();
