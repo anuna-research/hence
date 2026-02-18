@@ -63,10 +63,10 @@ pub fn init_custom_providers() {
 /// Look up a provider by id, checking custom providers first, then built-in.
 pub fn get_provider(id: &str) -> Option<&'static ProviderDefinition> {
     // Custom providers override built-in
-    if let Some(custom) = CUSTOM_PROVIDERS.get() {
-        if let Some(p) = custom.iter().find(|p| p.id == id) {
-            return Some(p);
-        }
+    if let Some(custom) = CUSTOM_PROVIDERS.get()
+        && let Some(p) = custom.iter().find(|p| p.id == id)
+    {
+        return Some(p);
     }
     super::registry::get_provider(id)
 }

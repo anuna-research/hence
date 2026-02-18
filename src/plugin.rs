@@ -25,10 +25,11 @@ pub fn discover_external_commands() -> Vec<String> {
             for entry in entries.flatten() {
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
-                if let Some(subcommand) = name.strip_prefix("hence-") {
-                    if !subcommand.is_empty() && is_executable(&entry.path()) {
-                        commands.insert(subcommand.to_string());
-                    }
+                if let Some(subcommand) = name.strip_prefix("hence-")
+                    && !subcommand.is_empty()
+                    && is_executable(&entry.path())
+                {
+                    commands.insert(subcommand.to_string());
                 }
             }
         }
