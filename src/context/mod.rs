@@ -1,4 +1,4 @@
-//! Context engineering pipeline: constructor, evaluator, updater, merge coordinator.
+//! Context engineering pipeline: constructor, evaluator, updater, merge step.
 
 pub mod constructor;
 pub mod evaluator;

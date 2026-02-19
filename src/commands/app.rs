@@ -370,6 +370,15 @@ pub enum Commands {
         /// Trust evaluate-checks from plan meta (remote plans)
         #[arg(long)]
         trust_plan_checks: bool,
+        /// Lease TTL as ISO 8601 duration (default: PT30M)
+        #[arg(long)]
+        lease_ttl: Option<String>,
+        /// Idle timeout as ISO 8601 duration (default: PT5M)
+        #[arg(long)]
+        idle_timeout: Option<String>,
+        /// Wall-clock timeout as ISO 8601 duration (default: PT60M)
+        #[arg(long)]
+        timeout: Option<String>,
     },
 
     /// Watch a plan for state changes and optionally auto-spawn agents

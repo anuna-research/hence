@@ -10,15 +10,19 @@ pub fn run(json: bool) -> Result<(), CliError> {
     let short_id = &pub_id[..pub_id.len().min(8)];
     let display_id = format!("ed25519:{short_id}");
 
+    let supervisor_display = identity::supervisor_id(&signing_key);
+
     if json {
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
-                "publicKey": display_id
+                "publicKey": display_id,
+                "supervisorId": supervisor_display
             }))?
         );
     } else {
-        println!("{display_id}");
+        println!("agent:      {display_id}");
+        println!("supervisor: {supervisor_display}");
     }
     Ok(())
 }

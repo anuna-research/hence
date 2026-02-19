@@ -27,7 +27,7 @@ The `hence spawn` subsystem closes the execution gap in hence. The plan log coor
 | Context Constructor | PENDING | `src/context/constructor.rs` |
 | Context Updater | PENDING | `src/context/updater.rs` |
 | Context Evaluator | PENDING | `src/context/evaluator.rs` |
-| Merge Coordinator | PENDING | `src/context/merge.rs` |
+| merge step | PENDING | `src/context/merge.rs` |
 | `hence spawn` command | PENDING | `src/commands/spawn.rs` |
 | `hence watch` command | PENDING | `src/commands/watch.rs` |
 
@@ -117,7 +117,7 @@ The subsystem comprises four layers:
                       │
                       ▼
   ┌──────────────────────────────────────────────┐
-  │         Merge Coordinator                    │
+  │         merge step                    │
   │  Single-threaded queue (in watch or spawn)   │
   │  Sequentially merges completed task branches │
   │  into hence/plan-{id}                        │
@@ -132,30 +132,30 @@ main ─── hence/plan-{id}  (integration branch, created once per plan)
               │
               ├── hence/auth-v1        (task worktree, branched from integration)
               │     ↓ completes → evaluator reports result + branch
-              │     ↓ merge coordinator merges into hence/plan-{id}
+              │     ↓ merge step merges into hence/plan-{id}
               │
               ├── hence/storage-v1     (branched from integration — has auth's work)
               │     ↓ completes → evaluator reports result + branch
-              │     ↓ merge coordinator merges into hence/plan-{id}
+              │     ↓ merge step merges into hence/plan-{id}
               │
               ├── hence/api-v1         (branched from integration — has auth + storage)
               │     ↓ fails → evaluator reports failure
               │   (no merge — branch preserved for debugging)
               │
               ├── hence/api-v2         (retry, branched from current integration)
-              │     ↓ completes → merge coordinator merges
+              │     ↓ completes → merge step merges
               │
               └── done → PR hence/plan-{id} to main
 ```
 
 **Key properties:**
-- **Agents never merge.** The evaluator reports results; a single-threaded merge coordinator handles all merges into the integration branch sequentially, eliminating contention.
+- **Agents never merge.** The evaluator reports results; a single-threaded merge step handles all merges into the integration branch sequentially, eliminating contention.
 - Each task sees all previously completed work (via the integration branch)
 - Failed tasks are not merged — their branches are preserved for comparison
 - Retries branch from the current integration state, getting a fresh start with all prior successes
 - The integration branch is the single artifact to review/merge at plan completion
 - Merge to `main` is external (PR, human review, CI) — not spawn's concern
-- **Merge coordinator ownership:**
+- **merge step ownership:**
   - `hence spawn` (standalone): spawn process acts as coordinator (single-threaded, no contention)
   - `hence watch --spawn`: watch process owns the coordinator; merges happen between spawns
 
@@ -267,7 +267,7 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
     │           ├── Fork `hence spawn <plan> --agent <agent> --task <id> --no-merge`
     │           ├── Wait for spawn to complete (evaluates but does not merge/report)
     │           ├── Read .hence/eval-result.json from worktree
-    │           ├── Merge coordinator: merge task branch into hence/plan-{id}
+    │           ├── merge step: merge task branch into hence/plan-{id}
     │           │     (sequential — no concurrent merges, file-locked)
     │           ├── Append plan log entry (completed/failed/needs-review)
     │           ├── [--cleanup] Remove worktree
@@ -322,7 +322,7 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
 6. **Assemble:** Context Constructor builds initial prompt from plan facts, memory, and repo instructions
 7. **Execute:** Agent CLI is spawned in the worktree with the assembled prompt
 8. **Monitor:** Terminal output is displayed; plan events streamed via WebSocket (remote) or file watch (local)
-9. **Complete:** On agent exit, Evaluator verifies output; merge coordinator merges and appends `(given completed-{task})` or `(given failed-{task})`
+9. **Complete:** On agent exit, Evaluator verifies output; merge step merges and appends `(given completed-{task})` or `(given failed-{task})`
 10. **Learn:** Evaluator writes durable learnings to agent memory for future tasks
 11. **Repeat:** In `hence watch --spawn` mode, watch detects next ready task and auto-spawns
 
@@ -370,7 +370,7 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
    → Terminal output streams to operator's terminal
 6. Claude Code completes and exits with code 0
    → Evaluator analyzes git diff, computes confidence score, extracts learnings
-7. Merge coordinator (within standalone spawn) merges task branch `hence/do-storage-v1` into integration branch `hence/plan-{id}`
+7. merge step (within standalone spawn) merges task branch `hence/do-storage-v1` into integration branch `hence/plan-{id}`
 8. CLI appends `(given completed-{task})` and diff summary to plan log
    → Other agents see the update (immediately via WebSocket for remote plans, on next file read for local plans)
 
@@ -398,7 +398,7 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
 1. Operator runs `hence watch <plan> --spawn --agent claude --cleanup`
 2. Watch detects task A is ready → spawns `hence spawn ... --task A`
 3. Spawn completes task A, evaluator reports result + branch name
-4. Watch's merge coordinator merges A's branch into integration branch, then cleans up task worktree
+4. Watch's merge step merges A's branch into integration branch, then cleans up task worktree
 5. Watch detects task B is now ready (unblocked by A's completion)
 6. Watch ensures A is merged into integration branch → spawns task B
    → Worktree branches from integration branch (which now contains A's work)
@@ -430,7 +430,7 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
 5. Claude finishes task A → evaluator reports completion → claude's watch coordinator acquires merge lock, merges A into integration branch
 6. Codex finishes task D simultaneously → codex's watch coordinator waits for merge lock, then merges D
 7. Codex's watch detects task B is ready but claude already claimed it → skips to task C
-8. All three watch instances process the plan in parallel; merge coordinators serialize access to the integration branch via a file lock
+8. All three watch instances process the plan in parallel; merge steps serialize access to the integration branch via a file lock
 
 **Postconditions:**
 - All tasks completed across three agents
@@ -511,7 +511,7 @@ The system SHALL manage a per-plan **integration branch** (`hence/plan-{id}`) an
 
 1. **Integration branch** (`hence/plan-{id}`): Created once per plan from the configured base ref (e.g., `main`). All completed task work is merged back here. Each subsequent task worktree branches from this integration branch, giving it access to all previously completed work.
 2. **Task branches** (`hence/{task-id}-v{N}`): Created per task execution attempt. Branched from the integration branch, not from `main` directly. Version number N is assigned by a per-task Lamport clock (see REQ-005.17) to support retries and guarantee uniqueness across concurrent agents.
-3. **Merge-back**: On successful task completion (confidence ≥ threshold), the merge coordinator merges the task branch into the integration branch. Failed tasks are not merged. See REQ-005.25.
+3. **Merge-back**: On successful task completion (confidence ≥ threshold), the merge step merges the task branch into the integration branch. Failed tasks are not merged. See REQ-005.25.
 
 **Rationale:** Dependent tasks need access to upstream work. If task B depends on task A, B's agent must see A's code changes. The integration branch accumulates completed work so each subsequent task starts from the latest successful state. Git worktrees enforce that no two worktrees can have the same branch checked out, so retrying a failed task requires a new versioned branch name.
 
@@ -754,9 +754,9 @@ FOR spawn operators WITH plan meta being the primary, highest-priority context s
 
 ---
 
-#### REQ-005.25: Merge Coordinator
+#### REQ-005.25: merge step
 
-The system SHALL provide a single-threaded merge coordinator that sequentially merges completed task branches into the integration branch (`hence/plan-{id}`), consuming `EvaluatorResult` from the Context Evaluator and producing plan log entries FOR spawn operators WITH the following behavior:
+The system SHALL provide a single-threaded merge step that sequentially merges completed task branches into the integration branch (`hence/plan-{id}`), consuming `EvaluatorResult` from the Context Evaluator and producing plan log entries FOR spawn operators WITH the following behavior:
 
 1. **Merge decision**: If `EvaluatorResult.recommendedStatus` is `"completed"`, attempt merge. If `"failed"` or confidence < threshold, skip merge.
 2. **Sequential execution**: Only one merge into the integration branch may be in progress at a time. In multi-process scenarios (multiple `hence watch` instances), a file lock (`../worktrees/{repo-name}/.hence-merge.lock`) serializes access.
@@ -767,7 +767,7 @@ The system SHALL provide a single-threaded merge coordinator that sequentially m
 
 **Ownership:**
 - **`hence spawn` (standalone, without `--no-merge`):** The spawn process itself acts as the coordinator. Since standalone spawn is single-threaded and handles one task, there is no contention. Steps: evaluate → merge → report → exit.
-- **`hence watch --spawn`:** The watch process owns the coordinator. It invokes `hence spawn --no-merge` which claims, provisions, executes, and evaluates — but does NOT merge or append completion/failure to the plan log. Spawn writes `EvaluatorResult` to `.hence/eval-result.json` in the worktree and exits. Watch then reads this result, runs the merge coordinator, and appends the plan log entry. This ensures exactly one process (watch) ever merges or reports. Multiple watch instances on the same plan coordinate via the file lock.
+- **`hence watch --spawn`:** The watch process owns the coordinator. It invokes `hence spawn --no-merge` which claims, provisions, executes, and evaluates — but does NOT merge or append completion/failure to the plan log. Spawn writes `EvaluatorResult` to `.hence/eval-result.json` in the worktree and exits. Watch then reads this result, runs the merge step, and appends the plan log entry. This ensures exactly one process (watch) ever merges or reports. Multiple watch instances on the same plan coordinate via the file lock.
 - **`hence spawn --no-merge`:** Evaluate-only mode. Claims the task, runs the agent, evaluates, writes result to worktree, exits. Does NOT merge or append completion/failure facts. Used exclusively by `watch --spawn`.
 
 **Rationale:** When parallel agents (multiple `watch --spawn` instances) complete tasks simultaneously, having each agent merge independently creates contention — concurrent Git merges to the same branch corrupt it, and agents resolving their own merge conflicts can clobber each other. A single-threaded coordinator eliminates this class of problems. The file lock extends this safety across OS processes.
@@ -837,7 +837,7 @@ The system SHALL stream relevant plan events to the executing agent during long-
 
 #### REQ-005.15: Context Evaluator
 
-The system SHALL evaluate agent execution results after the agent exits by: (1) analyzing the Git diff between the task branch and the integration branch; (2) computing a confidence score based on exit code, diff non-emptiness, and file count; (3) extracting durable learnings and writing them to agent memory; and (4) generating a structured result summary including the task branch name, confidence score, and recommended status FOR spawn operators WITH the evaluator producing a result that the merge coordinator (REQ-005.25) consumes to decide whether to merge. The evaluator does NOT merge or append plan log entries — those are the coordinator's responsibility.
+The system SHALL evaluate agent execution results after the agent exits by: (1) analyzing the Git diff between the task branch and the integration branch; (2) computing a confidence score based on exit code, diff non-emptiness, and file count; (3) extracting durable learnings and writing them to agent memory; and (4) generating a structured result summary including the task branch name, confidence score, and recommended status FOR spawn operators WITH the evaluator producing a result that the merge step (REQ-005.25) consumes to decide whether to merge. The evaluator does NOT merge or append plan log entries — those are the coordinator's responsibility.
 
 **Rationale:** Evaluation is purely analytical — it should not have side effects on the integration branch. Separating evaluation from merging eliminates contention when parallel agents complete tasks simultaneously. Multiple evaluators can run concurrently; the coordinator serializes the merge.
 
@@ -926,7 +926,7 @@ This is a **post-hoc verification**, not a pre-append lock. Both agents may appe
 
 #### REQ-005.18: Result Reporting
 
-The system SHALL append execution results to the plan after the merge coordinator completes its merge attempt (or skip), including: completion or failure status, confidence score, diff summary (files changed, insertions, deletions), merge status, agent provider type, and execution duration FOR spawn operators WITH the appended entry wrapped in `(claims ...)` with `:at` timestamp and `:note` metadata, and signed by the operator's Ed25519 key when appending to remote plans.
+The system SHALL append execution results to the plan after the merge step completes its merge attempt (or skip), including: completion or failure status, confidence score, diff summary (files changed, insertions, deletions), merge status, agent provider type, and execution duration FOR spawn operators WITH the appended entry wrapped in `(claims ...)` with `:at` timestamp and `:note` metadata, and signed by the operator's Ed25519 key when appending to remote plans.
 
 **Rationale:** The plan log must record what happened for coordination (downstream tasks depend on completion facts) and for traceability (auditing which agent did what and how well).
 
@@ -959,7 +959,7 @@ The system SHALL append execution results to the plan after the merge coordinato
 The system SHALL provide a `hence watch` command that continuously monitors a plan for state changes by: (1) syncing the plan log (WebSocket for remote plans, file watching for local plans); (2) re-running Spindle reasoning on each change to recompute task readiness; and (3) displaying ready, claimed, completed, and failed tasks as a live-updating stream FOR spawn operators WITH the command supporting three modes of operation:
 
 - **Watch-only** (default): Display task state changes as they occur. Useful for monitoring a plan without executing anything.
-- **Auto-spawn** (`--spawn --agent <provider>`): When a ready, unclaimed task is detected, automatically invoke `hence spawn <plan> --agent <provider> --task <id> --no-merge` (evaluate only), then the watch process runs the merge coordinator and appends the plan log entry before resuming monitoring. Watch owns merge+report to prevent contention.
+- **Auto-spawn** (`--spawn --agent <provider>`): When a ready, unclaimed task is detected, automatically invoke `hence spawn <plan> --agent <provider> --task <id> --no-merge` (evaluate only), then the watch process runs the merge step and appends the plan log entry before resuming monitoring. Watch owns merge+report to prevent contention.
 - **Bounded auto-spawn** (`--spawn --agent <provider> --max-tasks N`): Auto-spawn up to N tasks, then exit.
 
 **Rationale:** Separating watch from spawn makes each command simpler and more composable. `spawn` always does exactly one task — no loop state machine, no SIGINT ambiguity, no `--delay` flag. `watch` owns the plan connection and orchestrates sequential task execution when `--spawn` is used. Watch is also useful standalone: operators can monitor a fleet of agents without executing anything.
@@ -1105,7 +1105,7 @@ Context Constructor prompt assembly SHALL complete in ≤ 2 seconds UNDER plans 
 
 Context Evaluator (git diff analysis + confidence scoring + memory write — excluding merge) SHALL complete in ≤ 5 seconds UNDER worktrees with ≤ 1,000 changed lines WITH 95th percentile.
 
-**Rationale:** Fast evaluation enables quick transition to the merge coordinator. The evaluator no longer merges — it only produces analytical results. Memory writes are local and fast.
+**Rationale:** Fast evaluation enables quick transition to the merge step. The evaluator no longer merges — it only produces analytical results. Memory writes are local and fast.
 
 **Measurement:**
 - Metric: `spawn.evaluate.duration_ms`
@@ -1116,9 +1116,9 @@ Context Evaluator (git diff analysis + confidence scoring + memory write — exc
 - TEST-005.15
 - OBS-005.3
 
-### NFR-005.8: Merge Coordinator Latency
+### NFR-005.8: merge step Latency
 
-Merge coordinator (lock acquisition + git merge + plan log append) SHALL complete in ≤ 3 seconds UNDER normal conditions WITH 95th percentile.
+merge step (lock acquisition + git merge + plan log append) SHALL complete in ≤ 3 seconds UNDER normal conditions WITH 95th percentile.
 
 **Rationale:** The merge step sits between task completion and the next task's spawn. Fast merges minimize inter-task overhead in `watch --spawn` mode.
 
@@ -1214,7 +1214,7 @@ The following observability points are referenced by NFR trace blocks. Each maps
 | OBS-005.4 | `spawn.memory.query_ms` | Memory store | NFR-005.4 |
 | OBS-005.5 | `watch.spawn.overhead_ms` | Watch auto-spawn loop | NFR-005.5 |
 | OBS-005.6 | `spawn.claim.duration_ms` | Task claiming | NFR-005.6 |
-| OBS-005.8 | `coordinator.merge.duration_ms` | Merge Coordinator | NFR-005.8 |
+| OBS-005.8 | `coordinator.merge.duration_ms` | merge step | NFR-005.8 |
 
 ---
 
@@ -1277,7 +1277,7 @@ The integration branch model provides:
 - **Positive:** Lightweight — each worktree costs only the working tree files
 - **Positive:** Single integration branch per plan simplifies review (one PR to main)
 - **Positive:** Failed tasks don't pollute the integration branch
-- **Positive:** Merge coordinator (REQ-005.25) serializes all merges, eliminating contention when parallel agents complete simultaneously
+- **Positive:** merge step (REQ-005.25) serializes all merges, eliminating contention when parallel agents complete simultaneously
 - **Negative:** Merge conflicts can occur when merging a task branch into the integration branch. The coordinator handles this (marks as `needs-review`, aborts merge, preserves branch).
 - **Negative:** All worktrees share one `.git` directory — corrupting it affects all worktrees
 - **Negative:** File lock for cross-process merge coordination adds a small serialization point (mitigated: merges are fast)
@@ -1885,7 +1885,7 @@ interface DiffSummary {
 3. Updater writes context files only for relevant events
 4. Evaluator produces `EvaluatorResult` with confidence, diff summary, learnings, and recommended status
 5. Evaluator writes learnings to local agent memory
-6. Evaluator does NOT merge or append plan log entries (those are the merge coordinator's responsibility — see CON-005.10)
+6. Evaluator does NOT merge or append plan log entries (those are the merge step's responsibility — see CON-005.10)
 
 **Implements:** REQ-005.13, REQ-005.14, REQ-005.15, REQ-005.22
 **Verified by:** TEST-005.13, TEST-005.14, TEST-005.15, TEST-005.22
@@ -2075,7 +2075,7 @@ Watching plan.spl...
 
 **Post-conditions:**
 1. Watch-only: no plan mutations (read-only monitoring)
-2. Auto-spawn: task claims appended by spawned `hence spawn --no-merge` processes; merge and completion/failure entries appended by the watch process via the merge coordinator
+2. Auto-spawn: task claims appended by spawned `hence spawn --no-merge` processes; merge and completion/failure entries appended by the watch process via the merge step
 3. Plan connection (WebSocket or file watch) cleanly closed on exit
 
 **Implements:** REQ-005.19
@@ -2083,10 +2083,10 @@ Watching plan.spl...
 
 ---
 
-### CON-005.10: Merge Coordinator Interface
+### CON-005.10: merge step Interface
 
 ```typescript
-interface MergeCoordinator {
+interface MergeStep {
   /// Attempt to merge a completed task's branch into the integration branch
   /// and append the appropriate plan log entry.
   /// Returns the final status after merge attempt.
@@ -2307,7 +2307,7 @@ interface MergeLock {
 
 **Steps:**
 1. Evaluator produces result: confidence ≥ threshold, recommendedStatus "completed"
-2. Merge coordinator acquires lock, merges `hence/do-storage-v1` into integration branch `hence/plan-{planId}`
+2. merge step acquires lock, merges `hence/do-storage-v1` into integration branch `hence/plan-{planId}`
 3. Coordinator appends `(given completed-do-storage)` to plan log
 4. Assert integration branch HEAD contains the task's changes
 5. Assert subsequent worktree (for next task) includes the merged changes
@@ -2728,7 +2728,7 @@ interface MergeLock {
 
 ---
 
-### TEST-005.25: Merge Coordinator
+### TEST-005.25: merge step
 
 **Requirement:** REQ-005.25
 **Type:** Integration
@@ -3072,7 +3072,7 @@ interface MergeLock {
 4. Assert watch sets "draining" flag
 5. Assert spawn subprocess does NOT receive SIGINT (separate process group)
 6. Assert spawn finishes current task naturally, writes eval-result
-7. Assert watch reads eval-result, runs merge coordinator, reports result for task A
+7. Assert watch reads eval-result, runs merge step, reports result for task A
 8. Assert watch exits (does not spawn next task)
 
 **Expected:** Graceful shutdown — current task completes without signal interference
@@ -3281,10 +3281,10 @@ interface MergeLock {
 17. [ ] Human context resolver (plan log filter → AFS)
 18. [ ] Context Constructor (4-layer priority: meta → memory → repo → events, token budgeting, manifest)
 
-### Phase 4: Evaluation, Merge Coordinator, and Watch
+### Phase 4: Evaluation, merge step, and Watch
 
 19. [ ] Context Evaluator (git diff, confidence scoring, plan-meta evaluate checks, learning extraction — no merge, no plan log append)
-20. [ ] Merge Coordinator (sequential merge into integration branch, file lock, conflict detection, plan log append)
+20. [ ] merge step (sequential merge into integration branch, file lock, conflict detection, plan log append)
 21. [ ] Result reporting (plan log entry generation, retry for remote plans)
 22. [ ] Context Updater (WebSocket monitoring, relevance filtering, file writing)
 23. [ ] `hence watch` command (plan monitoring, state display, WebSocket/file-watch connection)

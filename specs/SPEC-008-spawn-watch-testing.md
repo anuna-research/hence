@@ -393,11 +393,11 @@ Trace:
 
 ---
 
-### REQ-005.25: Merge Coordinator
+### REQ-005.25: merge step
 
 **Status:** PASS
 
-Sequential merge coordinator acquires a cross-process file lock, performs `merge --no-ff`, and handles conflicts. Confidence gating ensures only high-confidence results are merged.
+Sequential merge step acquires a cross-process file lock, performs `merge --no-ff`, and handles conflicts. Confidence gating ensures only high-confidence results are merged.
 
 TEST-052: Successful merge
 : `test_merge_successful` confirms merge commit with 2 parents on integration branch, task file present in tree.
@@ -425,7 +425,7 @@ Trace:
 ### OBS-001: Watch `--spawn` Does Not Record Task Completion (BUG — Critical)
 
 **Severity:** Critical
-**Affected Requirement:** REQ-005.19 (Watch), REQ-005.25 (Merge Coordinator)
+**Affected Requirement:** REQ-005.19 (Watch), REQ-005.25 (merge step)
 **Component:** `src/commands/watch.rs:94–104`, `src/commands/spawn.rs:211–274`
 
 **Description:**
@@ -460,7 +460,7 @@ Task `api` remains "in-progress" despite the agent exiting 0 with confidence=1.0
 
 The watch loop at `watch.rs:94–104` must either:
 - **(A)** Pass `no_merge = false` to `spawn::run()` and let spawn handle merge + completion reporting, or
-- **(B)** After `spawn::run()` returns, perform the merge and append the completion SPL itself (implementing the merge coordinator ownership described in REQ-005 §Branching Model).
+- **(B)** After `spawn::run()` returns, perform the merge and append the completion SPL itself (implementing the merge step ownership described in REQ-005 §Branching Model).
 
 Option (A) is simpler and preserves the single-threaded merge guarantee since watch only spawns one task per loop iteration.
 
@@ -547,7 +547,7 @@ Trace:
 
 **Attribute:** Plan file mutations SHALL be serialized via advisory locking WITH zero data corruption UNDER concurrent access from multiple spawn processes.
 
-**Observation:** Met. `PlanFileLock` uses `flock(LOCK_EX)` with recovery for partial S-expression writes. The merge coordinator uses a separate lock at `../worktrees/{repo-name}/.hence-merge.lock`.
+**Observation:** Met. `PlanFileLock` uses `flock(LOCK_EX)` with recovery for partial S-expression writes. The merge step uses a separate lock at `../worktrees/{repo-name}/.hence-merge.lock`.
 
 Trace:
 - NFR-003 → TEST-045, TEST-056
@@ -558,7 +558,7 @@ Trace:
 
 ### ADR-001: Spawn Passes `--no-merge` from Watch
 
-**Context:** REQ-005 §Branching Model specifies two merge coordinator ownership models: spawn-owned (standalone) and watch-owned (continuous mode). The implementation chose watch-owned but did not complete the merge path.
+**Context:** REQ-005 §Branching Model specifies two merge step ownership models: spawn-owned (standalone) and watch-owned (continuous mode). The implementation chose watch-owned but did not complete the merge path.
 
 **Decision:** Watch passes `no_merge = true` to spawn, intending to own merge coordination.
 
@@ -602,7 +602,7 @@ Trace:
 | REQ-005.18 (File Locking) | TEST-045–TEST-047 | PASS |
 | REQ-005.19 (Watch Command) | TEST-048–TEST-051 | **PARTIAL** (OBS-001) |
 | REQ-005.22 (Auto-Commit) | TEST-040 | PASS (OBS-004 noted) |
-| REQ-005.25 (Merge Coordinator) | TEST-052–TEST-056 | PASS |
+| REQ-005.25 (merge step) | TEST-052–TEST-056 | PASS |
 
 ---
 
@@ -614,7 +614,7 @@ Trace:
 - [x] Dependency chain advances correctly after task completion
 - [x] Versioned claims prevent race conditions
 - [x] Context assembly respects token budgets and 4-layer priority
-- [x] Merge coordinator gates on confidence threshold
+- [x] merge step gates on confidence threshold
 - [ ] **Watch auto-spawn completes full lifecycle** — BLOCKED by OBS-001
 - [x] File locking prevents concurrent corruption
 - [x] Agent memory persists across sessions

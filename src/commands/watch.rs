@@ -119,6 +119,9 @@ pub fn run(
                         false, // show_prompt
                         None,  // token_budget
                         false, // trust_plan_checks
+                        None,  // lease_ttl: use defaults
+                        None,  // idle_timeout: use defaults
+                        None,  // timeout: use defaults
                     );
 
                     match result {

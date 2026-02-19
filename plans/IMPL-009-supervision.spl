@@ -1,0 +1,356 @@
+;; ============================================================================
+;; IMPL-009: Agent Supervision — Leases, Liveness, and Failure Propagation
+;; Spec: REQ-006-supervision.md
+;; ============================================================================
+
+(meta plan
+  (id "IMPL-009")
+  (title "Agent Supervision: Leases, Liveness, Failure Propagation")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-19")
+  (author "agent:architect")
+  (spec "REQ-006")
+  (description "Implement supervisor role separation, time-bounded leases, passive liveness monitoring, idle/wall-clock timeouts, defeasible failure propagation, and retry policies for hence spawn"))
+
+;; ── Agent availability ──────────────────────────────────────────────────────
+(given agent-claude-available)
+
+;; ── Tasks ───────────────────────────────────────────────────────────────────
+
+;; Phase 1: Role Separation and Naming
+(given task-merge-rename)
+(given task-supervisor-identity)
+(given task-delegation-record)
+
+;; Phase 2: Lease and Liveness
+(given task-lease-claims)
+(given task-supervisor-loop)
+(given task-activity-monitor)
+(given task-lease-renewal)
+
+;; Phase 3: Timeout and Staleness
+(given task-idle-timeout)
+(given task-wall-timeout)
+(given task-stale-defeats-claim)
+
+;; Phase 4: Failure Propagation and Retry
+(given task-failure-propagation)
+(given task-retry-policy)
+
+;; ── Dependencies (no-deps for roots, completed-X for chains) ────────────────
+
+;; Phase 1 — merge-rename has no deps
+(given no-deps-merge-rename)
+;; supervisor-identity has no deps
+(given no-deps-supervisor-identity)
+;; delegation-record depends on supervisor-identity
+;; (needs supervisor:{id} claim category)
+
+;; Phase 2 — lease-claims depends on supervisor-identity
+;; supervisor-loop depends on lease-claims and activity-monitor
+;; activity-monitor has no deps (independent PTY/worktree monitoring)
+(given no-deps-activity-monitor)
+;; lease-renewal depends on supervisor-loop
+
+;; Phase 3 — idle-timeout depends on supervisor-loop and activity-monitor
+;; wall-timeout depends on supervisor-loop
+;; stale-defeats-claim depends on idle-timeout (needs stale SPL pattern)
+
+;; Phase 4 — failure-propagation depends on stale-defeats-claim
+;; retry-policy depends on failure-propagation
+
+;; ── Task metadata ───────────────────────────────────────────────────────────
+
+(meta task-merge-rename
+  (description "Rename 'merge coordinator' to 'merge step' in all docs, code comments, module docs, and user-facing messages. No logic changes. Update: src/context/merge.rs module doc, specs/REQ-005-spawn.md, spawn.md, src/commands/spawn.rs comments, test specs. Case-insensitive search to ensure no occurrences remain.")
+  (context-files ("src/context/merge.rs" "src/commands/spawn.rs" "specs/REQ-005-spawn.md" "spawn.md"))
+  (provider "claude"))
+
+(meta task-supervisor-identity
+  (description "Introduce supervisor:{id} claim category. Modify src/lifecycle.rs to support supervisor-scoped claims using supervisor:{ed25519-pubkey-prefix} instead of agent:{id} for lifecycle operations (lease, renewal, stale, delegation). Update generate_action_spl() to accept a role parameter. Update src/identity.rs to expose supervisor_id() using the same keypair but with supervisor: prefix. Update hence whoami to display supervisor identity.")
+  (context-files ("src/lifecycle.rs" "src/identity.rs" "src/commands/spawn.rs"))
+  (provider "claude"))
+
+(meta task-delegation-record
+  (description "Write delegation facts linking supervisor to agent when spawning. In spawn.rs, after claiming a task, append a delegation fact: (given delegated-{task}-v{N}-to-agent:{pubkey-prefix}). The delegation is atomic with the claim (same append operation). Add delegation fact generation to lifecycle.rs.")
+  (context-files ("src/lifecycle.rs" "src/commands/spawn.rs"))
+  (depends-context "task-supervisor-identity provides supervisor:{id} claim format")
+  (provider "claude"))
+
+(meta task-lease-claims
+  (description "Add temporal bounds to task claims using (during ...) syntax. Modify generate_action_spl() in lifecycle.rs to wrap lease facts with (during (leased-{task}-v{N}) start end). Default TTL is 30 minutes (PT30M). Read plan metadata (meta task (id \"{task}\") (lease-ttl \"PT30M\")) to override. Add --lease-ttl CLI flag to spawn command. Parse ISO 8601 durations (PTnM format).")
+  (context-files ("src/lifecycle.rs" "src/commands/spawn.rs" "src/context/constructor.rs"))
+  (depends-context "task-supervisor-identity provides supervisor-scoped claims")
+  (provider "claude"))
+
+(meta task-activity-monitor
+  (description "Implement passive liveness monitoring. Create src/supervisor/monitor.rs with ActivityMonitor struct that tracks last_activity_at timestamp. Two observation sources: (1) PTY output — wrap PTY reader to timestamp each stdout/stderr chunk; (2) Worktree file changes — poll file mtimes in worktree directory (no more than once per second). ActivityMonitor exposes last_activity_at() and idle_duration() methods. No agent cooperation required.")
+  (context-files ("src/container/pty.rs" "src/container/worktree.rs"))
+  (provider "claude"))
+
+(meta task-supervisor-loop
+  (description "Replace blocking PTY wait with event-driven supervisor loop. Create src/supervisor/mod.rs with SupervisorLoop struct. Loop polls at 1-second intervals: (1) check PTY exit, (2) check PTY output for activity, (3) check worktree mtime changes, (4) check idle timeout, (5) check wall-clock timeout, (6) check lease renewal due. Returns AgentExitReason enum: Completed, Stale, Timeout, Crashed. No async runtime — synchronous polling. Refactor spawn.rs to use SupervisorLoop instead of direct spawn_agent() call.")
+  (context-files ("src/commands/spawn.rs" "src/container/pty.rs"))
+  (depends-context "task-lease-claims provides lease SPL generation; task-activity-monitor provides ActivityMonitor")
+  (provider "claude"))
+
+(meta task-lease-renewal
+  (description "Implement lease renewal in supervisor loop. When remaining TTL drops below 50% and activity has been observed since last renewal, append a new (during (leased-{task}-v{N}) new-start new-end) claim. Use PlanFileLock for atomic append. Renewal is signed by supervisor's Ed25519 key. Track last_renewal_at to prevent duplicate renewals.")
+  (context-files ("src/supervisor/mod.rs" "src/lifecycle.rs" "src/filelock.rs"))
+  (depends-context "task-supervisor-loop provides the polling loop where renewal runs")
+  (provider "claude"))
+
+(meta task-idle-timeout
+  (description "Implement idle timeout detection and stale assertion. When ActivityMonitor reports no activity for idle-timeout duration (default PT5M), the supervisor: (1) appends stale-{task}-v{N} fact with defeasible rule defeating the claim, (2) appends preference rule giving stale priority, (3) kills the PTY. Read plan metadata idle-timeout override. Add --idle-timeout CLI flag. SPL pattern: (given stale-{task}-v{N}) (normally r-stale-{task}-v{N} stale-{task}-v{N} (not claimed-{task})) (prefer r-stale-{task}-v{N} r-cl-chain-v{N}-{task}-by-{agent})")
+  (context-files ("src/supervisor/mod.rs" "src/lifecycle.rs" "src/commands/spawn.rs"))
+  (depends-context "task-supervisor-loop provides loop; task-activity-monitor provides idle detection")
+  (provider "claude"))
+
+(meta task-wall-timeout
+  (description "Implement wall-clock timeout. When total elapsed time exceeds timeout duration (default PT60M), the supervisor: (1) appends timeout-{task}-v{N} fact, (2) kills the PTY. Distinct from stale (different failure reason). Read plan metadata timeout override. Add --timeout CLI flag.")
+  (context-files ("src/supervisor/mod.rs" "src/lifecycle.rs" "src/commands/spawn.rs"))
+  (depends-context "task-supervisor-loop provides the polling loop")
+  (provider "claude"))
+
+(meta task-stale-defeats-claim
+  (description "Ensure stale assertion correctly defeats active claim via defeasible logic. Test that after stale-v{N} is asserted, claimed-{task} is NOT concluded by the reasoner. Test that a new claim v{N+1} can override the stale v{N}. Verify chain cancellation pattern works with stale assertions. Add integration tests with spindle-rust reasoning.")
+  (context-files ("src/lifecycle.rs" "src/commands/spawn.rs"))
+  (depends-context "task-idle-timeout provides stale assertion SPL pattern")
+  (provider "claude"))
+
+(meta task-failure-propagation
+  (description "Implement dependency failure propagation. When writing initial claims, also generate propagation rules for each dependency: (normally r-propagate-{dep}-to-{task} failed-{dep} upstream-blocked-{task}) and (prefer r-propagate-{dep}-to-{task} r-cl-chain-v{N}-{task}-by-{agent}). Also propagate stale and timeout as failure conditions. Update hence status to display upstream-blocked tasks with reason. Exclude upstream-blocked tasks from task selection in available_tasks().")
+  (context-files ("src/lifecycle.rs" "src/commands/spawn.rs" "main.rkt"))
+  (depends-context "task-stale-defeats-claim provides stale/timeout fact patterns")
+  (provider "claude"))
+
+(meta task-retry-policy
+  (description "Implement per-task retry policy. Default max-retries is 2 (3 total attempts: v1, v2, v3). Read plan metadata max-retries override. Retry count derived from claim version number (no separate counter). When version exceeds max-retries + 1, conclude permanently-failed-{task} and propagate failure to dependents. Update hence status to show retry count and remaining attempts.")
+  (context-files ("src/lifecycle.rs" "src/commands/spawn.rs" "main.rkt"))
+  (depends-context "task-failure-propagation provides propagation rules")
+  (provider "claude"))
+
+;; ── Readiness rules ─────────────────────────────────────────────────────────
+
+;; Phase 1 — no deps (roots)
+(normally r-ready-merge-rename
+  (and task-merge-rename no-deps-merge-rename)
+  ready-merge-rename)
+
+(normally r-ready-supervisor-identity
+  (and task-supervisor-identity no-deps-supervisor-identity)
+  ready-supervisor-identity)
+
+(normally r-ready-delegation-record
+  (and task-delegation-record completed-supervisor-identity)
+  ready-delegation-record)
+
+;; Phase 2
+(normally r-ready-lease-claims
+  (and task-lease-claims completed-supervisor-identity)
+  ready-lease-claims)
+
+(normally r-ready-activity-monitor
+  (and task-activity-monitor no-deps-activity-monitor)
+  ready-activity-monitor)
+
+(normally r-ready-supervisor-loop
+  (and task-supervisor-loop completed-lease-claims completed-activity-monitor)
+  ready-supervisor-loop)
+
+(normally r-ready-lease-renewal
+  (and task-lease-renewal completed-supervisor-loop)
+  ready-lease-renewal)
+
+;; Phase 3
+(normally r-ready-idle-timeout
+  (and task-idle-timeout completed-supervisor-loop completed-activity-monitor)
+  ready-idle-timeout)
+
+(normally r-ready-wall-timeout
+  (and task-wall-timeout completed-supervisor-loop)
+  ready-wall-timeout)
+
+(normally r-ready-stale-defeats-claim
+  (and task-stale-defeats-claim completed-idle-timeout)
+  ready-stale-defeats-claim)
+
+;; Phase 4
+(normally r-ready-failure-propagation
+  (and task-failure-propagation completed-stale-defeats-claim)
+  ready-failure-propagation)
+
+(normally r-ready-retry-policy
+  (and task-retry-policy completed-failure-propagation)
+  ready-retry-policy)
+
+;; ── Assignment rules ────────────────────────────────────────────────────────
+
+(normally r-assign-merge-rename
+  (and ready-merge-rename agent-claude-available)
+  assign-to-merge-rename-claude)
+
+(normally r-assign-supervisor-identity
+  (and ready-supervisor-identity agent-claude-available)
+  assign-to-supervisor-identity-claude)
+
+(normally r-assign-delegation-record
+  (and ready-delegation-record agent-claude-available)
+  assign-to-delegation-record-claude)
+
+(normally r-assign-lease-claims
+  (and ready-lease-claims agent-claude-available)
+  assign-to-lease-claims-claude)
+
+(normally r-assign-activity-monitor
+  (and ready-activity-monitor agent-claude-available)
+  assign-to-activity-monitor-claude)
+
+(normally r-assign-supervisor-loop
+  (and ready-supervisor-loop agent-claude-available)
+  assign-to-supervisor-loop-claude)
+
+(normally r-assign-lease-renewal
+  (and ready-lease-renewal agent-claude-available)
+  assign-to-lease-renewal-claude)
+
+(normally r-assign-idle-timeout
+  (and ready-idle-timeout agent-claude-available)
+  assign-to-idle-timeout-claude)
+
+(normally r-assign-wall-timeout
+  (and ready-wall-timeout agent-claude-available)
+  assign-to-wall-timeout-claude)
+
+(normally r-assign-stale-defeats-claim
+  (and ready-stale-defeats-claim agent-claude-available)
+  assign-to-stale-defeats-claim-claude)
+
+(normally r-assign-failure-propagation
+  (and ready-failure-propagation agent-claude-available)
+  assign-to-failure-propagation-claude)
+
+(normally r-assign-retry-policy
+  (and ready-retry-policy agent-claude-available)
+  assign-to-retry-policy-claude)
+
+(claims agent:claude
+  :at "2026-02-19T23:06:49Z"
+  (given claim-v1-merge-rename)
+  (normally r-state-v1-merge-rename claim-v1-merge-rename state-claimed-v1-merge-rename)
+  (normally r-chain-v1-merge-rename state-claimed-v1-merge-rename claimed-merge-rename))
+
+(claims agent:claude
+  :at "2026-02-19T23:07:35Z"
+  (given completed-merge-rename))
+
+(claims agent:claude
+  :at "2026-02-19T23:07:45Z"
+  (given claim-v1-supervisor-identity)
+  (normally r-state-v1-supervisor-identity claim-v1-supervisor-identity state-claimed-v1-supervisor-identity)
+  (normally r-chain-v1-supervisor-identity state-claimed-v1-supervisor-identity claimed-supervisor-identity))
+
+(claims agent:claude
+  :at "2026-02-19T23:07:46Z"
+  (given claim-v1-activity-monitor)
+  (normally r-state-v1-activity-monitor claim-v1-activity-monitor state-claimed-v1-activity-monitor)
+  (normally r-chain-v1-activity-monitor state-claimed-v1-activity-monitor claimed-activity-monitor))
+
+(claims agent:claude
+  :at "2026-02-19T23:13:40Z"
+  (given completed-supervisor-identity))
+
+(claims agent:claude
+  :at "2026-02-19T23:13:41Z"
+  (given completed-activity-monitor))
+
+(claims agent:claude
+  :at "2026-02-19T23:13:46Z"
+  (given claim-v1-delegation-record)
+  (normally r-state-v1-delegation-record claim-v1-delegation-record state-claimed-v1-delegation-record)
+  (normally r-chain-v1-delegation-record state-claimed-v1-delegation-record claimed-delegation-record))
+
+(claims agent:claude
+  :at "2026-02-19T23:13:47Z"
+  (given claim-v1-lease-claims)
+  (normally r-state-v1-lease-claims claim-v1-lease-claims state-claimed-v1-lease-claims)
+  (normally r-chain-v1-lease-claims state-claimed-v1-lease-claims claimed-lease-claims))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:06Z"
+  (given completed-delegation-record))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:07Z"
+  (given completed-lease-claims))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:13Z"
+  (given claim-v1-supervisor-loop)
+  (normally r-state-v1-supervisor-loop claim-v1-supervisor-loop state-claimed-v1-supervisor-loop)
+  (normally r-chain-v1-supervisor-loop state-claimed-v1-supervisor-loop claimed-supervisor-loop))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:14Z"
+  (given completed-supervisor-loop))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:22Z"
+  (given claim-v1-lease-renewal)
+  (normally r-state-v1-lease-renewal claim-v1-lease-renewal state-claimed-v1-lease-renewal)
+  (normally r-chain-v1-lease-renewal state-claimed-v1-lease-renewal claimed-lease-renewal))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:23Z"
+  (given completed-lease-renewal))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:24Z"
+  (given claim-v1-idle-timeout)
+  (normally r-state-v1-idle-timeout claim-v1-idle-timeout state-claimed-v1-idle-timeout)
+  (normally r-chain-v1-idle-timeout state-claimed-v1-idle-timeout claimed-idle-timeout))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:24Z"
+  (given completed-idle-timeout))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:25Z"
+  (given claim-v1-wall-timeout)
+  (normally r-state-v1-wall-timeout claim-v1-wall-timeout state-claimed-v1-wall-timeout)
+  (normally r-chain-v1-wall-timeout state-claimed-v1-wall-timeout claimed-wall-timeout))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:26Z"
+  (given completed-wall-timeout))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:32Z"
+  (given claim-v1-stale-defeats-claim)
+  (normally r-state-v1-stale-defeats-claim claim-v1-stale-defeats-claim state-claimed-v1-stale-defeats-claim)
+  (normally r-chain-v1-stale-defeats-claim state-claimed-v1-stale-defeats-claim claimed-stale-defeats-claim))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:33Z"
+  (given completed-stale-defeats-claim))
+
+(claims agent:claude
+  :at "2026-02-19T23:14:39Z"
+  (given claim-v1-failure-propagation)
+  (normally r-state-v1-failure-propagation claim-v1-failure-propagation state-claimed-v1-failure-propagation)
+  (normally r-chain-v1-failure-propagation state-claimed-v1-failure-propagation claimed-failure-propagation))
+
+(claims agent:claude
+  :at "2026-02-19T23:16:13Z"
+  (given completed-failure-propagation))
+
+(claims agent:claude
+  :at "2026-02-19T23:16:17Z"
+  (given claim-v1-retry-policy)
+  (normally r-state-v1-retry-policy claim-v1-retry-policy state-claimed-v1-retry-policy)
+  (normally r-chain-v1-retry-policy state-claimed-v1-retry-policy claimed-retry-policy))
+
+(claims agent:claude
+  :at "2026-02-19T23:16:18Z"
+  (given completed-retry-policy))

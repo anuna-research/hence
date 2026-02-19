@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Merge Coordinator — sequentially merges completed task branches into the
+//! Merge step — sequentially merges completed task branches into the
 //! integration branch (REQ-005.25).
 //!
 //! After the evaluator confirms a task is complete with sufficient confidence,
-//! the merge coordinator:
+//! the merge step:
 //! 1. Acquires a cross-process file lock to serialize merges.
 //! 2. Checks whether the task branch is already merged (idempotent).
 //! 3. Performs a `merge --no-ff` of the task branch into the integration branch.

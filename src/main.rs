@@ -20,6 +20,7 @@ mod lifecycle;
 mod plan;
 mod plugin;
 mod providers;
+mod supervisor;
 mod task;
 mod validators;
 
@@ -185,6 +186,9 @@ fn main() {
             show_prompt,
             token_budget,
             trust_plan_checks,
+            ref lease_ttl,
+            ref idle_timeout,
+            ref timeout,
         } => {
             // For spawn, --agent flag on the Spawn variant takes precedence,
             // then the global --agent / HENCE_AGENT.
@@ -198,6 +202,9 @@ fn main() {
                 show_prompt,
                 token_budget,
                 trust_plan_checks,
+                lease_ttl.as_deref(),
+                idle_timeout.as_deref(),
+                timeout.as_deref(),
             )
         }
 

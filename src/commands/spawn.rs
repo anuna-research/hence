@@ -33,6 +33,9 @@ use crate::error::CliError;
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
 use crate::providers::registry::ProviderDefinition;
+use crate::supervisor::supervisor_loop::{
+    self, AgentExitReason, LeaseContext, SupervisorConfig,
+};
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -49,6 +52,9 @@ pub fn run(
     show_prompt: bool,
     token_budget: Option<usize>,
     trust_plan_checks: bool,
+    lease_ttl: Option<&str>,
+    idle_timeout: Option<&str>,
+    wall_clock_timeout: Option<&str>,
 ) -> Result<(), CliError> {
     // ── 1. Load plan ─────────────────────────────────────────────────────
     eprintln!("Loading plan: {file}");
@@ -72,22 +78,76 @@ pub fn run(
     };
     eprintln!("Selected task: {task}");
 
-    // ── 4. Claim task ────────────────────────────────────────────────────
+    // ── 4. Claim task (supervisor-scoped with lease) ────────────────────
     let agent_short = &agent_id[..8.min(agent_id.len())];
     let new_ver = find_max_task_version(&plan_result.conclusions, &task, fmt) + 1;
-    let timestamp = lifecycle::iso_timestamp();
-    let claim_spl =
-        generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
+
+    // Build supervisor config from CLI flags and plan metadata
+    let supervisor_config = build_supervisor_config(
+        &plan_result.theory,
+        &task,
+        lease_ttl,
+        idle_timeout,
+        wall_clock_timeout,
+    );
+
+    // Load supervisor identity
+    let signing_key = crate::identity::load_or_create_identity()?;
+    let supervisor_id = crate::identity::supervisor_id(&signing_key);
+
+    // Check retry policy
+    let max_retries = get_max_retries(&plan_result.theory, &task);
+    if new_ver > max_retries + 1 {
+        eprintln!(
+            "Task '{task}' has exceeded max retries ({max_retries}). Marking permanently failed."
+        );
+        let fail_spl = format!(
+            "\n(claims {supervisor_id}\n  :at \"{}\"\n  (given permanently-failed-{task}))\n",
+            lifecycle::iso_timestamp()
+        );
+        if plan::is_remote_url(file) {
+            append_to_remote(file, &fail_spl)?;
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+            lock.append(&fail_spl)?;
+        }
+        return Ok(());
+    }
+
+    // Generate lease claim with temporal bounds and delegation
+    let mut claim_spl = supervisor_loop::generate_lease_claim_spl(
+        &supervisor_id,
+        &agent_id,
+        &task,
+        new_ver,
+        agent_short,
+        supervisor_config.lease_ttl,
+    );
+
+    // Append failure propagation rules for downstream dependents
+    let deps = extract_task_dependencies(&plan_result.conclusions, &task, fmt);
+    if !deps.is_empty() {
+        let prop_rules =
+            supervisor_loop::generate_propagation_rules(&task, &deps, new_ver, agent_short);
+        claim_spl.push_str(&prop_rules);
+    }
 
     if plan::is_remote_url(file) {
-        // For remote plans, use the remote API to append
         append_to_remote(file, &claim_spl)?;
     } else {
-        // For local plans, use file locking
         let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
         lock.append(&claim_spl)?;
     }
-    eprintln!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
+    eprintln!(
+        "Claimed task '{task}' (v{new_ver}) as {supervisor_id} → agent:{agent_short}"
+    );
+    if new_ver > 1 {
+        eprintln!(
+            "  Retry {}/{} (attempt v{new_ver})",
+            new_ver - 1,
+            max_retries
+        );
+    }
 
     // ── 5. Determine project root and plan ID ────────────────────────────
     let project_root = find_project_root()?;
@@ -162,7 +222,7 @@ pub fn run(
     let delivery = prompt::plan_delivery(provider, &prompt_text);
     let args = prompt::build_command_args(provider, &delivery);
 
-    // ── 11. Spawn agent via PTY ──────────────────────────────────────────
+    // ── 11. Spawn agent via supervised PTY ───────────────────────────────
     eprintln!("Spawning agent: {} {}", provider.cli, args.join(" "));
     let pty_config = PtyConfig {
         command: provider.cli.to_string(),
@@ -172,8 +232,45 @@ pub fn run(
         ..PtyConfig::default()
     };
 
-    let pty_result = pty::spawn_agent(&pty_config)?;
-    eprintln!("Agent exited with code: {}", pty_result.exit_code);
+    // Build lease context for the supervisor loop
+    let file_owned = file.to_string();
+    let append_fn: supervisor_loop::PlanAppendFn = Box::new(move |spl: &str| {
+        if plan::is_remote_url(&file_owned) {
+            append_to_remote(&file_owned, spl)
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(&file_owned))?;
+            lock.append(spl)
+        }
+    });
+
+    let mut lease_ctx = LeaseContext {
+        append_fn,
+        supervisor_id: supervisor_id.clone(),
+        task_id: task.clone(),
+        version: new_ver,
+        agent_short: agent_short.to_string(),
+    };
+
+    let supervisor_result =
+        supervisor_loop::run_supervised(&pty_config, &supervisor_config, Some(&mut lease_ctx))?;
+
+    match &supervisor_result.exit_reason {
+        AgentExitReason::Completed { exit_code } => {
+            eprintln!("Agent completed with exit code: {exit_code}");
+        }
+        AgentExitReason::Crashed { exit_code } => {
+            eprintln!("Agent crashed with exit code: {exit_code}");
+        }
+        AgentExitReason::Stale => {
+            eprintln!("Agent marked stale (idle timeout exceeded)");
+        }
+        AgentExitReason::Timeout => {
+            eprintln!("Agent killed (wall-clock timeout exceeded)");
+        }
+    }
+    if supervisor_result.renewals > 0 {
+        eprintln!("Lease renewed {} time(s)", supervisor_result.renewals);
+    }
 
     // ── 12. Run lifecycle teardown ───────────────────────────────────────
     if let Some(config) = lifecycle_config.as_ref() {
@@ -188,7 +285,7 @@ pub fn run(
         worktree_path: container.worktree_path.clone(),
         branch_name: container.branch_name.clone(),
         integration_branch: container.integration_branch.clone(),
-        exit_code: pty_result.exit_code,
+        exit_code: supervisor_result.exit_code,
         task_id: task.clone(),
         evaluate_checks,
         evaluate_threshold,
@@ -229,9 +326,9 @@ pub fn run(
             merge_result.status, merge_result.message
         );
 
-        // Append completion/failure fact to plan log
+        // Append completion/failure fact to plan log (signed by supervisor)
         let status_spl = generate_completion_spl(
-            &agent_id,
+            &supervisor_id,
             &task,
             new_ver,
             agent_short,
@@ -298,9 +395,12 @@ pub fn run(
     }
 
     // Exit code based on agent result
-    if pty_result.exit_code != 0 {
+    if supervisor_result.exit_code != 0 {
         return Err(CliError {
-            message: format!("Agent exited with code {}", pty_result.exit_code),
+            message: format!(
+                "Agent exited with code {} ({:?})",
+                supervisor_result.exit_code, supervisor_result.exit_reason
+            ),
             code: 1,
         });
     }
@@ -374,15 +474,20 @@ fn select_task(
         return Ok(Some(stripped));
     }
 
-    // Find the first ready and unclaimed task
+    // Find the first ready and unclaimed task (excluding upstream-blocked and permanently-failed)
     for t in tasks {
+        let s = lifecycle::sep(fmt);
         let ready_lit = lifecycle::format_literal("ready", t, fmt);
         let claimed_lit = lifecycle::format_literal("claimed", t, fmt);
         let completed_lit = lifecycle::format_literal("completed", t, fmt);
+        let blocked_upstream = format!("upstream{s}blocked{s}{t}");
+        let perm_failed = format!("permanently{s}failed{s}{t}");
 
         if lifecycle::is_concluded(conclusions, &ready_lit)
             && !lifecycle::is_concluded(conclusions, &claimed_lit)
             && !lifecycle::is_concluded(conclusions, &completed_lit)
+            && !lifecycle::is_concluded(conclusions, &blocked_upstream)
+            && !lifecycle::is_concluded(conclusions, &perm_failed)
         {
             return Ok(Some(t.clone()));
         }
@@ -445,6 +550,9 @@ pub fn find_max_task_version(conclusions: &[Conclusion], task: &str, fmt: Format
 }
 
 /// Generate the agent-scoped claim SPL with chain cancellation.
+/// Retained for backward compatibility and tests; new claims use
+/// `supervisor_loop::generate_lease_claim_spl`.
+#[cfg(test)]
 pub fn generate_agent_claim_spl(
     agent_id: &str,
     task: &str,
@@ -476,8 +584,9 @@ pub fn generate_agent_claim_spl(
 }
 
 /// Generate SPL to record task completion or failure status.
+/// The claim is authored by the supervisor identity (lifecycle management).
 fn generate_completion_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     ver: u32,
     agent_short: &str,
@@ -494,7 +603,7 @@ fn generate_completion_spl(
     };
 
     format!(
-        "\n(claims agent:{agent_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
+        "\n(claims {supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
     )
 }
 
@@ -649,6 +758,100 @@ fn sanitize_branch_name(name: &str) -> String {
         })
         .collect::<String>()
         .to_lowercase()
+}
+
+/// Extract task dependencies from plan conclusions.
+///
+/// A task depends on another if its readiness rule includes `completed-{dep}`
+/// in the body. We scan conclusions for `ready-{task}` rules that have
+/// `completed-*` prerequisites.
+fn extract_task_dependencies(conclusions: &[Conclusion], task: &str, fmt: Format) -> Vec<String> {
+    let s = lifecycle::sep(fmt);
+    let completed_prefix = format!("completed{s}");
+    let mut deps = Vec::new();
+
+    // Scan for facts that look like dependencies
+    // In a typical plan, readiness rules have `completed-X` as prerequisites
+    // We check which `completed-*` literals are referenced for this task's ready rule
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let name = c.literal.name();
+
+        // Look for task names that are referenced as dependencies
+        // The convention is: if ready-{task} requires completed-{dep},
+        // then {dep} is a dependency.
+        if let Some(dep) = name.strip_prefix(&completed_prefix) {
+            // Check if this dep is actually a task
+            let task_lit = format!("task{s}{dep}");
+            if lifecycle::is_concluded(conclusions, &task_lit) && dep != task {
+                deps.push(dep.to_string());
+            }
+        }
+    }
+
+    deps.dedup();
+    deps
+}
+
+/// Check retry policy: returns max retries for a task (default 2, from plan metadata).
+fn get_max_retries(theory: &Theory, task: &str) -> u32 {
+    let label = format!("task-{task}");
+    if let Some(meta) = theory.get_meta(&label) {
+        if let Some(MetaValue::String(val)) = meta.properties.get("max-retries") {
+            return val.parse().unwrap_or(2);
+        }
+    }
+    2 // default: 2 retries (3 total attempts)
+}
+
+/// Build supervisor configuration from CLI flags and plan metadata.
+///
+/// Priority: plan metadata > CLI flags > defaults.
+fn build_supervisor_config(
+    theory: &Theory,
+    task_id: &str,
+    lease_ttl: Option<&str>,
+    idle_timeout: Option<&str>,
+    wall_clock_timeout: Option<&str>,
+) -> SupervisorConfig {
+    use crate::supervisor::supervisor_loop::parse_iso_duration;
+
+    let mut config = SupervisorConfig::default();
+    let label = format!("task-{task_id}");
+
+    // CLI overrides
+    if let Some(ttl) = lease_ttl.and_then(parse_iso_duration) {
+        config.lease_ttl = ttl;
+    }
+    if let Some(timeout) = idle_timeout.and_then(parse_iso_duration) {
+        config.idle_timeout = timeout;
+    }
+    if let Some(timeout) = wall_clock_timeout.and_then(parse_iso_duration) {
+        config.wall_clock_timeout = timeout;
+    }
+
+    // Plan metadata overrides (take precedence over CLI)
+    if let Some(meta) = theory.get_meta(&label) {
+        if let Some(MetaValue::String(ttl)) = meta.properties.get("lease-ttl") {
+            if let Some(d) = parse_iso_duration(ttl) {
+                config.lease_ttl = d;
+            }
+        }
+        if let Some(MetaValue::String(timeout)) = meta.properties.get("idle-timeout") {
+            if let Some(d) = parse_iso_duration(timeout) {
+                config.idle_timeout = d;
+            }
+        }
+        if let Some(MetaValue::String(timeout)) = meta.properties.get("timeout") {
+            if let Some(d) = parse_iso_duration(timeout) {
+                config.wall_clock_timeout = d;
+            }
+        }
+    }
+
+    config
 }
 
 /// Load preserve patterns from lifecycle config or return defaults.
@@ -839,7 +1042,7 @@ fn write_learnings_to_memory(
 /// Auto-commit any uncommitted work in the task worktree.
 ///
 /// If the worktree has untracked or modified files, stages everything and
-/// creates a commit so the merge coordinator has something to merge.
+/// creates a commit so the merge step has something to merge.
 fn auto_commit_worktree(worktree_path: &Path, task_id: &str) -> Result<(), CliError> {
     use std::process::Command;
 
@@ -985,23 +1188,36 @@ mod tests {
 
     #[test]
     fn test_generate_completion_spl_completed() {
-        let spl =
-            generate_completion_spl("agent-abc", "auth", 1, "agent-ab", Format::Spl, "completed");
+        let spl = generate_completion_spl(
+            "supervisor:a1b2c3d4",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+        );
         assert!(spl.contains("(given completed-auth)"));
         assert!(spl.contains("spawn-result-v1-auth-by-agent-ab"));
+        assert!(spl.contains("supervisor:a1b2c3d4"));
     }
 
     #[test]
     fn test_generate_completion_spl_failed() {
-        let spl =
-            generate_completion_spl("agent-abc", "tests", 2, "agent-ab", Format::Spl, "failed");
+        let spl = generate_completion_spl(
+            "supervisor:a1b2c3d4",
+            "tests",
+            2,
+            "agent-ab",
+            Format::Spl,
+            "failed",
+        );
         assert!(spl.contains("(given failed-tests)"));
     }
 
     #[test]
     fn test_generate_completion_spl_needs_review() {
         let spl = generate_completion_spl(
-            "agent-abc",
+            "supervisor:a1b2c3d4",
             "api",
             3,
             "agent-ab",

@@ -137,3 +137,20 @@ pub fn public_key_id(key: &SigningKey) -> String {
     let verifying_key: VerifyingKey = key.verifying_key();
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(verifying_key.to_bytes())
 }
+
+/// Get the supervisor identity string: `supervisor:{8-char-pubkey-prefix}`.
+///
+/// The supervisor uses the same Ed25519 keypair as the agent but with a
+/// `supervisor:` prefix to distinguish lifecycle claims from agent work claims.
+pub fn supervisor_id(key: &SigningKey) -> String {
+    let full_id = public_key_id(key);
+    let prefix = &full_id[..8.min(full_id.len())];
+    format!("supervisor:{prefix}")
+}
+
+/// Get the agent identity string: `agent:{8-char-pubkey-prefix}`.
+pub fn agent_id_short(key: &SigningKey) -> String {
+    let full_id = public_key_id(key);
+    let prefix = &full_id[..8.min(full_id.len())];
+    format!("agent:{prefix}")
+}
