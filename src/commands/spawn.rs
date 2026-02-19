@@ -775,10 +775,10 @@ fn is_concluded_relational(conclusions: &[Conclusion], functor: &str, arg: &str)
 /// Check retry policy: returns max retries for a task (default 2, from plan metadata).
 fn get_max_retries(theory: &Theory, task: &str) -> u32 {
     let label = format!("task-{task}");
-    if let Some(meta) = theory.get_meta(&label) {
-        if let Some(MetaValue::String(val)) = meta.properties.get("max-retries") {
-            return val.parse().unwrap_or(2);
-        }
+    if let Some(meta) = theory.get_meta(&label)
+        && let Some(MetaValue::String(val)) = meta.properties.get("max-retries")
+    {
+        return val.parse().unwrap_or(2);
     }
     2 // default: 2 retries (3 total attempts)
 }
@@ -811,20 +811,20 @@ fn build_supervisor_config(
 
     // Plan metadata overrides (take precedence over CLI)
     if let Some(meta) = theory.get_meta(&label) {
-        if let Some(MetaValue::String(ttl)) = meta.properties.get("lease-ttl") {
-            if let Some(d) = parse_iso_duration(ttl) {
-                config.lease_ttl = d;
-            }
+        if let Some(MetaValue::String(ttl)) = meta.properties.get("lease-ttl")
+            && let Some(d) = parse_iso_duration(ttl)
+        {
+            config.lease_ttl = d;
         }
-        if let Some(MetaValue::String(timeout)) = meta.properties.get("idle-timeout") {
-            if let Some(d) = parse_iso_duration(timeout) {
-                config.idle_timeout = d;
-            }
+        if let Some(MetaValue::String(timeout)) = meta.properties.get("idle-timeout")
+            && let Some(d) = parse_iso_duration(timeout)
+        {
+            config.idle_timeout = d;
         }
-        if let Some(MetaValue::String(timeout)) = meta.properties.get("timeout") {
-            if let Some(d) = parse_iso_duration(timeout) {
-                config.wall_clock_timeout = d;
-            }
+        if let Some(MetaValue::String(timeout)) = meta.properties.get("timeout")
+            && let Some(d) = parse_iso_duration(timeout)
+        {
+            config.wall_clock_timeout = d;
         }
     }
 

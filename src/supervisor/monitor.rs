@@ -118,15 +118,14 @@ fn scan_newest_mtime(dir: &Path) -> Option<SystemTime> {
             }
 
             // Check one level deep for directories
-            if meta.is_dir() {
-                if let Ok(sub_entries) = std::fs::read_dir(&path) {
-                    for sub_entry in sub_entries.flatten() {
-                        if let Ok(sub_meta) = sub_entry.metadata() {
-                            if let Ok(mtime) = sub_meta.modified() {
-                                newest =
-                                    Some(newest.map_or(mtime, |prev: SystemTime| prev.max(mtime)));
-                            }
-                        }
+            if meta.is_dir()
+                && let Ok(sub_entries) = std::fs::read_dir(&path)
+            {
+                for sub_entry in sub_entries.flatten() {
+                    if let Ok(sub_meta) = sub_entry.metadata()
+                        && let Ok(mtime) = sub_meta.modified()
+                    {
+                        newest = Some(newest.map_or(mtime, |prev: SystemTime| prev.max(mtime)));
                     }
                 }
             }

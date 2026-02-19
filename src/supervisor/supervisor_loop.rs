@@ -230,20 +230,19 @@ pub fn run_supervised(
         let renewal_threshold = supervisor_config.lease_ttl / 2;
         if last_renewal_at.elapsed() >= renewal_threshold
             && monitor.idle_duration() < supervisor_config.idle_timeout
+            && let Some(ctx) = lease_ctx.as_deref_mut()
         {
-            if let Some(ctx) = lease_ctx.as_deref_mut() {
-                let renewal_spl = generate_renewal_spl(
-                    &ctx.supervisor_id,
-                    &ctx.task_id,
-                    ctx.version,
-                    supervisor_config.lease_ttl,
-                );
-                if let Err(e) = (ctx.append_fn)(&renewal_spl) {
-                    eprintln!("Warning: failed to write lease renewal: {e}");
-                } else {
-                    renewals += 1;
-                    last_renewal_at = Instant::now();
-                }
+            let renewal_spl = generate_renewal_spl(
+                &ctx.supervisor_id,
+                &ctx.task_id,
+                ctx.version,
+                supervisor_config.lease_ttl,
+            );
+            if let Err(e) = (ctx.append_fn)(&renewal_spl) {
+                eprintln!("Warning: failed to write lease renewal: {e}");
+            } else {
+                renewals += 1;
+                last_renewal_at = Instant::now();
             }
         }
     };
@@ -378,6 +377,7 @@ pub const PROPAGATION_RULES: &str = r#"
 "#;
 
 /// Generate `(given (depends-on task dep))` facts for a task's dependencies.
+#[allow(dead_code)]
 pub fn generate_dependency_facts(task: &str, dependencies: &[String]) -> String {
     if dependencies.is_empty() {
         return String::new();

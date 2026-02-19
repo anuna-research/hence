@@ -47,6 +47,7 @@ impl Default for PtyConfig {
 }
 
 /// Result of a PTY session.
+#[allow(dead_code)]
 pub struct PtyResult {
     /// Process exit code.
     pub exit_code: i32,
@@ -111,6 +112,7 @@ pub fn redact_plan_ref(plan_ref: &str) -> String {
 ///
 /// This function blocks until the child process exits.  Output from the PTY
 /// is forwarded to the current process's stdout in real-time.
+#[allow(dead_code)]
 pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
     let pty_system = native_pty_system();
 

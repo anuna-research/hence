@@ -149,6 +149,7 @@ pub fn supervisor_id(key: &SigningKey) -> String {
 }
 
 /// Get the agent identity string: `agent:{8-char-pubkey-prefix}`.
+#[allow(dead_code)]
 pub fn agent_id_short(key: &SigningKey) -> String {
     let full_id = public_key_id(key);
     let prefix = &full_id[..8.min(full_id.len())];
