@@ -248,13 +248,27 @@ pub fn run(
             lock.append(&status_spl)?;
         }
 
-        // Report results
+        // Report results and clean up on successful merge
         match merge_result.status {
-            MergeStatus::Merged => {
-                eprintln!(
-                    "Task '{task}' completed and merged into '{}'",
-                    container.integration_branch
-                );
+            MergeStatus::Merged | MergeStatus::AlreadyMerged => {
+                if merge_result.status == MergeStatus::Merged {
+                    eprintln!(
+                        "Task '{task}' completed and merged into '{}'",
+                        container.integration_branch
+                    );
+                } else {
+                    eprintln!("Task '{task}' branch was already merged");
+                }
+
+                // Clean up worktree and branch after successful merge
+                eprintln!("Cleaning up worktree and branch...");
+                worktree::cleanup_worktree(&container.worktree_path)?;
+                if let Err(e) =
+                    worktree::delete_branch(&project_root, &container.branch_name)
+                {
+                    eprintln!("Warning: failed to delete branch '{}': {e}", container.branch_name);
+                }
+                eprintln!("Worktree and branch cleaned up.");
             }
             MergeStatus::Skipped => {
                 eprintln!(
@@ -267,19 +281,20 @@ pub fn run(
                     "Task '{task}' completed but merge has conflicts (manual resolution needed)"
                 );
             }
-            MergeStatus::AlreadyMerged => {
-                eprintln!("Task '{task}' branch was already merged");
-            }
         }
     } else {
         eprintln!("--no-merge: skipping merge and result reporting");
     }
 
-    // ── 16. Optional cleanup ─────────────────────────────────────────────
+    // ── 17. Optional cleanup (non-merge cases) ──────────────────────────
     if cleanup {
-        eprintln!("Cleaning up worktree...");
-        worktree::cleanup_worktree(&container.worktree_path)?;
-        eprintln!("Worktree cleaned up.");
+        // Only clean up if the worktree still exists (it may have been
+        // removed already by the post-merge cleanup above).
+        if container.worktree_path.exists() {
+            eprintln!("Cleaning up worktree...");
+            worktree::cleanup_worktree(&container.worktree_path)?;
+            eprintln!("Worktree cleaned up.");
+        }
     }
 
     // Exit code based on agent result

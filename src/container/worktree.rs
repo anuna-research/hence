@@ -254,6 +254,32 @@ pub fn copy_preserve_files(
     Ok(())
 }
 
+/// Delete a local git branch by name.
+///
+/// Opens the repository at `project_root` and force-deletes the branch.
+/// Returns `Ok(())` if the branch was deleted or did not exist.
+pub fn delete_branch(project_root: &Path, branch_name: &str) -> Result<(), CliError> {
+    let repo = git2::Repository::open(project_root).map_err(|e| {
+        CliError::new(format!(
+            "Failed to open repository at '{}': {e}",
+            project_root.display()
+        ))
+    })?;
+
+    match repo.find_branch(branch_name, git2::BranchType::Local) {
+        Ok(mut branch) => {
+            branch.delete().map_err(|e| {
+                CliError::new(format!("Failed to delete branch '{branch_name}': {e}"))
+            })?;
+        }
+        Err(_) => {
+            // Branch does not exist — nothing to do.
+        }
+    }
+
+    Ok(())
+}
+
 /// Remove a worktree directory and prune the git worktree reference.
 pub fn cleanup_worktree(worktree_path: &Path) -> Result<(), CliError> {
     // Remove the worktree directory.
@@ -576,6 +602,36 @@ mod tests {
         let missing = tmp.path().join("does-not-exist");
         // Should not error.
         cleanup_worktree(&missing).unwrap();
+    }
+
+    // -----------------------------------------------------------------------
+    // delete_branch
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn delete_branch_removes_existing_branch() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_test_repo(tmp.path());
+
+        let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("hence/task-v1", &main_commit, false).unwrap();
+        assert!(repo
+            .find_branch("hence/task-v1", git2::BranchType::Local)
+            .is_ok());
+
+        delete_branch(tmp.path(), "hence/task-v1").unwrap();
+        assert!(repo
+            .find_branch("hence/task-v1", git2::BranchType::Local)
+            .is_err());
+    }
+
+    #[test]
+    fn delete_branch_noop_on_missing_branch() {
+        let tmp = TempDir::new().unwrap();
+        let _repo = init_test_repo(tmp.path());
+
+        // Should not error when branch doesn't exist.
+        delete_branch(tmp.path(), "nonexistent-branch").unwrap();
     }
 
     // -----------------------------------------------------------------------
