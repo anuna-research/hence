@@ -9,8 +9,8 @@
 //! The agent never reports its own health — the supervisor observes side effects.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Tracks agent activity from PTY output and worktree file changes.
@@ -105,7 +105,10 @@ fn scan_newest_mtime(dir: &Path) -> Option<SystemTime> {
         let path = entry.path();
 
         // Skip .git directory
-        if path.file_name().is_some_and(|n| n == ".git" || n == ".hence") {
+        if path
+            .file_name()
+            .is_some_and(|n| n == ".git" || n == ".hence")
+        {
             continue;
         }
 

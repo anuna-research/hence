@@ -33,9 +33,7 @@ use crate::error::CliError;
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
 use crate::providers::registry::ProviderDefinition;
-use crate::supervisor::supervisor_loop::{
-    self, AgentExitReason, LeaseContext, SupervisorConfig,
-};
+use crate::supervisor::supervisor_loop::{self, AgentExitReason, LeaseContext, SupervisorConfig};
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -133,9 +131,7 @@ pub fn run(
         let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
         lock.append(&claim_spl)?;
     }
-    eprintln!(
-        "Claimed task '{task}' (v{new_ver}) as {supervisor_id} → agent:{agent_short}"
-    );
+    eprintln!("Claimed task '{task}' (v{new_ver}) as {supervisor_id} → agent:{agent_short}");
     if new_ver > 1 {
         eprintln!(
             "  Retry {}/{} (attempt v{new_ver})",
@@ -355,10 +351,11 @@ pub fn run(
                 // Clean up worktree and branch after successful merge
                 eprintln!("Cleaning up worktree and branch...");
                 worktree::cleanup_worktree(&container.worktree_path)?;
-                if let Err(e) =
-                    worktree::delete_branch(&project_root, &container.branch_name)
-                {
-                    eprintln!("Warning: failed to delete branch '{}': {e}", container.branch_name);
+                if let Err(e) = worktree::delete_branch(&project_root, &container.branch_name) {
+                    eprintln!(
+                        "Warning: failed to delete branch '{}': {e}",
+                        container.branch_name
+                    );
                 }
                 eprintln!("Worktree and branch cleaned up.");
             }

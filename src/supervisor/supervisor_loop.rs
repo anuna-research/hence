@@ -119,15 +119,12 @@ pub fn run_supervised(
         cmd.env(k, v);
     }
 
-    let mut child = pair
-        .slave
-        .spawn_command(cmd)
-        .map_err(|e| {
-            CliError::new(format!(
-                "Failed to spawn agent `{}`: {e}",
-                pty_config.command
-            ))
-        })?;
+    let mut child = pair.slave.spawn_command(cmd).map_err(|e| {
+        CliError::new(format!(
+            "Failed to spawn agent `{}`: {e}",
+            pty_config.command
+        ))
+    })?;
 
     drop(pair.slave);
 
@@ -218,11 +215,8 @@ pub fn run_supervised(
 
             // Assert timeout in plan
             if let Some(ctx) = lease_ctx.as_deref_mut() {
-                let timeout_spl = generate_timeout_spl(
-                    &ctx.supervisor_id,
-                    &ctx.task_id,
-                    ctx.version,
-                );
+                let timeout_spl =
+                    generate_timeout_spl(&ctx.supervisor_id, &ctx.task_id, ctx.version);
                 if let Err(e) = (ctx.append_fn)(&timeout_spl) {
                     eprintln!("Warning: failed to write timeout assertion: {e}");
                 }
@@ -439,15 +433,9 @@ mod tests {
     #[test]
     fn test_parse_iso_duration() {
         assert_eq!(parse_iso_duration("PT30M"), Some(Duration::from_secs(1800)));
-        assert_eq!(
-            parse_iso_duration("PT1H"),
-            Some(Duration::from_secs(3600))
-        );
+        assert_eq!(parse_iso_duration("PT1H"), Some(Duration::from_secs(3600)));
         assert_eq!(parse_iso_duration("PT5M"), Some(Duration::from_secs(300)));
-        assert_eq!(
-            parse_iso_duration("PT60M"),
-            Some(Duration::from_secs(3600))
-        );
+        assert_eq!(parse_iso_duration("PT60M"), Some(Duration::from_secs(3600)));
         assert_eq!(
             parse_iso_duration("PT1H30M"),
             Some(Duration::from_secs(5400))
@@ -478,8 +466,7 @@ mod tests {
 
     #[test]
     fn test_generate_renewal_spl() {
-        let spl =
-            generate_renewal_spl("supervisor:a1b2c3d4", "auth", 1, Duration::from_secs(1800));
+        let spl = generate_renewal_spl("supervisor:a1b2c3d4", "auth", 1, Duration::from_secs(1800));
         assert!(spl.contains("supervisor:a1b2c3d4"));
         assert!(spl.contains("leased-auth-v1"));
         assert!(spl.contains("during"));
@@ -514,10 +501,7 @@ mod tests {
 
     #[test]
     fn test_generate_dependency_facts() {
-        let facts = generate_dependency_facts(
-            "impl",
-            &["auth".to_string(), "tests".to_string()],
-        );
+        let facts = generate_dependency_facts("impl", &["auth".to_string(), "tests".to_string()]);
         assert!(facts.contains("(depends-on impl auth)"));
         assert!(facts.contains("(depends-on impl tests)"));
     }
