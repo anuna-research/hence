@@ -102,7 +102,7 @@ pub fn run(
             "Task '{task}' has exceeded max retries ({max_retries}). Marking permanently failed."
         );
         let fail_spl = format!(
-            "\n(claims {supervisor_id}\n  :at \"{}\"\n  (given permanently-failed-{task}))\n",
+            "\n(claims {supervisor_id}\n  :at \"{}\"\n  (given permanently-failed-{task})\n  (given (permanently-failed {task})))\n",
             lifecycle::iso_timestamp()
         );
         if plan::is_remote_url(file) {
@@ -124,13 +124,8 @@ pub fn run(
         supervisor_config.lease_ttl,
     );
 
-    // Append failure propagation rules for downstream dependents
-    let deps = extract_task_dependencies(&plan_result.conclusions, &task, fmt);
-    if !deps.is_empty() {
-        let prop_rules =
-            supervisor_loop::generate_propagation_rules(&task, &deps, new_ver, agent_short);
-        claim_spl.push_str(&prop_rules);
-    }
+    // Include universal propagation rules (idempotent — uses variables)
+    claim_spl.push_str(supervisor_loop::PROPAGATION_RULES);
 
     if plan::is_remote_url(file) {
         append_to_remote(file, &claim_spl)?;
@@ -476,18 +471,15 @@ fn select_task(
 
     // Find the first ready and unclaimed task (excluding upstream-blocked and permanently-failed)
     for t in tasks {
-        let s = lifecycle::sep(fmt);
         let ready_lit = lifecycle::format_literal("ready", t, fmt);
         let claimed_lit = lifecycle::format_literal("claimed", t, fmt);
         let completed_lit = lifecycle::format_literal("completed", t, fmt);
-        let blocked_upstream = format!("upstream{s}blocked{s}{t}");
-        let perm_failed = format!("permanently{s}failed{s}{t}");
 
         if lifecycle::is_concluded(conclusions, &ready_lit)
             && !lifecycle::is_concluded(conclusions, &claimed_lit)
             && !lifecycle::is_concluded(conclusions, &completed_lit)
-            && !lifecycle::is_concluded(conclusions, &blocked_upstream)
-            && !lifecycle::is_concluded(conclusions, &perm_failed)
+            && !is_concluded_relational(conclusions, "upstream-blocked", t)
+            && !is_concluded_relational(conclusions, "permanently-failed", t)
         {
             return Ok(Some(t.clone()));
         }
@@ -585,6 +577,9 @@ pub fn generate_agent_claim_spl(
 
 /// Generate SPL to record task completion or failure status.
 /// The claim is authored by the supervisor identity (lifecycle management).
+///
+/// For failure statuses, emits both the flat atom (`failed-{task}`) and a
+/// relational fact (`(failed {task})`) so universal propagation rules can match.
 fn generate_completion_spl(
     supervisor_id: &str,
     task: &str,
@@ -602,8 +597,14 @@ fn generate_completion_spl(
         _ => format!("needs{s}review{s}{task}"),
     };
 
+    // Add relational form for failure propagation via variables
+    let relational = match status {
+        "failed" => format!("\n  (given (failed {task}))"),
+        _ => String::new(),
+    };
+
     format!(
-        "\n(claims {supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
+        "\n(claims {supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal}){relational}\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
     )
 }
 
@@ -760,39 +761,18 @@ fn sanitize_branch_name(name: &str) -> String {
         .to_lowercase()
 }
 
-/// Extract task dependencies from plan conclusions.
+/// Check if a relational conclusion `(functor arg)` is positively concluded.
 ///
-/// A task depends on another if its readiness rule includes `completed-{dep}`
-/// in the body. We scan conclusions for `ready-{task}` rules that have
-/// `completed-*` prerequisites.
-fn extract_task_dependencies(conclusions: &[Conclusion], task: &str, fmt: Format) -> Vec<String> {
-    let s = lifecycle::sep(fmt);
-    let completed_prefix = format!("completed{s}");
-    let mut deps = Vec::new();
-
-    // Scan for facts that look like dependencies
-    // In a typical plan, readiness rules have `completed-X` as prerequisites
-    // We check which `completed-*` literals are referenced for this task's ready rule
-    for c in conclusions {
-        if !c.is_positive() || c.literal.negation {
-            continue;
-        }
-        let name = c.literal.name();
-
-        // Look for task names that are referenced as dependencies
-        // The convention is: if ready-{task} requires completed-{dep},
-        // then {dep} is a dependency.
-        if let Some(dep) = name.strip_prefix(&completed_prefix) {
-            // Check if this dep is actually a task
-            let task_lit = format!("task{s}{dep}");
-            if lifecycle::is_concluded(conclusions, &task_lit) && dep != task {
-                deps.push(dep.to_string());
-            }
-        }
-    }
-
-    deps.dedup();
-    deps
+/// Unlike `is_concluded` which checks flat atoms by name, this checks
+/// relational literals where the functor and first argument must both match.
+/// Used for variable-derived conclusions like `(upstream-blocked impl)`.
+fn is_concluded_relational(conclusions: &[Conclusion], functor: &str, arg: &str) -> bool {
+    conclusions.iter().any(|c| {
+        c.is_positive()
+            && !c.literal.negation
+            && c.literal.name() == functor
+            && c.literal.predicates().first() == Some(&arg)
+    })
 }
 
 /// Check retry policy: returns max retries for a task (default 2, from plan metadata).

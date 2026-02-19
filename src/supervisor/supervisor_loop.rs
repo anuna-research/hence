@@ -275,6 +275,9 @@ pub fn run_supervised(
 // ---------------------------------------------------------------------------
 
 /// Generate SPL for a stale assertion that defeats the active claim.
+///
+/// Emits both the versioned flat atom (for chain cancellation) and a
+/// relational `(stale task)` fact (for variable-based propagation).
 pub fn generate_stale_spl(
     supervisor_id: &str,
     task: &str,
@@ -287,6 +290,7 @@ pub fn generate_stale_spl(
 (claims {supervisor_id}
   :at "{timestamp}"
   (given stale-{task}-v{version})
+  (given (stale {task}))
   (normally r-stale-{task}-v{version} stale-{task}-v{version} (not claimed-{task}))
   (prefer r-stale-{task}-v{version} r-cl-chain-v{version}-{task}-by-{agent_short}))
 "#
@@ -294,13 +298,16 @@ pub fn generate_stale_spl(
 }
 
 /// Generate SPL for a wall-clock timeout assertion.
+///
+/// Emits both the versioned flat atom and a relational `(timeout task)` fact.
 pub fn generate_timeout_spl(supervisor_id: &str, task: &str, version: u32) -> String {
     let timestamp = crate::lifecycle::iso_timestamp();
     format!(
         r#"
 (claims {supervisor_id}
   :at "{timestamp}"
-  (given timeout-{task}-v{version}))
+  (given timeout-{task}-v{version})
+  (given (timeout {task})))
 "#
     )
 }
@@ -359,49 +366,33 @@ pub fn generate_lease_claim_spl(
     )
 }
 
-/// Generate SPL for dependency failure propagation rules.
+/// Universal failure propagation rules using variables.
 ///
-/// For each dependency of a task, generates a rule that concludes
-/// `upstream-blocked-{task}` when the dependency has failed, gone stale,
-/// or timed out.
-pub fn generate_propagation_rules(
-    task: &str,
-    dependencies: &[String],
-    version: u32,
-    agent_short: &str,
-) -> String {
-    let mut lines = Vec::new();
+/// These 4 rules replace O(n×m) concrete per-dependency rules. They use
+/// spindle's variable unification: when `(failed auth)` and
+/// `(depends-on impl auth)` are both in the theory, the reasoner binds
+/// `?dep → auth`, `?task → impl` and concludes `(upstream-blocked impl)`.
+///
+/// Plans declare dependencies as `(given (depends-on task dep))` facts.
+/// These rules are idempotent — safe to include in every claim.
+pub const PROPAGATION_RULES: &str = r#"
+;; Universal failure propagation (REQ-006.10)
+(normally r-propagate-failed (and (failed ?dep) (depends-on ?task ?dep)) (upstream-blocked ?task))
+(normally r-propagate-stale (and (stale ?dep) (depends-on ?task ?dep)) (upstream-blocked ?task))
+(normally r-propagate-timeout (and (timeout ?dep) (depends-on ?task ?dep)) (upstream-blocked ?task))
+(normally r-propagate-permfail (and (permanently-failed ?dep) (depends-on ?task ?dep)) (upstream-blocked ?task))
+"#;
 
-    for dep in dependencies {
-        // Propagate failed
-        lines.push(format!(
-            "(normally r-propagate-failed-{dep}-to-{task} failed-{dep} upstream-blocked-{task})"
-        ));
-        lines.push(format!(
-            "(prefer r-propagate-failed-{dep}-to-{task} r-cl-chain-v{version}-{task}-by-{agent_short})"
-        ));
-
-        // Propagate stale (any version)
-        lines.push(format!(
-            "(normally r-propagate-stale-{dep}-to-{task} stale-{dep} upstream-blocked-{task})"
-        ));
-
-        // Propagate timeout (any version)
-        lines.push(format!(
-            "(normally r-propagate-timeout-{dep}-to-{task} timeout-{dep} upstream-blocked-{task})"
-        ));
-
-        // Propagate permanently-failed
-        lines.push(format!(
-            "(normally r-propagate-permfail-{dep}-to-{task} permanently-failed-{dep} upstream-blocked-{task})"
-        ));
+/// Generate `(given (depends-on task dep))` facts for a task's dependencies.
+pub fn generate_dependency_facts(task: &str, dependencies: &[String]) -> String {
+    if dependencies.is_empty() {
+        return String::new();
     }
-
-    if lines.is_empty() {
-        String::new()
-    } else {
-        format!("\n{}\n", lines.join("\n"))
-    }
+    let facts: Vec<String> = dependencies
+        .iter()
+        .map(|dep| format!("(given (depends-on {task} {dep}))"))
+        .collect();
+    format!("\n{}\n", facts.join("\n"))
 }
 
 // ---------------------------------------------------------------------------
@@ -471,6 +462,7 @@ mod tests {
         let spl = generate_stale_spl("supervisor:a1b2c3d4", "auth", 1, "agent-ab");
         assert!(spl.contains("supervisor:a1b2c3d4"));
         assert!(spl.contains("stale-auth-v1"));
+        assert!(spl.contains("(stale auth)"));
         assert!(spl.contains("(not claimed-auth)"));
         assert!(spl.contains("r-stale-auth-v1"));
         assert!(spl.contains("r-cl-chain-v1-auth-by-agent-ab"));
@@ -481,6 +473,7 @@ mod tests {
         let spl = generate_timeout_spl("supervisor:a1b2c3d4", "auth", 1);
         assert!(spl.contains("supervisor:a1b2c3d4"));
         assert!(spl.contains("timeout-auth-v1"));
+        assert!(spl.contains("(timeout auth)"));
     }
 
     #[test]
@@ -510,23 +503,28 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_propagation_rules() {
-        let rules = generate_propagation_rules(
-            "impl",
-            &["auth".to_string(), "tests".to_string()],
-            1,
-            "agent-ab",
-        );
-        assert!(rules.contains("r-propagate-failed-auth-to-impl"));
-        assert!(rules.contains("upstream-blocked-impl"));
-        assert!(rules.contains("r-propagate-stale-auth-to-impl"));
-        assert!(rules.contains("r-propagate-timeout-auth-to-impl"));
-        assert!(rules.contains("r-propagate-failed-tests-to-impl"));
+    fn test_propagation_rules_use_variables() {
+        assert!(PROPAGATION_RULES.contains("(failed ?dep)"));
+        assert!(PROPAGATION_RULES.contains("(depends-on ?task ?dep)"));
+        assert!(PROPAGATION_RULES.contains("(upstream-blocked ?task)"));
+        assert!(PROPAGATION_RULES.contains("(stale ?dep)"));
+        assert!(PROPAGATION_RULES.contains("(timeout ?dep)"));
+        assert!(PROPAGATION_RULES.contains("(permanently-failed ?dep)"));
     }
 
     #[test]
-    fn test_generate_propagation_rules_empty() {
-        let rules = generate_propagation_rules("impl", &[], 1, "agent-ab");
-        assert!(rules.is_empty());
+    fn test_generate_dependency_facts() {
+        let facts = generate_dependency_facts(
+            "impl",
+            &["auth".to_string(), "tests".to_string()],
+        );
+        assert!(facts.contains("(depends-on impl auth)"));
+        assert!(facts.contains("(depends-on impl tests)"));
+    }
+
+    #[test]
+    fn test_generate_dependency_facts_empty() {
+        let facts = generate_dependency_facts("impl", &[]);
+        assert!(facts.is_empty());
     }
 }
