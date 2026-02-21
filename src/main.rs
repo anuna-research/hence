@@ -17,6 +17,7 @@ mod filelock;
 mod hooks;
 mod identity;
 mod lifecycle;
+mod locator;
 mod plan;
 mod plugin;
 mod providers;
