@@ -230,13 +230,22 @@ pub fn show_next(file: &str, agent: Option<&str>) -> Result<(), crate::error::Cl
 }
 
 /// Require an agent name for mutation commands.
-/// Returns error if no agent is specified via --agent flag or HENCE_AGENT env var.
+///
+/// Resolution order:
+/// 1. Explicit `--agent` flag or `HENCE_AGENT` env var
+/// 2. Ed25519 public key prefix from `~/.config/hence/identity.json` (REQ-007.4)
+///
+/// The fallback ensures SPL `(claims agent:X ...)` forms use the same identity
+/// as the libp2p PeerId when no explicit agent name is provided.
 pub fn require_agent(agent: Option<&str>) -> Result<String, crate::error::CliError> {
     match agent {
         Some(name) => Ok(name.to_string()),
-        None => Err(crate::error::CliError::new(
-            "--agent is required for mutations. Set HENCE_AGENT or pass --agent NAME.",
-        )),
+        None => {
+            let signing_key = crate::identity::load_or_create_identity()?;
+            let pub_id = crate::identity::public_key_id(&signing_key);
+            let short_id = &pub_id[..pub_id.len().min(8)];
+            Ok(format!("ed25519:{short_id}"))
+        }
     }
 }
 

@@ -286,8 +286,10 @@ async fn run_sync_session(
     let mut replica = load_local_replica(passphrase)?;
     let initial_len = replica.len();
 
-    // Build ephemeral swarm
-    let mut swarm = libp2p::SwarmBuilder::with_new_identity()
+    // Build swarm using the persistent hence identity (REQ-007.4)
+    let signing_key = crate::identity::load_or_create_identity()?;
+    let keypair = crate::identity::to_libp2p_keypair(&signing_key)?;
+    let mut swarm = libp2p::SwarmBuilder::with_existing_identity(keypair)
         .with_tokio()
         .with_tcp(
             libp2p::tcp::Config::default(),

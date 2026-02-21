@@ -1,12 +1,12 @@
 {
-  "task_id": "sync-lifecycle",
+  "task_id": "identity-unification",
   "token_budget": 8000,
-  "tokens_used": 330,
+  "tokens_used": 312,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement per-command sync lifecycle with bounded timeouts per REQ-007.9. Read commands (next, board, status, explain, assign): pre-sync <= 2s then proceed with cached state. Write commands (complete, claim, block, assert): mutate local immediately, post-sync <= 5s, warn if no peers. Long-running (watch, spawn): full sync, no timeout, continuous bidirectional. Export (cp passphrase -> file): pre-sync <= 2s. Import (cp file -> passphrase): pre-sync <= 2s, post-sync <= 5s. Append sync status to every P2P command output (peer count or offline warning with cache age). First-use empty replica + no peers within 30s: fail with clear error.",
-      "token_cost": 160,
+      "content": "Unify libp2p PeerId with hence's existing Ed25519 agent identity per REQ-007.4. If ~/.config/hence/identity.json exists, reuse that Ed25519 keypair for libp2p::identity::Keypair. If no identity exists, generate one and store it. PeerId = hash(public_key). hence whoami displays both Ed25519 public key prefix and derived PeerId. SPL (claims agent:X ...) forms use the same identity as the libp2p PeerId.",
+      "token_cost": 100,
       "priority": "PlanMeta"
     },
     {
@@ -56,8 +56,14 @@
       "content": "Modified 4 files (+1170, -0): src/locator.rs, src/storage.rs, src/sync.rs, tests/phase1.rs",
       "token_cost": 22,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-sync-lifecycle-changes",
+      "content": "Modified 17 files (+770, -24): .hence/context-manifest.json, src/commands/assert.rs, src/commands/assign.rs, src/commands/block.rs, src/commands/board/mod.rs and 12 more",
+      "token_cost": 42,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T13:56:36Z"
+  "constructed_at": "2026-02-21T14:16:51Z"
 }

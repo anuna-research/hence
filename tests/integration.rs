@@ -217,7 +217,12 @@ fn llm_outputs_reference() {
 
 #[test]
 fn whoami_outputs_key() {
-    hence().args(["whoami"]).assert().success();
+    hence()
+        .args(["whoami"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ed25519:"))
+        .stdout(predicate::str::contains("PeerId:"));
 }
 
 #[test]
@@ -226,7 +231,8 @@ fn whoami_json_output() {
         .args(["whoami", "--json"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("\"publicKey\""));
+        .stdout(predicate::str::contains("\"publicKey\""))
+        .stdout(predicate::str::contains("\"peerId\""));
 }
 
 // ── Task lifecycle ───────────────────────────────────────
@@ -492,9 +498,9 @@ fn block_completed_task_fails() {
         .stdout(predicate::str::contains("already completed"));
 }
 
-// UX-002: mutations without --agent should fail
+// REQ-007.4: mutations without --agent fall back to Ed25519 identity
 #[test]
-fn mutation_without_agent_fails() {
+fn mutation_without_agent_uses_identity() {
     let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
     let tmp = NamedTempFile::new().unwrap();
     let path = tmp.path().to_str().unwrap().to_string();
@@ -504,8 +510,8 @@ fn mutation_without_agent_fails() {
         .env_remove("HENCE_AGENT")
         .args(["complete", &path, "models"])
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("--agent is required"));
+        .success()
+        .stdout(predicate::str::contains("agent:ed25519:"));
 }
 
 // ── Plugin integration tests ─────────────────────────────
