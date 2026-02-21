@@ -1,12 +1,12 @@
 {
-  "task_id": "phase4-tests",
+  "task_id": "validate-phase4",
   "token_budget": 8000,
-  "tokens_used": 333,
+  "tokens_used": 448,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for Phase 4. TEST-007.5: offline edit and reconnection (two agents disconnect, each completes a task, reconnect, both converge). TEST-007.6: concurrent claim merge (both claim same task offline, after sync both agree on winner via superiority rules). NFR benchmarks for sync latency, plan size, peer scalability, binary size, startup time.",
-      "token_cost": 87,
+      "content": "Full end-to-end validation. Build release binary and measure size increase (must be <= 12MB over baseline). Test WAN discovery: two agents on different networks coordinate via hence://{passphrase}?bootstrap={addr}. Verify Kademlia DHT discovery within 30s. Test offline scenario: disconnect agent, run hence complete {passphrase} task — verify succeeds with offline warning. Reconnect, verify sync propagates. Test concurrent offline claims: two agents claim same task offline, reconnect, verify both claims present and spindle resolves winner. Benchmark: hence next (cached, 1k forms) <= 500ms, LAN sync <= 100ms p95, bloom filter for 10k forms <= 15KB. Run full cargo test suite. Assert any discovered issues. If all passes, assert (given verified-phase4). Plan is complete when verified-phase4 is provable.",
+      "token_cost": 202,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T20:17:43Z"
+  "constructed_at": "2026-02-21T20:42:25Z"
 }
