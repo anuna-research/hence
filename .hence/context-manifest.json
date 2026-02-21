@@ -1,12 +1,12 @@
 {
-  "task_id": "replica-storage",
+  "task_id": "cp-ls-forget",
   "token_budget": 8000,
-  "tokens_used": 174,
+  "tokens_used": 186,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement local replica storage at ~/.local/share/hence/replicas/{plan_id}.spl as plain .spl files. Implement plans.json registry at ~/.config/hence/plans.json mapping passphrases to plan metadata (discovery_id, joined_at, replica_path, last_synced, peers_seen, bootstrap hints). Implement encrypted replica storage per REQ-007.7: file format with HENCE\\x01 magic bytes, discovery ID (32B), nonce (24B XChaCha20-Poly1305), encrypted SPL text, auth tag (16B). On load: decrypt to plain text and parse. On save: serialize forms and encrypt.",
-      "token_cost": 134,
+      "content": "Implement hence cp --p2p (local SPL -> new P2P plan, generate random 4-word BIP-39 passphrase, print to stdout). Implement hence cp {passphrase} plan.spl (export P2P plan to local file). Implement hence cp plan.spl {passphrase} (append forms to existing P2P plan). Implement hence cp {passphrase} --p2p (fork to new P2P plan). Implement hence ls showing TYPE/LOCATOR/FORMS/PEERS/LAST SYNCED for local, p2p, and remote plans. Implement hence forget {passphrase} removing local replica and cached credentials.",
+      "token_cost": 126,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 2 files (+922, -0): src/locator.rs, src/main.rs",
       "token_cost": 14,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-replica-storage-changes",
+      "content": "Modified 4 files (+779, -0): Cargo.toml, src/main.rs, src/storage.rs, src/sync.rs",
+      "token_cost": 20,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T13:10:53Z"
+  "constructed_at": "2026-02-21T13:17:38Z"
 }

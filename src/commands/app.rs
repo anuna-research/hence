@@ -279,15 +279,18 @@ pub enum Commands {
         file: Option<PathBuf>,
     },
 
-    /// Copy between local and remote plans
+    /// Copy between local, P2P, and remote plans
     Cp {
-        /// Source (local path or hence.run URL)
+        /// Source (local path, passphrase, or hence.run URL)
         src: String,
-        /// Destination (local path or hence.run URL)
+        /// Destination (local path, passphrase, or hence.run URL)
         dst: Option<String>,
+        /// Create a new P2P plan (generates a random passphrase)
+        #[arg(long)]
+        p2p: bool,
     },
 
-    /// List stored remote plans
+    /// List known plans (local, P2P, and remote)
     Ls {
         /// Verbose output
         #[arg(short, long)]
@@ -298,6 +301,12 @@ pub enum Commands {
     Rm {
         /// hence.run URL
         url: String,
+    },
+
+    /// Forget a P2P plan (remove local replica and cached credentials)
+    Forget {
+        /// P2P passphrase (4 BIP-39 words, hyphen-separated)
+        passphrase: String,
     },
 
     // ── Process mining ───────────────────────────────────────

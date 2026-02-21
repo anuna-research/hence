@@ -18,6 +18,8 @@ use chacha20poly1305::aead::{Aead, NewAead};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 
+use sha2::{Digest, Sha256};
+
 use crate::error::CliError;
 use crate::sync::Replica;
 
@@ -311,6 +313,24 @@ fn parse_forms(text: &str) -> Replica {
 /// Encode bytes as lowercase hex string.
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// ── Key derivation ───────────────────────────────────────
+
+/// Derive a 32-byte discovery ID from a passphrase using SHA-256 with domain separation.
+pub fn derive_discovery_id(passphrase: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"hence:discovery:");
+    hasher.update(passphrase.as_bytes());
+    hasher.finalize().into()
+}
+
+/// Derive a 32-byte encryption key from a passphrase using SHA-256 with domain separation.
+pub fn derive_encryption_key(passphrase: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"hence:encryption:");
+    hasher.update(passphrase.as_bytes());
+    hasher.finalize().into()
 }
 
 /// Decode a hex string to bytes.

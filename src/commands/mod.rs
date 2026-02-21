@@ -44,6 +44,9 @@ pub mod completions;
 // Skill management
 pub mod skill;
 
+// P2P plan commands
+pub mod forget;
+
 // Remote plan commands
 pub mod remote;
 
