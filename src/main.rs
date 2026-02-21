@@ -15,7 +15,6 @@ mod config;
 mod container;
 mod context;
 mod error;
-#[allow(dead_code)]
 mod events;
 #[allow(dead_code)]
 mod headless;
@@ -205,20 +204,34 @@ fn main() {
             show_prompt,
             token_budget,
             trust_plan_checks,
+            ref events,
+            json,
         } => {
-            // For spawn, --agent flag on the Spawn variant takes precedence,
-            // then the global --agent / HENCE_AGENT.
-            let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
-            commands::spawn::run(
-                file,
-                effective_agent,
-                task.as_deref(),
-                cleanup,
-                no_merge,
-                show_prompt,
-                token_budget,
-                trust_plan_checks,
-            )
+            // Validate: --events - and --json both write to stdout
+            if json && events.as_deref() == Some("-") {
+                Err(error::CliError::new(
+                    "--events - and --json both write to stdout; \
+                     use --events <file> to separate event output from JSON result",
+                ))
+            } else {
+                // For spawn, --agent flag on the Spawn variant takes precedence,
+                // then the global --agent / HENCE_AGENT.
+                let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
+                let spawn_ctx = commands::spawn::SpawnContext {
+                    file,
+                    agent_name: effective_agent,
+                    task_override: task.as_deref(),
+                    cleanup,
+                    no_merge,
+                    show_prompt,
+                    token_budget,
+                    trust_plan_checks,
+                    json,
+                };
+                events::EventSink::open(events.as_deref()).and_then(|mut sink| {
+                    commands::spawn::run(&spawn_ctx, &mut sink)
+                })
+            }
         }
 
         // --- Watch ---

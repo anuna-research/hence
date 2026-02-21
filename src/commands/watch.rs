@@ -115,16 +115,19 @@ pub fn run(
                 {
                     eprintln!("Spawning agent for task: {task}");
 
-                    let result = crate::commands::spawn::run(
+                    let mut spawn_sink = crate::events::EventSink::Noop;
+                    let spawn_ctx = crate::commands::spawn::SpawnContext {
                         file,
                         agent_name,
-                        Some(task.as_str()),
+                        task_override: Some(task.as_str()),
                         cleanup,
-                        false, // no_merge: let spawn handle merge + completion reporting
-                        false, // show_prompt
-                        None,  // token_budget
-                        false, // trust_plan_checks
-                    );
+                        no_merge: false,
+                        show_prompt: false,
+                        token_budget: None,
+                        trust_plan_checks: false,
+                        json: false,
+                    };
+                    let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
 
                     match result {
                         Ok(()) => {

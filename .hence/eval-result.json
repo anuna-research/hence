@@ -3,23 +3,28 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 194,
-    "deletions": 0,
+    "files_changed": 7,
+    "insertions": 273,
+    "deletions": 39,
     "file_list": [
-      "src/headless.rs",
+      ".hence/context-manifest.json",
+      "src/commands/app.rs",
+      "src/commands/spawn.rs",
+      "src/commands/watch.rs",
+      "src/context/evaluator.rs",
+      "src/context/merge.rs",
       "src/main.rs"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-headless-invoke-changes",
-      "content": "Modified 2 files (+194, -0): src/headless.rs, src/main.rs",
+      "key": "task-spawn-events-changes",
+      "content": "Modified 7 files (+273, -39): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/evaluator.rs and 2 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/headless-invoke-v1",
-  "evaluated_at": "2026-02-21T23:45:18Z"
+  "branch_name": "hence/spawn-events-v1",
+  "evaluated_at": "2026-02-21T23:59:29Z"
 }

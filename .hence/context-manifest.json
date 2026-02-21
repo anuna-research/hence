@@ -1,12 +1,12 @@
 {
-  "task_id": "headless-invoke",
+  "task_id": "spawn-events",
   "token_budget": 8000,
-  "tokens_used": 144,
+  "tokens_used": 184,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/headless.rs with HeadlessInvocation struct (provider, prompt, cwd, timeout) and HeadlessResult struct (output, exit_code, stderr). Implement invoke_headless() function: resolve provider from registry, reject TUI-based providers (use_keystroke_injection = true) with clear error, construct CLI command with auto_approve_flag and initial_prompt_flag (or stdin delivery), spawn with stdout/stderr piped, enforce timeout (kill on exceed), capture output as strings. ~100 lines.",
-      "token_cost": 121,
+      "content": "Thread EventSink through the spawn lifecycle in src/commands/spawn.rs. Emit events at each stage: spawn_start, spawn_claimed, worktree_created, provision_file (per entry), context_assembled, agent_launched, agent_exited (with exit code + duration), evaluation_complete, merge_complete, spawn_complete, spawn_failed. Consider introducing SpawnContext struct to avoid growing the parameter list (already 8 params, clippy warning at line 42). Add --events flag to Spawn variant in src/commands/app.rs. Validate --events - and --json conflict: reject with clear error when both write to stdout.",
+      "token_cost": 147,
       "priority": "PlanMeta"
     },
     {
@@ -20,8 +20,14 @@
       "content": "Modified 2 files (+522, -0): src/events.rs, src/main.rs",
       "token_cost": 13,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-headless-invoke-changes",
+      "content": "Modified 2 files (+194, -0): src/headless.rs, src/main.rs",
+      "token_cost": 14,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T23:41:15Z"
+  "constructed_at": "2026-02-21T23:45:23Z"
 }
