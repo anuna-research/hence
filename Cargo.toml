@@ -12,6 +12,10 @@ categories = ["command-line-utilities"]
 name = "hence"
 path = "src/main.rs"
 
+[[bin]]
+name = "hence-bootstrap"
+path = "src/bin/hence-bootstrap.rs"
+
 [dependencies]
 # Spindle reasoning engine
 spindle-core = { path = "../spindle-rust/crates/spindle-core", features = ["serde"] }

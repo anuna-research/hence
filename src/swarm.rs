@@ -21,9 +21,10 @@ use libp2p::gossipsub;
 use libp2p::identity::Keypair;
 use libp2p::kad;
 use libp2p::mdns;
+use libp2p::relay;
 use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::NetworkBehaviour;
-use libp2p::{identify, StreamProtocol};
+use libp2p::{dcutr, identify, StreamProtocol};
 
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
@@ -291,12 +292,14 @@ where
 
 /// Combined NetworkBehaviour for hence P2P coordination (CON-007.2).
 ///
-/// Composes five sub-behaviours:
+/// Composes seven sub-behaviours:
 /// - `sync`: point-to-point set-union sync via request-response
 /// - `gossip`: gossipsub for broadcasting change notifications
 /// - `mdns`: LAN peer discovery (zero-config)
 /// - `kademlia`: WAN peer discovery via DHT
 /// - `identify`: peer metadata exchange
+/// - `relay_client`: relay protocol client for NAT traversal
+/// - `dcutr`: direct connection upgrade through relay (hole punching)
 #[derive(NetworkBehaviour)]
 pub struct HenceBehaviour {
     /// Point-to-point set-union sync protocol (`/hence/sync/1.0.0`).
@@ -313,11 +316,18 @@ pub struct HenceBehaviour {
 
     /// Peer metadata exchange.
     pub identify: identify::Behaviour,
+
+    /// Relay client for NAT traversal (DCUtR).
+    pub relay_client: relay::client::Behaviour,
+
+    /// Direct connection upgrade through relay (hole punching).
+    pub dcutr: dcutr::Behaviour,
 }
 
-/// Build a [`HenceBehaviour`] from a libp2p keypair.
+/// Build a [`HenceBehaviour`] from a libp2p keypair and relay client.
 pub fn build_behaviour(
     keypair: &Keypair,
+    relay_client: relay::client::Behaviour,
 ) -> Result<HenceBehaviour, Box<dyn std::error::Error>> {
     let peer_id = keypair.public().to_peer_id();
 
@@ -374,13 +384,26 @@ pub fn build_behaviour(
         keypair.public(),
     ).with_agent_version(AGENT_VERSION.to_string()));
 
+    // ── DCUtR (direct connection upgrade through relay) ──
+    let dcutr = dcutr::Behaviour::new(peer_id);
+
     Ok(HenceBehaviour {
         sync,
         gossip,
         mdns,
         kademlia,
         identify,
+        relay_client,
+        dcutr,
     })
+}
+
+/// Derive a Kademlia record key from a discovery ID.
+///
+/// Used as the provider key for advertising and querying peers
+/// sharing the same plan via the DHT.
+pub fn kademlia_key(discovery_id: &[u8; 32]) -> kad::RecordKey {
+    kad::RecordKey::new(discovery_id)
 }
 
 // ── Gossipsub topic helpers ──────────────────────────────

@@ -14,13 +14,14 @@
 //! - **Import** (cp file → passphrase): pre-sync ≤ 2s, post-sync ≤ 5s
 //! - **First-use** (empty replica + no peers within 30s): fail with clear error
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use futures::StreamExt;
+use libp2p::multiaddr::Protocol;
 use libp2p::request_response;
 use libp2p::swarm::SwarmEvent;
-use libp2p::{Multiaddr, PeerId};
+use libp2p::{identify, kad, Multiaddr, PeerId};
 
 use crate::auth;
 use crate::error::CliError;
@@ -342,8 +343,13 @@ async fn run_sync_session(
             libp2p::yamux::Config::default,
         )
         .map_err(|e| CliError::new(format!("TCP transport error: {e}")))?
-        .with_behaviour(|key| {
-            swarm::build_behaviour(key).expect("failed to build swarm behaviour")
+        .with_relay_client(
+            libp2p::noise::Config::new,
+            libp2p::yamux::Config::default,
+        )
+        .map_err(|e| CliError::new(format!("Relay client error: {e}")))?
+        .with_behaviour(|key, relay_client| {
+            swarm::build_behaviour(key, relay_client).expect("failed to build swarm behaviour")
         })
         .expect("infallible")
         .build();
@@ -365,12 +371,26 @@ async fn run_sync_session(
         .subscribe(&topic)
         .map_err(|e| CliError::new(format!("Gossipsub subscribe error: {e}")))?;
 
-    // Dial bootstrap peers
+    // Dial bootstrap peers and add them to Kademlia routing table
     for addr_str in &entry.bootstrap {
         if let Ok(addr) = addr_str.parse::<Multiaddr>() {
+            if let Some(peer_id) = extract_peer_id(&addr) {
+                let transport_addr = strip_peer_id(&addr);
+                swarm.behaviour_mut().kademlia.add_address(&peer_id, transport_addr);
+            }
             let _ = swarm.dial(addr);
         }
     }
+
+    // Bootstrap Kademlia DHT (initiates routing table population)
+    let _ = swarm.behaviour_mut().kademlia.bootstrap();
+
+    // Announce as Kademlia provider for this plan's discovery_id
+    let kad_key = swarm::kademlia_key(&discovery_id);
+    let _ = swarm.behaviour_mut().kademlia.start_providing(kad_key.clone());
+
+    // Query DHT for other providers sharing this plan
+    swarm.behaviour_mut().kademlia.get_providers(kad_key);
 
     // Run event loop with timeout
     let deadline = tokio::time::Instant::now() + timeout;
@@ -378,8 +398,10 @@ async fn run_sync_session(
     let mut forms_received = 0u32;
     let mut forms_sent = 0u32;
     let mut synced_peers: HashSet<PeerId> = HashSet::new();
-    // Peers discovered via mDNS that we need to sync with once connected
+    // Peers discovered via mDNS or Kademlia that we need to sync with once connected
     let mut pending_sync: HashSet<PeerId> = HashSet::new();
+    // Peer addresses discovered via identify (for bootstrap hint caching)
+    let mut discovered_addrs: HashMap<PeerId, Vec<Multiaddr>> = HashMap::new();
 
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -498,7 +520,46 @@ async fn run_sync_session(
                         }
                     }
 
-                    // Ignore other events (connection errors, identify, etc.)
+                    // ── Kademlia DHT events (WAN discovery) ──
+                    SwarmEvent::Behaviour(HenceBehaviourEvent::Kademlia(event)) => {
+                        match event {
+                            kad::Event::OutboundQueryProgressed {
+                                result: kad::QueryResult::GetProviders(Ok(
+                                    kad::GetProvidersOk::FoundProviders { providers, .. }
+                                )),
+                                ..
+                            } => {
+                                for provider in providers {
+                                    if provider != *swarm.local_peer_id()
+                                        && peers.insert(provider)
+                                    {
+                                        pending_sync.insert(provider);
+                                        let _ = swarm.dial(provider);
+                                    }
+                                }
+                            }
+                            _ => {} // Bootstrap progress, routing updates, etc.
+                        }
+                    }
+
+                    // ── Identify events (peer address exchange) ──
+                    SwarmEvent::Behaviour(HenceBehaviourEvent::Identify(
+                        identify::Event::Received { peer_id, info, .. }
+                    )) => {
+                        // Add peer's listen addresses to Kademlia routing table
+                        for addr in &info.listen_addrs {
+                            swarm.behaviour_mut().kademlia.add_address(&peer_id, addr.clone());
+                        }
+                        // Track addresses for bootstrap hint caching
+                        discovered_addrs
+                            .entry(peer_id)
+                            .or_default()
+                            .extend(info.listen_addrs);
+                        // Register our externally observed address (NAT detection)
+                        swarm.add_external_address(info.observed_addr);
+                    }
+
+                    // Ignore other events (relay, dcutr, connection errors, etc.)
                     _ => {}
                 }
             }
@@ -518,6 +579,18 @@ async fn run_sync_session(
     let peers_found = peers.len() as u32;
     if peers_found > 0 {
         storage::update_sync_metadata(passphrase, peers_found)?;
+    }
+
+    // Cache discovered peer addresses as bootstrap hints for next session
+    let new_hints: Vec<String> = discovered_addrs
+        .iter()
+        .flat_map(|(peer, addrs)| {
+            addrs.iter().map(move |a| format!("{a}/p2p/{peer}"))
+        })
+        .take(10)
+        .collect();
+    if !new_hints.is_empty() {
+        let _ = storage::update_bootstrap_hints(passphrase, new_hints);
     }
 
     // Build status
@@ -744,6 +817,23 @@ fn handle_decrypted_response(
         }
         _ => {} // Encrypted/Spake2Accept already handled by caller
     }
+}
+
+// ── Multiaddr helpers ─────────────────────────────────────
+
+/// Extract a PeerId from a multiaddr containing `/p2p/<peer_id>`.
+fn extract_peer_id(addr: &Multiaddr) -> Option<PeerId> {
+    addr.iter().find_map(|p| match p {
+        Protocol::P2p(peer_id) => Some(peer_id),
+        _ => None,
+    })
+}
+
+/// Strip the `/p2p/<peer_id>` suffix from a multiaddr, returning the transport address.
+fn strip_peer_id(addr: &Multiaddr) -> Multiaddr {
+    addr.iter()
+        .filter(|p| !matches!(p, Protocol::P2p(_)))
+        .collect()
 }
 
 // ── Tests ────────────────────────────────────────────────
