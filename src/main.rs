@@ -22,6 +22,7 @@ mod plan;
 mod plugin;
 mod providers;
 mod storage;
+mod swarm;
 mod sync;
 mod task;
 mod validators;
