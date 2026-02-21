@@ -129,10 +129,7 @@ pub fn lookup_plan(passphrase: &str) -> Result<Option<PlanEntry>, CliError> {
 }
 
 /// Update sync metadata for a P2P plan.
-pub fn update_sync_metadata(
-    passphrase: &str,
-    peers_seen: u32,
-) -> Result<(), CliError> {
+pub fn update_sync_metadata(passphrase: &str, peers_seen: u32) -> Result<(), CliError> {
     let mut plans = load_p2p_plans()?;
     if let Some(entry) = plans.get_mut(passphrase) {
         entry.last_synced = Some(chrono::Utc::now().to_rfc3339());
@@ -145,10 +142,7 @@ pub fn update_sync_metadata(
 ///
 /// Merges new hints with existing ones, deduplicates, and keeps at most 10.
 /// Used to cache discovered peer addresses for faster WAN reconnection.
-pub fn update_bootstrap_hints(
-    passphrase: &str,
-    hints: Vec<String>,
-) -> Result<(), CliError> {
+pub fn update_bootstrap_hints(passphrase: &str, hints: Vec<String>) -> Result<(), CliError> {
     let mut plans = load_p2p_plans()?;
     if let Some(entry) = plans.get_mut(passphrase) {
         let mut all_hints = entry.bootstrap.clone();
@@ -239,10 +233,7 @@ pub fn save_encrypted(
 /// Load a replica from an encrypted file per REQ-007.7.
 ///
 /// Validates magic bytes and discovery ID, then decrypts with XChaCha20-Poly1305.
-pub fn load_encrypted(
-    enc_key: &[u8; 32],
-    path: &Path,
-) -> Result<(Replica, [u8; 32]), CliError> {
+pub fn load_encrypted(enc_key: &[u8; 32], path: &Path) -> Result<(Replica, [u8; 32]), CliError> {
     let (plaintext, discovery_id) = decrypt_file(enc_key, path)?;
     Ok((parse_forms(&plaintext), discovery_id))
 }
@@ -292,7 +283,8 @@ fn encrypt_and_write(
         .encrypt(&nonce, plaintext.as_bytes())
         .map_err(|e| CliError::new(format!("Encryption failed: {e}")))?;
 
-    let mut file_bytes = Vec::with_capacity(MAGIC.len() + DISCOVERY_ID_LEN + NONCE_LEN + ciphertext.len());
+    let mut file_bytes =
+        Vec::with_capacity(MAGIC.len() + DISCOVERY_ID_LEN + NONCE_LEN + ciphertext.len());
     file_bytes.extend_from_slice(MAGIC);
     file_bytes.extend_from_slice(discovery_id);
     file_bytes.extend_from_slice(&nonce);
@@ -340,8 +332,8 @@ fn decrypt_file(enc_key: &[u8; 32], path: &Path) -> Result<(String, [u8; 32]), C
 
 /// Check whether a file is an encrypted hence replica (starts with HENCE\x01).
 pub fn is_encrypted(path: &Path) -> Result<bool, CliError> {
-    let file_bytes = std::fs::read(path)
-        .map_err(|e| CliError::new(format!("Failed to read file: {e}")))?;
+    let file_bytes =
+        std::fs::read(path).map_err(|e| CliError::new(format!("Failed to read file: {e}")))?;
     Ok(file_bytes.len() >= MAGIC.len() && &file_bytes[..MAGIC.len()] == MAGIC)
 }
 
@@ -446,7 +438,7 @@ pub fn derive_encryption_key(passphrase: &str) -> [u8; 32] {
 
 /// Decode a hex string to bytes.
 fn hex_decode(hex: &str) -> Result<Vec<u8>, CliError> {
-    if hex.len() % 2 != 0 {
+    if !hex.len().is_multiple_of(2) {
         return Err(CliError::new("Invalid hex string: odd length"));
     }
     (0..hex.len())
@@ -537,7 +529,8 @@ mod tests {
         // After roundtrip, continuation-line indentation is trimmed (SPL is
         // whitespace-insensitive), so compare against the trimmed form.
         let mut original = Replica::new();
-        original.append("(claims agent:coder\n:at \"2026-02-22\"\n(given completed-models))".into());
+        original
+            .append("(claims agent:coder\n:at \"2026-02-22\"\n(given completed-models))".into());
         original.append("(given task-auth)".into());
 
         let text = serialize_forms(&original);
@@ -910,10 +903,7 @@ mod tests {
         assert_eq!(restored.len(), 2);
         assert!(restored.contains_key("sunset-piano-falcon-copper"));
         assert!(restored.contains_key("river-mountain-cloud-stone"));
-        assert_eq!(
-            restored["sunset-piano-falcon-copper"].peers_seen,
-            3
-        );
+        assert_eq!(restored["sunset-piano-falcon-copper"].peers_seen, 3);
     }
 
     // ── TEST-007.7: Encrypted replica at rest ────────────
@@ -963,9 +953,20 @@ mod tests {
 
         // SPL keywords that must NOT appear in the raw file
         let spl_keywords = [
-            "given", "normally", "prefer", "except", "claims",
-            "completed", "ready", "task", "assign", "deploy",
-            "models", "auth", "coder", "reviewer",
+            "given",
+            "normally",
+            "prefer",
+            "except",
+            "claims",
+            "completed",
+            "ready",
+            "task",
+            "assign",
+            "deploy",
+            "models",
+            "auth",
+            "coder",
+            "reviewer",
         ];
 
         for keyword in &spl_keywords {
@@ -1033,7 +1034,10 @@ mod tests {
             let mut wrong_key = enc_key;
             wrong_key[0] ^= delta;
             let result = load_encrypted(&wrong_key, &path);
-            assert!(result.is_err(), "Decryption should fail with wrong key (delta={delta})");
+            assert!(
+                result.is_err(),
+                "Decryption should fail with wrong key (delta={delta})"
+            );
         }
 
         // Correct key should succeed
@@ -1092,7 +1096,10 @@ mod tests {
         let enc_key = derive_encryption_key(passphrase);
 
         // Discovery ID and encryption key must differ
-        assert_ne!(disc_id, enc_key, "discovery ID and encryption key must differ");
+        assert_ne!(
+            disc_id, enc_key,
+            "discovery ID and encryption key must differ"
+        );
 
         // Same passphrase always produces same keys
         assert_eq!(disc_id, derive_discovery_id(passphrase));
@@ -1144,7 +1151,10 @@ mod tests {
         // Load back as text
         let (loaded_text, loaded_disc) = load_encrypted_text(&enc_key, &path).unwrap();
         assert_eq!(loaded_disc, discovery_id);
-        assert_eq!(loaded_text, original_text, "Encrypted text round-trip must preserve exact content");
+        assert_eq!(
+            loaded_text, original_text,
+            "Encrypted text round-trip must preserve exact content"
+        );
     }
 
     // ── File format tests ────────────────────────────────

@@ -18,8 +18,8 @@
 //!   - Binary size (≤ 12 MB release, ≤ 60 MB debug)
 //!   - Startup time (`hence --version` cold start)
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -87,9 +87,7 @@ fn create_p2p_plan(home: &Path, plan_text: &str) -> (String, TempDir) {
         "cp --p2p failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let passphrase = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .to_string();
+    let passphrase = String::from_utf8_lossy(&output.stdout).trim().to_string();
     assert_eq!(
         passphrase.split('-').count(),
         4,
@@ -112,10 +110,8 @@ fn clone_p2p_plan(src_home: &Path, dst_home: &Path, passphrase: &str) {
     std::fs::create_dir_all(&dst_config).unwrap();
     std::fs::create_dir_all(&dst_data).unwrap();
 
-    let plans_str =
-        std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
-    let plans: HashMap<String, serde_json::Value> =
-        serde_json::from_str(&plans_str).unwrap();
+    let plans_str = std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
+    let plans: HashMap<String, serde_json::Value> = serde_json::from_str(&plans_str).unwrap();
 
     let entry = plans
         .get(passphrase)
@@ -615,12 +611,8 @@ fn nfr_sync_latency_750_forms() {
     let shared: Vec<String> = (0..500)
         .map(|i| format!("(given shared-form-{i})"))
         .collect();
-    let a_only: Vec<String> = (0..250)
-        .map(|i| format!("(given a-unique-{i})"))
-        .collect();
-    let b_only: Vec<String> = (0..250)
-        .map(|i| format!("(given b-unique-{i})"))
-        .collect();
+    let a_only: Vec<String> = (0..250).map(|i| format!("(given a-unique-{i})")).collect();
+    let b_only: Vec<String> = (0..250).map(|i| format!("(given b-unique-{i})")).collect();
 
     // Write plan files
     let tmp = TempDir::new().unwrap();
@@ -736,18 +728,10 @@ fn nfr_peer_scalability_3_peers() {
     // Write a shared plan and three divergent plans to disk
     let tmp = TempDir::new().unwrap();
 
-    let shared: Vec<String> = (0..200)
-        .map(|i| format!("(given shared-{i})"))
-        .collect();
-    let a_forms: Vec<String> = (0..100)
-        .map(|i| format!("(given a-only-{i})"))
-        .collect();
-    let b_forms: Vec<String> = (0..100)
-        .map(|i| format!("(given b-only-{i})"))
-        .collect();
-    let c_forms: Vec<String> = (0..100)
-        .map(|i| format!("(given c-only-{i})"))
-        .collect();
+    let shared: Vec<String> = (0..200).map(|i| format!("(given shared-{i})")).collect();
+    let a_forms: Vec<String> = (0..100).map(|i| format!("(given a-only-{i})")).collect();
+    let b_forms: Vec<String> = (0..100).map(|i| format!("(given b-only-{i})")).collect();
+    let c_forms: Vec<String> = (0..100).map(|i| format!("(given c-only-{i})")).collect();
 
     let plan_a = format!("{}\n{}", shared.join("\n"), a_forms.join("\n"));
     let plan_b = format!("{}\n{}", shared.join("\n"), b_forms.join("\n"));

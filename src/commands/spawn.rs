@@ -273,10 +273,11 @@ pub fn run(
                 // Clean up worktree and branch after successful merge
                 eprintln!("Cleaning up worktree and branch...");
                 worktree::cleanup_worktree(&container.worktree_path)?;
-                if let Err(e) =
-                    worktree::delete_branch(&project_root, &container.branch_name)
-                {
-                    eprintln!("Warning: failed to delete branch '{}': {e}", container.branch_name);
+                if let Err(e) = worktree::delete_branch(&project_root, &container.branch_name) {
+                    eprintln!(
+                        "Warning: failed to delete branch '{}': {e}",
+                        container.branch_name
+                    );
                 }
                 eprintln!("Worktree and branch cleaned up.");
             }

@@ -5,8 +5,8 @@
 //! TEST-007.8:  Equivalence with local SPL file
 //! TEST-007.11: hence cp local-to-P2P round-trip
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use std::path::Path;
 use tempfile::TempDir;
 
@@ -77,8 +77,14 @@ fn equivalence_status_local_vs_p2p() {
         .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    assert!(cp_output.status.success(), "cp --p2p failed: {}", String::from_utf8_lossy(&cp_output.stderr));
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    assert!(
+        cp_output.status.success(),
+        "cp --p2p failed: {}",
+        String::from_utf8_lossy(&cp_output.stderr)
+    );
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
     assert!(
         passphrase.split('-').count() == 4,
         "Expected 4-word passphrase, got: {passphrase}"
@@ -89,7 +95,11 @@ fn equivalence_status_local_vs_p2p() {
         .args(["status", &passphrase])
         .output()
         .unwrap();
-    assert!(p2p_output.status.success(), "P2P status failed: {}", String::from_utf8_lossy(&p2p_output.stderr));
+    assert!(
+        p2p_output.status.success(),
+        "P2P status failed: {}",
+        String::from_utf8_lossy(&p2p_output.stderr)
+    );
     let p2p_stdout = String::from_utf8_lossy(&p2p_output.stdout);
 
     // Both should contain the same key conclusions
@@ -127,13 +137,19 @@ fn equivalence_next_local_vs_p2p() {
         .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     let p2p = hence_with_home(home.path())
         .args(["next", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
-    assert!(p2p.status.success(), "P2P next failed: {}", String::from_utf8_lossy(&p2p.stderr));
+    assert!(
+        p2p.status.success(),
+        "P2P next failed: {}",
+        String::from_utf8_lossy(&p2p.stderr)
+    );
     let p2p_stdout = String::from_utf8_lossy(&p2p.stdout);
 
     // Both should show models as next action for coder
@@ -169,13 +185,19 @@ fn equivalence_board_local_vs_p2p() {
         .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     let p2p = hence_with_home(home.path())
         .args(["board", &passphrase])
         .output()
         .unwrap();
-    assert!(p2p.status.success(), "P2P board failed: {}", String::from_utf8_lossy(&p2p.stderr));
+    assert!(
+        p2p.status.success(),
+        "P2P board failed: {}",
+        String::from_utf8_lossy(&p2p.stderr)
+    );
     let p2p_stdout = String::from_utf8_lossy(&p2p.stdout);
 
     // Both should show READY section
@@ -211,13 +233,19 @@ fn equivalence_assign_local_vs_p2p() {
         .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     let p2p = hence_with_home(home.path())
         .args(["assign", &passphrase])
         .output()
         .unwrap();
-    assert!(p2p.status.success(), "P2P assign failed: {}", String::from_utf8_lossy(&p2p.stderr));
+    assert!(
+        p2p.status.success(),
+        "P2P assign failed: {}",
+        String::from_utf8_lossy(&p2p.stderr)
+    );
     let p2p_stdout = String::from_utf8_lossy(&p2p.stdout);
 
     // Both should show models assignment
@@ -252,13 +280,19 @@ fn equivalence_explain_local_vs_p2p() {
         .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     let p2p = hence_with_home(home.path())
         .args(["explain", &passphrase, "ready-models"])
         .output()
         .unwrap();
-    assert!(p2p.status.success(), "P2P explain failed: {}", String::from_utf8_lossy(&p2p.stderr));
+    assert!(
+        p2p.status.success(),
+        "P2P explain failed: {}",
+        String::from_utf8_lossy(&p2p.stderr)
+    );
 }
 
 // ── TEST-007.11: hence cp local-to-P2P round-trip ────────
@@ -283,7 +317,9 @@ fn cp_local_to_p2p_roundtrip() {
         "cp --p2p failed: {}",
         String::from_utf8_lossy(&cp_output.stderr)
     );
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     // cp P2P → local file
     let exported_path = tmp.path().join("exported.spl");
@@ -314,7 +350,7 @@ fn cp_local_to_p2p_roundtrip() {
         "(normally r-auth",
         "(normally r-crud",
         "(normally assign-models",
-        "(normally assign-auth ",    // note trailing space to avoid matching assign-auth-reviewer
+        "(normally assign-auth ", // note trailing space to avoid matching assign-auth-reviewer
         "(normally assign-auth-reviewer",
         "(prefer assign-auth-reviewer",
     ];
@@ -351,7 +387,9 @@ fn cp_roundtrip_reasoning_equivalence() {
         .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     let exported_path = tmp.path().join("roundtrip.spl");
     hence_with_home(home.path())
@@ -420,18 +458,16 @@ fn cp_append_local_to_existing_p2p() {
 
     // Create initial P2P plan with a small plan
     let initial_plan = tmp.path().join("initial.spl");
-    std::fs::write(
-        &initial_plan,
-        "(given task-alpha)\n(given no-deps-alpha)\n",
-    )
-    .unwrap();
+    std::fs::write(&initial_plan, "(given task-alpha)\n(given no-deps-alpha)\n").unwrap();
 
     let cp_output = hence_with_home(home.path())
         .args(["cp", initial_plan.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(cp_output.status.success());
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     // Append additional forms from another file
     let extra = tmp.path().join("extra.spl");
@@ -472,7 +508,11 @@ fn cp_export_unknown_p2p_plan_fails() {
     let home = TempDir::new().unwrap();
 
     let output = hence_with_home(home.path())
-        .args(["cp", "abandon-ability-able-about", tmp.path().join("out.spl").to_str().unwrap()])
+        .args([
+            "cp",
+            "abandon-ability-able-about",
+            tmp.path().join("out.spl").to_str().unwrap(),
+        ])
         .output()
         .unwrap();
 
@@ -493,7 +533,9 @@ fn cp_append_deduplicates_forms() {
         .args(["cp", initial.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
-    let passphrase = String::from_utf8_lossy(&cp_output.stdout).trim().to_string();
+    let passphrase = String::from_utf8_lossy(&cp_output.stdout)
+        .trim()
+        .to_string();
 
     // Append same forms again — should report 0 new
     let append = hence_with_home(home.path())

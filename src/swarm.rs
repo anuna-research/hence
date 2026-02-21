@@ -24,7 +24,7 @@ use libp2p::mdns;
 use libp2p::relay;
 use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::NetworkBehaviour;
-use libp2p::{dcutr, identify, StreamProtocol};
+use libp2p::{StreamProtocol, dcutr, identify};
 
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
@@ -333,12 +333,8 @@ pub fn build_behaviour(
 
     // ── request-response (form-sync) ──
     let sync = request_response::Behaviour::new(
-        [(
-            StreamProtocol::new(SYNC_PROTOCOL),
-            ProtocolSupport::Full,
-        )],
-        request_response::Config::default()
-            .with_request_timeout(Duration::from_secs(60)),
+        [(StreamProtocol::new(SYNC_PROTOCOL), ProtocolSupport::Full)],
+        request_response::Config::default().with_request_timeout(Duration::from_secs(60)),
     );
 
     // ── gossipsub ──
@@ -369,10 +365,7 @@ pub fn build_behaviour(
     };
 
     // ── mDNS ──
-    let mdns = mdns::tokio::Behaviour::new(
-        mdns::Config::default(),
-        peer_id,
-    )?;
+    let mdns = mdns::tokio::Behaviour::new(mdns::Config::default(), peer_id)?;
 
     // ── Kademlia ──
     let kademlia = {
@@ -383,10 +376,10 @@ pub fn build_behaviour(
     };
 
     // ── identify ──
-    let identify = identify::Behaviour::new(identify::Config::new(
-        PROTOCOL_VERSION.to_string(),
-        keypair.public(),
-    ).with_agent_version(AGENT_VERSION.to_string()));
+    let identify = identify::Behaviour::new(
+        identify::Config::new(PROTOCOL_VERSION.to_string(), keypair.public())
+            .with_agent_version(AGENT_VERSION.to_string()),
+    );
 
     // ── DCUtR (direct connection upgrade through relay) ──
     let dcutr = dcutr::Behaviour::new(peer_id);
@@ -498,7 +491,10 @@ pub fn encrypt_wire_response(
     enc_key: &[u8; 32],
 ) -> Result<SyncWireResponse, String> {
     // SPAKE2 and Ack messages pass through
-    if matches!(resp, SyncWireResponse::Spake2Accept { .. } | SyncWireResponse::Ack) {
+    if matches!(
+        resp,
+        SyncWireResponse::Spake2Accept { .. } | SyncWireResponse::Ack
+    ) {
         return Ok(resp.clone());
     }
     if matches!(resp, SyncWireResponse::Encrypted { .. }) {
@@ -539,7 +535,10 @@ fn encrypt_bytes(plaintext: &[u8], key: &[u8; 32]) -> Result<(Vec<u8>, Vec<u8>),
 /// Decrypt raw bytes with XChaCha20-Poly1305.
 fn decrypt_bytes(nonce: &[u8], ciphertext: &[u8], key: &[u8; 32]) -> Result<Vec<u8>, String> {
     if nonce.len() != NONCE_LEN {
-        return Err(format!("invalid nonce length: {} (expected {NONCE_LEN})", nonce.len()));
+        return Err(format!(
+            "invalid nonce length: {} (expected {NONCE_LEN})",
+            nonce.len()
+        ));
     }
     let cipher = XChaCha20Poly1305::new(key.into());
     let nonce = *XNonce::from_slice(nonce);
@@ -559,7 +558,8 @@ impl ChangeNotification {
     /// Format: `[JSON payload][32-byte HMAC-SHA256]`
     pub fn to_authenticated_bytes(&self, mac_key: &[u8; 32]) -> Vec<u8> {
         let json = serde_json::to_vec(self).expect("ChangeNotification is always serializable");
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(mac_key).expect("HMAC accepts any key size");
+        let mut mac =
+            <HmacSha256 as Mac>::new_from_slice(mac_key).expect("HMAC accepts any key size");
         mac.update(&json);
         let tag = mac.finalize().into_bytes();
 
@@ -573,16 +573,14 @@ impl ChangeNotification {
     ///
     /// Verifies the HMAC-SHA256 tag before parsing. Returns an error
     /// if the MAC is invalid (wrong key or tampered data).
-    pub fn from_authenticated_bytes(
-        data: &[u8],
-        mac_key: &[u8; 32],
-    ) -> Result<Self, String> {
+    pub fn from_authenticated_bytes(data: &[u8], mac_key: &[u8; 32]) -> Result<Self, String> {
         if data.len() < MAC_LEN {
             return Err("gossipsub message too short for MAC".to_string());
         }
         let (json, received_mac) = data.split_at(data.len() - MAC_LEN);
 
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(mac_key).expect("HMAC accepts any key size");
+        let mut mac =
+            <HmacSha256 as Mac>::new_from_slice(mac_key).expect("HMAC accepts any key size");
         mac.update(json);
         mac.verify_slice(received_mac)
             .map_err(|_| "gossipsub MAC verification failed: wrong key or tampered".to_string())?;
@@ -624,7 +622,10 @@ mod tests {
     #[test]
     fn wire_request_roundtrip_followup() {
         let req = SyncWireRequest::FollowUp {
-            forms: vec!["(given completed-auth)".into(), "(given completed-api)".into()],
+            forms: vec![
+                "(given completed-auth)".into(),
+                "(given completed-api)".into(),
+            ],
         };
         let json = serde_json::to_vec(&req).unwrap();
         let restored: SyncWireRequest = serde_json::from_slice(&json).unwrap();
@@ -877,7 +878,8 @@ mod tests {
         let notif = ChangeNotification { form_count: 42 };
 
         let authenticated = notif.to_authenticated_bytes(&mac_key);
-        let restored = ChangeNotification::from_authenticated_bytes(&authenticated, &mac_key).unwrap();
+        let restored =
+            ChangeNotification::from_authenticated_bytes(&authenticated, &mac_key).unwrap();
         assert_eq!(restored.form_count, 42);
     }
 

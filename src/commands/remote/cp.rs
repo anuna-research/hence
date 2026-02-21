@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::error::CliError;
-use crate::locator::{generate_passphrase, PlanLocator};
+use crate::locator::{PlanLocator, generate_passphrase};
 use crate::plan;
 use crate::storage;
 use crate::sync::Replica;
@@ -89,9 +89,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         }
 
         // Local → None (no dst)
-        (PlanLocator::File { .. }, None) => {
-            Err(CliError::new("Usage: hence cp <src> <dst>"))
-        }
+        (PlanLocator::File { .. }, None) => Err(CliError::new("Usage: hence cp <src> <dst>")),
 
         // Remote → Remote
         (PlanLocator::Remote { .. }, Some(PlanLocator::Remote { .. })) => Err(CliError::new(

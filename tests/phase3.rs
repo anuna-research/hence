@@ -10,8 +10,8 @@
 //!              succeeds, full form set synced, plans.json updated, subsequent
 //!              uses cached)
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -57,10 +57,8 @@ fn clone_p2p_plan(src_home: &Path, dst_home: &Path, passphrase: &str) {
     std::fs::create_dir_all(&dst_config).unwrap();
     std::fs::create_dir_all(&dst_data).unwrap();
 
-    let plans_str =
-        std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
-    let plans: HashMap<String, serde_json::Value> =
-        serde_json::from_str(&plans_str).unwrap();
+    let plans_str = std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
+    let plans: HashMap<String, serde_json::Value> = serde_json::from_str(&plans_str).unwrap();
 
     let entry = plans
         .get(passphrase)
@@ -141,7 +139,9 @@ fn run_concurrent_sync(
             break;
         }
 
-        eprintln!("  sync attempt {attempt}/{max_attempts}: B hasn't received forms yet, retrying…");
+        eprintln!(
+            "  sync attempt {attempt}/{max_attempts}: B hasn't received forms yet, retrying…"
+        );
 
         // Let mDNS state settle between retries
         std::thread::sleep(Duration::from_secs(2));
@@ -218,9 +218,7 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
         "A: cp --p2p failed: {}",
         String::from_utf8_lossy(&cp_a.stderr)
     );
-    let passphrase = String::from_utf8_lossy(&cp_a.stdout)
-        .trim()
-        .to_string();
+    let passphrase = String::from_utf8_lossy(&cp_a.stdout).trim().to_string();
     assert!(
         passphrase.split('-').count() == 4,
         "Expected 4-word passphrase, got: {passphrase}"
@@ -331,9 +329,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
         "A: cp --p2p failed: {}",
         String::from_utf8_lossy(&cp_a.stderr)
     );
-    let passphrase_a = String::from_utf8_lossy(&cp_a.stdout)
-        .trim()
-        .to_string();
+    let passphrase_a = String::from_utf8_lossy(&cp_a.stdout).trim().to_string();
 
     // A: mutate state so A has forms that B could potentially see
     let complete = hence_with_home(home_a.path())
@@ -360,9 +356,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
         "B: cp --p2p failed: {}",
         String::from_utf8_lossy(&cp_b.stderr)
     );
-    let passphrase_b = String::from_utf8_lossy(&cp_b.stdout)
-        .trim()
-        .to_string();
+    let passphrase_b = String::from_utf8_lossy(&cp_b.stdout).trim().to_string();
 
     assert_ne!(
         passphrase_a, passphrase_b,
@@ -485,9 +479,7 @@ fn implicit_join_on_first_use() {
         "A: cp --p2p failed: {}",
         String::from_utf8_lossy(&cp_a.stderr)
     );
-    let passphrase = String::from_utf8_lossy(&cp_a.stdout)
-        .trim()
-        .to_string();
+    let passphrase = String::from_utf8_lossy(&cp_a.stdout).trim().to_string();
 
     // A: complete a task so A has unique content to sync
     let complete = hence_with_home(home_a.path())
@@ -516,8 +508,7 @@ fn implicit_join_on_first_use() {
     //
     // Retry up to 5 times: mDNS + connection + sync must complete within
     // the pre-sync timeout, which may not happen on the first attempt.
-    let (out_a, out_b) =
-        run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 5);
+    let (out_a, out_b) = run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 5);
 
     assert!(
         out_a.status.success(),
@@ -550,8 +541,7 @@ fn implicit_join_on_first_use() {
     );
 
     let plans_content = std::fs::read_to_string(&b_plans_path).unwrap();
-    let plans: HashMap<String, serde_json::Value> =
-        serde_json::from_str(&plans_content).unwrap();
+    let plans: HashMap<String, serde_json::Value> = serde_json::from_str(&plans_content).unwrap();
 
     assert!(
         plans.contains_key(&passphrase),

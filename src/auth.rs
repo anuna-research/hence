@@ -232,10 +232,7 @@ pub struct PlanCredentials {
 }
 
 /// Derive plan credentials from a SPAKE2 shared secret.
-pub fn derive_plan_credentials(
-    shared_secret: &[u8],
-    discovery_id: &[u8; 32],
-) -> PlanCredentials {
+pub fn derive_plan_credentials(shared_secret: &[u8], discovery_id: &[u8; 32]) -> PlanCredentials {
     let hkdf = Hkdf::<Sha256>::new(Some(PLAN_CREDENTIAL_SALT), shared_secret);
     let mut okm = [0u8; 96];
     hkdf.expand(discovery_id, &mut okm)
@@ -309,13 +306,8 @@ pub fn derive_traffic_credentials_with_discovery_id(
 ///
 /// Both sides compute the same value. A mismatch means different
 /// shared secrets (wrong passphrase).
-pub fn compute_confirmation(
-    auth_token: &[u8; 32],
-    msg_b: &[u8],
-    msg_a: &[u8],
-) -> [u8; 32] {
-    let mut mac =
-        HmacSha256::new_from_slice(auth_token).expect("HMAC accepts any key size");
+pub fn compute_confirmation(auth_token: &[u8; 32], msg_b: &[u8], msg_a: &[u8]) -> [u8; 32] {
+    let mut mac = HmacSha256::new_from_slice(auth_token).expect("HMAC accepts any key size");
     mac.update(msg_b);
     mac.update(msg_a);
     let result = mac.finalize();
@@ -331,8 +323,7 @@ pub fn verify_confirmation(
     msg_a: &[u8],
     received_hmac: &[u8; 32],
 ) -> Result<(), SpakeError> {
-    let mut mac =
-        HmacSha256::new_from_slice(auth_token).expect("HMAC accepts any key size");
+    let mut mac = HmacSha256::new_from_slice(auth_token).expect("HMAC accepts any key size");
     mac.update(msg_b);
     mac.update(msg_a);
     mac.verify_slice(received_hmac)

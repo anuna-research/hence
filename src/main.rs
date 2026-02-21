@@ -8,6 +8,7 @@
 //! accumulate facts as work progresses.
 
 mod afs;
+#[allow(dead_code)]
 mod auth;
 mod commands;
 mod config;
@@ -19,12 +20,16 @@ mod hooks;
 mod identity;
 mod lifecycle;
 mod locator;
+#[allow(dead_code)]
 mod p2p;
 mod plan;
 mod plugin;
 mod providers;
+#[allow(dead_code)]
 mod storage;
+#[allow(dead_code)]
 mod swarm;
+#[allow(dead_code)]
 mod sync;
 mod task;
 mod validators;
@@ -160,9 +165,11 @@ fn main() {
 
         // --- Remote plan commands ---
         Commands::New { ref file } => commands::remote::new::run(file.as_deref()),
-        Commands::Cp { ref src, ref dst, p2p } => {
-            commands::remote::cp::run(src, dst.as_deref(), p2p)
-        }
+        Commands::Cp {
+            ref src,
+            ref dst,
+            p2p,
+        } => commands::remote::cp::run(src, dst.as_deref(), p2p),
         Commands::Ls { verbose } => commands::remote::ls::run(verbose),
         Commands::Rm { ref url } => commands::remote::rm::run(url),
         Commands::Forget { ref passphrase } => commands::forget::run(passphrase),

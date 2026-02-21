@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use libp2p::swarm::NetworkBehaviour;
-use libp2p::{identify, kad, noise, relay, tcp, yamux, Multiaddr, StreamProtocol, SwarmBuilder};
+use libp2p::{Multiaddr, StreamProtocol, SwarmBuilder, identify, kad, noise, relay, tcp, yamux};
 
 #[derive(NetworkBehaviour)]
 struct BootstrapBehaviour {
@@ -28,7 +28,11 @@ async fn main() {
 
     let mut swarm = SwarmBuilder::with_new_identity()
         .with_tokio()
-        .with_tcp(tcp::Config::default(), noise::Config::new, yamux::Config::default)
+        .with_tcp(
+            tcp::Config::default(),
+            noise::Config::new,
+            yamux::Config::default,
+        )
         .unwrap()
         .with_behaviour(|key| {
             let peer_id = key.public().to_peer_id();
@@ -42,7 +46,11 @@ async fn main() {
                     .with_agent_version("hence-bootstrap/0.1.0".to_string()),
             );
             let relay = relay::Behaviour::new(peer_id, relay::Config::default());
-            BootstrapBehaviour { kademlia, identify, relay }
+            BootstrapBehaviour {
+                kademlia,
+                identify,
+                relay,
+            }
         })
         .unwrap()
         .build();
@@ -52,11 +60,10 @@ async fn main() {
     eprintln!("hence-bootstrap PeerId: {}", swarm.local_peer_id());
 
     loop {
-        match swarm.select_next_some().await {
-            libp2p::swarm::SwarmEvent::NewListenAddr { address, .. } => {
-                eprintln!("Listening on {address}/p2p/{}", swarm.local_peer_id());
-            }
-            _ => {}
+        if let libp2p::swarm::SwarmEvent::NewListenAddr { address, .. } =
+            swarm.select_next_some().await
+        {
+            eprintln!("Listening on {address}/p2p/{}", swarm.local_peer_id());
         }
     }
 }

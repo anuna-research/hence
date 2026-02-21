@@ -615,14 +615,16 @@ mod tests {
 
         let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
         repo.branch("hence/task-v1", &main_commit, false).unwrap();
-        assert!(repo
-            .find_branch("hence/task-v1", git2::BranchType::Local)
-            .is_ok());
+        assert!(
+            repo.find_branch("hence/task-v1", git2::BranchType::Local)
+                .is_ok()
+        );
 
         delete_branch(tmp.path(), "hence/task-v1").unwrap();
-        assert!(repo
-            .find_branch("hence/task-v1", git2::BranchType::Local)
-            .is_err());
+        assert!(
+            repo.find_branch("hence/task-v1", git2::BranchType::Local)
+                .is_err()
+        );
     }
 
     #[test]

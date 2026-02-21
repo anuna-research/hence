@@ -65,7 +65,7 @@ impl BloomFilter {
     /// Uses k=7 hash functions for FPR ≈ 0.8% at capacity.
     pub fn new(capacity: usize) -> Self {
         let num_bits = BITS_PER_ELEMENT * capacity.max(1);
-        let num_bytes = (num_bits + 7) / 8;
+        let num_bytes = num_bits.div_ceil(8);
         Self {
             bits: vec![0; num_bytes],
             num_bits,
@@ -489,9 +489,7 @@ mod tests {
     #[test]
     fn replica_bloom_contains_all_forms() {
         let mut r = Replica::new();
-        let forms: Vec<String> = (0..10)
-            .map(|i| format!("(given task-{i})"))
-            .collect();
+        let forms: Vec<String> = (0..10).map(|i| format!("(given task-{i})")).collect();
         for f in &forms {
             r.append(f.clone());
         }
@@ -511,14 +509,14 @@ mod tests {
     fn sync_two_peers_overlapping_forms() {
         // Setup: A has {f1, f2, f3}, B has {f2, f3, f4}.
         let mut a = Replica::new();
-        a.append("(given completed-auth)".into());    // f1
-        a.append("(given completed-models)".into());   // f2
-        a.append("(given completed-api)".into());      // f3
+        a.append("(given completed-auth)".into()); // f1
+        a.append("(given completed-models)".into()); // f2
+        a.append("(given completed-api)".into()); // f3
 
         let mut b = Replica::new();
-        b.append("(given completed-models)".into());   // f2
-        b.append("(given completed-api)".into());      // f3
-        b.append("(given completed-deploy)".into());   // f4
+        b.append("(given completed-models)".into()); // f2
+        b.append("(given completed-api)".into()); // f3
+        b.append("(given completed-deploy)".into()); // f4
 
         // Round-trip 1: A sends SyncRequest to B.
         let request = a.prepare_request();
@@ -860,19 +858,20 @@ mod tests {
         let b_conclusions = reason(&b_theory).unwrap();
 
         // Collect conclusions as comparable sets (name + polarity)
-        let to_set = |conclusions: &[spindle_core::conclusion::Conclusion]| -> HashSet<(String, bool)> {
-            conclusions
-                .iter()
-                .map(|c| {
-                    let name = if c.literal.negation {
-                        format!("~{}", c.literal.name())
-                    } else {
-                        c.literal.name().to_string()
-                    };
-                    (name, c.is_positive())
-                })
-                .collect()
-        };
+        let to_set =
+            |conclusions: &[spindle_core::conclusion::Conclusion]| -> HashSet<(String, bool)> {
+                conclusions
+                    .iter()
+                    .map(|c| {
+                        let name = if c.literal.negation {
+                            format!("~{}", c.literal.name())
+                        } else {
+                            c.literal.name().to_string()
+                        };
+                        (name, c.is_positive())
+                    })
+                    .collect()
+            };
 
         let a_set = to_set(&a_conclusions);
         let b_set = to_set(&b_conclusions);
@@ -952,19 +951,20 @@ mod tests {
         let b_conclusions = reason(&b_theory).unwrap();
 
         // Compare conclusion sets
-        let to_set = |conclusions: &[spindle_core::conclusion::Conclusion]| -> HashSet<(String, bool)> {
-            conclusions
-                .iter()
-                .map(|c| {
-                    let name = if c.literal.negation {
-                        format!("~{}", c.literal.name())
-                    } else {
-                        c.literal.name().to_string()
-                    };
-                    (name, c.is_positive())
-                })
-                .collect()
-        };
+        let to_set =
+            |conclusions: &[spindle_core::conclusion::Conclusion]| -> HashSet<(String, bool)> {
+                conclusions
+                    .iter()
+                    .map(|c| {
+                        let name = if c.literal.negation {
+                            format!("~{}", c.literal.name())
+                        } else {
+                            c.literal.name().to_string()
+                        };
+                        (name, c.is_positive())
+                    })
+                    .collect()
+            };
 
         assert_eq!(
             to_set(&a_conclusions),
@@ -994,7 +994,11 @@ mod tests {
         let mut c = Replica::new();
 
         // Shared base
-        let shared = ["(given task-api)", "(given task-db)", "(given agent-coder-available)"];
+        let shared = [
+            "(given task-api)",
+            "(given task-db)",
+            "(given agent-coder-available)",
+        ];
         for f in &shared {
             a.append(f.to_string());
             b.append(f.to_string());
@@ -1008,8 +1012,14 @@ mod tests {
         b.append("(given no-deps-db)".to_string());
         b.append("(normally r-db (and task-db no-deps-db) ready-db)".to_string());
 
-        c.append("(normally assign-api (and ready-api agent-coder-available) assign-to-api-coder)".to_string());
-        c.append("(normally assign-db (and ready-db agent-coder-available) assign-to-db-coder)".to_string());
+        c.append(
+            "(normally assign-api (and ready-api agent-coder-available) assign-to-api-coder)"
+                .to_string(),
+        );
+        c.append(
+            "(normally assign-db (and ready-db agent-coder-available) assign-to-db-coder)"
+                .to_string(),
+        );
 
         // A syncs with B
         let req_ab = a.prepare_request();

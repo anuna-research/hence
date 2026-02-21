@@ -10,8 +10,8 @@
 //! 4. Concurrent offline edits by multiple agents merge without data loss.
 //! 5. Spindle reasoning after merge produces consistent conclusions.
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -79,9 +79,7 @@ fn create_p2p_plan(home: &Path, plan_text: &str) -> (String, TempDir) {
         "cp --p2p failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let passphrase = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .to_string();
+    let passphrase = String::from_utf8_lossy(&output.stdout).trim().to_string();
     assert_eq!(
         passphrase.split('-').count(),
         4,
@@ -104,10 +102,8 @@ fn clone_p2p_plan(src_home: &Path, dst_home: &Path, passphrase: &str) {
     std::fs::create_dir_all(&dst_config).unwrap();
     std::fs::create_dir_all(&dst_data).unwrap();
 
-    let plans_str =
-        std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
-    let plans: HashMap<String, serde_json::Value> =
-        serde_json::from_str(&plans_str).unwrap();
+    let plans_str = std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
+    let plans: HashMap<String, serde_json::Value> = serde_json::from_str(&plans_str).unwrap();
 
     let entry = plans
         .get(passphrase)
@@ -711,8 +707,7 @@ fn sync_accumulated_offline_writes() {
     assert!(a_stdout.contains("completed-models"));
 
     // Reconnect: concurrent status commands enable mDNS sync
-    let (_out_a, out_b) =
-        run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
+    let (_out_a, out_b) = run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
 
     assert!(
         out_b.status.success(),
@@ -782,8 +777,7 @@ fn concurrent_offline_edits_merge_without_data_loss() {
     );
 
     // Reconnect and sync
-    let (_out_a, out_b) =
-        run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
+    let (_out_a, out_b) = run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
 
     assert!(out_b.status.success());
     let b_merged = String::from_utf8_lossy(&out_b.stdout);
@@ -834,8 +828,7 @@ fn reasoning_consistent_after_merge() {
         .success();
 
     // Sync
-    let (out_a, out_b) =
-        run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
+    let (out_a, out_b) = run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
 
     assert!(out_a.status.success());
     assert!(out_b.status.success());
@@ -913,7 +906,9 @@ fn offline_claim_then_unclaim_reasoning() {
     );
     // The positive claimed-auth should not appear (only ~claimed-auth)
     assert!(
-        !stdout2.lines().any(|line| line.contains("claimed-auth") && !line.contains("~claimed-auth")),
+        !stdout2
+            .lines()
+            .any(|line| line.contains("claimed-auth") && !line.contains("~claimed-auth")),
         "Positive claimed-auth should be defeated by unclaim.\nstdout:\n{stdout2}"
     );
 }
@@ -926,7 +921,14 @@ fn offline_block_then_unblock_reasoning() {
 
     // Block models
     hence_with_home(home.path())
-        .args(["block", &passphrase, "models", "dependency issue", "--agent", "alice"])
+        .args([
+            "block",
+            &passphrase,
+            "models",
+            "dependency issue",
+            "--agent",
+            "alice",
+        ])
         .assert()
         .success();
 
@@ -960,7 +962,9 @@ fn offline_block_then_unblock_reasoning() {
     );
     // Positive blocked-models should not appear (only ~blocked-models)
     assert!(
-        !stdout2.lines().any(|line| line.contains("blocked-models") && !line.contains("~blocked-models")),
+        !stdout2
+            .lines()
+            .any(|line| line.contains("blocked-models") && !line.contains("~blocked-models")),
         "Positive blocked-models should be defeated by unblock.\nstdout:\n{stdout2}"
     );
 }

@@ -157,8 +157,8 @@ pub fn find_versions(
 pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::error::CliError> {
     use crate::locator::PlanLocator;
 
-    let locator = PlanLocator::parse(file_or_url)
-        .map_err(|e| crate::error::CliError::new(e.to_string()))?;
+    let locator =
+        PlanLocator::parse(file_or_url).map_err(|e| crate::error::CliError::new(e.to_string()))?;
 
     match &locator {
         PlanLocator::P2P { passphrase, .. } => append_to_p2p(passphrase, content),
@@ -175,9 +175,7 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
             let mut file = std::fs::OpenOptions::new()
                 .append(true)
                 .open(path)
-                .map_err(|e| {
-                    crate::error::CliError::new(format!("Failed to open {path}: {e}"))
-                })?;
+                .map_err(|e| crate::error::CliError::new(format!("Failed to open {path}: {e}")))?;
             file.write_all(content.as_bytes()).map_err(|e| {
                 crate::error::CliError::new(format!("Failed to write to {path}: {e}"))
             })?;
@@ -193,9 +191,8 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
 fn append_to_p2p(passphrase: &str, content: &str) -> Result<(), crate::error::CliError> {
     use crate::storage;
 
-    let entry = storage::lookup_plan(passphrase)?.ok_or_else(|| {
-        crate::error::CliError::new(format!("P2P plan not found: {passphrase}"))
-    })?;
+    let entry = storage::lookup_plan(passphrase)?
+        .ok_or_else(|| crate::error::CliError::new(format!("P2P plan not found: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let discovery_id = storage::derive_discovery_id(passphrase);

@@ -21,15 +21,14 @@ use futures::StreamExt;
 use libp2p::multiaddr::Protocol;
 use libp2p::request_response;
 use libp2p::swarm::SwarmEvent;
-use libp2p::{identify, kad, Multiaddr, PeerId};
+use libp2p::{Multiaddr, PeerId, identify, kad};
 
 use crate::auth;
 use crate::error::CliError;
 use crate::storage;
 use crate::swarm::{
-    self, encrypt_wire_request, encrypt_wire_response, decrypt_wire_request,
-    decrypt_wire_response, ChangeNotification, HenceBehaviourEvent, SyncWireRequest,
-    SyncWireResponse,
+    self, ChangeNotification, HenceBehaviourEvent, SyncWireRequest, SyncWireResponse,
+    decrypt_wire_request, decrypt_wire_response, encrypt_wire_request, encrypt_wire_response,
 };
 use crate::sync::{BloomFilter, Replica, SyncFollowUp, SyncRequest, SyncResponse};
 
@@ -162,13 +161,11 @@ pub fn sync_status_from_metadata(passphrase: &str) -> Result<SyncStatus, CliErro
     match entry {
         Some(e) => {
             let cache_age = e.last_synced.as_ref().and_then(|ts| {
-                chrono::DateTime::parse_from_rfc3339(ts)
-                    .ok()
-                    .map(|dt| {
-                        (chrono::Utc::now() - dt.with_timezone(&chrono::Utc))
-                            .num_seconds()
-                            .max(0) as u64
-                    })
+                chrono::DateTime::parse_from_rfc3339(ts).ok().map(|dt| {
+                    (chrono::Utc::now() - dt.with_timezone(&chrono::Utc))
+                        .num_seconds()
+                        .max(0) as u64
+                })
             });
             Ok(SyncStatus {
                 peer_count: e.peers_seen,
@@ -350,10 +347,7 @@ fn run_sync_blocking(passphrase: &str, timeout: Duration) -> Result<SyncStatus, 
 ///
 /// The timeout can be overridden by the `HENCE_SYNC_TIMEOUT` environment
 /// variable (in seconds) for testing purposes.
-async fn run_sync_session(
-    passphrase: &str,
-    timeout: Duration,
-) -> Result<SyncStatus, CliError> {
+async fn run_sync_session(passphrase: &str, timeout: Duration) -> Result<SyncStatus, CliError> {
     let timeout = std::env::var("HENCE_SYNC_TIMEOUT")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
@@ -368,7 +362,8 @@ async fn run_sync_session(
 
     // Derive deterministic traffic credentials for encryption + MAC
     // (reuse discovery_id to avoid a redundant Argon2id call)
-    let traffic_creds = auth::derive_traffic_credentials_with_discovery_id(passphrase, &discovery_id);
+    let traffic_creds =
+        auth::derive_traffic_credentials_with_discovery_id(passphrase, &discovery_id);
 
     // Load local replica
     let mut replica = load_local_replica(passphrase)?;
@@ -385,10 +380,7 @@ async fn run_sync_session(
             libp2p::yamux::Config::default,
         )
         .map_err(|e| CliError::new(format!("TCP transport error: {e}")))?
-        .with_relay_client(
-            libp2p::noise::Config::new,
-            libp2p::yamux::Config::default,
-        )
+        .with_relay_client(libp2p::noise::Config::new, libp2p::yamux::Config::default)
         .map_err(|e| CliError::new(format!("Relay client error: {e}")))?
         .with_behaviour(|key, relay_client| {
             swarm::build_behaviour(key, relay_client).expect("failed to build swarm behaviour")
@@ -418,7 +410,10 @@ async fn run_sync_session(
         if let Ok(addr) = addr_str.parse::<Multiaddr>() {
             if let Some(peer_id) = extract_peer_id(&addr) {
                 let transport_addr = strip_peer_id(&addr);
-                swarm.behaviour_mut().kademlia.add_address(&peer_id, transport_addr);
+                swarm
+                    .behaviour_mut()
+                    .kademlia
+                    .add_address(&peer_id, transport_addr);
             }
             let _ = swarm.dial(addr);
         }
@@ -429,7 +424,10 @@ async fn run_sync_session(
 
     // Announce as Kademlia provider for this plan's discovery_id
     let kad_key = swarm::kademlia_key(&discovery_id);
-    let _ = swarm.behaviour_mut().kademlia.start_providing(kad_key.clone());
+    let _ = swarm
+        .behaviour_mut()
+        .kademlia
+        .start_providing(kad_key.clone());
 
     // Query DHT for other providers sharing this plan
     swarm.behaviour_mut().kademlia.get_providers(kad_key);
@@ -533,19 +531,19 @@ async fn run_sync_session(
                             &traffic_creds.mac_key,
                         ) {
                             // Peer has new forms — trigger sync if needed
-                            if notif.form_count > replica.len() as u32 {
-                                if let Some(source) = message.source {
-                                    if !synced_peers.contains(&source) {
-                                        let req = replica.prepare_request();
-                                        let wire_req = SyncWireRequest::from_sync_request(&req);
-                                        let encrypted = encrypt_wire_request(&wire_req, &traffic_creds.enc_key)
-                                            .unwrap_or(wire_req);
-                                        swarm
-                                            .behaviour_mut()
-                                            .sync
-                                            .send_request(&source, encrypted);
-                                    }
-                                }
+                            if notif.form_count > replica.len() as u32
+                                && let Some(source) = message.source
+                                && !synced_peers.contains(&source)
+                            {
+                                let req = replica.prepare_request();
+                                let wire_req = SyncWireRequest::from_sync_request(&req);
+                                let encrypted =
+                                    encrypt_wire_request(&wire_req, &traffic_creds.enc_key)
+                                        .unwrap_or(wire_req);
+                                swarm
+                                    .behaviour_mut()
+                                    .sync
+                                    .send_request(&source, encrypted);
                             }
                         }
                         // Silently drop messages that fail MAC verification
@@ -595,26 +593,24 @@ async fn run_sync_session(
                     }
 
                     // ── Kademlia DHT events (WAN discovery) ──
-                    SwarmEvent::Behaviour(HenceBehaviourEvent::Kademlia(event)) => {
-                        match event {
-                            kad::Event::OutboundQueryProgressed {
-                                result: kad::QueryResult::GetProviders(Ok(
-                                    kad::GetProvidersOk::FoundProviders { providers, .. }
+                    SwarmEvent::Behaviour(HenceBehaviourEvent::Kademlia(
+                        kad::Event::OutboundQueryProgressed {
+                            result:
+                                kad::QueryResult::GetProviders(Ok(
+                                    kad::GetProvidersOk::FoundProviders { providers, .. },
                                 )),
-                                ..
-                            } => {
-                                for provider in providers {
-                                    if provider != *swarm.local_peer_id()
-                                        && peers.insert(provider)
-                                    {
-                                        pending_sync.insert(provider);
-                                        let _ = swarm.dial(provider);
-                                    }
-                                }
+                            ..
+                        },
+                    )) => {
+                        for provider in providers {
+                            if provider != *swarm.local_peer_id() && peers.insert(provider) {
+                                pending_sync.insert(provider);
+                                let _ = swarm.dial(provider);
                             }
-                            _ => {} // Bootstrap progress, routing updates, etc.
                         }
                     }
+                    // Bootstrap progress, routing updates, etc.
+                    SwarmEvent::Behaviour(HenceBehaviourEvent::Kademlia(_)) => {}
 
                     // ── Identify events (peer address exchange) ──
                     SwarmEvent::Behaviour(HenceBehaviourEvent::Identify(
@@ -639,14 +635,15 @@ async fn run_sync_session(
                         ));
                         // Schedule retry for pending sync peers after transient
                         // failures (Noise handshake errors, address conflicts, etc.)
-                        if let Some(pid) = peer_id {
-                            if pending_sync.contains(&pid) && !synced_peers.contains(&pid) {
-                                retry_peers.insert(pid);
-                                if retry_deadline.is_none() {
-                                    retry_deadline = Some(
-                                        tokio::time::Instant::now() + Duration::from_secs(1),
-                                    );
-                                }
+                        if let Some(pid) = peer_id
+                            && pending_sync.contains(&pid)
+                            && !synced_peers.contains(&pid)
+                        {
+                            retry_peers.insert(pid);
+                            if retry_deadline.is_none() {
+                                retry_deadline = Some(
+                                    tokio::time::Instant::now() + Duration::from_secs(1),
+                                );
                             }
                         }
                     }
@@ -681,7 +678,8 @@ async fn run_sync_session(
     sync_debug(&format!(
         "Sync complete: initial={initial_len} final={final_len} \
          forms_received={forms_received} forms_sent={forms_sent} \
-         peers={}", peers.len()
+         peers={}",
+        peers.len()
     ));
     if final_len > initial_len {
         save_local_replica(passphrase, &discovery_id, &replica)?;
@@ -696,9 +694,7 @@ async fn run_sync_session(
     // Cache discovered peer addresses as bootstrap hints for next session
     let new_hints: Vec<String> = discovered_addrs
         .iter()
-        .flat_map(|(peer, addrs)| {
-            addrs.iter().map(move |a| format!("{a}/p2p/{peer}"))
-        })
+        .flat_map(|(peer, addrs)| addrs.iter().map(move |a| format!("{a}/p2p/{peer}")))
         .take(10)
         .collect();
     if !new_hints.is_empty() {
@@ -707,13 +703,11 @@ async fn run_sync_session(
 
     // Build status
     let cache_age = entry.last_synced.as_ref().and_then(|ts| {
-        chrono::DateTime::parse_from_rfc3339(ts)
-            .ok()
-            .map(|dt| {
-                (chrono::Utc::now() - dt.with_timezone(&chrono::Utc))
-                    .num_seconds()
-                    .max(0) as u64
-            })
+        chrono::DateTime::parse_from_rfc3339(ts).ok().map(|dt| {
+            (chrono::Utc::now() - dt.with_timezone(&chrono::Utc))
+                .num_seconds()
+                .max(0) as u64
+        })
     });
 
     Ok(SyncStatus {
@@ -724,11 +718,7 @@ async fn run_sync_session(
             entry.last_synced
         },
         is_offline: peers_found == 0,
-        cache_age_secs: if peers_found > 0 {
-            Some(0)
-        } else {
-            cache_age
-        },
+        cache_age_secs: if peers_found > 0 { Some(0) } else { cache_age },
         forms_received,
         forms_sent,
         timed_out: true,
@@ -755,7 +745,10 @@ fn handle_incoming_request(
     match request {
         // SPAKE2 not used; authentication is implicit via encrypted messages
         SyncWireRequest::Spake2Hello { .. } => {
-            let _ = swarm.behaviour_mut().sync.send_response(channel, SyncWireResponse::Ack);
+            let _ = swarm
+                .behaviour_mut()
+                .sync
+                .send_response(channel, SyncWireResponse::Ack);
         }
 
         // ── Encrypted request envelope ──
@@ -827,13 +820,14 @@ fn handle_decrypted_request(
             let response = replica.handle_request(&sync_req);
             sync_debug(&format!(
                 "Responder: sending {} forms back (my total: {})",
-                response.forms.len(), replica.len()
+                response.forms.len(),
+                replica.len()
             ));
             *forms_sent += response.forms.len() as u32;
             let wire_resp = SyncWireResponse::from_sync_response(&response);
             // Encrypt response before sending
-            let encrypted = encrypt_wire_response(&wire_resp, &traffic_creds.enc_key)
-                .unwrap_or(wire_resp);
+            let encrypted =
+                encrypt_wire_response(&wire_resp, &traffic_creds.enc_key).unwrap_or(wire_resp);
             let _ = swarm.behaviour_mut().sync.send_response(channel, encrypted);
         }
         SyncWireRequest::FollowUp { forms } => {
@@ -937,18 +931,16 @@ fn handle_decrypted_response(
             let follow_up = replica.handle_response(sync_resp);
             sync_debug(&format!(
                 "Initiator: sending FollowUp with {} forms (my total: {})",
-                follow_up.forms.len(), replica.len()
+                follow_up.forms.len(),
+                replica.len()
             ));
             *forms_sent += follow_up.forms.len() as u32;
 
             // Send encrypted follow-up
             let wire_fu = SyncWireRequest::from_follow_up(&follow_up);
-            let encrypted = encrypt_wire_request(&wire_fu, &traffic_creds.enc_key)
-                .unwrap_or(wire_fu);
-            swarm
-                .behaviour_mut()
-                .sync
-                .send_request(&peer, encrypted);
+            let encrypted =
+                encrypt_wire_request(&wire_fu, &traffic_creds.enc_key).unwrap_or(wire_fu);
+            swarm.behaviour_mut().sync.send_request(&peer, encrypted);
         }
         SyncWireResponse::Ack => {
             sync_debug(&format!(
@@ -1049,10 +1041,7 @@ mod tests {
             forms_sent: 0,
             timed_out: true,
         };
-        assert_eq!(
-            format_sync_status(&status),
-            "[P2P: offline, cached 5m ago]"
-        );
+        assert_eq!(format_sync_status(&status), "[P2P: offline, cached 5m ago]");
     }
 
     #[test]

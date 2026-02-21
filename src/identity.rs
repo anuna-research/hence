@@ -11,8 +11,8 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use libp2p::identity::Keypair;
 use libp2p::PeerId;
+use libp2p::identity::Keypair;
 
 use crate::error::CliError;
 

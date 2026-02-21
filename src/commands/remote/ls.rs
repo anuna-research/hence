@@ -100,17 +100,17 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
     if let Ok(entries) = std::fs::read_dir(".") {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().is_some_and(|ext| ext == "spl") {
-                if let Some(name) = path.to_str() {
-                    let form_count = count_file_forms(name);
-                    rows.push(PlanRow {
-                        plan_type: "local".to_string(),
-                        locator: name.to_string(),
-                        forms: form_count.to_string(),
-                        peers: "-".to_string(),
-                        last_synced: "-".to_string(),
-                    });
-                }
+            if path.extension().is_some_and(|ext| ext == "spl")
+                && let Some(name) = path.to_str()
+            {
+                let form_count = count_file_forms(name);
+                rows.push(PlanRow {
+                    plan_type: "local".to_string(),
+                    locator: name.to_string(),
+                    forms: form_count.to_string(),
+                    peers: "-".to_string(),
+                    last_synced: "-".to_string(),
+                });
             }
         }
     }
@@ -131,8 +131,8 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
     } else {
         // Table format
         println!(
-            "{:<8}{:<42}{:>6}{:>7}  {}",
-            "TYPE", "LOCATOR", "FORMS", "PEERS", "LAST SYNCED"
+            "{:<8}{:<42}{:>6}{:>7}  LAST SYNCED",
+            "TYPE", "LOCATOR", "FORMS", "PEERS"
         );
         println!("{}", "-".repeat(88));
         for row in &rows {

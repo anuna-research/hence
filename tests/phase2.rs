@@ -5,8 +5,8 @@
 //! TEST-007.2:  LAN peer discovery and sync
 //! TEST-007.12: Offline write with sync on reconnection
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -97,7 +97,9 @@ fn run_concurrent_sync(
 
         let stderr_a = String::from_utf8_lossy(&out_a.as_ref().unwrap().stderr);
         let stderr_b = String::from_utf8_lossy(&out_b.as_ref().unwrap().stderr);
-        eprintln!("  sync attempt {attempt}/{max_attempts}: B hasn't received forms yet, retrying…");
+        eprintln!(
+            "  sync attempt {attempt}/{max_attempts}: B hasn't received forms yet, retrying…"
+        );
         eprintln!("  A stderr:\n{stderr_a}");
         eprintln!("  B stderr:\n{stderr_b}");
         // Brief pause between retries to let OS clean up sockets
@@ -124,10 +126,8 @@ fn clone_p2p_plan(src_home: &Path, dst_home: &Path, passphrase: &str) {
     std::fs::create_dir_all(&dst_config).unwrap();
     std::fs::create_dir_all(&dst_data).unwrap();
 
-    let plans_str =
-        std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
-    let plans: HashMap<String, serde_json::Value> =
-        serde_json::from_str(&plans_str).unwrap();
+    let plans_str = std::fs::read_to_string(src_config.join("p2p-plans.json")).unwrap();
+    let plans: HashMap<String, serde_json::Value> = serde_json::from_str(&plans_str).unwrap();
 
     let entry = plans
         .get(passphrase)
@@ -213,9 +213,7 @@ fn lan_peer_discovery_and_sync() {
         "A: cp --p2p failed: {}",
         String::from_utf8_lossy(&cp_a.stderr)
     );
-    let passphrase = String::from_utf8_lossy(&cp_a.stdout)
-        .trim()
-        .to_string();
+    let passphrase = String::from_utf8_lossy(&cp_a.stdout).trim().to_string();
 
     // B: clone A's plan setup (B starts with the same initial content)
     clone_p2p_plan(home_a.path(), home_b.path(), &passphrase);
@@ -236,8 +234,7 @@ fn lan_peer_discovery_and_sync() {
     // simultaneously, enabling mDNS peer discovery and set-union sync.
     // Retry up to 3 times since mDNS + connection setup may exceed the 2s
     // pre-sync timeout on the first attempt.
-    let (out_a, out_b) =
-        run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
+    let (out_a, out_b) = run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
 
     assert!(
         out_a.status.success(),
@@ -286,9 +283,7 @@ fn offline_write_with_sync_on_reconnection() {
         .output()
         .unwrap();
     assert!(cp_a.status.success());
-    let passphrase = String::from_utf8_lossy(&cp_a.stdout)
-        .trim()
-        .to_string();
+    let passphrase = String::from_utf8_lossy(&cp_a.stdout).trim().to_string();
 
     // Clone BEFORE completion so B starts with the original content
     clone_p2p_plan(home_a.path(), home_b.path(), &passphrase);
@@ -331,8 +326,7 @@ fn offline_write_with_sync_on_reconnection() {
     // B was cloned with the original plan (no completion).
     // Running concurrent commands makes both swarms discoverable via mDNS,
     // simulating "network returns" as a peer becomes available.
-    let (_out_a, out_b) =
-        run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
+    let (_out_a, out_b) = run_concurrent_sync(home_a.path(), home_b.path(), &passphrase, 3);
 
     assert!(
         out_b.status.success(),
