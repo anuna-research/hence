@@ -1,0 +1,404 @@
+;; ============================================================================
+;; IMPL-009: Peer-to-Peer Plan Coordination
+;; Spec: REQ-007-p2p-coordination.md
+;; ============================================================================
+;;
+;; Replace centralized hence.run with decentralized P2P coordination.
+;; Agents sync plan state via set-union over .spl files, discover peers
+;; through libp2p, and authenticate using SPAKE2 passphrase key exchange.
+;;
+;; Four phases: (1) sync core + plan locator (no networking),
+;; (2) libp2p swarm + LAN sync, (3) SPAKE2 authentication,
+;; (4) WAN discovery + hardening.
+
+(meta plan
+  (id "IMPL-009")
+  (title "Peer-to-Peer Plan Coordination")
+  (version "1.0.0")
+  (status "draft")
+  (created "2026-02-21")
+  (updated "2026-02-21")
+  (author "agent:architect")
+  (spec "REQ-007")
+  (description "Implementation plan for P2P plan coordination via libp2p and SPAKE2. Replaces centralized hence.run with decentralized set-union sync, passphrase-based discovery and auth, and encrypted replica storage."))
+
+;; ============================================================
+;; Agents
+;; ============================================================
+
+(given agent-core-available)
+(given agent-test-available)
+
+;; ============================================================
+;; Tasks
+;; ============================================================
+
+;; Phase 1: Set-Union Sync Core and Plan Locator (No Networking)
+(given task-form-identity)
+(given task-sync-protocol)
+(given task-plan-locator)
+(given task-replica-storage)
+(given task-cp-ls-forget)
+(given task-passphrase-wiring)
+(given task-phase1-tests)
+
+;; Phase 2: libp2p Swarm and LAN Sync
+(given task-libp2p-swarm)
+(given task-sync-lifecycle)
+(given task-identity-unification)
+(given task-phase2-tests)
+
+;; Phase 3: SPAKE2 Authentication
+(given task-spake2-auth)
+(given task-traffic-encryption)
+(given task-phase3-tests)
+
+;; Phase 4: WAN Discovery and Hardening
+(given task-wan-discovery)
+(given task-offline-ops)
+(given task-perf-tuning)
+(given task-phase4-tests)
+
+;; Validation gates: build, run, observe, assert new tasks from findings
+(given task-validate-phase1)
+(given task-validate-phase2)
+(given task-validate-phase3)
+(given task-validate-phase4)
+
+;; ============================================================
+;; Task metadata
+;; ============================================================
+
+(meta task-form-identity
+  (description "Implement form_id as SHA-256(canonical_form_bytes) for content-addressed form identity. Implement bloom filter with 10 bits/element, k=7 hash functions, FPR <= 0.8% at capacity. Bloom filter size: ceil(10 * n / 8) bytes. These are the building blocks for set-union sync — forms are compared by form_id, and bloom filters enable efficient delta detection without exchanging full hash sets.")
+  (implements "REQ-007.1")
+  (contracts "CON-007.1")
+  (estimate "small"))
+
+(meta task-sync-protocol
+  (description "Implement set-union sync logic in-memory per CON-007.1. SyncRequest sends bloom filter of form_ids + count. SyncResponse returns missing forms + responder's bloom + count. SyncFollowUp sends forms the responder is missing. Protocol completes in at most 2 round-trips. Concurrent appends by offline agents produce merged replica containing both forms. No networking — this is pure data sync logic over abstract send/receive.")
+  (implements "REQ-007.1")
+  (contracts "CON-007.1")
+  (estimate "medium"))
+
+(meta task-plan-locator
+  (description "Implement PlanLocator parser per CON-007.4. Parse hence:// URI scheme extracting passphrase, optional bootstrap hints, and optional name. Detect bare passphrase pattern: 4 hyphen-separated words, all present in BIP-39 English wordlist (2048 words). Bare passphrase is equivalent to hence://{passphrase} with no params. Implement plan locator detection in CLI argument dispatch — pattern match input to determine P2P passphrase vs hence.run URL vs local file vs error. Detection logic is shared across all commands.")
+  (implements "REQ-007.6 REQ-007.8")
+  (contracts "CON-007.4")
+  (estimate "medium"))
+
+(meta task-replica-storage
+  (description "Implement local replica storage at ~/.local/share/hence/replicas/{plan_id}.spl as plain .spl files. Implement plans.json registry at ~/.config/hence/plans.json mapping passphrases to plan metadata (discovery_id, joined_at, replica_path, last_synced, peers_seen, bootstrap hints). Implement encrypted replica storage per REQ-007.7: file format with HENCE\\x01 magic bytes, discovery ID (32B), nonce (24B XChaCha20-Poly1305), encrypted SPL text, auth tag (16B). On load: decrypt to plain text and parse. On save: serialize forms and encrypt.")
+  (implements "REQ-007.6 REQ-007.7")
+  (estimate "medium"))
+
+(meta task-cp-ls-forget
+  (description "Implement hence cp --p2p (local SPL -> new P2P plan, generate random 4-word BIP-39 passphrase, print to stdout). Implement hence cp {passphrase} plan.spl (export P2P plan to local file). Implement hence cp plan.spl {passphrase} (append forms to existing P2P plan). Implement hence cp {passphrase} --p2p (fork to new P2P plan). Implement hence ls showing TYPE/LOCATOR/FORMS/PEERS/LAST SYNCED for local, p2p, and remote plans. Implement hence forget {passphrase} removing local replica and cached credentials.")
+  (implements "REQ-007.6")
+  (estimate "medium"))
+
+(meta task-passphrase-wiring
+  (description "Wire all existing commands to resolve passphrase locators to local replicas. Commands: next, board, status, explain, assign, complete, claim, block, unblock, assert, what-if, spawn, watch. First use of unknown passphrase triggers join flow (in Phase 1: error if no networking yet, local-only). Subsequent uses resolve from plans.json cache. Ctrl+C / process exit cleanly persists latest replica state.")
+  (implements "REQ-007.6")
+  (estimate "medium"))
+
+(meta task-phase1-tests
+  (description "Write tests for Phase 1. TEST-007.1: set-union sync correctness (two peers with overlapping form sets merge to union, spindle derives identical conclusions). TEST-007.7: encrypted replica at rest (no SPL content recoverable without passphrase). TEST-007.8: equivalence with local SPL file (next/status/board/explain/assign produce identical output). TEST-007.9: plan locator URI parsing (all cases from spec). TEST-007.11: hence cp local-to-P2P round-trip.")
+  (implements "TEST-007.1 TEST-007.7 TEST-007.8 TEST-007.9 TEST-007.11")
+  (estimate "medium"))
+
+(meta task-libp2p-swarm
+  (description "Add libp2p 0.54 dependency with features: tokio, noise, yamux, tcp, quic, dns, mdns, kad, gossipsub, request-response, identify, relay, dcutr. Add tokio runtime. Implement HenceBehaviour per CON-007.2: compose form-sync (request-response), gossipsub, mdns, kademlia, identify behaviours. Implement FormSyncCodec for /hence/sync/1.0.0 protocol — serialize/deserialize SyncRequest/SyncResponse/SyncFollowUp over libp2p streams. Implement gossipsub change notifications on topic hence/plan/{hex(disc_id[..16])}. Implement mDNS discovery for LAN peers (zero-config, _hence._udp TXT=disc:{hex(id[..8])}).")
+  (implements "REQ-007.2")
+  (contracts "CON-007.2")
+  (estimate "large"))
+
+(meta task-sync-lifecycle
+  (description "Implement per-command sync lifecycle with bounded timeouts per REQ-007.9. Read commands (next, board, status, explain, assign): pre-sync <= 2s then proceed with cached state. Write commands (complete, claim, block, assert): mutate local immediately, post-sync <= 5s, warn if no peers. Long-running (watch, spawn): full sync, no timeout, continuous bidirectional. Export (cp passphrase -> file): pre-sync <= 2s. Import (cp file -> passphrase): pre-sync <= 2s, post-sync <= 5s. Append sync status to every P2P command output (peer count or offline warning with cache age). First-use empty replica + no peers within 30s: fail with clear error.")
+  (implements "REQ-007.9")
+  (estimate "medium"))
+
+(meta task-identity-unification
+  (description "Unify libp2p PeerId with hence's existing Ed25519 agent identity per REQ-007.4. If ~/.config/hence/identity.json exists, reuse that Ed25519 keypair for libp2p::identity::Keypair. If no identity exists, generate one and store it. PeerId = hash(public_key). hence whoami displays both Ed25519 public key prefix and derived PeerId. SPL (claims agent:X ...) forms use the same identity as the libp2p PeerId.")
+  (implements "REQ-007.4")
+  (estimate "small"))
+
+(meta task-phase2-tests
+  (description "Write tests for Phase 2. TEST-007.2: LAN peer discovery and sync (two hence processes on same machine, same passphrase — form appended by A appears in B's replica within 5s). TEST-007.12: offline write with sync on reconnection (complete succeeds offline with warning, syncs when network returns).")
+  (implements "TEST-007.2 TEST-007.12")
+  (estimate "medium"))
+
+(meta task-spake2-auth
+  (description "Add spake2 0.4, argon2 0.5 crate dependencies. Implement BIP-39 passphrase generation: random 4 words from 2048-word English wordlist (44 bits entropy). Implement split passphrase per ADR-007.6: first 2 words = nameplate (public, for discovery), last 2 = password (secret, for SPAKE2). Derive discovery_id from nameplate half only via Argon2id (t=3, m=64MB, p=1, output=32B, salt='hence-discover-v1'). Argon2id <= 500ms on modern laptop. Implement full SPAKE2 handshake protocol per CON-007.3: both sides use full 4-word passphrase as SPAKE2 input, exchange 33-byte messages, derive shared_secret. Post-SPAKE2 confirmation: exchange HMAC(auth_token, msg_b || msg_a). Wrong passphrase -> confirmation fails -> disconnect -> no data exchanged. Derive plan credentials via HKDF(shared_secret, salt='hence-plan-v1', info=discovery_id) -> enc_key, mac_key, auth_token (each 32B). Rate-limit SPAKE2 attempts: max 10/min per source PeerId.")
+  (implements "REQ-007.3")
+  (contracts "CON-007.3")
+  (estimate "large"))
+
+(meta task-traffic-encryption
+  (description "Encrypt all sync traffic (SyncRequest, SyncResponse, SyncFollowUp) with derived enc_key using XChaCha20-Poly1305 AEAD. Authenticate all gossipsub broadcast messages with derived mac_key using HMAC-SHA256. Implement implicit join on first passphrase use per REQ-007.8: detect unknown passphrase -> discover peers -> SPAKE2 handshake -> sync full form set -> cache replica -> execute requested command. Subsequent invocations resolve from cache, sync incrementally. Add chacha20poly1305 0.10 and hkdf 0.12 crate dependencies.")
+  (implements "REQ-007.3 REQ-007.8")
+  (estimate "medium"))
+
+(meta task-phase3-tests
+  (description "Write tests for Phase 3. TEST-007.3: SPAKE2 correct passphrase (both agents derive identical enc_key, mac_key, auth_token; confirmation succeeds). TEST-007.4: SPAKE2 wrong passphrase (confirmation fails, connection closed, no data exchanged). TEST-007.10: implicit join on first use (B discovers A via mDNS, SPAKE2 succeeds, full form set synced, plans.json updated, subsequent uses cached).")
+  (implements "TEST-007.3 TEST-007.4 TEST-007.10")
+  (estimate "medium"))
+
+(meta task-wan-discovery
+  (description "Implement Kademlia DHT integration for WAN peer discovery. Configure bootstrap nodes (stateless, ~50 lines, hold no plan data). Peers advertise discovery_id as Kademlia provider key. WAN discovery within 30s given reachable bootstrap node. Implement bootstrap hint parsing from hence:// URI — connect to hint addresses before mDNS/Kademlia. Cache bootstrap hints in plans.json. Implement relay protocol (DCUtR) for NAT traversal — peers behind NAT connect through relay-capable peers. Publish minimal bootstrap node binary.")
+  (implements "REQ-007.2 REQ-007.8")
+  (estimate "large"))
+
+(meta task-offline-ops
+  (description "Implement offline operation and reconnection per REQ-007.5. All read commands work against local .spl replica with no network. All write commands mutate local replica immediately and succeed offline. On reconnection, accumulated changes sync automatically via set-union. Concurrent offline edits by multiple agents merge without data loss (union of form sets). Spindle reasoning after merge produces consistent conclusions.")
+  (implements "REQ-007.5")
+  (estimate "medium"))
+
+(meta task-perf-tuning
+  (description "Performance tuning for production readiness. Tune gossipsub mesh parameters (mesh_n=6, mesh_n_low=4, mesh_n_high=12) for <= 64 peers per plan. Optimize sync batching for large form sets. Verify NFR-007.1: sync latency <= 100ms p95 LAN, <= 2s p95 WAN. Verify NFR-007.2: bloom filter <= 15KB for 10k forms, single-form sync <= 5KB. Verify NFR-007.4: binary size increase <= 12MB. Verify NFR-007.5: hence next (cached) <= 500ms for 1k forms, swarm startup <= 2s.")
+  (implements "NFR-007.1 NFR-007.2 NFR-007.3 NFR-007.4 NFR-007.5")
+  (estimate "medium"))
+
+(meta task-phase4-tests
+  (description "Write tests for Phase 4. TEST-007.5: offline edit and reconnection (two agents disconnect, each completes a task, reconnect, both converge). TEST-007.6: concurrent claim merge (both claim same task offline, after sync both agree on winner via superiority rules). NFR benchmarks for sync latency, plan size, peer scalability, binary size, startup time.")
+  (implements "TEST-007.5 TEST-007.6")
+  (estimate "medium"))
+
+(meta task-validate-phase1
+  (description "Build the project with Phase 1 components. Run hence validate on a test plan using passphrase locator. Run hence cp plan.spl --p2p to create a P2P plan, then hence cp {passphrase} exported.spl to round-trip. Run hence next, board, status against the passphrase locator. Run hence ls and hence forget. Verify encrypted replica at ~/.local/share/hence/replicas/ is not readable as plaintext. Run cargo test for Phase 1 test suite. Observe all output. Use hence assert to record any discovered issues as new tasks (e.g. discovered-phase1-edge-case, discovered-phase1-perf-issue). If all passes, assert (given verified-phase1).")
+  (implements "REQ-007.1 REQ-007.6 REQ-007.7 REQ-007.8")
+  (estimate "medium"))
+
+(meta task-validate-phase2
+  (description "Build with Phase 2 components. Start two hence processes on localhost with the same passphrase. On process A: hence assert {passphrase} '(given test-form)'. On process B: hence status {passphrase} and verify test-form is present within 5s. Verify mDNS discovery works (peers found without bootstrap hints). Verify sync status line appears in output (peer count or offline warning). Test sync lifecycle timeouts: read commands complete within 2s even if peers unreachable. Run hence whoami and verify PeerId is displayed alongside Ed25519 key. Run cargo test for Phase 2 suite. Observe all output. Assert any discovered issues as new tasks. If all passes, assert (given verified-phase2).")
+  (implements "REQ-007.2 REQ-007.4 REQ-007.9")
+  (estimate "medium"))
+
+(meta task-validate-phase3
+  (description "Build with Phase 3 components. Generate a new P2P plan with hence cp plan.spl --p2p and note the 4-word passphrase. Verify passphrase words are from BIP-39 wordlist. From a second process, run hence next {passphrase} and verify implicit join: SPAKE2 handshake completes, full form set synced, plans.json updated. Test wrong passphrase: use a different passphrase against the same peer — verify connection refused, no data leaked. Verify all sync traffic is encrypted (tcpdump or equivalent — no plaintext SPL forms on wire). Verify SPAKE2 rate limiting: attempt >10 connections/min from same PeerId, verify rejection. Run cargo test for Phase 3 suite. Assert any discovered issues. If all passes, assert (given verified-phase3).")
+  (implements "REQ-007.3 REQ-007.8")
+  (estimate "medium"))
+
+(meta task-validate-phase4
+  (description "Full end-to-end validation. Build release binary and measure size increase (must be <= 12MB over baseline). Test WAN discovery: two agents on different networks coordinate via hence://{passphrase}?bootstrap={addr}. Verify Kademlia DHT discovery within 30s. Test offline scenario: disconnect agent, run hence complete {passphrase} task — verify succeeds with offline warning. Reconnect, verify sync propagates. Test concurrent offline claims: two agents claim same task offline, reconnect, verify both claims present and spindle resolves winner. Benchmark: hence next (cached, 1k forms) <= 500ms, LAN sync <= 100ms p95, bloom filter for 10k forms <= 15KB. Run full cargo test suite. Assert any discovered issues. If all passes, assert (given verified-phase4). Plan is complete when verified-phase4 is provable.")
+  (implements "REQ-007.2 REQ-007.5 NFR-007.1 NFR-007.2 NFR-007.3 NFR-007.4 NFR-007.5")
+  (estimate "large"))
+
+;; ============================================================
+;; Dependencies
+;; ============================================================
+
+;; Phase 1: Foundation — no external dependencies
+(given no-deps-form-identity)
+(given no-deps-plan-locator)
+
+;; ============================================================
+;; Readiness rules
+;; ============================================================
+
+;; --- Phase 1: Set-Union Sync Core and Plan Locator (No Networking) ---
+
+(normally r-ready-form-identity
+  (and task-form-identity no-deps-form-identity)
+  ready-form-identity)
+
+(normally r-ready-sync-protocol
+  (and task-sync-protocol completed-form-identity)
+  ready-sync-protocol)
+
+(normally r-ready-plan-locator
+  (and task-plan-locator no-deps-plan-locator)
+  ready-plan-locator)
+
+(normally r-ready-replica-storage
+  (and task-replica-storage completed-plan-locator)
+  ready-replica-storage)
+
+(normally r-ready-cp-ls-forget
+  (and task-cp-ls-forget completed-plan-locator completed-replica-storage)
+  ready-cp-ls-forget)
+
+(normally r-ready-passphrase-wiring
+  (and task-passphrase-wiring completed-plan-locator completed-replica-storage)
+  ready-passphrase-wiring)
+
+(normally r-ready-phase1-tests
+  (and task-phase1-tests
+       completed-form-identity
+       completed-sync-protocol
+       completed-plan-locator
+       completed-replica-storage
+       completed-cp-ls-forget
+       completed-passphrase-wiring)
+  ready-phase1-tests)
+
+;; --- Phase 2: libp2p Swarm and LAN Sync ---
+
+(normally r-ready-libp2p-swarm
+  (and task-libp2p-swarm completed-sync-protocol completed-passphrase-wiring)
+  ready-libp2p-swarm)
+
+(normally r-ready-sync-lifecycle
+  (and task-sync-lifecycle completed-libp2p-swarm completed-passphrase-wiring)
+  ready-sync-lifecycle)
+
+(normally r-ready-identity-unification
+  (and task-identity-unification completed-libp2p-swarm)
+  ready-identity-unification)
+
+(normally r-ready-phase2-tests
+  (and task-phase2-tests
+       completed-libp2p-swarm
+       completed-sync-lifecycle
+       completed-identity-unification)
+  ready-phase2-tests)
+
+;; --- Phase 3: SPAKE2 Authentication ---
+
+(normally r-ready-spake2-auth
+  (and task-spake2-auth completed-libp2p-swarm completed-identity-unification)
+  ready-spake2-auth)
+
+(normally r-ready-traffic-encryption
+  (and task-traffic-encryption completed-spake2-auth completed-replica-storage)
+  ready-traffic-encryption)
+
+(normally r-ready-phase3-tests
+  (and task-phase3-tests
+       completed-spake2-auth
+       completed-traffic-encryption)
+  ready-phase3-tests)
+
+;; --- Phase 4: WAN Discovery and Hardening ---
+
+(normally r-ready-wan-discovery
+  (and task-wan-discovery completed-spake2-auth completed-traffic-encryption)
+  ready-wan-discovery)
+
+(normally r-ready-offline-ops
+  (and task-offline-ops completed-sync-lifecycle completed-traffic-encryption)
+  ready-offline-ops)
+
+(normally r-ready-perf-tuning
+  (and task-perf-tuning
+       completed-wan-discovery
+       completed-offline-ops)
+  ready-perf-tuning)
+
+(normally r-ready-phase4-tests
+  (and task-phase4-tests
+       completed-wan-discovery
+       completed-offline-ops
+       completed-perf-tuning)
+  ready-phase4-tests)
+
+;; --- Validation gates ---
+
+(normally r-ready-validate-phase1
+  (and task-validate-phase1 completed-phase1-tests)
+  ready-validate-phase1)
+
+(normally r-ready-validate-phase2
+  (and task-validate-phase2 completed-phase2-tests completed-validate-phase1)
+  ready-validate-phase2)
+
+(normally r-ready-validate-phase3
+  (and task-validate-phase3 completed-phase3-tests completed-validate-phase2)
+  ready-validate-phase3)
+
+(normally r-ready-validate-phase4
+  (and task-validate-phase4 completed-phase4-tests completed-validate-phase3)
+  ready-validate-phase4)
+
+;; ============================================================
+;; Assignment rules
+;; ============================================================
+
+;; Phase 1: core agent
+(normally r-assign-form-identity (and ready-form-identity agent-core-available) assign-to-form-identity-core)
+(normally r-assign-sync-protocol (and ready-sync-protocol agent-core-available) assign-to-sync-protocol-core)
+(normally r-assign-plan-locator (and ready-plan-locator agent-core-available) assign-to-plan-locator-core)
+(normally r-assign-replica-storage (and ready-replica-storage agent-core-available) assign-to-replica-storage-core)
+(normally r-assign-cp-ls-forget (and ready-cp-ls-forget agent-core-available) assign-to-cp-ls-forget-core)
+(normally r-assign-passphrase-wiring (and ready-passphrase-wiring agent-core-available) assign-to-passphrase-wiring-core)
+
+;; Phase 1: test agent
+(normally r-assign-phase1-tests (and ready-phase1-tests agent-test-available) assign-to-phase1-tests-test)
+
+;; Phase 2: core agent
+(normally r-assign-libp2p-swarm (and ready-libp2p-swarm agent-core-available) assign-to-libp2p-swarm-core)
+(normally r-assign-sync-lifecycle (and ready-sync-lifecycle agent-core-available) assign-to-sync-lifecycle-core)
+(normally r-assign-identity-unification (and ready-identity-unification agent-core-available) assign-to-identity-unification-core)
+
+;; Phase 2: test agent
+(normally r-assign-phase2-tests (and ready-phase2-tests agent-test-available) assign-to-phase2-tests-test)
+
+;; Phase 3: core agent
+(normally r-assign-spake2-auth (and ready-spake2-auth agent-core-available) assign-to-spake2-auth-core)
+(normally r-assign-traffic-encryption (and ready-traffic-encryption agent-core-available) assign-to-traffic-encryption-core)
+
+;; Phase 3: test agent
+(normally r-assign-phase3-tests (and ready-phase3-tests agent-test-available) assign-to-phase3-tests-test)
+
+;; Phase 4: core agent
+(normally r-assign-wan-discovery (and ready-wan-discovery agent-core-available) assign-to-wan-discovery-core)
+(normally r-assign-offline-ops (and ready-offline-ops agent-core-available) assign-to-offline-ops-core)
+(normally r-assign-perf-tuning (and ready-perf-tuning agent-core-available) assign-to-perf-tuning-core)
+
+;; Phase 4: test agent
+(normally r-assign-phase4-tests (and ready-phase4-tests agent-test-available) assign-to-phase4-tests-test)
+
+;; Validation gates: test agent builds, runs, observes, asserts
+(normally r-assign-validate-phase1 (and ready-validate-phase1 agent-test-available) assign-to-validate-phase1-test)
+(normally r-assign-validate-phase2 (and ready-validate-phase2 agent-test-available) assign-to-validate-phase2-test)
+(normally r-assign-validate-phase3 (and ready-validate-phase3 agent-test-available) assign-to-validate-phase3-test)
+(normally r-assign-validate-phase4 (and ready-validate-phase4 agent-test-available) assign-to-validate-phase4-test)
+
+;; ============================================================
+;; Readiness rule metadata
+;; ============================================================
+
+(meta r-ready-form-identity
+  (description "No dependencies, ready immediately"))
+(meta r-ready-sync-protocol
+  (description "Requires form identity and bloom filter primitives"))
+(meta r-ready-plan-locator
+  (description "No dependencies, ready immediately"))
+(meta r-ready-replica-storage
+  (description "Requires plan locator for passphrase-to-path resolution"))
+(meta r-ready-cp-ls-forget
+  (description "Requires plan locator and replica storage"))
+(meta r-ready-passphrase-wiring
+  (description "Requires plan locator and replica storage"))
+(meta r-ready-phase1-tests
+  (description "Requires all Phase 1 implementation tasks"))
+(meta r-ready-libp2p-swarm
+  (description "Requires sync protocol (to wire over network) and passphrase wiring (CLI integration point)"))
+(meta r-ready-sync-lifecycle
+  (description "Requires libp2p swarm and passphrase wiring for per-command sync strategy"))
+(meta r-ready-identity-unification
+  (description "Requires libp2p swarm for PeerId derivation"))
+(meta r-ready-phase2-tests
+  (description "Requires all Phase 2 implementation tasks"))
+(meta r-ready-spake2-auth
+  (description "Requires libp2p swarm and identity unification for authenticated handshake"))
+(meta r-ready-traffic-encryption
+  (description "Requires SPAKE2 auth (for derived keys) and replica storage (for at-rest encryption)"))
+(meta r-ready-phase3-tests
+  (description "Requires all Phase 3 implementation tasks"))
+(meta r-ready-wan-discovery
+  (description "Requires SPAKE2 auth and traffic encryption for secure WAN communication"))
+(meta r-ready-offline-ops
+  (description "Requires sync lifecycle and traffic encryption for reconnection semantics"))
+(meta r-ready-perf-tuning
+  (description "Requires WAN discovery and offline ops — tune the complete system"))
+(meta r-ready-phase4-tests
+  (description "Requires all Phase 4 implementation tasks"))
+(meta r-ready-validate-phase1
+  (description "Requires Phase 1 tests — build, run, observe, assert new tasks from findings"))
+(meta r-ready-validate-phase2
+  (description "Requires Phase 2 tests and Phase 1 validation — incremental end-to-end check"))
+(meta r-ready-validate-phase3
+  (description "Requires Phase 3 tests and Phase 2 validation — security-focused validation"))
+(meta r-ready-validate-phase4
+  (description "Requires Phase 4 tests and Phase 3 validation — full system end-to-end and NFR benchmarks"))
