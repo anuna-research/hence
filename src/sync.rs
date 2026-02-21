@@ -162,6 +162,7 @@ pub struct SyncFollowUp {
 /// Stores forms with content-addressed deduplication (via [`FormId`]).
 /// Supports the set-union sync protocol: building bloom filters,
 /// finding missing forms, and merging received forms.
+#[derive(Debug)]
 pub struct Replica {
     /// Forms in insertion order, deduplicated by FormId.
     forms: Vec<String>,
