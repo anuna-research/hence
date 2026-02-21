@@ -3,30 +3,26 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 9,
-    "insertions": 415,
-    "deletions": 68,
+    "files_changed": 5,
+    "insertions": 227,
+    "deletions": 50,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs",
-      "src/commands/forget.rs",
-      "src/commands/mod.rs",
-      "src/commands/remote/cp.rs",
-      "src/commands/remote/ls.rs",
-      "src/locator.rs",
-      "src/main.rs",
+      "src/commands/spawn.rs",
+      "src/lifecycle.rs",
+      "src/plan.rs",
       "src/storage.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-cp-ls-forget-changes",
-      "content": "Modified 9 files (+415, -68): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/mod.rs, src/commands/remote/cp.rs and 4 more",
+      "key": "task-passphrase-wiring-changes",
+      "content": "Modified 5 files (+227, -50): .hence/context-manifest.json, src/commands/spawn.rs, src/lifecycle.rs, src/plan.rs, src/storage.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/cp-ls-forget-v1",
-  "evaluated_at": "2026-02-21T13:26:07Z"
+  "branch_name": "hence/passphrase-wiring-v1",
+  "evaluated_at": "2026-02-21T13:39:18Z"
 }
