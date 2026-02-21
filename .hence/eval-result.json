@@ -3,30 +3,27 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 9,
-    "insertions": 1032,
-    "deletions": 5,
+    "files_changed": 6,
+    "insertions": 216,
+    "deletions": 15,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/describe.rs",
-      "src/commands/info.rs",
-      "src/commands/require.rs",
-      "src/commands/summary.rs",
-      "src/commands/trace.rs",
-      "src/commands/what_if.rs",
-      "src/commands/why_not.rs",
-      "tests/offline_ops.rs"
+      "Cargo.toml",
+      "src/bin/hence-bootstrap.rs",
+      "src/p2p.rs",
+      "src/storage.rs",
+      "src/swarm.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-offline-ops-changes",
-      "content": "Modified 9 files (+1032, -5): .hence/context-manifest.json, src/commands/describe.rs, src/commands/info.rs, src/commands/require.rs, src/commands/summary.rs and 4 more",
+      "key": "task-wan-discovery-changes",
+      "content": "Modified 6 files (+216, -15): .hence/context-manifest.json, Cargo.toml, src/bin/hence-bootstrap.rs, src/p2p.rs, src/storage.rs and 1 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/offline-ops-v1",
-  "evaluated_at": "2026-02-21T16:52:40Z"
+  "branch_name": "hence/wan-discovery-v1",
+  "evaluated_at": "2026-02-21T17:09:14Z"
 }
