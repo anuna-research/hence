@@ -11,6 +11,8 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use ed25519_dalek::{SigningKey, VerifyingKey};
+use libp2p::PeerId;
+use libp2p::identity::Keypair;
 
 use crate::error::CliError;
 
@@ -136,4 +138,23 @@ fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
 pub fn public_key_id(key: &SigningKey) -> String {
     let verifying_key: VerifyingKey = key.verifying_key();
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(verifying_key.to_bytes())
+}
+
+/// Convert an ed25519-dalek [`SigningKey`] to a [`libp2p::identity::Keypair`].
+///
+/// This enables a single Ed25519 keypair from `~/.config/hence/identity.json`
+/// to serve as both the hence agent identity and the libp2p peer identity
+/// (REQ-007.4).
+pub fn to_libp2p_keypair(key: &SigningKey) -> Result<Keypair, CliError> {
+    let mut bytes = key.to_bytes();
+    Keypair::ed25519_from_bytes(&mut bytes)
+        .map_err(|e| CliError::new(format!("Failed to create libp2p keypair: {e}")))
+}
+
+/// Derive the libp2p [`PeerId`] from an ed25519-dalek [`SigningKey`].
+///
+/// `PeerId = hash(public_key)` — the same identity used for libp2p networking.
+pub fn peer_id(key: &SigningKey) -> Result<PeerId, CliError> {
+    let keypair = to_libp2p_keypair(key)?;
+    Ok(keypair.public().to_peer_id())
 }

@@ -50,6 +50,12 @@ pub fn run(
     token_budget: Option<usize>,
     trust_plan_checks: bool,
 ) -> Result<(), CliError> {
+    // ── 0. Pre-sync P2P plan ──────────────────────────────────────────────
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+    if let Some(ref status) = sync_status {
+        crate::p2p::print_sync_status(status);
+    }
+
     // ── 1. Load plan ─────────────────────────────────────────────────────
     eprintln!("Loading plan: {file}");
     let plan_result = plan::load_and_reason(file)?;
@@ -79,11 +85,11 @@ pub fn run(
     let claim_spl =
         generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
 
-    if plan::is_remote_url(file) {
-        // For remote plans, use the remote API to append
+    if plan::is_p2p_locator(file) {
+        lifecycle::append_to_plan(file, &claim_spl)?;
+    } else if plan::is_remote_url(file) {
         append_to_remote(file, &claim_spl)?;
     } else {
-        // For local plans, use file locking
         let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
         lock.append(&claim_spl)?;
     }
@@ -239,7 +245,11 @@ pub fn run(
             &eval_result.recommended_status,
         );
 
-        if plan::is_remote_url(file) {
+        if plan::is_p2p_locator(file) {
+            if let Err(e) = lifecycle::append_to_plan(file, &status_spl) {
+                eprintln!("Warning: failed to append status to P2P plan: {e}");
+            }
+        } else if plan::is_remote_url(file) {
             if let Err(e) = append_to_remote(file, &status_spl) {
                 eprintln!("Warning: failed to append status to remote plan: {e}");
             }
@@ -263,10 +273,11 @@ pub fn run(
                 // Clean up worktree and branch after successful merge
                 eprintln!("Cleaning up worktree and branch...");
                 worktree::cleanup_worktree(&container.worktree_path)?;
-                if let Err(e) =
-                    worktree::delete_branch(&project_root, &container.branch_name)
-                {
-                    eprintln!("Warning: failed to delete branch '{}': {e}", container.branch_name);
+                if let Err(e) = worktree::delete_branch(&project_root, &container.branch_name) {
+                    eprintln!(
+                        "Warning: failed to delete branch '{}': {e}",
+                        container.branch_name
+                    );
                 }
                 eprintln!("Worktree and branch cleaned up.");
             }
@@ -286,7 +297,13 @@ pub fn run(
         eprintln!("--no-merge: skipping merge and result reporting");
     }
 
-    // ── 17. Optional cleanup (non-merge cases) ──────────────────────────
+    // ── 17. Post-sync P2P plan ──────────────────────────────────────────
+    let post_status = crate::p2p::maybe_post_sync(file)?;
+    if let Some(ref status) = post_status {
+        crate::p2p::print_sync_status(status);
+    }
+
+    // ── 18. Optional cleanup (non-merge cases) ──────────────────────────
     if cleanup {
         // Only clean up if the worktree still exists (it may have been
         // removed already by the post-merge cleanup above).

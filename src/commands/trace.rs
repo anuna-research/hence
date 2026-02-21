@@ -6,6 +6,8 @@ use crate::error::CliError;
 use crate::plan;
 
 pub fn run(file: &str) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
 
     println!("═══════════════════════════════════════════════════════════════");
@@ -84,6 +86,10 @@ pub fn run(file: &str) -> Result<(), CliError> {
         }
     }
     println!();
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
+    }
 
     Ok(())
 }

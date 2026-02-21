@@ -6,6 +6,8 @@ use crate::plan;
 use spindle_core::theory::MetaValue;
 
 pub fn run(file: &str, json: bool) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
 
     let plan_meta = result.theory.get_meta("plan");
@@ -77,6 +79,10 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
                 }
             }
         }
+    }
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
 
     Ok(())

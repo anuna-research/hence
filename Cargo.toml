@@ -12,6 +12,10 @@ categories = ["command-line-utilities"]
 name = "hence"
 path = "src/main.rs"
 
+[[bin]]
+name = "hence-bootstrap"
+path = "src/bin/hence-bootstrap.rs"
+
 [dependencies]
 # Spindle reasoning engine
 spindle-core = { path = "../spindle-rust/crates/spindle-core", features = ["serde"] }
@@ -35,7 +39,41 @@ regex = "1"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 rand = "0.8"
 base64 = "0.22"
+
+# Hashing (form identity for set-union sync)
+sha2 = "0.10"
 dirs = "6"
+
+# AEAD encryption (encrypted replica storage REQ-007.7, traffic encryption REQ-007.8)
+chacha20poly1305 = "0.10"
+
+# SPAKE2 authentication (CON-007.3)
+spake2 = "0.4"
+argon2 = "0.5"
+hkdf = "0.12"
+hmac = "0.12"
+
+# libp2p networking (REQ-007.2)
+libp2p = { version = "0.54", features = [
+    "tokio",
+    "noise",
+    "yamux",
+    "tcp",
+    "quic",
+    "dns",
+    "mdns",
+    "kad",
+    "gossipsub",
+    "request-response",
+    "identify",
+    "relay",
+    "dcutr",
+    "macros",
+    "serde",
+] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+futures = "0.3"
+async-trait = "0.1"
 
 # HTTP client (remote plans)
 ureq = { version = "3", features = ["json"] }
@@ -71,6 +109,7 @@ libc = "0.2"
 assert_cmd = "2"
 predicates = "3"
 tempfile = "3"
+serde_json = "1"
 
 [profile.release]
 lto = true

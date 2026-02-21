@@ -3,7 +3,7 @@
 
 PREFIX ?= $(HOME)/.local
 
-.PHONY: all build test check lint clippy fmt fmt-fix install uninstall clean help
+.PHONY: all build test test-p2p check lint clippy fmt fmt-fix install uninstall clean help
 
 all: build
 
@@ -12,6 +12,12 @@ build:
 
 test:
 	cargo test
+
+test-p2p:
+	cargo test -- --ignored
+
+test-all:
+	cargo test -- --include-ignored
 
 check: test lint
 
@@ -43,8 +49,10 @@ help:
 	@echo ""
 	@echo "Targets:"
 	@echo "  make build     - Build release binary"
-	@echo "  make test      - Run test suite"
-	@echo "  make check     - Run tests and lint"
+	@echo "  make test      - Run fast test suite (excludes P2P network tests)"
+	@echo "  make test-p2p  - Run P2P network tests (mDNS sync, ~5 min)"
+	@echo "  make test-all  - Run all tests including P2P"
+	@echo "  make check     - Run fast tests and lint"
 	@echo "  make lint      - Run fmt check and clippy"
 	@echo "  make clippy    - Run clippy lints"
 	@echo "  make fmt       - Check formatting"

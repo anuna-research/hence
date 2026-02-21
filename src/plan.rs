@@ -42,6 +42,7 @@ pub fn is_remote_url(s: &str) -> bool {
 }
 
 /// Normalize a file-or-URL argument: prepend `https://` for schemeless hence.run URLs.
+#[allow(dead_code)]
 pub fn normalize_file_arg(s: &str) -> String {
     if s.starts_with("hence.run/") {
         format!("https://{s}")
@@ -81,15 +82,35 @@ pub fn parse_file(path: &str) -> Result<(Theory, Format), CliError> {
     }
 }
 
-/// Load a plan from file or URL and run reasoning.
+/// Check if a string resolves to a P2P passphrase locator.
+pub fn is_p2p_locator(s: &str) -> bool {
+    matches!(
+        crate::locator::PlanLocator::parse(s),
+        Ok(crate::locator::PlanLocator::P2P { .. })
+    )
+}
+
+/// Extract the passphrase from a P2P locator string.
+/// Returns `None` if the string is not a P2P locator.
+#[allow(dead_code)]
+pub fn extract_passphrase(s: &str) -> Option<String> {
+    match crate::locator::PlanLocator::parse(s) {
+        Ok(crate::locator::PlanLocator::P2P { passphrase, .. }) => Some(passphrase),
+        _ => None,
+    }
+}
+
+/// Load a plan from file, URL, or P2P passphrase and run reasoning.
 /// Returns the theory, conclusions, and detected format.
 pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
-    let normalized = normalize_file_arg(file_or_url);
-    let file_or_url = normalized.as_str();
-    let (theory, fmt) = if is_remote_url(file_or_url) {
-        load_remote(file_or_url)?
-    } else {
-        parse_file(file_or_url)?
+    use crate::locator::PlanLocator;
+
+    let locator = PlanLocator::parse(file_or_url)?;
+
+    let (theory, fmt) = match &locator {
+        PlanLocator::P2P { passphrase, .. } => load_p2p(passphrase)?,
+        PlanLocator::Remote { url } => load_remote(url)?,
+        PlanLocator::File { path } => parse_file(path)?,
     };
 
     let conclusions =
@@ -100,6 +121,46 @@ pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
         conclusions,
         format: fmt,
     })
+}
+
+/// Load a P2P plan from its encrypted local replica.
+///
+/// Looks up the passphrase in the P2P plan registry. If found, loads and
+/// decrypts the replica. If not found, returns an error directing the user
+/// to create or import a plan (Phase 1: no networking / join flow).
+fn load_p2p(passphrase: &str) -> Result<(Theory, Format), CliError> {
+    use crate::storage;
+
+    let entry = storage::lookup_plan(passphrase)?.ok_or_else(|| {
+        CliError::new(format!(
+            "Unknown P2P plan: {passphrase}\n\
+             Use 'hence cp <source> --p2p' to create a new P2P plan, or\n\
+             'hence cp <source> {passphrase}' to import into an existing one."
+        ))
+    })?;
+
+    let enc_key = storage::derive_encryption_key(passphrase);
+    let replica_path = std::path::Path::new(&entry.replica_path);
+
+    let spl_text = if replica_path.exists() {
+        if storage::is_encrypted(replica_path)? {
+            let (text, _) = storage::load_encrypted_text(&enc_key, replica_path)?;
+            text
+        } else {
+            // Plain replica (legacy or unencrypted)
+            std::fs::read_to_string(replica_path)
+                .map_err(|e| CliError::new(format!("Failed to read replica: {e}")))?
+        }
+    } else {
+        String::new()
+    };
+
+    if spl_text.trim().is_empty() {
+        return Ok((Theory::new(), Format::Spl));
+    }
+
+    let theory = parse_spl_string(&spl_text)?;
+    Ok((theory, Format::Spl))
 }
 
 /// Load a plan from a hence.run URL.
@@ -203,6 +264,29 @@ mod tests {
         assert!(positive.contains(&"assign-to-auth-coder"));
         // tests should NOT be ready (completed-auth not given)
         assert!(!positive.contains(&"ready-tests"));
+    }
+
+    #[test]
+    fn test_is_p2p_locator() {
+        assert!(is_p2p_locator("abandon-ability-able-about"));
+        assert!(is_p2p_locator("hence://abandon-ability-able-about"));
+        assert!(!is_p2p_locator("plan.spl"));
+        assert!(!is_p2p_locator("https://hence.run/p/abc123"));
+        assert!(!is_p2p_locator("/tmp/plan.spl"));
+    }
+
+    #[test]
+    fn test_extract_passphrase() {
+        assert_eq!(
+            extract_passphrase("abandon-ability-able-about"),
+            Some("abandon-ability-able-about".to_string())
+        );
+        assert_eq!(
+            extract_passphrase("hence://anchor-apple-april-arch"),
+            Some("anchor-apple-april-arch".to_string())
+        );
+        assert_eq!(extract_passphrase("plan.spl"), None);
+        assert_eq!(extract_passphrase("https://hence.run/p/abc123"), None);
     }
 
     #[test]

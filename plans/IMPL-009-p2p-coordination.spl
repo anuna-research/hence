@@ -402,3 +402,27 @@
   (description "Requires Phase 3 tests and Phase 2 validation — security-focused validation"))
 (meta r-ready-validate-phase4
   (description "Requires Phase 4 tests and Phase 3 validation — full system end-to-end and NFR benchmarks"))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T15:07:33Z"
+  (given discovered-phase2-sync-flaky))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T15:07:40Z"
+  (meta discovered-phase2-sync-flaky (description "Phase 2 integration tests (lan_peer_discovery_and_sync, offline_write_with_sync_on_reconnection) fail due to mDNS peer discovery timing issues. The concurrent_sync helper retries 3 times but peers do not discover each other quickly enough. Phase 1 core (encrypted storage, passphrase locator, cp/ls/forget, status/board/next via passphrase) all pass. This is a Phase 2 networking issue, not Phase 1.")))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T15:07:43Z"
+  (given verified-phase1))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T19:41:44Z"
+  (given verified-phase2))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T19:53:21Z"
+  (given verified-phase3))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T21:04:32Z"
+  (given verified-phase4))

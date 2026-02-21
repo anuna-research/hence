@@ -13,6 +13,8 @@ pub fn run(
     _assume: Option<&str>,
     json: bool,
 ) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
     let target = parse_literal(literal_str);
 
@@ -110,6 +112,10 @@ pub fn run(
                 println!();
             }
         }
+    }
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
 
     Ok(())
