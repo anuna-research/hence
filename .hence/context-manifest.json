@@ -1,12 +1,12 @@
 {
-  "task_id": "event-sink",
+  "task_id": "headless-invoke",
   "token_budget": 8000,
-  "tokens_used": 154,
+  "tokens_used": 144,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/events.rs with EventSink enum: File(BufWriter<File>), Stdout(Stdout), Noop. Implement EventSink::open(target: Option<&str>) -> Result<EventSink> — file path opens in append mode (create parent dirs), '-' uses stdout, None returns Noop. Implement EventSink::emit(event: &Event) -> Result<()> with flush-after-each-write semantics. Define Event struct matching CON-009.1 schema: ts (ISO 8601 UTC ms precision), event (string), task (Option), plan (string), agent (Option), data (serde_json::Value). Add event builder helpers for each event type in CON-009.2 catalogue.",
-      "token_cost": 144,
+      "content": "Create src/headless.rs with HeadlessInvocation struct (provider, prompt, cwd, timeout) and HeadlessResult struct (output, exit_code, stderr). Implement invoke_headless() function: resolve provider from registry, reject TUI-based providers (use_keystroke_injection = true) with clear error, construct CLI command with auto_approve_flag and initial_prompt_flag (or stdin delivery), spawn with stdout/stderr piped, enforce timeout (kill on exceed), capture output as strings. ~100 lines.",
+      "token_cost": 121,
       "priority": "PlanMeta"
     },
     {
@@ -14,8 +14,14 @@
       "content": "Modified 1 files (+384, -0): src/config.rs",
       "token_cost": 10,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-event-sink-changes",
+      "content": "Modified 2 files (+522, -0): src/events.rs, src/main.rs",
+      "token_cost": 13,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T23:36:57Z"
+  "constructed_at": "2026-02-21T23:41:15Z"
 }
