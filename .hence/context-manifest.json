@@ -1,12 +1,12 @@
 {
-  "task_id": "passphrase-wiring",
+  "task_id": "libp2p-swarm",
   "token_budget": 8000,
-  "tokens_used": 200,
+  "tokens_used": 282,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Wire all existing commands to resolve passphrase locators to local replicas. Commands: next, board, status, explain, assign, complete, claim, block, unblock, assert, what-if, spawn, watch. First use of unknown passphrase triggers join flow (in Phase 1: error if no networking yet, local-only). Subsequent uses resolve from plans.json cache. Ctrl+C / process exit cleanly persists latest replica state.",
-      "token_cost": 100,
+      "content": "Add libp2p 0.54 dependency with features: tokio, noise, yamux, tcp, quic, dns, mdns, kad, gossipsub, request-response, identify, relay, dcutr. Add tokio runtime. Implement HenceBehaviour per CON-007.2: compose form-sync (request-response), gossipsub, mdns, kademlia, identify behaviours. Implement FormSyncCodec for /hence/sync/1.0.0 protocol — serialize/deserialize SyncRequest/SyncResponse/SyncFollowUp over libp2p streams. Implement gossipsub change notifications on topic hence/plan/{hex(disc_id[..16])}. Implement mDNS discovery for LAN peers (zero-config, _hence._udp TXT=disc:{hex(id[..8])}).",
+      "token_cost": 150,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 9 files (+415, -68): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/mod.rs, src/commands/remote/cp.rs and 4 more",
       "token_cost": 40,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-passphrase-wiring-changes",
+      "content": "Modified 5 files (+227, -50): .hence/context-manifest.json, src/commands/spawn.rs, src/lifecycle.rs, src/plan.rs, src/storage.rs",
+      "token_cost": 32,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T13:26:12Z"
+  "constructed_at": "2026-02-21T13:39:23Z"
 }
