@@ -15,6 +15,8 @@ mod config;
 mod container;
 mod context;
 mod error;
+#[allow(dead_code)]
+mod events;
 mod filelock;
 mod hooks;
 mod identity;
