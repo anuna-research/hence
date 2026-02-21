@@ -1,15 +1,21 @@
 {
-  "task_id": "config-provisioning",
+  "task_id": "event-sink",
   "token_budget": 8000,
-  "tokens_used": 143,
+  "tokens_used": 154,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add provisioning structs to src/config.rs: WorktreeConfig, ProvisionConfig, ProvisionFile, ProvisionMode. Parse [[worktree.provision.files]] entries from TOML. Validate CON-008.2 constraints at config load time: from must be absolute path, to must be relative without '..' components, mode must be 'symlink' or 'copy'. Merge provisioning entries by 'to' path (local config wins on conflict, consistent with existing provider/hook merge strategy in config.rs merge() function lines 121-166). Missing from/to fields produce TOML parse errors. Empty provisioning array is valid.",
-      "token_cost": 143,
+      "content": "Create src/events.rs with EventSink enum: File(BufWriter<File>), Stdout(Stdout), Noop. Implement EventSink::open(target: Option<&str>) -> Result<EventSink> — file path opens in append mode (create parent dirs), '-' uses stdout, None returns Noop. Implement EventSink::emit(event: &Event) -> Result<()> with flush-after-each-write semantics. Define Event struct matching CON-009.1 schema: ts (ISO 8601 UTC ms precision), event (string), task (Option), plan (string), agent (Option), data (serde_json::Value). Add event builder helpers for each event type in CON-009.2 catalogue.",
+      "token_cost": 144,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-config-provisioning-changes",
+      "content": "Modified 1 files (+384, -0): src/config.rs",
+      "token_cost": 10,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T23:33:12Z"
+  "constructed_at": "2026-02-21T23:36:57Z"
 }
