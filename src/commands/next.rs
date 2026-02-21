@@ -5,6 +5,8 @@ use crate::plan;
 use crate::task;
 
 pub fn run(file: &str, json: bool, agent: Option<&str>) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
     let actions = task::extract_next_actions(&result.conclusions, &result.theory);
 
@@ -13,11 +15,17 @@ pub fn run(file: &str, json: bool, agent: Option<&str>) -> Result<(), CliError> 
         None => actions,
     };
 
-    if json {
+    let res = if json {
         print_json(&filtered, agent, file)
     } else {
         print_human(&filtered, agent, file)
+    };
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
+
+    res
 }
 
 fn print_human(

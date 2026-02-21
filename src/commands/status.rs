@@ -13,13 +13,21 @@ pub fn run(
     _policy: Option<&Path>,
     _agent: Option<&str>,
 ) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
 
-    if json {
+    let res = if json {
         print_json(&result.conclusions)
     } else {
         print_human(&result.conclusions)
+    };
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
+
+    res
 }
 
 /// Format a literal name including negation prefix.

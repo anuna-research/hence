@@ -75,6 +75,14 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     // Note: unclaim hooks not fired (unclaim is an undo, not a lifecycle event)
 
+    let sync_status = crate::p2p::maybe_post_sync(file)?;
+
     println!();
-    lifecycle::show_next(file, Some(&agent))
+    let res = lifecycle::show_next(file, Some(&agent));
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
+    }
+
+    res
 }

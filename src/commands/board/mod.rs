@@ -22,6 +22,8 @@ pub fn run(
     agent: Option<&str>,
     format: Option<&str>,
 ) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
     let mut tasks = task::build_task_list(&result.conclusions);
 
@@ -31,18 +33,16 @@ pub fn run(
     }
 
     // External formatter plugin: hence-board-{format}
-    if let Some(fmt_name) = format {
+    let res = if let Some(fmt_name) = format {
         // Built-in formats take precedence
         match fmt_name {
-            "json" => return json::print(&tasks, agent),
-            "kanban" => return kanban::print(&tasks, verbose, &result.conclusions, &result.theory),
-            "tree" => return tree::print(file, &result.conclusions, &result.theory, &tasks),
-            "dag" => return dag::print(file, &result.conclusions, &result.theory, &tasks),
-            _ => return run_external_formatter(fmt_name, &tasks, agent),
+            "json" => json::print(&tasks, agent),
+            "kanban" => kanban::print(&tasks, verbose, &result.conclusions, &result.theory),
+            "tree" => tree::print(file, &result.conclusions, &result.theory, &tasks),
+            "dag" => dag::print(file, &result.conclusions, &result.theory, &tasks),
+            _ => run_external_formatter(fmt_name, &tasks, agent),
         }
-    }
-
-    if json {
+    } else if json {
         if tree || dag {
             return Err(CliError::new(
                 "--tree/--dag flags are incompatible with --json output",
@@ -55,7 +55,13 @@ pub fn run(
         tree::print(file, &result.conclusions, &result.theory, &tasks)
     } else {
         kanban::print(&tasks, verbose, &result.conclusions, &result.theory)
+    };
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
+
+    res
 }
 
 /// Run an external formatter plugin by piping board JSON to its stdin.

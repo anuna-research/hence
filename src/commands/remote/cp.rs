@@ -130,6 +130,8 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
             replica
         }
         PlanLocator::P2P { passphrase, .. } => {
+            // Pre-sync source before forking
+            crate::p2p::maybe_pre_sync(passphrase)?;
             // Fork existing P2P plan
             let entry = storage::lookup_plan(passphrase)?
                 .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
@@ -171,6 +173,9 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
 
 /// Export a P2P plan's replica to a local .spl file.
 fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
+    // Pre-sync to get latest state before exporting
+    let sync_status = crate::p2p::maybe_pre_sync(passphrase)?;
+
     let entry = storage::lookup_plan(passphrase)?
         .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
 
@@ -196,11 +201,19 @@ fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
         .map_err(|e| CliError::new(format!("Failed to write {output}: {e}")))?;
 
     println!("Exported {} forms to {output}", replica.len());
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
+    }
+
     Ok(())
 }
 
 /// Append forms from a local .spl file to an existing P2P plan.
 fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
+    // Pre-sync to get latest state before importing
+    crate::p2p::maybe_pre_sync(passphrase)?;
+
     let entry = storage::lookup_plan(passphrase)?
         .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
 
@@ -235,6 +248,13 @@ fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
     storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, &replica)?;
 
     println!("Appended {added} new forms ({} total)", replica.len());
+
+    // Post-sync to propagate new forms
+    let sync_status = crate::p2p::maybe_post_sync(passphrase)?;
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
+    }
+
     Ok(())
 }
 
