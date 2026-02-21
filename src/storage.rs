@@ -354,12 +354,12 @@ pub fn hex_encode(bytes: &[u8]) -> String {
 
 // ── Key derivation ───────────────────────────────────────
 
-/// Derive a 32-byte discovery ID from a passphrase using SHA-256 with domain separation.
+/// Derive a 32-byte discovery ID from a passphrase via Argon2id (ADR-007.6).
+///
+/// Uses only the nameplate half (first 2 words) of the passphrase.
+/// Parameters: Argon2id, t=3, m=64MB, p=1, output=32B, salt=`hence-discover-v1`.
 pub fn derive_discovery_id(passphrase: &str) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(b"hence:discovery:");
-    hasher.update(passphrase.as_bytes());
-    hasher.finalize().into()
+    crate::auth::derive_discovery_id(passphrase)
 }
 
 /// Derive a 32-byte encryption key from a passphrase using SHA-256 with domain separation.

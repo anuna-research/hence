@@ -1,12 +1,12 @@
 {
-  "task_id": "phase2-tests",
+  "task_id": "spake2-auth",
   "token_budget": 8000,
-  "tokens_used": 320,
+  "tokens_used": 479,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for Phase 2. TEST-007.2: LAN peer discovery and sync (two hence processes on same machine, same passphrase — form appended by A appears in B's replica within 5s). TEST-007.12: offline write with sync on reconnection (complete succeeds offline with warning, syncs when network returns).",
-      "token_cost": 74,
+      "content": "Add spake2 0.4, argon2 0.5 crate dependencies. Implement BIP-39 passphrase generation: random 4 words from 2048-word English wordlist (44 bits entropy). Implement split passphrase per ADR-007.6: first 2 words = nameplate (public, for discovery), last 2 = password (secret, for SPAKE2). Derive discovery_id from nameplate half only via Argon2id (t=3, m=64MB, p=1, output=32B, salt='hence-discover-v1'). Argon2id <= 500ms on modern laptop. Implement full SPAKE2 handshake protocol per CON-007.3: both sides use full 4-word passphrase as SPAKE2 input, exchange 33-byte messages, derive shared_secret. Post-SPAKE2 confirmation: exchange HMAC(auth_token, msg_b || msg_a). Wrong passphrase -> confirmation fails -> disconnect -> no data exchanged. Derive plan credentials via HKDF(shared_secret, salt='hence-plan-v1', info=discovery_id) -> enc_key, mac_key, auth_token (each 32B). Rate-limit SPAKE2 attempts: max 10/min per source PeerId.",
+      "token_cost": 233,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T14:23:01Z"
+  "constructed_at": "2026-02-21T14:50:17Z"
 }

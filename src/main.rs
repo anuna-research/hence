@@ -8,6 +8,7 @@
 //! accumulate facts as work progresses.
 
 mod afs;
+mod auth;
 mod commands;
 mod config;
 mod container;
