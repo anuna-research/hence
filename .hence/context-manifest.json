@@ -1,12 +1,12 @@
 {
-  "task_id": "perf-tuning",
+  "task_id": "phase4-tests",
   "token_budget": 8000,
-  "tokens_used": 360,
+  "tokens_used": 333,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Performance tuning for production readiness. Tune gossipsub mesh parameters (mesh_n=6, mesh_n_low=4, mesh_n_high=12) for <= 64 peers per plan. Optimize sync batching for large form sets. Verify NFR-007.1: sync latency <= 100ms p95 LAN, <= 2s p95 WAN. Verify NFR-007.2: bloom filter <= 15KB for 10k forms, single-form sync <= 5KB. Verify NFR-007.4: binary size increase <= 12MB. Verify NFR-007.5: hence next (cached) <= 500ms for 1k forms, swarm startup <= 2s.",
-      "token_cost": 114,
+      "content": "Write tests for Phase 4. TEST-007.5: offline edit and reconnection (two agents disconnect, each completes a task, reconnect, both converge). TEST-007.6: concurrent claim merge (both claim same task offline, after sync both agree on winner via superiority rules). NFR benchmarks for sync latency, plan size, peer scalability, binary size, startup time.",
+      "token_cost": 87,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T19:54:01Z"
+  "constructed_at": "2026-02-21T20:17:43Z"
 }
