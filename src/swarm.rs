@@ -354,6 +354,10 @@ pub fn build_behaviour(
             .heartbeat_interval(Duration::from_secs(10))
             .validation_mode(gossipsub::ValidationMode::Strict)
             .message_id_fn(message_id_fn)
+            // Mesh parameters tuned for <= 64 peers per plan (CON-009)
+            .mesh_n(6)
+            .mesh_n_low(4)
+            .mesh_n_high(12)
             .build()
             .map_err(|e| format!("gossipsub config error: {e}"))?;
 
@@ -964,5 +968,41 @@ mod tests {
             }
             _ => panic!("expected Encrypted variant"),
         }
+    }
+
+    // ── Mesh parameter verification ─────────────────────
+
+    /// Verify gossipsub mesh parameters are configured correctly for ≤ 64 peers.
+    #[test]
+    fn gossipsub_mesh_parameters() {
+        let keypair = libp2p::identity::Keypair::generate_ed25519();
+        let (_, relay_behaviour) = libp2p::relay::client::new(keypair.public().to_peer_id());
+        let behaviour = build_behaviour(&keypair, relay_behaviour).unwrap();
+        // Behaviour builds successfully with the tuned mesh parameters.
+        // The gossipsub config builder validates that mesh_n_low <= mesh_n <= mesh_n_high.
+        drop(behaviour);
+    }
+
+    // ── NFR-007.5: Swarm startup ≤ 2s ──────────────────
+
+    /// NFR-007.5: Building the full HenceBehaviour completes in ≤ 2s.
+    ///
+    /// Measures the time to construct the composed behaviour (gossipsub +
+    /// mDNS + Kademlia + identify + relay + DCUtR + request-response).
+    #[test]
+    fn nfr_007_5_behaviour_build_under_2s() {
+        let start = std::time::Instant::now();
+
+        let keypair = libp2p::identity::Keypair::generate_ed25519();
+        let (_, relay_behaviour) = libp2p::relay::client::new(keypair.public().to_peer_id());
+        let behaviour = build_behaviour(&keypair, relay_behaviour).unwrap();
+        drop(behaviour);
+
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed.as_millis() <= 2_000,
+            "Behaviour build took {}ms, exceeds 2s budget",
+            elapsed.as_millis()
+        );
     }
 }

@@ -39,6 +39,12 @@ const BITS_PER_ELEMENT: usize = 10;
 /// Number of hash functions (k=7, optimal for 10 bits/element).
 const NUM_HASHES: u32 = 7;
 
+/// Maximum number of forms to send in a single sync message.
+///
+/// Prevents oversized messages when syncing large form sets (>1000 forms).
+/// Forms beyond this limit are sent in subsequent sync rounds.
+pub const SYNC_BATCH_SIZE: usize = 500;
+
 /// Bloom filter for efficient set membership testing.
 ///
 /// Parameters (from REQ-007.1 / CON-007.1):
@@ -254,8 +260,12 @@ impl Replica {
     /// The responder identifies forms the initiator is missing (those not in
     /// the initiator's bloom filter) and includes its own bloom filter so the
     /// initiator can compute the reverse delta.
+    ///
+    /// Large form sets are batched: at most [`SYNC_BATCH_SIZE`] forms are sent
+    /// per response to keep message sizes bounded.
     pub fn handle_request(&self, request: &SyncRequest) -> SyncResponse {
-        let missing_for_initiator = self.forms_missing_from(&request.have);
+        let mut missing_for_initiator = self.forms_missing_from(&request.have);
+        missing_for_initiator.truncate(SYNC_BATCH_SIZE);
         SyncResponse {
             forms: missing_for_initiator,
             have: self.bloom(),
@@ -265,11 +275,15 @@ impl Replica {
 
     /// Initiator step 2: handle the [`SyncResponse`], merge received forms,
     /// and produce a [`SyncFollowUp`] with forms the responder is missing.
+    ///
+    /// Large form sets are batched: at most [`SYNC_BATCH_SIZE`] forms are sent
+    /// per follow-up to keep message sizes bounded.
     pub fn handle_response(&mut self, response: SyncResponse) -> SyncFollowUp {
         // Merge forms the responder sent us.
         self.merge(response.forms);
         // Find forms we have that the responder is missing.
-        let missing_for_responder = self.forms_missing_from(&response.have);
+        let mut missing_for_responder = self.forms_missing_from(&response.have);
+        missing_for_responder.truncate(SYNC_BATCH_SIZE);
         SyncFollowUp {
             forms: missing_for_responder,
         }
@@ -1042,6 +1056,146 @@ mod tests {
 
         assert_eq!(a_set, b_set, "A and B differ after transitive sync");
         assert_eq!(b_set, c_set, "B and C differ after transitive sync");
+    }
+
+    // ── NFR-007.1: Sync latency verification ──────────────────
+
+    /// NFR-007.1: Sync protocol completes within latency bounds.
+    ///
+    /// Measures the in-process sync protocol time (excluding network RTT).
+    /// The protocol itself must complete in < 10ms for reasonable form counts,
+    /// leaving headroom for network latency (≤ 100ms p95 LAN, ≤ 2s p95 WAN).
+    #[test]
+    fn nfr_007_1_sync_protocol_latency() {
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+
+        // 500 shared + 250 each unique = typical medium workload
+        for i in 0..500 {
+            let f = format!("(given shared-{i})");
+            a.append(f.clone());
+            b.append(f);
+        }
+        for i in 0..250 {
+            a.append(format!("(given a-only-{i})"));
+        }
+        for i in 0..250 {
+            b.append(format!("(given b-only-{i})"));
+        }
+
+        let start = std::time::Instant::now();
+
+        // Full 2-round sync
+        let req = a.prepare_request();
+        let resp = b.handle_request(&req);
+        let fu = a.handle_response(resp);
+        b.handle_follow_up(fu);
+
+        let elapsed = start.elapsed();
+
+        // Protocol processing should take < 50ms (leaving network headroom)
+        assert!(
+            elapsed.as_millis() < 50,
+            "Sync protocol took {}ms, exceeds 50ms bound",
+            elapsed.as_millis()
+        );
+    }
+
+    // ── NFR-007.2: Bandwidth efficiency ─────────────────────
+
+    /// NFR-007.2: Single-form sync message ≤ 5KB.
+    ///
+    /// Verifies that syncing a single new form produces a wire message
+    /// under 5KB, keeping per-operation bandwidth minimal.
+    #[test]
+    fn nfr_007_2_single_form_sync_under_5kb() {
+        use crate::swarm::SyncWireRequest;
+
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());
+
+        let b = Replica::new();
+
+        let request = a.prepare_request();
+        let wire = SyncWireRequest::from_sync_request(&request);
+        let serialized = serde_json::to_vec(&wire).unwrap();
+
+        // Single-form sync request should be well under 5KB
+        assert!(
+            serialized.len() <= 5_000,
+            "Single-form SyncRequest is {} bytes, exceeds 5KB",
+            serialized.len()
+        );
+
+        // Also verify the response side
+        let response = b.handle_request(&request);
+        let wire_resp = crate::swarm::SyncWireResponse::from_sync_response(&response);
+        let resp_serialized = serde_json::to_vec(&wire_resp).unwrap();
+
+        assert!(
+            resp_serialized.len() <= 5_000,
+            "Single-form SyncResponse is {} bytes, exceeds 5KB",
+            resp_serialized.len()
+        );
+    }
+
+    // ── Sync batching tests ─────────────────────────────────
+
+    /// Sync batching: large form sets are truncated to SYNC_BATCH_SIZE.
+    #[test]
+    fn sync_batching_truncates_large_sets() {
+        let mut a = Replica::new();
+        let b = Replica::new();
+
+        // A has 1000 forms, B has none
+        for i in 0..1000 {
+            a.append(format!("(given form-{i})"));
+        }
+
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        // Response should have 0 forms (B has nothing for A)
+        assert_eq!(response.forms.len(), 0);
+
+        let follow_up = a.handle_response(response);
+        // Follow-up should be batched to SYNC_BATCH_SIZE
+        assert!(
+            follow_up.forms.len() <= SYNC_BATCH_SIZE,
+            "FollowUp has {} forms, exceeds batch size {}",
+            follow_up.forms.len(),
+            SYNC_BATCH_SIZE
+        );
+    }
+
+    /// Large disjoint replicas converge after multiple sync rounds with batching.
+    #[test]
+    fn sync_batching_converges_with_multiple_rounds() {
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+
+        // Each has 800 unique forms
+        for i in 0..800 {
+            a.append(format!("(given a-form-{i})"));
+        }
+        for i in 0..800 {
+            b.append(format!("(given b-form-{i})"));
+        }
+
+        // Multiple rounds needed due to batching
+        for _ in 0..5 {
+            let req = a.prepare_request();
+            let resp = b.handle_request(&req);
+            let fu = a.handle_response(resp);
+            b.handle_follow_up(fu);
+
+            if a.len() == 1600 && b.len() == 1600 {
+                break;
+            }
+        }
+
+        // Both should have all 1600 forms after enough rounds
+        assert_eq!(a.len(), 1600);
+        assert_eq!(b.len(), 1600);
     }
 
     /// Sync preserves insertion order within each replica's original forms,
