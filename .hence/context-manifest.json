@@ -1,12 +1,12 @@
 {
-  "task_id": "spake2-auth",
+  "task_id": "validate-phase1",
   "token_budget": 8000,
-  "tokens_used": 479,
+  "tokens_used": 401,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add spake2 0.4, argon2 0.5 crate dependencies. Implement BIP-39 passphrase generation: random 4 words from 2048-word English wordlist (44 bits entropy). Implement split passphrase per ADR-007.6: first 2 words = nameplate (public, for discovery), last 2 = password (secret, for SPAKE2). Derive discovery_id from nameplate half only via Argon2id (t=3, m=64MB, p=1, output=32B, salt='hence-discover-v1'). Argon2id <= 500ms on modern laptop. Implement full SPAKE2 handshake protocol per CON-007.3: both sides use full 4-word passphrase as SPAKE2 input, exchange 33-byte messages, derive shared_secret. Post-SPAKE2 confirmation: exchange HMAC(auth_token, msg_b || msg_a). Wrong passphrase -> confirmation fails -> disconnect -> no data exchanged. Derive plan credentials via HKDF(shared_secret, salt='hence-plan-v1', info=discovery_id) -> enc_key, mac_key, auth_token (each 32B). Rate-limit SPAKE2 attempts: max 10/min per source PeerId.",
-      "token_cost": 233,
+      "content": "Build the project with Phase 1 components. Run hence validate on a test plan using passphrase locator. Run hence cp plan.spl --p2p to create a P2P plan, then hence cp {passphrase} exported.spl to round-trip. Run hence next, board, status against the passphrase locator. Run hence ls and hence forget. Verify encrypted replica at ~/.local/share/hence/replicas/ is not readable as plaintext. Run cargo test for Phase 1 test suite. Observe all output. Use hence assert to record any discovered issues as new tasks (e.g. discovered-phase1-edge-case, discovered-phase1-perf-issue). If all passes, assert (given verified-phase1).",
+      "token_cost": 155,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T14:50:17Z"
+  "constructed_at": "2026-02-21T15:00:27Z"
 }
