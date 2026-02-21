@@ -25,8 +25,15 @@ use libp2p::request_response::{self, ProtocolSupport};
 use libp2p::swarm::NetworkBehaviour;
 use libp2p::{identify, StreamProtocol};
 
+use chacha20poly1305::aead::Aead;
+use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
 use crate::storage::hex_encode;
 use crate::sync::{BloomFilter, SyncFollowUp, SyncRequest, SyncResponse};
+
+type HmacSha256 = Hmac<Sha256>;
 
 // ── Protocol constants ───────────────────────────────────
 
@@ -43,8 +50,8 @@ const PROTOCOL_VERSION: &str = "/hence/1.0.0";
 
 /// Wire-level request sent over the `/hence/sync/1.0.0` protocol.
 ///
-/// This wraps either a [`SyncRequest`] (round-trip 1) or a [`SyncFollowUp`]
-/// (round-trip 2) so both phases use the same request-response protocol.
+/// This wraps either a [`SyncRequest`] (round-trip 1), a [`SyncFollowUp`]
+/// (round-trip 2), an encrypted envelope, or a SPAKE2 handshake message.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum SyncWireRequest {
     /// Round-trip 1: initiator sends bloom filter + count.
@@ -55,6 +62,18 @@ pub enum SyncWireRequest {
     },
     /// Round-trip 2: initiator sends forms the responder is missing.
     FollowUp { forms: Vec<String> },
+    /// Encrypted envelope wrapping a Request or FollowUp.
+    Encrypted {
+        /// XChaCha20-Poly1305 nonce (24 bytes).
+        nonce: Vec<u8>,
+        /// Encrypted JSON of the inner Request/FollowUp + 16-byte auth tag.
+        ciphertext: Vec<u8>,
+    },
+    /// SPAKE2 handshake initiation: 33-byte initiator message.
+    Spake2Hello {
+        /// 33-byte SPAKE2 message from the initiator (side A).
+        spake2_msg: Vec<u8>,
+    },
 }
 
 /// Wire-level response sent over the `/hence/sync/1.0.0` protocol.
@@ -69,6 +88,20 @@ pub enum SyncWireResponse {
     },
     /// Round-trip 2 response: acknowledgement.
     Ack,
+    /// Encrypted envelope wrapping a Response.
+    Encrypted {
+        /// XChaCha20-Poly1305 nonce (24 bytes).
+        nonce: Vec<u8>,
+        /// Encrypted JSON of the inner Response + 16-byte auth tag.
+        ciphertext: Vec<u8>,
+    },
+    /// SPAKE2 handshake acceptance: responder's 33-byte message + confirmation HMAC.
+    Spake2Accept {
+        /// 33-byte SPAKE2 message from the responder (side B).
+        spake2_msg: Vec<u8>,
+        /// 32-byte HMAC-SHA256 confirmation (auth_token over msg_b || msg_a).
+        confirmation: Vec<u8>,
+    },
 }
 
 impl SyncWireRequest {
@@ -99,7 +132,7 @@ impl SyncWireRequest {
                 have: BloomFilter::from_bytes(bloom_bytes, bloom_capacity as usize),
                 count,
             }),
-            SyncWireRequest::FollowUp { .. } => None,
+            _ => None,
         }
     }
 
@@ -107,7 +140,7 @@ impl SyncWireRequest {
     pub fn into_follow_up(self) -> Option<SyncFollowUp> {
         match self {
             SyncWireRequest::FollowUp { forms } => Some(SyncFollowUp { forms }),
-            SyncWireRequest::Request { .. } => None,
+            _ => None,
         }
     }
 }
@@ -136,7 +169,7 @@ impl SyncWireResponse {
                 have: BloomFilter::from_bytes(bloom_bytes, bloom_capacity as usize),
                 count,
             }),
-            SyncWireResponse::Ack => None,
+            _ => None,
         }
     }
 }
@@ -387,6 +420,150 @@ pub fn mdns_discovery_txt(discovery_id: &[u8; 32]) -> String {
     format!("disc:{}", hex_encode(&discovery_id[..8]))
 }
 
+// ── Sync traffic encryption (REQ-007.8) ──────────────────
+
+/// Size of the XChaCha20-Poly1305 nonce in bytes.
+const NONCE_LEN: usize = 24;
+
+/// Encrypt a wire request using XChaCha20-Poly1305 with the traffic enc_key.
+///
+/// Serializes the inner request to JSON, encrypts it, and wraps in an
+/// `Encrypted` envelope. Only `Request` and `FollowUp` variants are encrypted;
+/// `Spake2Hello` is sent in plaintext (pre-authentication).
+pub fn encrypt_wire_request(
+    req: &SyncWireRequest,
+    enc_key: &[u8; 32],
+) -> Result<SyncWireRequest, String> {
+    // SPAKE2 messages are pre-auth, sent in plaintext
+    if matches!(req, SyncWireRequest::Spake2Hello { .. }) {
+        return Ok(req.clone());
+    }
+    // Already encrypted → pass through
+    if matches!(req, SyncWireRequest::Encrypted { .. }) {
+        return Ok(req.clone());
+    }
+
+    let plaintext = serde_json::to_vec(req).map_err(|e| format!("serialize: {e}"))?;
+    let (nonce, ciphertext) = encrypt_bytes(&plaintext, enc_key)?;
+    Ok(SyncWireRequest::Encrypted { nonce, ciphertext })
+}
+
+/// Decrypt a wire request from an `Encrypted` envelope.
+///
+/// Returns the inner `Request` or `FollowUp` variant.
+pub fn decrypt_wire_request(
+    req: SyncWireRequest,
+    enc_key: &[u8; 32],
+) -> Result<SyncWireRequest, String> {
+    match req {
+        SyncWireRequest::Encrypted { nonce, ciphertext } => {
+            let plaintext = decrypt_bytes(&nonce, &ciphertext, enc_key)?;
+            serde_json::from_slice(&plaintext).map_err(|e| format!("deserialize: {e}"))
+        }
+        // Non-encrypted variants pass through (Spake2Hello, or unencrypted legacy)
+        other => Ok(other),
+    }
+}
+
+/// Encrypt a wire response using XChaCha20-Poly1305 with the traffic enc_key.
+pub fn encrypt_wire_response(
+    resp: &SyncWireResponse,
+    enc_key: &[u8; 32],
+) -> Result<SyncWireResponse, String> {
+    // SPAKE2 and Ack messages pass through
+    if matches!(resp, SyncWireResponse::Spake2Accept { .. } | SyncWireResponse::Ack) {
+        return Ok(resp.clone());
+    }
+    if matches!(resp, SyncWireResponse::Encrypted { .. }) {
+        return Ok(resp.clone());
+    }
+
+    let plaintext = serde_json::to_vec(resp).map_err(|e| format!("serialize: {e}"))?;
+    let (nonce, ciphertext) = encrypt_bytes(&plaintext, enc_key)?;
+    Ok(SyncWireResponse::Encrypted { nonce, ciphertext })
+}
+
+/// Decrypt a wire response from an `Encrypted` envelope.
+pub fn decrypt_wire_response(
+    resp: SyncWireResponse,
+    enc_key: &[u8; 32],
+) -> Result<SyncWireResponse, String> {
+    match resp {
+        SyncWireResponse::Encrypted { nonce, ciphertext } => {
+            let plaintext = decrypt_bytes(&nonce, &ciphertext, enc_key)?;
+            serde_json::from_slice(&plaintext).map_err(|e| format!("deserialize: {e}"))
+        }
+        other => Ok(other),
+    }
+}
+
+/// Encrypt raw bytes with XChaCha20-Poly1305. Returns (nonce, ciphertext).
+fn encrypt_bytes(plaintext: &[u8], key: &[u8; 32]) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let cipher = XChaCha20Poly1305::new(key.into());
+    let mut nonce_bytes = [0u8; NONCE_LEN];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce_bytes);
+    let nonce = *XNonce::from_slice(&nonce_bytes);
+    let ciphertext = cipher
+        .encrypt(&nonce, plaintext)
+        .map_err(|e| format!("encryption failed: {e}"))?;
+    Ok((nonce_bytes.to_vec(), ciphertext))
+}
+
+/// Decrypt raw bytes with XChaCha20-Poly1305.
+fn decrypt_bytes(nonce: &[u8], ciphertext: &[u8], key: &[u8; 32]) -> Result<Vec<u8>, String> {
+    if nonce.len() != NONCE_LEN {
+        return Err(format!("invalid nonce length: {} (expected {NONCE_LEN})", nonce.len()));
+    }
+    let cipher = XChaCha20Poly1305::new(key.into());
+    let nonce = *XNonce::from_slice(nonce);
+    cipher
+        .decrypt(&nonce, ciphertext)
+        .map_err(|_| "decryption failed: invalid key or corrupted message".to_string())
+}
+
+// ── Gossipsub MAC authentication (REQ-007.8) ─────────────
+
+/// Size of the HMAC-SHA256 tag appended to gossipsub messages.
+const MAC_LEN: usize = 32;
+
+impl ChangeNotification {
+    /// Serialize to MAC-authenticated bytes for gossipsub publishing.
+    ///
+    /// Format: `[JSON payload][32-byte HMAC-SHA256]`
+    pub fn to_authenticated_bytes(&self, mac_key: &[u8; 32]) -> Vec<u8> {
+        let json = serde_json::to_vec(self).expect("ChangeNotification is always serializable");
+        let mut mac = <HmacSha256 as Mac>::new_from_slice(mac_key).expect("HMAC accepts any key size");
+        mac.update(&json);
+        let tag = mac.finalize().into_bytes();
+
+        let mut out = Vec::with_capacity(json.len() + MAC_LEN);
+        out.extend_from_slice(&json);
+        out.extend_from_slice(&tag);
+        out
+    }
+
+    /// Deserialize from MAC-authenticated gossipsub message data.
+    ///
+    /// Verifies the HMAC-SHA256 tag before parsing. Returns an error
+    /// if the MAC is invalid (wrong key or tampered data).
+    pub fn from_authenticated_bytes(
+        data: &[u8],
+        mac_key: &[u8; 32],
+    ) -> Result<Self, String> {
+        if data.len() < MAC_LEN {
+            return Err("gossipsub message too short for MAC".to_string());
+        }
+        let (json, received_mac) = data.split_at(data.len() - MAC_LEN);
+
+        let mut mac = <HmacSha256 as Mac>::new_from_slice(mac_key).expect("HMAC accepts any key size");
+        mac.update(json);
+        mac.verify_slice(received_mac)
+            .map_err(|_| "gossipsub MAC verification failed: wrong key or tampered".to_string())?;
+
+        serde_json::from_slice(json).map_err(|e| format!("invalid gossipsub JSON: {e}"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -569,5 +746,200 @@ mod tests {
         id2[8..].fill(0x02);
 
         assert_eq!(mdns_discovery_txt(&id1), mdns_discovery_txt(&id2));
+    }
+
+    // ── Sync traffic encryption ─────────────────────────
+
+    #[test]
+    fn encrypt_decrypt_wire_request_roundtrip() {
+        let enc_key: [u8; 32] = [0x42; 32];
+        let req = SyncWireRequest::Request {
+            bloom_bytes: vec![0xde, 0xad],
+            bloom_capacity: 100,
+            count: 42,
+        };
+
+        let encrypted = encrypt_wire_request(&req, &enc_key).unwrap();
+        assert!(matches!(encrypted, SyncWireRequest::Encrypted { .. }));
+
+        let decrypted = decrypt_wire_request(encrypted, &enc_key).unwrap();
+        match decrypted {
+            SyncWireRequest::Request { count, .. } => assert_eq!(count, 42),
+            _ => panic!("expected Request variant after decryption"),
+        }
+    }
+
+    #[test]
+    fn encrypt_decrypt_wire_followup_roundtrip() {
+        let enc_key: [u8; 32] = [0x99; 32];
+        let req = SyncWireRequest::FollowUp {
+            forms: vec!["(given completed-auth)".into()],
+        };
+
+        let encrypted = encrypt_wire_request(&req, &enc_key).unwrap();
+        let decrypted = decrypt_wire_request(encrypted, &enc_key).unwrap();
+        match decrypted {
+            SyncWireRequest::FollowUp { forms } => {
+                assert_eq!(forms, vec!["(given completed-auth)"]);
+            }
+            _ => panic!("expected FollowUp variant after decryption"),
+        }
+    }
+
+    #[test]
+    fn encrypt_decrypt_wire_response_roundtrip() {
+        let enc_key: [u8; 32] = [0xab; 32];
+        let resp = SyncWireResponse::Response {
+            forms: vec!["(given test)".into()],
+            bloom_bytes: vec![0x01],
+            bloom_capacity: 10,
+            count: 5,
+        };
+
+        let encrypted = encrypt_wire_response(&resp, &enc_key).unwrap();
+        assert!(matches!(encrypted, SyncWireResponse::Encrypted { .. }));
+
+        let decrypted = decrypt_wire_response(encrypted, &enc_key).unwrap();
+        match decrypted {
+            SyncWireResponse::Response { forms, count, .. } => {
+                assert_eq!(forms, vec!["(given test)"]);
+                assert_eq!(count, 5);
+            }
+            _ => panic!("expected Response variant after decryption"),
+        }
+    }
+
+    #[test]
+    fn encrypt_wrong_key_fails() {
+        let enc_key: [u8; 32] = [0x42; 32];
+        let wrong_key: [u8; 32] = [0x99; 32];
+        let req = SyncWireRequest::Request {
+            bloom_bytes: vec![0xde],
+            bloom_capacity: 10,
+            count: 1,
+        };
+
+        let encrypted = encrypt_wire_request(&req, &enc_key).unwrap();
+        let result = decrypt_wire_request(encrypted, &wrong_key);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn spake2_hello_not_encrypted() {
+        let enc_key: [u8; 32] = [0x42; 32];
+        let req = SyncWireRequest::Spake2Hello {
+            spake2_msg: vec![0x01; 33],
+        };
+        let result = encrypt_wire_request(&req, &enc_key).unwrap();
+        assert!(matches!(result, SyncWireRequest::Spake2Hello { .. }));
+    }
+
+    #[test]
+    fn ack_not_encrypted() {
+        let enc_key: [u8; 32] = [0x42; 32];
+        let resp = SyncWireResponse::Ack;
+        let result = encrypt_wire_response(&resp, &enc_key).unwrap();
+        assert!(matches!(result, SyncWireResponse::Ack));
+    }
+
+    // ── Gossipsub MAC authentication ────────────────────
+
+    #[test]
+    fn change_notification_authenticated_roundtrip() {
+        let mac_key: [u8; 32] = [0xab; 32];
+        let notif = ChangeNotification { form_count: 42 };
+
+        let authenticated = notif.to_authenticated_bytes(&mac_key);
+        let restored = ChangeNotification::from_authenticated_bytes(&authenticated, &mac_key).unwrap();
+        assert_eq!(restored.form_count, 42);
+    }
+
+    #[test]
+    fn change_notification_wrong_mac_key_fails() {
+        let mac_key: [u8; 32] = [0xab; 32];
+        let wrong_key: [u8; 32] = [0xcd; 32];
+        let notif = ChangeNotification { form_count: 42 };
+
+        let authenticated = notif.to_authenticated_bytes(&mac_key);
+        let result = ChangeNotification::from_authenticated_bytes(&authenticated, &wrong_key);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("MAC verification failed"));
+    }
+
+    #[test]
+    fn change_notification_tampered_data_fails() {
+        let mac_key: [u8; 32] = [0xab; 32];
+        let notif = ChangeNotification { form_count: 42 };
+
+        let mut authenticated = notif.to_authenticated_bytes(&mac_key);
+        // Tamper with the JSON payload
+        if let Some(byte) = authenticated.get_mut(0) {
+            *byte ^= 0xff;
+        }
+        let result = ChangeNotification::from_authenticated_bytes(&authenticated, &mac_key);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn change_notification_too_short_fails() {
+        let mac_key: [u8; 32] = [0xab; 32];
+        let result = ChangeNotification::from_authenticated_bytes(&[0u8; 10], &mac_key);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("too short"));
+    }
+
+    // ── SPAKE2 wire messages ────────────────────────────
+
+    #[test]
+    fn spake2_hello_roundtrip() {
+        let req = SyncWireRequest::Spake2Hello {
+            spake2_msg: vec![0x42; 33],
+        };
+        let json = serde_json::to_vec(&req).unwrap();
+        let restored: SyncWireRequest = serde_json::from_slice(&json).unwrap();
+        match restored {
+            SyncWireRequest::Spake2Hello { spake2_msg } => {
+                assert_eq!(spake2_msg.len(), 33);
+                assert_eq!(spake2_msg[0], 0x42);
+            }
+            _ => panic!("expected Spake2Hello variant"),
+        }
+    }
+
+    #[test]
+    fn spake2_accept_roundtrip() {
+        let resp = SyncWireResponse::Spake2Accept {
+            spake2_msg: vec![0x99; 33],
+            confirmation: vec![0xab; 32],
+        };
+        let json = serde_json::to_vec(&resp).unwrap();
+        let restored: SyncWireResponse = serde_json::from_slice(&json).unwrap();
+        match restored {
+            SyncWireResponse::Spake2Accept {
+                spake2_msg,
+                confirmation,
+            } => {
+                assert_eq!(spake2_msg.len(), 33);
+                assert_eq!(confirmation.len(), 32);
+            }
+            _ => panic!("expected Spake2Accept variant"),
+        }
+    }
+
+    #[test]
+    fn encrypted_envelope_roundtrip() {
+        let req = SyncWireRequest::Encrypted {
+            nonce: vec![0x01; 24],
+            ciphertext: vec![0x02; 100],
+        };
+        let json = serde_json::to_vec(&req).unwrap();
+        let restored: SyncWireRequest = serde_json::from_slice(&json).unwrap();
+        match restored {
+            SyncWireRequest::Encrypted { nonce, ciphertext } => {
+                assert_eq!(nonce.len(), 24);
+                assert_eq!(ciphertext.len(), 100);
+            }
+            _ => panic!("expected Encrypted variant"),
+        }
     }
 }

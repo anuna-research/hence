@@ -255,6 +255,54 @@ pub fn derive_plan_credentials(
     }
 }
 
+// ── Traffic credentials (deterministic, passphrase-derived) ──
+
+/// Traffic credentials derived deterministically from a passphrase via HKDF-SHA256.
+///
+/// Unlike [`PlanCredentials`] (derived per-session from SPAKE2), traffic credentials
+/// are the same for all peers sharing the passphrase, enabling:
+/// - Encrypted sync traffic (XChaCha20-Poly1305 with `enc_key`)
+/// - Authenticated gossipsub broadcasts (HMAC-SHA256 with `mac_key`)
+///
+/// Derivation: `HKDF-SHA256(salt="hence-traffic-v1", ikm=passphrase, info=discovery_id)`
+#[derive(Debug, Clone)]
+pub struct TrafficCredentials {
+    /// Encryption key for sync traffic (32 bytes, XChaCha20-Poly1305).
+    pub enc_key: [u8; 32],
+    /// MAC key for gossipsub message authentication (32 bytes, HMAC-SHA256).
+    pub mac_key: [u8; 32],
+}
+
+/// Derive deterministic traffic credentials from a passphrase.
+///
+/// All peers with the same passphrase derive identical keys, enabling
+/// encryption/authentication without per-session SPAKE2 handshakes.
+pub fn derive_traffic_credentials(passphrase: &str) -> TrafficCredentials {
+    let discovery_id = derive_discovery_id(passphrase);
+    derive_traffic_credentials_with_discovery_id(passphrase, &discovery_id)
+}
+
+/// Derive traffic credentials using a pre-computed discovery ID.
+///
+/// Use this variant when the discovery ID has already been computed
+/// (avoids a redundant Argon2id call, saving ~500ms).
+pub fn derive_traffic_credentials_with_discovery_id(
+    passphrase: &str,
+    discovery_id: &[u8; 32],
+) -> TrafficCredentials {
+    let hkdf = Hkdf::<Sha256>::new(Some(b"hence-traffic-v1"), passphrase.as_bytes());
+    let mut okm = [0u8; 64];
+    hkdf.expand(discovery_id, &mut okm)
+        .expect("64 bytes is within HKDF-SHA256 limit");
+
+    let mut enc_key = [0u8; 32];
+    let mut mac_key = [0u8; 32];
+    enc_key.copy_from_slice(&okm[0..32]);
+    mac_key.copy_from_slice(&okm[32..64]);
+
+    TrafficCredentials { enc_key, mac_key }
+}
+
 // ── Post-SPAKE2 confirmation ─────────────────────────────
 
 /// Compute confirmation HMAC: `HMAC-SHA256(auth_token, msg_b || msg_a)`.
@@ -654,6 +702,55 @@ mod tests {
         assert!(!limiter.check_and_record("peer-1"));
         // peer-2 is unaffected
         assert!(limiter.check_and_record("peer-2"));
+    }
+
+    // ── Traffic credentials ───────────────────────────────
+
+    #[test]
+    fn traffic_credentials_deterministic() {
+        let creds1 = derive_traffic_credentials("abandon-ability-able-about");
+        let creds2 = derive_traffic_credentials("abandon-ability-able-about");
+        assert_eq!(creds1.enc_key, creds2.enc_key);
+        assert_eq!(creds1.mac_key, creds2.mac_key);
+    }
+
+    #[test]
+    fn traffic_credentials_keys_differ() {
+        let creds = derive_traffic_credentials("abandon-ability-able-about");
+        assert_ne!(creds.enc_key, creds.mac_key);
+    }
+
+    #[test]
+    fn traffic_credentials_different_passphrases_differ() {
+        let creds1 = derive_traffic_credentials("abandon-ability-able-about");
+        let creds2 = derive_traffic_credentials("anchor-apple-april-arch");
+        assert_ne!(creds1.enc_key, creds2.enc_key);
+        assert_ne!(creds1.mac_key, creds2.mac_key);
+    }
+
+    #[test]
+    fn traffic_credentials_differ_from_plan_credentials() {
+        let passphrase = "abandon-ability-able-about";
+        let traffic = derive_traffic_credentials(passphrase);
+
+        // PlanCredentials are SPAKE2-derived, so they differ from traffic credentials
+        let secret = b"some-shared-secret";
+        let disc_id = derive_discovery_id(passphrase);
+        let plan = derive_plan_credentials(secret, &disc_id);
+
+        assert_ne!(traffic.enc_key, plan.enc_key);
+        assert_ne!(traffic.mac_key, plan.mac_key);
+    }
+
+    #[test]
+    fn traffic_credentials_differ_from_storage_key() {
+        let passphrase = "abandon-ability-able-about";
+        let traffic = derive_traffic_credentials(passphrase);
+        let storage_key = crate::storage::derive_encryption_key(passphrase);
+        assert_ne!(
+            traffic.enc_key, storage_key,
+            "traffic enc_key must differ from storage encryption key (domain separation)"
+        );
     }
 
     // ── Error display ────────────────────────────────────
