@@ -3,22 +3,23 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 384,
+    "files_changed": 2,
+    "insertions": 522,
     "deletions": 0,
     "file_list": [
-      "src/config.rs"
+      "src/events.rs",
+      "src/main.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-config-provisioning-changes",
-      "content": "Modified 1 files (+384, -0): src/config.rs",
+      "key": "task-event-sink-changes",
+      "content": "Modified 2 files (+522, -0): src/events.rs, src/main.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/config-provisioning-v1",
-  "evaluated_at": "2026-02-21T23:36:52Z"
+  "branch_name": "hence/event-sink-v1",
+  "evaluated_at": "2026-02-21T23:41:10Z"
 }
