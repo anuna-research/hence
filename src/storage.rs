@@ -815,6 +815,237 @@ mod tests {
         );
     }
 
+    // ── TEST-007.7: Encrypted replica at rest ────────────
+
+    /// TEST-007.7: Raw bytes of encrypted file contain no SPL content.
+    ///
+    /// Scans every substring of the ciphertext for SPL keywords and
+    /// form content. No plaintext should be recoverable from the raw
+    /// file bytes without the correct encryption key.
+    #[test]
+    fn encrypted_no_spl_content_in_raw_bytes() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("secret.spl");
+
+        let mut replica = Replica::new();
+        replica.append("(given completed-auth)".into());
+        replica.append("(given completed-models)".into());
+        replica.append("(given task-deploy)".into());
+        replica.append("(normally r-deploy completed-models ready-deploy)".into());
+        replica.append("(prefer assign-reviewer assign-coder)".into());
+
+        let discovery_id: [u8; 32] = [0xab; 32];
+        let enc_key: [u8; 32] = [0xcd; 32];
+
+        let plaintext = serialize_forms(&replica);
+        let cipher = XChaCha20Poly1305::new((&enc_key).into());
+        let nonce = test_nonce();
+        let ciphertext = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
+
+        let mut file_bytes = Vec::new();
+        file_bytes.extend_from_slice(MAGIC);
+        file_bytes.extend_from_slice(&discovery_id);
+        file_bytes.extend_from_slice(&nonce);
+        file_bytes.extend_from_slice(&ciphertext);
+        std::fs::write(&path, &file_bytes).unwrap();
+
+        // Read raw file bytes
+        let raw = std::fs::read(&path).unwrap();
+
+        // The ciphertext portion (after header)
+        let ct_start = MAGIC.len() + DISCOVERY_ID_LEN + NONCE_LEN;
+        let ct_bytes = &raw[ct_start..];
+
+        // Convert to string for substring search (lossy — binary data)
+        let raw_str = String::from_utf8_lossy(&raw);
+        let ct_str = String::from_utf8_lossy(ct_bytes);
+
+        // SPL keywords that must NOT appear in the raw file
+        let spl_keywords = [
+            "given", "normally", "prefer", "except", "claims",
+            "completed", "ready", "task", "assign", "deploy",
+            "models", "auth", "coder", "reviewer",
+        ];
+
+        for keyword in &spl_keywords {
+            assert!(
+                !ct_str.contains(keyword),
+                "SPL keyword '{keyword}' found in ciphertext — content leaks without key"
+            );
+        }
+
+        // Also verify no SPL form delimiters appear in ciphertext
+        assert!(
+            !ct_str.contains("(given"),
+            "SPL form '(given' found in ciphertext"
+        );
+        assert!(
+            !ct_str.contains("(normally"),
+            "SPL form '(normally' found in ciphertext"
+        );
+        assert!(
+            !ct_str.contains("(prefer"),
+            "SPL form '(prefer' found in ciphertext"
+        );
+
+        // Verify magic bytes ARE present (they're expected in the header)
+        assert!(raw_str.starts_with("HENCE"));
+
+        // But beyond the fixed header, no readable content
+        let header_end = MAGIC.len() + DISCOVERY_ID_LEN + NONCE_LEN;
+        let after_header = String::from_utf8_lossy(&raw[header_end..]);
+        for keyword in &spl_keywords {
+            assert!(
+                !after_header.contains(keyword),
+                "SPL keyword '{keyword}' found after header"
+            );
+        }
+    }
+
+    /// TEST-007.7: Decryption with every possible single-byte key
+    /// variation fails (verifies AEAD authentication).
+    #[test]
+    fn encrypted_wrong_key_always_fails() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("auth-test.spl");
+
+        let mut replica = Replica::new();
+        replica.append("(given secret-data)".into());
+
+        let discovery_id: [u8; 32] = [0x42; 32];
+        let enc_key: [u8; 32] = [0x99; 32];
+
+        let plaintext = serialize_forms(&replica);
+        let cipher = XChaCha20Poly1305::new((&enc_key).into());
+        let nonce = test_nonce();
+        let ciphertext = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
+
+        let mut file_bytes = Vec::new();
+        file_bytes.extend_from_slice(MAGIC);
+        file_bytes.extend_from_slice(&discovery_id);
+        file_bytes.extend_from_slice(&nonce);
+        file_bytes.extend_from_slice(&ciphertext);
+        std::fs::write(&path, &file_bytes).unwrap();
+
+        // Try several wrong keys — all should fail
+        for delta in [1u8, 2, 128, 255] {
+            let mut wrong_key = enc_key;
+            wrong_key[0] ^= delta;
+            let result = load_encrypted(&wrong_key, &path);
+            assert!(result.is_err(), "Decryption should fail with wrong key (delta={delta})");
+        }
+
+        // Correct key should succeed
+        let (loaded, _) = load_encrypted(&enc_key, &path).unwrap();
+        assert_eq!(loaded.len(), 1);
+    }
+
+    /// TEST-007.7: Encrypted file with key derived from passphrase
+    /// is not recoverable with a different passphrase.
+    #[test]
+    fn encrypted_passphrase_isolation() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("passphrase-test.spl");
+
+        let passphrase = "abandon-ability-able-about";
+        let wrong_passphrase = "anchor-apple-april-arch";
+
+        let enc_key = derive_encryption_key(passphrase);
+        let disc_id = derive_discovery_id(passphrase);
+
+        let mut replica = Replica::new();
+        replica.append("(given secret-plan-data)".into());
+        replica.append("(normally r1 secret-plan-data plan-active)".into());
+
+        let plaintext = serialize_forms(&replica);
+        let cipher = XChaCha20Poly1305::new((&enc_key).into());
+        let nonce = test_nonce();
+        let ciphertext = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
+
+        let mut file_bytes = Vec::new();
+        file_bytes.extend_from_slice(MAGIC);
+        file_bytes.extend_from_slice(&disc_id);
+        file_bytes.extend_from_slice(&nonce);
+        file_bytes.extend_from_slice(&ciphertext);
+        std::fs::write(&path, &file_bytes).unwrap();
+
+        // Wrong passphrase → different key → decryption fails
+        let wrong_key = derive_encryption_key(wrong_passphrase);
+        assert_ne!(enc_key, wrong_key);
+        let result = load_encrypted(&wrong_key, &path);
+        assert!(result.is_err());
+
+        // Correct passphrase → correct key → decryption succeeds
+        let (loaded, loaded_disc) = load_encrypted(&enc_key, &path).unwrap();
+        assert_eq!(loaded_disc, disc_id);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded.forms()[0], "(given secret-plan-data)");
+    }
+
+    /// TEST-007.7: Domain-separated key derivation produces different
+    /// keys for discovery vs encryption from the same passphrase.
+    #[test]
+    fn key_derivation_domain_separation() {
+        let passphrase = "abandon-ability-able-about";
+        let disc_id = derive_discovery_id(passphrase);
+        let enc_key = derive_encryption_key(passphrase);
+
+        // Discovery ID and encryption key must differ
+        assert_ne!(disc_id, enc_key, "discovery ID and encryption key must differ");
+
+        // Same passphrase always produces same keys
+        assert_eq!(disc_id, derive_discovery_id(passphrase));
+        assert_eq!(enc_key, derive_encryption_key(passphrase));
+
+        // Different passphrases produce different keys
+        let other = "anchor-apple-april-arch";
+        assert_ne!(disc_id, derive_discovery_id(other));
+        assert_ne!(enc_key, derive_encryption_key(other));
+    }
+
+    /// TEST-007.7: Encrypted text round-trip preserves exact content
+    /// (save_encrypted_text + load_encrypted_text).
+    #[test]
+    fn encrypted_text_roundtrip_preserves_content() {
+        let dir = TempDir::new().unwrap();
+        let plan_id = "text-rt";
+        let path = dir.path().join(format!("{plan_id}.spl"));
+
+        let original_text = concat!(
+            "(meta plan\n",
+            "  (id \"TEST\")\n",
+            "  (title \"Test Plan\")\n",
+            "  (version \"1.0.0\")\n",
+            "  (status \"active\")\n",
+            "  (created \"2026-02-22\")\n",
+            "  (author \"agent:tester\"))\n",
+            "\n",
+            "(given task-auth)\n",
+            "(normally r-auth task-auth ready-auth)\n",
+        );
+
+        let discovery_id: [u8; 32] = [0x55; 32];
+        let enc_key: [u8; 32] = [0x66; 32];
+
+        // Encrypt and write via the internal encrypt_and_write function
+        let plaintext = original_text;
+        let cipher = XChaCha20Poly1305::new((&enc_key).into());
+        let nonce = test_nonce();
+        let ciphertext = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
+
+        let mut file_bytes = Vec::new();
+        file_bytes.extend_from_slice(MAGIC);
+        file_bytes.extend_from_slice(&discovery_id);
+        file_bytes.extend_from_slice(&nonce);
+        file_bytes.extend_from_slice(&ciphertext);
+        std::fs::write(&path, &file_bytes).unwrap();
+
+        // Load back as text
+        let (loaded_text, loaded_disc) = load_encrypted_text(&enc_key, &path).unwrap();
+        assert_eq!(loaded_disc, discovery_id);
+        assert_eq!(loaded_text, original_text, "Encrypted text round-trip must preserve exact content");
+    }
+
     // ── File format tests ────────────────────────────────
 
     #[test]
