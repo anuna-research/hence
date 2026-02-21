@@ -562,6 +562,21 @@ impl QueryParams for Vec<(String, String)> {
     }
 }
 
+// ── Passphrase generation ────────────────────────────────────
+
+/// Generate a random 4-word BIP-39 passphrase (hyphen-separated).
+pub fn generate_passphrase() -> String {
+    use rand::Rng;
+    let mut rng = rand::rngs::OsRng;
+    let words: Vec<&str> = (0..4)
+        .map(|_| {
+            let idx = rng.gen_range(0..BIP39_WORDLIST.len());
+            BIP39_WORDLIST[idx]
+        })
+        .collect();
+    words.join("-")
+}
+
 // ── Integration with existing plan module ────────────────────
 
 impl From<LocatorError> for crate::error::CliError {

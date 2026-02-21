@@ -157,9 +157,12 @@ fn main() {
 
         // --- Remote plan commands ---
         Commands::New { ref file } => commands::remote::new::run(file.as_deref()),
-        Commands::Cp { ref src, ref dst } => commands::remote::cp::run(src, dst.as_deref()),
+        Commands::Cp { ref src, ref dst, p2p } => {
+            commands::remote::cp::run(src, dst.as_deref(), p2p)
+        }
         Commands::Ls { verbose } => commands::remote::ls::run(verbose),
         Commands::Rm { ref url } => commands::remote::rm::run(url),
+        Commands::Forget { ref passphrase } => commands::forget::run(passphrase),
 
         // --- Process mining ---
         Commands::ExtractLog {
