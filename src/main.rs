@@ -17,6 +17,8 @@ mod context;
 mod error;
 #[allow(dead_code)]
 mod events;
+#[allow(dead_code)]
+mod headless;
 mod filelock;
 mod hooks;
 mod identity;
