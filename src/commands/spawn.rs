@@ -50,6 +50,12 @@ pub fn run(
     token_budget: Option<usize>,
     trust_plan_checks: bool,
 ) -> Result<(), CliError> {
+    // ── 0. Pre-sync P2P plan ──────────────────────────────────────────────
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+    if let Some(ref status) = sync_status {
+        crate::p2p::print_sync_status(status);
+    }
+
     // ── 1. Load plan ─────────────────────────────────────────────────────
     eprintln!("Loading plan: {file}");
     let plan_result = plan::load_and_reason(file)?;
@@ -290,7 +296,13 @@ pub fn run(
         eprintln!("--no-merge: skipping merge and result reporting");
     }
 
-    // ── 17. Optional cleanup (non-merge cases) ──────────────────────────
+    // ── 17. Post-sync P2P plan ──────────────────────────────────────────
+    let post_status = crate::p2p::maybe_post_sync(file)?;
+    if let Some(ref status) = post_status {
+        crate::p2p::print_sync_status(status);
+    }
+
+    // ── 18. Optional cleanup (non-merge cases) ──────────────────────────
     if cleanup {
         // Only clean up if the worktree still exists (it may have been
         // removed already by the post-merge cleanup above).

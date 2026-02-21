@@ -3,25 +3,38 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 1170,
-    "deletions": 0,
+    "files_changed": 17,
+    "insertions": 770,
+    "deletions": 24,
     "file_list": [
-      "src/locator.rs",
-      "src/storage.rs",
-      "src/sync.rs",
-      "tests/phase1.rs"
+      ".hence/context-manifest.json",
+      "src/commands/assert.rs",
+      "src/commands/assign.rs",
+      "src/commands/block.rs",
+      "src/commands/board/mod.rs",
+      "src/commands/claim.rs",
+      "src/commands/complete.rs",
+      "src/commands/explain.rs",
+      "src/commands/next.rs",
+      "src/commands/remote/cp.rs",
+      "src/commands/spawn.rs",
+      "src/commands/status.rs",
+      "src/commands/unblock.rs",
+      "src/commands/unclaim.rs",
+      "src/commands/watch.rs",
+      "src/main.rs",
+      "src/p2p.rs"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-phase1-tests-changes",
-      "content": "Modified 4 files (+1170, -0): src/locator.rs, src/storage.rs, src/sync.rs, tests/phase1.rs",
+      "key": "task-sync-lifecycle-changes",
+      "content": "Modified 17 files (+770, -24): .hence/context-manifest.json, src/commands/assert.rs, src/commands/assign.rs, src/commands/block.rs, src/commands/board/mod.rs and 12 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/phase1-tests-v1",
-  "evaluated_at": "2026-02-21T13:56:30Z"
+  "branch_name": "hence/sync-lifecycle-v1",
+  "evaluated_at": "2026-02-21T14:16:46Z"
 }

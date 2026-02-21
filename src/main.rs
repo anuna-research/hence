@@ -18,6 +18,7 @@ mod hooks;
 mod identity;
 mod lifecycle;
 mod locator;
+mod p2p;
 mod plan;
 mod plugin;
 mod providers;

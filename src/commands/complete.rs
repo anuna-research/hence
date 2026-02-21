@@ -65,6 +65,14 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         );
     }
 
+    let sync_status = crate::p2p::maybe_post_sync(file)?;
+
     println!();
-    lifecycle::show_next(file, Some(&agent))
+    let res = lifecycle::show_next(file, Some(&agent));
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
+    }
+
+    res
 }

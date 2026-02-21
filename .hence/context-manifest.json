@@ -1,12 +1,12 @@
 {
-  "task_id": "phase1-tests",
+  "task_id": "sync-lifecycle",
   "token_budget": 8000,
-  "tokens_used": 262,
+  "tokens_used": 330,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for Phase 1. TEST-007.1: set-union sync correctness (two peers with overlapping form sets merge to union, spindle derives identical conclusions). TEST-007.7: encrypted replica at rest (no SPL content recoverable without passphrase). TEST-007.8: equivalence with local SPL file (next/status/board/explain/assign produce identical output). TEST-007.9: plan locator URI parsing (all cases from spec). TEST-007.11: hence cp local-to-P2P round-trip.",
-      "token_cost": 114,
+      "content": "Implement per-command sync lifecycle with bounded timeouts per REQ-007.9. Read commands (next, board, status, explain, assign): pre-sync <= 2s then proceed with cached state. Write commands (complete, claim, block, assert): mutate local immediately, post-sync <= 5s, warn if no peers. Long-running (watch, spawn): full sync, no timeout, continuous bidirectional. Export (cp passphrase -> file): pre-sync <= 2s. Import (cp file -> passphrase): pre-sync <= 2s, post-sync <= 5s. Append sync status to every P2P command output (peer count or offline warning with cache age). First-use empty replica + no peers within 30s: fail with clear error.",
+      "token_cost": 160,
       "priority": "PlanMeta"
     },
     {
@@ -50,8 +50,14 @@
       "content": "Modified 3 files (+596, -0): Cargo.toml, src/main.rs, src/swarm.rs",
       "token_cost": 16,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-phase1-tests-changes",
+      "content": "Modified 4 files (+1170, -0): src/locator.rs, src/storage.rs, src/sync.rs, tests/phase1.rs",
+      "token_cost": 22,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T13:45:59Z"
+  "constructed_at": "2026-02-21T13:56:36Z"
 }

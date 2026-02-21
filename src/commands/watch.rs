@@ -38,6 +38,11 @@ pub fn run(
     }
 
     loop {
+        // Pre-sync P2P plan before loading
+        if let Ok(Some(status)) = crate::p2p::maybe_pre_sync(file) {
+            crate::p2p::print_sync_status(&status);
+        }
+
         // Load and reason
         let plan_result = match plan::load_and_reason(file) {
             Ok(pr) => pr,

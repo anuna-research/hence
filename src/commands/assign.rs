@@ -5,6 +5,8 @@ use crate::plan;
 use crate::task;
 
 pub fn run(file: &str, json: bool, agent: Option<&str>) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
     let completed = task::extract_completed(&result.conclusions);
     let assignments = task::extract_parsed_assignments(&result.conclusions);
@@ -18,11 +20,17 @@ pub fn run(file: &str, json: bool, agent: Option<&str>) -> Result<(), CliError> 
         None => assignments,
     };
 
-    if json {
+    let res = if json {
         print_json(&filtered, agent)
     } else {
         print_human(&filtered, agent)
+    };
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
+
+    res
 }
 
 fn print_human(assignments: &[task::Assignment], agent: Option<&str>) -> Result<(), CliError> {

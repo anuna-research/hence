@@ -10,6 +10,8 @@ use crate::error::CliError;
 use crate::plan;
 
 pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
     let target = parse_literal(literal_str);
 
@@ -61,6 +63,10 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             println!();
             println!("{literal_str} is NOT concluded. Use 'hence why-not' to see why.");
         }
+    }
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
 
     Ok(())
