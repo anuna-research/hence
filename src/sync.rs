@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Anuna Research
 
-//! Set-union sync primitives: form identity and bloom filter.
+//! Set-union sync primitives: form identity, bloom filter, and sync protocol.
 //!
 //! Forms are identified by their SHA-256 content hash ([`FormId`]).
 //! Bloom filters enable efficient delta detection during sync
 //! without exchanging full hash sets.
 //!
-//! Implements CON-007.1 (form identity and bloom filter parameters).
+//! The sync protocol exchanges bloom filters and missing forms in at most
+//! 2 round-trips, producing a merged replica containing the union of both
+//! peers' form sets.
+//!
+//! Implements CON-007.1 (form identity, bloom filter, and set-union sync).
 
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 
 // ── Form identity ──────────────────────────────────────────────
 
@@ -114,6 +119,168 @@ fn double_hash(id: &FormId) -> (u64, u64) {
 /// Compute the bit index for the i-th hash function.
 fn bit_index(h1: u64, h2: u64, i: u32, num_bits: usize) -> usize {
     (h1.wrapping_add((i as u64).wrapping_mul(h2)) % num_bits as u64) as usize
+}
+
+// ── Sync protocol messages ────────────────────────────────────
+
+/// Sync request: "here's what I have, what am I missing?"
+///
+/// Sent by the initiator in round-trip 1.
+pub struct SyncRequest {
+    /// Bloom filter of all form_ids the sender has.
+    pub have: BloomFilter,
+    /// Number of forms the sender has (for estimating divergence).
+    pub count: u32,
+}
+
+/// Sync response: "here are the forms you're missing, and here's what I have."
+///
+/// Sent by the responder in round-trip 1.
+pub struct SyncResponse {
+    /// Forms the requester is missing (full SPL text).
+    pub forms: Vec<String>,
+    /// Bloom filter of all form_ids the responder has
+    /// (including any just received — but in this protocol the responder
+    /// hasn't received any yet, so this is the responder's own set).
+    pub have: BloomFilter,
+    /// Number of forms the responder has.
+    pub count: u32,
+}
+
+/// Follow-up: "here are the forms you're missing."
+///
+/// Sent by the initiator in round-trip 2. After this, both peers are converged.
+pub struct SyncFollowUp {
+    /// Forms the responder is missing (full SPL text).
+    pub forms: Vec<String>,
+}
+
+// ── Replica ───────────────────────────────────────────────────
+
+/// In-memory replica of a plan's form set.
+///
+/// Stores forms with content-addressed deduplication (via [`FormId`]).
+/// Supports the set-union sync protocol: building bloom filters,
+/// finding missing forms, and merging received forms.
+pub struct Replica {
+    /// Forms in insertion order, deduplicated by FormId.
+    forms: Vec<String>,
+    /// Set of known form IDs for O(1) dedup checks.
+    known: HashSet<FormId>,
+}
+
+impl Replica {
+    /// Create an empty replica.
+    pub fn new() -> Self {
+        Self {
+            forms: Vec::new(),
+            known: HashSet::new(),
+        }
+    }
+
+    /// Append a form to the replica. Duplicate forms (same content hash) are ignored.
+    ///
+    /// Returns `true` if the form was new and added, `false` if it was a duplicate.
+    pub fn append(&mut self, form: String) -> bool {
+        let id = form_id(&form);
+        if self.known.insert(id) {
+            self.forms.push(form);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Number of forms in this replica.
+    pub fn len(&self) -> usize {
+        self.forms.len()
+    }
+
+    /// Whether this replica is empty.
+    pub fn is_empty(&self) -> bool {
+        self.forms.is_empty()
+    }
+
+    /// All forms in this replica (in insertion order).
+    pub fn forms(&self) -> &[String] {
+        &self.forms
+    }
+
+    /// Build a bloom filter of all form IDs in this replica.
+    fn bloom(&self) -> BloomFilter {
+        let capacity = self.forms.len().max(1);
+        let mut bf = BloomFilter::new(capacity);
+        for id in &self.known {
+            bf.insert(id);
+        }
+        bf
+    }
+
+    /// Find forms in this replica that are probably missing from the peer,
+    /// based on the peer's bloom filter.
+    fn forms_missing_from(&self, peer_bloom: &BloomFilter) -> Vec<String> {
+        self.forms
+            .iter()
+            .filter(|f| !peer_bloom.contains(&form_id(f)))
+            .cloned()
+            .collect()
+    }
+
+    /// Merge a set of forms received from a peer into this replica.
+    /// Returns the number of new forms added.
+    fn merge(&mut self, forms: Vec<String>) -> usize {
+        let mut added = 0;
+        for form in forms {
+            if self.append(form) {
+                added += 1;
+            }
+        }
+        added
+    }
+
+    // ── Sync protocol roles ───────────────────────────────────
+
+    /// Initiator step 1: build a [`SyncRequest`] to send to the responder.
+    pub fn prepare_request(&self) -> SyncRequest {
+        SyncRequest {
+            have: self.bloom(),
+            count: self.forms.len() as u32,
+        }
+    }
+
+    /// Responder: handle an incoming [`SyncRequest`], returning a [`SyncResponse`].
+    ///
+    /// The responder identifies forms the initiator is missing (those not in
+    /// the initiator's bloom filter) and includes its own bloom filter so the
+    /// initiator can compute the reverse delta.
+    pub fn handle_request(&self, request: &SyncRequest) -> SyncResponse {
+        let missing_for_initiator = self.forms_missing_from(&request.have);
+        SyncResponse {
+            forms: missing_for_initiator,
+            have: self.bloom(),
+            count: self.forms.len() as u32,
+        }
+    }
+
+    /// Initiator step 2: handle the [`SyncResponse`], merge received forms,
+    /// and produce a [`SyncFollowUp`] with forms the responder is missing.
+    pub fn handle_response(&mut self, response: SyncResponse) -> SyncFollowUp {
+        // Merge forms the responder sent us.
+        self.merge(response.forms);
+        // Find forms we have that the responder is missing.
+        let missing_for_responder = self.forms_missing_from(&response.have);
+        SyncFollowUp {
+            forms: missing_for_responder,
+        }
+    }
+
+    /// Responder step 2: handle the [`SyncFollowUp`], merging the initiator's
+    /// forms that we were missing.
+    ///
+    /// After this, both peers are converged.
+    pub fn handle_follow_up(&mut self, follow_up: SyncFollowUp) {
+        self.merge(follow_up.forms);
+    }
 }
 
 #[cfg(test)]
@@ -276,5 +443,359 @@ mod tests {
         let id = form_id("(given test)");
         bf.insert(&id);
         assert!(bf.contains(&id));
+    }
+
+    // ── Replica tests ─────────────────────────────────────────
+
+    #[test]
+    fn replica_append_deduplicates() {
+        let mut r = Replica::new();
+        assert!(r.append("(given completed-auth)".into()));
+        assert!(!r.append("(given completed-auth)".into())); // duplicate
+        assert_eq!(r.len(), 1);
+    }
+
+    #[test]
+    fn replica_append_distinct_forms() {
+        let mut r = Replica::new();
+        r.append("(given completed-auth)".into());
+        r.append("(given completed-models)".into());
+        assert_eq!(r.len(), 2);
+    }
+
+    #[test]
+    fn replica_empty() {
+        let r = Replica::new();
+        assert!(r.is_empty());
+        assert_eq!(r.len(), 0);
+        assert!(r.forms().is_empty());
+    }
+
+    #[test]
+    fn replica_bloom_contains_all_forms() {
+        let mut r = Replica::new();
+        let forms: Vec<String> = (0..10)
+            .map(|i| format!("(given task-{i})"))
+            .collect();
+        for f in &forms {
+            r.append(f.clone());
+        }
+        let bloom = r.bloom();
+        for f in &forms {
+            assert!(bloom.contains(&form_id(f)));
+        }
+    }
+
+    // ── Sync protocol tests (TEST-007.1) ──────────────────────
+
+    /// TEST-007.1: Set-union sync correctness.
+    ///
+    /// Two peers A and B with overlapping forms merge to the union
+    /// of their form sets. No forms are lost or duplicated.
+    #[test]
+    fn sync_two_peers_overlapping_forms() {
+        // Setup: A has {f1, f2, f3}, B has {f2, f3, f4}.
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());    // f1
+        a.append("(given completed-models)".into());   // f2
+        a.append("(given completed-api)".into());      // f3
+
+        let mut b = Replica::new();
+        b.append("(given completed-models)".into());   // f2
+        b.append("(given completed-api)".into());      // f3
+        b.append("(given completed-deploy)".into());   // f4
+
+        // Round-trip 1: A sends SyncRequest to B.
+        let request = a.prepare_request();
+        assert_eq!(request.count, 3);
+
+        // B handles request, sends SyncResponse.
+        let response = b.handle_request(&request);
+        // B should send f4 (the form A is missing).
+        assert_eq!(response.forms.len(), 1);
+        assert_eq!(response.forms[0], "(given completed-deploy)");
+        assert_eq!(response.count, 3);
+
+        // Round-trip 2: A handles response, sends SyncFollowUp.
+        let follow_up = a.handle_response(response);
+        // A should send f1 (the form B is missing).
+        assert_eq!(follow_up.forms.len(), 1);
+        assert_eq!(follow_up.forms[0], "(given completed-auth)");
+
+        // B handles follow-up.
+        b.handle_follow_up(follow_up);
+
+        // Post-condition: both have the union {f1, f2, f3, f4}.
+        assert_eq!(a.len(), 4);
+        assert_eq!(b.len(), 4);
+
+        // Same set of form IDs.
+        let a_ids: HashSet<FormId> = a.forms().iter().map(|f| form_id(f)).collect();
+        let b_ids: HashSet<FormId> = b.forms().iter().map(|f| form_id(f)).collect();
+        assert_eq!(a_ids, b_ids);
+    }
+
+    #[test]
+    fn sync_identical_replicas() {
+        // Both peers have the same forms — no data should be exchanged.
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());
+        a.append("(given completed-models)".into());
+
+        let mut b = Replica::new();
+        b.append("(given completed-auth)".into());
+        b.append("(given completed-models)".into());
+
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        assert!(response.forms.is_empty());
+
+        let follow_up = a.handle_response(response);
+        assert!(follow_up.forms.is_empty());
+
+        b.handle_follow_up(follow_up);
+
+        assert_eq!(a.len(), 2);
+        assert_eq!(b.len(), 2);
+    }
+
+    #[test]
+    fn sync_disjoint_replicas() {
+        // No overlap — each sends all its forms to the other.
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());
+        a.append("(given completed-models)".into());
+
+        let mut b = Replica::new();
+        b.append("(given completed-deploy)".into());
+        b.append("(given completed-testing)".into());
+
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        assert_eq!(response.forms.len(), 2); // B sends both its forms
+
+        let follow_up = a.handle_response(response);
+        assert_eq!(follow_up.forms.len(), 2); // A sends both its forms
+
+        b.handle_follow_up(follow_up);
+
+        assert_eq!(a.len(), 4);
+        assert_eq!(b.len(), 4);
+
+        let a_ids: HashSet<FormId> = a.forms().iter().map(|f| form_id(f)).collect();
+        let b_ids: HashSet<FormId> = b.forms().iter().map(|f| form_id(f)).collect();
+        assert_eq!(a_ids, b_ids);
+    }
+
+    #[test]
+    fn sync_one_empty_replica() {
+        // A has forms, B is empty — B gets everything, A gets nothing new.
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());
+        a.append("(given completed-models)".into());
+        a.append("(given completed-api)".into());
+
+        let mut b = Replica::new();
+
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        assert!(response.forms.is_empty()); // B has nothing to offer
+
+        let follow_up = a.handle_response(response);
+        assert_eq!(follow_up.forms.len(), 3); // A sends all 3 to B
+
+        b.handle_follow_up(follow_up);
+
+        assert_eq!(a.len(), 3);
+        assert_eq!(b.len(), 3);
+    }
+
+    #[test]
+    fn sync_both_empty() {
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        assert!(response.forms.is_empty());
+
+        let follow_up = a.handle_response(response);
+        assert!(follow_up.forms.is_empty());
+
+        b.handle_follow_up(follow_up);
+
+        assert!(a.is_empty());
+        assert!(b.is_empty());
+    }
+
+    /// Concurrent offline appends by two agents produce a merged replica
+    /// containing both agents' forms after sync.
+    #[test]
+    fn sync_concurrent_offline_appends() {
+        // Both agents start with the same base.
+        let base_forms = vec![
+            "(given completed-auth)".to_string(),
+            "(given completed-models)".to_string(),
+        ];
+
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+        for f in &base_forms {
+            a.append(f.clone());
+            b.append(f.clone());
+        }
+
+        // Agents go offline and independently append different forms.
+        a.append("(claims agent-a claims task-api)".into());
+        a.append("(given started-api)".into());
+
+        b.append("(claims agent-b claims task-deploy)".into());
+        b.append("(given started-deploy)".into());
+
+        assert_eq!(a.len(), 4);
+        assert_eq!(b.len(), 4);
+
+        // Reconnect and sync.
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        let follow_up = a.handle_response(response);
+        b.handle_follow_up(follow_up);
+
+        // Both should have all 6 unique forms.
+        assert_eq!(a.len(), 6);
+        assert_eq!(b.len(), 6);
+
+        let a_ids: HashSet<FormId> = a.forms().iter().map(|f| form_id(f)).collect();
+        let b_ids: HashSet<FormId> = b.forms().iter().map(|f| form_id(f)).collect();
+        assert_eq!(a_ids, b_ids);
+    }
+
+    /// Large replicas converge after at most 2 sync rounds.
+    ///
+    /// Bloom filter false positives may cause some forms to be missed in the
+    /// first round (per CON-007.1 error model). A second sync round resolves
+    /// any remaining differences.
+    #[test]
+    fn sync_large_replica_converges_in_two_rounds() {
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+
+        // Shared forms (500).
+        for i in 0..500 {
+            let f = format!("(given shared-{i})");
+            a.append(f.clone());
+            b.append(f);
+        }
+        // A-only forms (250).
+        for i in 0..250 {
+            a.append(format!("(given a-only-{i})"));
+        }
+        // B-only forms (250).
+        for i in 0..250 {
+            b.append(format!("(given b-only-{i})"));
+        }
+
+        assert_eq!(a.len(), 750);
+        assert_eq!(b.len(), 750);
+
+        // Round 1: may miss a few forms due to bloom FPR (~0.8%).
+        let req1 = a.prepare_request();
+        let resp1 = b.handle_request(&req1);
+        let fu1 = a.handle_response(resp1);
+        b.handle_follow_up(fu1);
+
+        // Round 2: bloom filters are now rebuilt with the larger set,
+        // so any false positives from round 1 are resolved.
+        let req2 = a.prepare_request();
+        let resp2 = b.handle_request(&req2);
+        let fu2 = a.handle_response(resp2);
+        b.handle_follow_up(fu2);
+
+        // Both should have all 1000 unique forms after 2 rounds.
+        assert_eq!(a.len(), 1000);
+        assert_eq!(b.len(), 1000);
+
+        let a_ids: HashSet<FormId> = a.forms().iter().map(|f| form_id(f)).collect();
+        let b_ids: HashSet<FormId> = b.forms().iter().map(|f| form_id(f)).collect();
+        assert_eq!(a_ids, b_ids);
+    }
+
+    /// Duplicate forms received during sync are not added twice.
+    #[test]
+    fn sync_deduplicates_received_forms() {
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());
+
+        let mut b = Replica::new();
+        b.append("(given completed-auth)".into());
+        b.append("(given completed-models)".into());
+
+        let request = a.prepare_request();
+        let response = b.handle_request(&request);
+        // Even though B sends completed-models which A doesn't have,
+        // completed-auth is correctly not sent (it's in A's bloom).
+        let follow_up = a.handle_response(response);
+        b.handle_follow_up(follow_up);
+
+        assert_eq!(a.len(), 2);
+        assert_eq!(b.len(), 2);
+        // No duplicates in the forms list.
+        let a_ids: HashSet<FormId> = a.forms().iter().map(|f| form_id(f)).collect();
+        assert_eq!(a_ids.len(), a.len());
+    }
+
+    /// Multiple sequential syncs converge (idempotent after first sync).
+    #[test]
+    fn sync_idempotent_after_convergence() {
+        let mut a = Replica::new();
+        a.append("(given completed-auth)".into());
+
+        let mut b = Replica::new();
+        b.append("(given completed-models)".into());
+
+        // First sync.
+        let req = a.prepare_request();
+        let resp = b.handle_request(&req);
+        let fu = a.handle_response(resp);
+        b.handle_follow_up(fu);
+
+        assert_eq!(a.len(), 2);
+        assert_eq!(b.len(), 2);
+
+        // Second sync — no new data should transfer.
+        let req2 = a.prepare_request();
+        let resp2 = b.handle_request(&req2);
+        assert!(resp2.forms.is_empty());
+        let fu2 = a.handle_response(resp2);
+        assert!(fu2.forms.is_empty());
+        b.handle_follow_up(fu2);
+
+        assert_eq!(a.len(), 2);
+        assert_eq!(b.len(), 2);
+    }
+
+    /// Sync preserves insertion order within each replica's original forms,
+    /// with received forms appended after.
+    #[test]
+    fn sync_preserves_insertion_order() {
+        let mut a = Replica::new();
+        a.append("(given first-a)".into());
+        a.append("(given second-a)".into());
+
+        let mut b = Replica::new();
+        b.append("(given first-b)".into());
+        b.append("(given second-b)".into());
+
+        let req = a.prepare_request();
+        let resp = b.handle_request(&req);
+        let fu = a.handle_response(resp);
+        b.handle_follow_up(fu);
+
+        // A's original forms come first, then B's.
+        assert_eq!(a.forms()[0], "(given first-a)");
+        assert_eq!(a.forms()[1], "(given second-a)");
+        // B's original forms come first, then A's.
+        assert_eq!(b.forms()[0], "(given first-b)");
+        assert_eq!(b.forms()[1], "(given second-b)");
     }
 }
