@@ -1,12 +1,12 @@
 {
-  "task_id": "identity-unification",
+  "task_id": "phase2-tests",
   "token_budget": 8000,
-  "tokens_used": 312,
+  "tokens_used": 320,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Unify libp2p PeerId with hence's existing Ed25519 agent identity per REQ-007.4. If ~/.config/hence/identity.json exists, reuse that Ed25519 keypair for libp2p::identity::Keypair. If no identity exists, generate one and store it. PeerId = hash(public_key). hence whoami displays both Ed25519 public key prefix and derived PeerId. SPL (claims agent:X ...) forms use the same identity as the libp2p PeerId.",
-      "token_cost": 100,
+      "content": "Write tests for Phase 2. TEST-007.2: LAN peer discovery and sync (two hence processes on same machine, same passphrase — form appended by A appears in B's replica within 5s). TEST-007.12: offline write with sync on reconnection (complete succeeds offline with warning, syncs when network returns).",
+      "token_cost": 74,
       "priority": "PlanMeta"
     },
     {
@@ -62,8 +62,14 @@
       "content": "Modified 17 files (+770, -24): .hence/context-manifest.json, src/commands/assert.rs, src/commands/assign.rs, src/commands/block.rs, src/commands/board/mod.rs and 12 more",
       "token_cost": 42,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-identity-unification-changes",
+      "content": "Modified 6 files (+65, -19): .hence/context-manifest.json, src/commands/whoami.rs, src/identity.rs, src/lifecycle.rs, src/p2p.rs and 1 more",
+      "token_cost": 34,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T14:16:51Z"
+  "constructed_at": "2026-02-21T14:23:01Z"
 }
