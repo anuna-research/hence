@@ -933,4 +933,165 @@ mod tests {
         let loc = PlanLocator::parse("hence.run/p/token123").unwrap();
         assert!(matches!(loc, PlanLocator::Remote { .. }));
     }
+
+    // ── TEST-007.9: Additional plan locator URI parsing ───
+
+    /// TEST-007.9: Multiple bootstrap parameters are all collected.
+    #[test]
+    fn parse_hence_uri_multiple_bootstraps() {
+        let loc = PlanLocator::parse(
+            "hence://abandon-ability-able-about?bootstrap=peer1:9000&bootstrap=peer2:9001&bootstrap=peer3:9002",
+        )
+        .unwrap();
+        match loc {
+            PlanLocator::P2P { bootstrap, .. } => {
+                assert_eq!(bootstrap.len(), 3);
+                assert_eq!(bootstrap[0], "peer1:9000");
+                assert_eq!(bootstrap[1], "peer2:9001");
+                assert_eq!(bootstrap[2], "peer3:9002");
+            }
+            _ => panic!("Expected P2P locator"),
+        }
+    }
+
+    /// TEST-007.9: Percent-encoded query parameter values are decoded.
+    #[test]
+    fn parse_hence_uri_percent_encoded_name() {
+        let loc = PlanLocator::parse(
+            "hence://abandon-ability-able-about?name=my%20plan%21",
+        )
+        .unwrap();
+        match loc {
+            PlanLocator::P2P { name, .. } => {
+                assert_eq!(name, Some("my plan!".into()));
+            }
+            _ => panic!("Expected P2P locator"),
+        }
+    }
+
+    /// TEST-007.9: hence:// with empty query string (trailing ?) is valid.
+    #[test]
+    fn parse_hence_uri_empty_query() {
+        let loc = PlanLocator::parse("hence://abandon-ability-able-about?").unwrap();
+        assert_eq!(
+            loc,
+            PlanLocator::P2P {
+                passphrase: "abandon-ability-able-about".into(),
+                name: None,
+                bootstrap: vec![],
+            }
+        );
+    }
+
+    /// TEST-007.9: File paths with extensions resembling passphrases
+    /// are correctly classified as File, not P2P.
+    #[test]
+    fn parse_file_path_with_hyphenated_name() {
+        // 4 hyphens but includes non-BIP39 word
+        let loc = PlanLocator::parse("my-custom-test-plan.spl").unwrap();
+        assert!(matches!(loc, PlanLocator::File { .. }));
+    }
+
+    /// TEST-007.9: hence:// URI with a single word errors with wrong count.
+    #[test]
+    fn parse_hence_uri_single_word() {
+        let err = PlanLocator::parse("hence://abandon").unwrap_err();
+        assert_eq!(err, LocatorError::WrongWordCount { got: 1 });
+    }
+
+    /// TEST-007.9: Display round-trip for P2P with multiple bootstraps.
+    #[test]
+    fn display_roundtrip_multiple_bootstraps() {
+        let loc = PlanLocator::P2P {
+            passphrase: "abandon-ability-able-about".into(),
+            name: None,
+            bootstrap: vec!["peer1:9000".into(), "peer2:9001".into()],
+        };
+        let s = loc.to_string();
+        assert_eq!(
+            s,
+            "hence://abandon-ability-able-about?bootstrap=peer1:9000&bootstrap=peer2:9001"
+        );
+    }
+
+    /// TEST-007.9: hence.run with various path formats.
+    #[test]
+    fn parse_hence_run_various_paths() {
+        // Standard /p/ path
+        let loc = PlanLocator::parse("https://hence.run/p/mytoken").unwrap();
+        assert_eq!(
+            loc,
+            PlanLocator::Remote {
+                url: "https://hence.run/p/mytoken".into()
+            }
+        );
+
+        // Nested path
+        let loc = PlanLocator::parse("hence.run/api/v1/plans").unwrap();
+        assert_eq!(
+            loc,
+            PlanLocator::Remote {
+                url: "https://hence.run/api/v1/plans".into()
+            }
+        );
+    }
+
+    /// TEST-007.9: Generated passphrase parses as valid P2P locator.
+    #[test]
+    fn generated_passphrase_parses_as_p2p() {
+        let passphrase = generate_passphrase();
+        let loc = PlanLocator::parse(&passphrase).unwrap();
+        assert!(
+            matches!(loc, PlanLocator::P2P { .. }),
+            "Generated passphrase '{passphrase}' should parse as P2P"
+        );
+    }
+
+    /// TEST-007.9: Generated passphrase has exactly 4 BIP-39 words.
+    #[test]
+    fn generated_passphrase_format() {
+        for _ in 0..10 {
+            let passphrase = generate_passphrase();
+            let words: Vec<&str> = passphrase.split('-').collect();
+            assert_eq!(words.len(), 4, "Passphrase '{passphrase}' should have 4 words");
+            for word in &words {
+                assert!(
+                    is_bip39_word(word),
+                    "Word '{word}' in passphrase '{passphrase}' is not BIP-39"
+                );
+            }
+        }
+    }
+
+    /// TEST-007.9: Whitespace-only input is an error.
+    #[test]
+    fn parse_whitespace_only() {
+        let err = PlanLocator::parse("   ").unwrap_err();
+        assert_eq!(err, LocatorError::Empty);
+    }
+
+    /// TEST-007.9: hence:// with query params but missing passphrase.
+    #[test]
+    fn parse_hence_uri_query_no_passphrase() {
+        let err = PlanLocator::parse("hence://?name=test").unwrap_err();
+        assert_eq!(err, LocatorError::MissingPassphrase);
+    }
+
+    /// TEST-007.9: Error messages are descriptive.
+    #[test]
+    fn locator_error_display() {
+        assert_eq!(LocatorError::Empty.to_string(), "empty plan locator");
+        assert_eq!(
+            LocatorError::MissingPassphrase.to_string(),
+            "hence:// URI missing passphrase"
+        );
+        assert_eq!(
+            LocatorError::WrongWordCount { got: 3 }.to_string(),
+            "passphrase must be exactly 4 hyphen-separated words, got 3"
+        );
+        assert_eq!(
+            LocatorError::InvalidWord { word: "xyz".into() }.to_string(),
+            "'xyz' is not a valid BIP-39 word"
+        );
+    }
 }

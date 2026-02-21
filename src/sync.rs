@@ -775,6 +775,275 @@ mod tests {
         assert_eq!(b.len(), 2);
     }
 
+    // ── TEST-007.1: Sync + spindle reasoning equivalence ────
+
+    /// TEST-007.1: After set-union sync of overlapping form sets, spindle
+    /// derives identical conclusions on both replicas.
+    ///
+    /// Peer A has: shared forms + completion facts (auth is done).
+    /// Peer B has: shared forms + assignment rules.
+    /// After sync: both have all forms, and spindle reasons identically on both.
+    #[test]
+    fn sync_overlapping_forms_identical_reasoning() {
+        use spindle_core::reason;
+
+        // Shared forms: task definitions and readiness rules
+        let shared = vec![
+            "(given task-auth)",
+            "(given task-models)",
+            "(given no-deps-auth)",
+            "(normally r-auth (and task-auth no-deps-auth) ready-auth)",
+            "(given agent-coder-available)",
+        ];
+
+        // A has completion facts — auth is done, unlocking models
+        let a_only = vec![
+            "(given completed-auth)",
+            "(normally r-models completed-auth ready-models)",
+        ];
+
+        // B has assignment rules — assigns auth to coder when ready
+        let b_only = vec![
+            "(normally assign-auth (and ready-auth agent-coder-available) assign-to-auth-coder)",
+        ];
+
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+
+        for f in &shared {
+            a.append(f.to_string());
+            b.append(f.to_string());
+        }
+        for f in &a_only {
+            a.append(f.to_string());
+        }
+        for f in &b_only {
+            b.append(f.to_string());
+        }
+
+        // Pre-sync: A has 7 forms, B has 6 forms
+        assert_eq!(a.len(), 7);
+        assert_eq!(b.len(), 6);
+
+        // Sync
+        let req = a.prepare_request();
+        let resp = b.handle_request(&req);
+        let fu = a.handle_response(resp);
+        b.handle_follow_up(fu);
+
+        // Post-sync: both have all 8 unique forms
+        assert_eq!(a.len(), 8);
+        assert_eq!(b.len(), 8);
+
+        // Reason over both replicas
+        let a_text = a.forms().join("\n");
+        let b_text = b.forms().join("\n");
+
+        let a_theory = crate::plan::parse_spl_string(&a_text).unwrap();
+        let b_theory = crate::plan::parse_spl_string(&b_text).unwrap();
+
+        let a_conclusions = reason(&a_theory).unwrap();
+        let b_conclusions = reason(&b_theory).unwrap();
+
+        // Collect conclusions as comparable sets (name + polarity)
+        let to_set = |conclusions: &[spindle_core::conclusion::Conclusion]| -> HashSet<(String, bool)> {
+            conclusions
+                .iter()
+                .map(|c| {
+                    let name = if c.literal.negation {
+                        format!("~{}", c.literal.name())
+                    } else {
+                        c.literal.name().to_string()
+                    };
+                    (name, c.is_positive())
+                })
+                .collect()
+        };
+
+        let a_set = to_set(&a_conclusions);
+        let b_set = to_set(&b_conclusions);
+        assert_eq!(a_set, b_set, "Spindle conclusions differ after sync");
+
+        // Verify specific conclusions that require merged knowledge:
+        let positive_names: HashSet<&str> = a_conclusions
+            .iter()
+            .filter(|c| c.is_positive() && !c.literal.negation)
+            .map(|c| c.literal.name())
+            .collect();
+
+        // ready-auth requires no-deps-auth + task-auth (shared)
+        assert!(positive_names.contains("ready-auth"));
+        // assign-to-auth-coder requires ready-auth (shared) + agent-coder-available (shared)
+        // but the rule was only on B → both now have it
+        assert!(positive_names.contains("assign-to-auth-coder"));
+        // ready-models requires completed-auth (A-only) + rule (A-only)
+        // → both now have it
+        assert!(positive_names.contains("ready-models"));
+        // completed-auth was a fact on A → both now have it
+        assert!(positive_names.contains("completed-auth"));
+    }
+
+    /// TEST-007.1: Larger sync with superiority rules produces identical
+    /// conclusions on both sides, including defeated conclusions.
+    #[test]
+    fn sync_with_superiority_identical_reasoning() {
+        use spindle_core::reason;
+
+        // Shared: basic task definitions
+        let shared = vec![
+            "(given task-deploy)",
+            "(given agent-coder-available)",
+            "(given agent-reviewer-available)",
+        ];
+
+        // A has the readiness rule and an assignment for coder
+        let a_only = vec![
+            "(given no-deps-deploy)",
+            "(normally r-deploy (and task-deploy no-deps-deploy) ready-deploy)",
+            "(normally assign-deploy-coder (and ready-deploy agent-coder-available) assign-to-deploy-coder)",
+        ];
+
+        // B has a competing assignment for reviewer with superiority
+        let b_only = vec![
+            "(normally assign-deploy-reviewer (and ready-deploy agent-reviewer-available) assign-to-deploy-reviewer)",
+            "(prefer assign-deploy-reviewer assign-deploy-coder)",
+        ];
+
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+        for f in &shared {
+            a.append(f.to_string());
+            b.append(f.to_string());
+        }
+        for f in &a_only {
+            a.append(f.to_string());
+        }
+        for f in &b_only {
+            b.append(f.to_string());
+        }
+
+        // Sync
+        let req = a.prepare_request();
+        let resp = b.handle_request(&req);
+        let fu = a.handle_response(resp);
+        b.handle_follow_up(fu);
+
+        assert_eq!(a.len(), b.len());
+
+        // Reason over both
+        let a_theory = crate::plan::parse_spl_string(&a.forms().join("\n")).unwrap();
+        let b_theory = crate::plan::parse_spl_string(&b.forms().join("\n")).unwrap();
+
+        let a_conclusions = reason(&a_theory).unwrap();
+        let b_conclusions = reason(&b_theory).unwrap();
+
+        // Compare conclusion sets
+        let to_set = |conclusions: &[spindle_core::conclusion::Conclusion]| -> HashSet<(String, bool)> {
+            conclusions
+                .iter()
+                .map(|c| {
+                    let name = if c.literal.negation {
+                        format!("~{}", c.literal.name())
+                    } else {
+                        c.literal.name().to_string()
+                    };
+                    (name, c.is_positive())
+                })
+                .collect()
+        };
+
+        assert_eq!(
+            to_set(&a_conclusions),
+            to_set(&b_conclusions),
+            "Conclusions with superiority differ after sync"
+        );
+
+        // Verify reviewer assignment wins via superiority
+        let positive: HashSet<&str> = a_conclusions
+            .iter()
+            .filter(|c| c.is_positive() && !c.literal.negation)
+            .map(|c| c.literal.name())
+            .collect();
+        assert!(positive.contains("assign-to-deploy-reviewer"));
+    }
+
+    /// TEST-007.1: Three-peer transitive sync convergence.
+    ///
+    /// A syncs with B, B syncs with C. After both syncs, all three
+    /// peers derive identical conclusions.
+    #[test]
+    fn sync_three_peers_transitive_convergence() {
+        use spindle_core::reason;
+
+        let mut a = Replica::new();
+        let mut b = Replica::new();
+        let mut c = Replica::new();
+
+        // Shared base
+        let shared = ["(given task-api)", "(given task-db)", "(given agent-coder-available)"];
+        for f in &shared {
+            a.append(f.to_string());
+            b.append(f.to_string());
+            c.append(f.to_string());
+        }
+
+        // Each peer contributes unique forms
+        a.append("(given no-deps-api)".to_string());
+        a.append("(normally r-api (and task-api no-deps-api) ready-api)".to_string());
+
+        b.append("(given no-deps-db)".to_string());
+        b.append("(normally r-db (and task-db no-deps-db) ready-db)".to_string());
+
+        c.append("(normally assign-api (and ready-api agent-coder-available) assign-to-api-coder)".to_string());
+        c.append("(normally assign-db (and ready-db agent-coder-available) assign-to-db-coder)".to_string());
+
+        // A syncs with B
+        let req_ab = a.prepare_request();
+        let resp_ab = b.handle_request(&req_ab);
+        let fu_ab = a.handle_response(resp_ab);
+        b.handle_follow_up(fu_ab);
+
+        // B syncs with C (B now has A's forms too)
+        let req_bc = b.prepare_request();
+        let resp_bc = c.handle_request(&req_bc);
+        let fu_bc = b.handle_response(resp_bc);
+        c.handle_follow_up(fu_bc);
+
+        // A syncs with B again to get C's forms
+        let req_ab2 = a.prepare_request();
+        let resp_ab2 = b.handle_request(&req_ab2);
+        let fu_ab2 = a.handle_response(resp_ab2);
+        b.handle_follow_up(fu_ab2);
+
+        // All three should be converged
+        assert_eq!(a.len(), b.len());
+        assert_eq!(b.len(), c.len());
+
+        let reason_and_collect = |replica: &Replica| -> HashSet<(String, bool)> {
+            let text = replica.forms().join("\n");
+            let theory = crate::plan::parse_spl_string(&text).unwrap();
+            let conclusions = reason(&theory).unwrap();
+            conclusions
+                .iter()
+                .map(|c| {
+                    let name = if c.literal.negation {
+                        format!("~{}", c.literal.name())
+                    } else {
+                        c.literal.name().to_string()
+                    };
+                    (name, c.is_positive())
+                })
+                .collect()
+        };
+
+        let a_set = reason_and_collect(&a);
+        let b_set = reason_and_collect(&b);
+        let c_set = reason_and_collect(&c);
+
+        assert_eq!(a_set, b_set, "A and B differ after transitive sync");
+        assert_eq!(b_set, c_set, "B and C differ after transitive sync");
+    }
+
     /// Sync preserves insertion order within each replica's original forms,
     /// with received forms appended after.
     #[test]
