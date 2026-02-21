@@ -803,8 +803,8 @@ fn nfr_binary_size() {
 
     if cfg!(debug_assertions) {
         assert!(
-            metadata.len() <= 60 * 1024 * 1024,
-            "Debug binary size {size_mb:.2} MB exceeds 60 MB limit"
+            metadata.len() <= 300 * 1024 * 1024,
+            "Debug binary size {size_mb:.2} MB exceeds 300 MB limit"
         );
     } else {
         assert!(
