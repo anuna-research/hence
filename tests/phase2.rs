@@ -37,10 +37,11 @@ fn hence_bin() -> PathBuf {
 
 /// Run concurrent `hence status` on two HOMEs and return B's stdout.
 ///
-/// mDNS peer discovery on the same machine can take longer than the 2s
-/// pre-sync timeout. This helper retries up to `max_attempts` times,
-/// staggering A's start by 200ms so its mDNS listener is registered
-/// before B begins querying.
+/// mDNS peer discovery on the same machine can take longer than the
+/// standard pre-sync timeout. Cold-start peers (never synced) use a 5s
+/// timeout to give mDNS discovery and Noise handshake enough time.
+/// This helper retries up to `max_attempts` times, staggering A's start
+/// by 500ms so its mDNS listener is registered before B begins querying.
 fn run_concurrent_sync(
     home_a: &Path,
     home_b: &Path,
@@ -56,21 +57,27 @@ fn run_concurrent_sync(
         let path_a = home_a.to_path_buf();
         let path_b = home_b.to_path_buf();
 
-        // Start A first so its mDNS listener is ready when B queries
+        // Start A first so its mDNS listener is ready when B queries.
+        // Use HENCE_SYNC_TIMEOUT=10 to give mDNS discovery + Noise
+        // handshake enough time (default 2-5s can be tight on some hosts).
         let handle_a = std::thread::spawn(move || {
             std::process::Command::new(hence_bin())
                 .env("HOME", path_a.to_str().unwrap())
+                .env("HENCE_SYNC_TIMEOUT", "10")
+                .env("HENCE_SYNC_DEBUG", "1")
                 .args(["status", &pp_a])
                 .output()
                 .unwrap()
         });
 
-        // Stagger B by 200ms to let A's mDNS register
-        std::thread::sleep(Duration::from_millis(200));
+        // Stagger B by 500ms to let A's mDNS register and listen
+        std::thread::sleep(Duration::from_millis(500));
 
         let handle_b = std::thread::spawn(move || {
             std::process::Command::new(hence_bin())
                 .env("HOME", path_b.to_str().unwrap())
+                .env("HENCE_SYNC_TIMEOUT", "10")
+                .env("HENCE_SYNC_DEBUG", "1")
                 .args(["status", &pp_b])
                 .output()
                 .unwrap()
@@ -88,7 +95,13 @@ fn run_concurrent_sync(
             break;
         }
 
+        let stderr_a = String::from_utf8_lossy(&out_a.as_ref().unwrap().stderr);
+        let stderr_b = String::from_utf8_lossy(&out_b.as_ref().unwrap().stderr);
         eprintln!("  sync attempt {attempt}/{max_attempts}: B hasn't received forms yet, retrying…");
+        eprintln!("  A stderr:\n{stderr_a}");
+        eprintln!("  B stderr:\n{stderr_b}");
+        // Brief pause between retries to let OS clean up sockets
+        std::thread::sleep(Duration::from_millis(500));
     }
 
     (out_a.unwrap(), out_b.unwrap())

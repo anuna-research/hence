@@ -357,15 +357,67 @@ fn serialize_forms(replica: &Replica) -> String {
     out
 }
 
-/// Parse SPL text into a replica (one form per line).
+/// Parse SPL text into a replica, grouping multi-line s-expressions.
+///
+/// Tracks parenthesis depth so that multi-line forms like
+/// `(claims agent:X\n  :at "..."\n  (given completed-Y))` are kept as a
+/// single form rather than being split into line-fragments.
 fn parse_forms(text: &str) -> Replica {
     let mut replica = Replica::new();
+    let mut current_form = String::new();
+    let mut depth: i32 = 0;
+    let mut in_string = false;
+
     for line in text.lines() {
         let trimmed = line.trim();
-        if !trimmed.is_empty() {
-            replica.append(trimmed.to_string());
+        if trimmed.is_empty() && depth == 0 {
+            continue;
+        }
+
+        if depth == 0 {
+            // Starting a new top-level form
+            current_form.clear();
+        } else {
+            // Continuation of a multi-line form
+            current_form.push('\n');
+        }
+
+        current_form.push_str(trimmed);
+
+        // Track paren depth, respecting quoted strings
+        let mut escape = false;
+        for ch in trimmed.chars() {
+            if in_string {
+                if escape {
+                    escape = false;
+                } else if ch == '\\' {
+                    escape = true;
+                } else if ch == '"' {
+                    in_string = false;
+                }
+            } else {
+                match ch {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    '"' => in_string = true,
+                    _ => {}
+                }
+            }
+        }
+
+        if depth <= 0 && !current_form.is_empty() {
+            replica.append(current_form.clone());
+            current_form.clear();
+            depth = 0;
+            in_string = false;
         }
     }
+
+    // Include any trailing incomplete form
+    if !current_form.is_empty() {
+        replica.append(current_form);
+    }
+
     replica
 }
 
@@ -466,6 +518,33 @@ mod tests {
         let text = "(given completed-auth)\n(given completed-auth)\n";
         let replica = parse_forms(text);
         assert_eq!(replica.len(), 1);
+    }
+
+    #[test]
+    fn parse_forms_multiline() {
+        let text = "(claims agent:coder\n  :at \"2026-02-22\"\n  (given completed-models))\n(given task-auth)\n";
+        let replica = parse_forms(text);
+        assert_eq!(replica.len(), 2);
+        assert_eq!(
+            replica.forms()[0],
+            "(claims agent:coder\n:at \"2026-02-22\"\n(given completed-models))"
+        );
+        assert_eq!(replica.forms()[1], "(given task-auth)");
+    }
+
+    #[test]
+    fn parse_forms_multiline_roundtrip() {
+        // After roundtrip, continuation-line indentation is trimmed (SPL is
+        // whitespace-insensitive), so compare against the trimmed form.
+        let mut original = Replica::new();
+        original.append("(claims agent:coder\n:at \"2026-02-22\"\n(given completed-models))".into());
+        original.append("(given task-auth)".into());
+
+        let text = serialize_forms(&original);
+        let restored = parse_forms(&text);
+
+        assert_eq!(restored.len(), 2);
+        assert_eq!(restored.forms(), original.forms());
     }
 
     // ── Hex encoding tests ───────────────────────────────
