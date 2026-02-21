@@ -35,6 +35,9 @@ regex = "1"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 rand = "0.8"
 base64 = "0.22"
+
+# Hashing (form identity for set-union sync)
+sha2 = "0.10"
 dirs = "6"
 
 # HTTP client (remote plans)

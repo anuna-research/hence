@@ -20,6 +20,7 @@ mod lifecycle;
 mod plan;
 mod plugin;
 mod providers;
+mod sync;
 mod task;
 mod validators;
 
