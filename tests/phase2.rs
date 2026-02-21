@@ -193,6 +193,7 @@ const TEST_PLAN: &str = r#"(meta plan
 ///
 /// Requires mDNS/multicast support on the host machine.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn lan_peer_discovery_and_sync() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -267,6 +268,7 @@ fn lan_peer_discovery_and_sync() {
 /// Phase 1: complete task offline → verify success, warning, local persistence.
 /// Phase 2: second peer appears → concurrent sync → form propagates.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn offline_write_with_sync_on_reconnection() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 

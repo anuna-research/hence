@@ -309,6 +309,7 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
 /// decryption fails silently when the traffic enc_key differs, so no
 /// forms leak even though peers can see each other's network addresses.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn spake2_wrong_passphrase_no_data_exchanged() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -459,6 +460,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
 /// entry is registered with peers_seen > 0 after the first attempt.
 /// The test retries up to 5 times to account for mDNS timing variability.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn implicit_join_on_first_use() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 

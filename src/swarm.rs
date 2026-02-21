@@ -975,8 +975,8 @@ mod tests {
     // ── Mesh parameter verification ─────────────────────
 
     /// Verify gossipsub mesh parameters are configured correctly for ≤ 64 peers.
-    #[test]
-    fn gossipsub_mesh_parameters() {
+    #[tokio::test]
+    async fn gossipsub_mesh_parameters() {
         let keypair = libp2p::identity::Keypair::generate_ed25519();
         let (_, relay_behaviour) = libp2p::relay::client::new(keypair.public().to_peer_id());
         let behaviour = build_behaviour(&keypair, relay_behaviour).unwrap();
@@ -991,8 +991,8 @@ mod tests {
     ///
     /// Measures the time to construct the composed behaviour (gossipsub +
     /// mDNS + Kademlia + identify + relay + DCUtR + request-response).
-    #[test]
-    fn nfr_007_5_behaviour_build_under_2s() {
+    #[tokio::test]
+    async fn nfr_007_5_behaviour_build_under_2s() {
         let start = std::time::Instant::now();
 
         let keypair = libp2p::identity::Keypair::generate_ed25519();

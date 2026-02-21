@@ -217,6 +217,7 @@ fn run_concurrent_sync(
 /// This tests the core offline-edit-and-sync guarantee: no data loss from
 /// independent mutations by disconnected agents.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn test_007_5_offline_edit_and_reconnection() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -359,6 +360,7 @@ fn test_007_5_offline_edit_and_reconnection() {
 /// 6. The plan's superiority rule `(prefer assign-auth-bob assign-auth-alice)`
 ///    correctly assigns auth to bob (not alice) after merge.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn test_007_6_concurrent_claims_different_tasks() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -482,6 +484,7 @@ fn test_007_6_concurrent_claims_different_tasks() {
 /// 5. After merge: claimed-models (from A), ~claimed-auth (from B's unclaim).
 /// 6. Both agree on the merged state deterministically.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn test_007_6_concurrent_claim_unclaim_superiority() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 

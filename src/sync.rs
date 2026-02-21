@@ -1103,11 +1103,13 @@ mod tests {
 
         let elapsed = start.elapsed();
 
-        // Protocol processing should take < 50ms (leaving network headroom)
+        // Protocol processing should take < 50ms (release) or < 500ms (debug)
+        let bound = if cfg!(debug_assertions) { 500 } else { 50 };
         assert!(
-            elapsed.as_millis() < 50,
-            "Sync protocol took {}ms, exceeds 50ms bound",
-            elapsed.as_millis()
+            elapsed.as_millis() < bound,
+            "Sync protocol took {}ms, exceeds {}ms bound",
+            elapsed.as_millis(),
+            bound
         );
     }
 

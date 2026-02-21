@@ -677,6 +677,7 @@ fn offline_write_accumulates() {
 
 /// REQ-007.5: Multiple offline writes by agent A sync to agent B on reconnection.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn sync_accumulated_offline_writes() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -731,6 +732,7 @@ fn sync_accumulated_offline_writes() {
 /// REQ-007.5: Two agents make independent offline edits. After sync, both
 /// agents' changes are present — no data loss from concurrent edits.
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn concurrent_offline_edits_merge_without_data_loss() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -806,6 +808,7 @@ fn concurrent_offline_edits_merge_without_data_loss() {
 /// - claimed-auth (from B)
 /// - ready-crud (derived from completed-models via the rule)
 #[test]
+#[ignore = "requires mDNS; run with `make test-p2p`"]
 fn reasoning_consistent_after_merge() {
     let _lock = P2P_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
