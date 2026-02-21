@@ -1,15 +1,21 @@
 {
-  "task_id": "form-identity",
+  "task_id": "sync-protocol",
   "token_budget": 8000,
-  "tokens_used": 97,
+  "tokens_used": 122,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement form_id as SHA-256(canonical_form_bytes) for content-addressed form identity. Implement bloom filter with 10 bits/element, k=7 hash functions, FPR <= 0.8% at capacity. Bloom filter size: ceil(10 * n / 8) bytes. These are the building blocks for set-union sync — forms are compared by form_id, and bloom filters enable efficient delta detection without exchanging full hash sets.",
-      "token_cost": 97,
+      "content": "Implement set-union sync logic in-memory per CON-007.1. SyncRequest sends bloom filter of form_ids + count. SyncResponse returns missing forms + responder's bloom + count. SyncFollowUp sends forms the responder is missing. Protocol completes in at most 2 round-trips. Concurrent appends by offline agents produce merged replica containing both forms. No networking — this is pure data sync logic over abstract send/receive.",
+      "token_cost": 106,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-form-identity-changes",
+      "content": "Modified 3 files (+284, -0): Cargo.toml, src/main.rs, src/sync.rs",
+      "token_cost": 16,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T12:52:26Z"
+  "constructed_at": "2026-02-21T12:58:13Z"
 }
