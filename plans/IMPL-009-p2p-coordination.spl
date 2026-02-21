@@ -422,3 +422,7 @@
 (claims agent:ed25519:xfRAzZFG
   :at "2026-02-21T19:53:21Z"
   (given verified-phase3))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-21T21:04:32Z"
+  (given verified-phase4))
