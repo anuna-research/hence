@@ -1,12 +1,12 @@
 {
-  "task_id": "wan-discovery",
+  "task_id": "phase3-tests",
   "token_budget": 8000,
-  "tokens_used": 377,
+  "tokens_used": 343,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement Kademlia DHT integration for WAN peer discovery. Configure bootstrap nodes (stateless, ~50 lines, hold no plan data). Peers advertise discovery_id as Kademlia provider key. WAN discovery within 30s given reachable bootstrap node. Implement bootstrap hint parsing from hence:// URI — connect to hint addresses before mDNS/Kademlia. Cache bootstrap hints in plans.json. Implement relay protocol (DCUtR) for NAT traversal — peers behind NAT connect through relay-capable peers. Publish minimal bootstrap node binary.",
-      "token_cost": 131,
+      "content": "Write tests for Phase 3. TEST-007.3: SPAKE2 correct passphrase (both agents derive identical enc_key, mac_key, auth_token; confirmation succeeds). TEST-007.4: SPAKE2 wrong passphrase (confirmation fails, connection closed, no data exchanged). TEST-007.10: implicit join on first use (B discovers A via mDNS, SPAKE2 succeeds, full form set synced, plans.json updated, subsequent uses cached).",
+      "token_cost": 97,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T16:52:45Z"
+  "constructed_at": "2026-02-21T17:09:20Z"
 }
