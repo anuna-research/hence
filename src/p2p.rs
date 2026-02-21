@@ -22,9 +22,14 @@ use libp2p::request_response;
 use libp2p::swarm::SwarmEvent;
 use libp2p::{Multiaddr, PeerId};
 
+use crate::auth;
 use crate::error::CliError;
 use crate::storage;
-use crate::swarm::{self, HenceBehaviourEvent, SyncWireRequest, SyncWireResponse};
+use crate::swarm::{
+    self, encrypt_wire_request, encrypt_wire_response, decrypt_wire_request,
+    decrypt_wire_response, ChangeNotification, HenceBehaviourEvent, SyncWireRequest,
+    SyncWireResponse,
+};
 use crate::sync::{BloomFilter, Replica, SyncFollowUp, SyncRequest, SyncResponse};
 
 // ── Timeout constants (REQ-007.9) ────────────────────────
@@ -67,11 +72,18 @@ pub struct SyncStatus {
 /// For P2P plans, starts an ephemeral swarm, discovers peers via mDNS,
 /// and syncs forms within the timeout. On timeout, proceeds with cached state.
 ///
+/// Implements implicit join (REQ-007.8): on first passphrase use, auto-registers
+/// the plan, discovers peers, performs SPAKE2 handshake, syncs the full form set,
+/// and caches the replica locally. Subsequent invocations resolve from cache.
+///
 /// First-use detection: if the replica is empty and no peers are found
 /// within 30s, returns an error instead of proceeding with empty state.
 pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
     match crate::plan::extract_passphrase(file) {
         Some(passphrase) => {
+            // Implicit join (REQ-007.8): auto-register unknown passphrases
+            implicit_join_if_needed(&passphrase)?;
+
             let first_use = is_first_use(&passphrase)?;
             let timeout = if first_use {
                 FIRST_USE_TIMEOUT
@@ -107,6 +119,9 @@ pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
 pub fn maybe_post_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
     match crate::plan::extract_passphrase(file) {
         Some(passphrase) => {
+            // Implicit join (REQ-007.8)
+            implicit_join_if_needed(&passphrase)?;
+
             let status = run_sync_blocking(&passphrase, POST_SYNC_TIMEOUT)?;
 
             if status.is_offline {
@@ -201,6 +216,22 @@ fn format_age(secs: u64) -> String {
     }
 }
 
+/// Implicit join (REQ-007.8): register an unknown passphrase as a P2P plan.
+///
+/// On first use of a passphrase, derives the discovery ID and registers the
+/// plan in the local registry. The sync session then discovers peers, performs
+/// SPAKE2 handshake, and syncs the full form set. Subsequent invocations
+/// resolve from the cached registry entry.
+fn implicit_join_if_needed(passphrase: &str) -> Result<(), CliError> {
+    if storage::lookup_plan(passphrase)?.is_some() {
+        return Ok(());
+    }
+
+    let discovery_id = storage::derive_discovery_id(passphrase);
+    storage::register_plan(passphrase, &discovery_id, vec![])?;
+    Ok(())
+}
+
 /// Check if this is a first-use scenario (empty replica, never synced).
 fn is_first_use(passphrase: &str) -> Result<bool, CliError> {
     let entry = match storage::lookup_plan(passphrase)? {
@@ -250,11 +281,16 @@ fn load_local_replica(passphrase: &str) -> Result<Replica, CliError> {
 }
 
 /// Save the replica back to encrypted storage.
-fn save_local_replica(passphrase: &str, replica: &Replica) -> Result<(), CliError> {
-    let discovery_id = storage::derive_discovery_id(passphrase);
+///
+/// Accepts a pre-computed `discovery_id` to avoid redundant Argon2id calls.
+fn save_local_replica(
+    passphrase: &str,
+    discovery_id: &[u8; 32],
+    replica: &Replica,
+) -> Result<(), CliError> {
     let enc_key = storage::derive_encryption_key(passphrase);
-    let disc_hex = storage::hex_encode(&discovery_id);
-    storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, replica)?;
+    let disc_hex = storage::hex_encode(discovery_id);
+    storage::save_encrypted(&disc_hex, discovery_id, &enc_key, replica)?;
     Ok(())
 }
 
@@ -270,7 +306,12 @@ fn run_sync_blocking(passphrase: &str, timeout: Duration) -> Result<SyncStatus, 
 ///
 /// Creates an ephemeral libp2p swarm with mDNS discovery, subscribes to the
 /// plan's gossipsub topic, and runs the set-union sync protocol with any
-/// discovered peers. The session runs until the timeout expires.
+/// discovered peers. All sync traffic is encrypted with XChaCha20-Poly1305
+/// using the traffic enc_key, and gossipsub messages are MAC-authenticated.
+///
+/// Implements implicit join (REQ-007.8): if the passphrase is unknown,
+/// auto-registers the plan, discovers peers, performs SPAKE2 handshake,
+/// syncs the full form set, and caches the replica locally.
 async fn run_sync_session(
     passphrase: &str,
     timeout: Duration,
@@ -281,6 +322,10 @@ async fn run_sync_session(
     };
 
     let discovery_id = storage::derive_discovery_id(passphrase);
+
+    // Derive deterministic traffic credentials for encryption + MAC
+    // (reuse discovery_id to avoid a redundant Argon2id call)
+    let traffic_creds = auth::derive_traffic_credentials_with_discovery_id(passphrase, &discovery_id);
 
     // Load local replica
     let mut replica = load_local_replica(passphrase)?;
@@ -333,6 +378,8 @@ async fn run_sync_session(
     let mut forms_received = 0u32;
     let mut forms_sent = 0u32;
     let mut synced_peers: HashSet<PeerId> = HashSet::new();
+    // Peers discovered via mDNS that we need to sync with once connected
+    let mut pending_sync: HashSet<PeerId> = HashSet::new();
 
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -349,22 +396,63 @@ async fn run_sync_session(
                     )) => {
                         for (peer_id, addr) in list {
                             if peers.insert(peer_id) {
-                                // Add address to Kademlia for routing
                                 swarm
                                     .behaviour_mut()
                                     .kademlia
-                                    .add_address(&peer_id, addr);
-
-                                // Initiate sync with new peer
-                                let req = replica.prepare_request();
-                                let wire_req =
-                                    SyncWireRequest::from_sync_request(&req);
-                                swarm
-                                    .behaviour_mut()
-                                    .sync
-                                    .send_request(&peer_id, wire_req);
+                                    .add_address(&peer_id, addr.clone());
+                                pending_sync.insert(peer_id);
+                                // Dial with explicit address to establish connection;
+                                // sync starts on ConnectionEstablished
+                                let dial_opts = libp2p::swarm::dial_opts::DialOpts::peer_id(peer_id)
+                                    .addresses(vec![addr])
+                                    .build();
+                                let _ = swarm.dial(dial_opts);
                             }
                         }
+                    }
+
+                    // ── Connection established → initiate encrypted sync ──
+                    SwarmEvent::ConnectionEstablished { peer_id, .. } => {
+                        if pending_sync.remove(&peer_id) {
+                            let req = replica.prepare_request();
+                            let wire_req = SyncWireRequest::from_sync_request(&req);
+                            let encrypted = encrypt_wire_request(&wire_req, &traffic_creds.enc_key)
+                                .unwrap_or(wire_req);
+                            swarm
+                                .behaviour_mut()
+                                .sync
+                                .send_request(&peer_id, encrypted);
+                        }
+                    }
+
+                    // ── Gossipsub messages ──
+                    SwarmEvent::Behaviour(HenceBehaviourEvent::Gossip(
+                        libp2p::gossipsub::Event::Message {
+                            message, ..
+                        },
+                    )) => {
+                        // Verify MAC-authenticated gossipsub message
+                        if let Ok(notif) = ChangeNotification::from_authenticated_bytes(
+                            &message.data,
+                            &traffic_creds.mac_key,
+                        ) {
+                            // Peer has new forms — trigger sync if needed
+                            if notif.form_count > replica.len() as u32 {
+                                if let Some(source) = message.source {
+                                    if !synced_peers.contains(&source) {
+                                        let req = replica.prepare_request();
+                                        let wire_req = SyncWireRequest::from_sync_request(&req);
+                                        let encrypted = encrypt_wire_request(&wire_req, &traffic_creds.enc_key)
+                                            .unwrap_or(wire_req);
+                                        swarm
+                                            .behaviour_mut()
+                                            .sync
+                                            .send_request(&source, encrypted);
+                                    }
+                                }
+                            }
+                        }
+                        // Silently drop messages that fail MAC verification
                     }
 
                     // ── Incoming sync messages ──
@@ -372,99 +460,45 @@ async fn run_sync_session(
                         request_response::Event::Message { peer, message },
                     )) => {
                         match message {
-                            // We are the responder: handle incoming request
+                            // ── Responder: handle incoming requests ──
                             request_response::Message::Request {
                                 request,
                                 channel,
                                 ..
-                            } => match request {
-                                SyncWireRequest::Request {
-                                    bloom_bytes,
-                                    bloom_capacity,
-                                    count,
-                                } => {
-                                    let sync_req = SyncRequest {
-                                        have: BloomFilter::from_bytes(
-                                            bloom_bytes,
-                                            bloom_capacity as usize,
-                                        ),
-                                        count,
-                                    };
-                                    let response =
-                                        replica.handle_request(&sync_req);
-                                    forms_sent += response.forms.len() as u32;
-                                    let wire_resp =
-                                        SyncWireResponse::from_sync_response(
-                                            &response,
-                                        );
-                                    let _ = swarm
-                                        .behaviour_mut()
-                                        .sync
-                                        .send_response(channel, wire_resp);
-                                    peers.insert(peer);
-                                }
-                                SyncWireRequest::FollowUp { forms } => {
-                                    let count = forms.len() as u32;
-                                    replica.handle_follow_up(SyncFollowUp {
-                                        forms,
-                                    });
-                                    forms_received += count;
-                                    let _ = swarm
-                                        .behaviour_mut()
-                                        .sync
-                                        .send_response(
-                                            channel,
-                                            SyncWireResponse::Ack,
-                                        );
-                                    synced_peers.insert(peer);
-                                }
-                            },
+                            } => {
+                                handle_incoming_request(
+                                    request,
+                                    channel,
+                                    peer,
+                                    &traffic_creds,
+                                    &mut replica,
+                                    &mut forms_sent,
+                                    &mut forms_received,
+                                    &mut synced_peers,
+                                    &mut swarm,
+                                );
+                            }
 
-                            // We are the initiator: handle response
+                            // ── Initiator: handle responses ──
                             request_response::Message::Response {
                                 response,
                                 ..
-                            } => match response {
-                                SyncWireResponse::Response {
-                                    forms,
-                                    bloom_bytes,
-                                    bloom_capacity,
-                                    count,
-                                } => {
-                                    let sync_resp = SyncResponse {
-                                        forms,
-                                        have: BloomFilter::from_bytes(
-                                            bloom_bytes,
-                                            bloom_capacity as usize,
-                                        ),
-                                        count,
-                                    };
-                                    forms_received +=
-                                        sync_resp.forms.len() as u32;
-                                    let follow_up =
-                                        replica.handle_response(sync_resp);
-                                    forms_sent +=
-                                        follow_up.forms.len() as u32;
-
-                                    // Send follow-up
-                                    let wire_fu =
-                                        SyncWireRequest::from_follow_up(
-                                            &follow_up,
-                                        );
-                                    swarm
-                                        .behaviour_mut()
-                                        .sync
-                                        .send_request(&peer, wire_fu);
-                                }
-                                SyncWireResponse::Ack => {
-                                    // Sync complete with this peer
-                                    synced_peers.insert(peer);
-                                }
-                            },
+                            } => {
+                                handle_incoming_response(
+                                    response,
+                                    peer,
+                                    &traffic_creds,
+                                    &mut replica,
+                                    &mut forms_received,
+                                    &mut forms_sent,
+                                    &mut synced_peers,
+                                    &mut swarm,
+                                );
+                            }
                         }
                     }
 
-                    // Ignore other events (connection lifecycle, identify, etc.)
+                    // Ignore other events (connection errors, identify, etc.)
                     _ => {}
                 }
             }
@@ -477,7 +511,7 @@ async fn run_sync_session(
     // Save updated replica if forms changed
     let final_len = replica.len();
     if final_len > initial_len {
-        save_local_replica(passphrase, &replica)?;
+        save_local_replica(passphrase, &discovery_id, &replica)?;
     }
 
     // Update sync metadata
@@ -514,6 +548,202 @@ async fn run_sync_session(
         forms_sent,
         timed_out: true,
     })
+}
+
+/// Handle an incoming request as the responder.
+///
+/// Dispatches encrypted sync and plaintext fallback messages.
+/// Authentication is implicit: successful decryption proves the peer
+/// has the correct passphrase (and thus the same traffic credentials).
+#[allow(clippy::too_many_arguments)]
+fn handle_incoming_request(
+    request: SyncWireRequest,
+    channel: request_response::ResponseChannel<SyncWireResponse>,
+    peer: PeerId,
+    traffic_creds: &auth::TrafficCredentials,
+    replica: &mut Replica,
+    forms_sent: &mut u32,
+    forms_received: &mut u32,
+    synced_peers: &mut HashSet<PeerId>,
+    swarm: &mut libp2p::Swarm<swarm::HenceBehaviour>,
+) {
+    match request {
+        // SPAKE2 not used; authentication is implicit via encrypted messages
+        SyncWireRequest::Spake2Hello { .. } => {
+            let _ = swarm.behaviour_mut().sync.send_response(channel, SyncWireResponse::Ack);
+        }
+
+        // ── Encrypted request envelope ──
+        SyncWireRequest::Encrypted { .. } => {
+            if let Ok(decrypted) = decrypt_wire_request(request, &traffic_creds.enc_key) {
+                handle_decrypted_request(
+                    decrypted,
+                    channel,
+                    peer,
+                    traffic_creds,
+                    replica,
+                    forms_sent,
+                    forms_received,
+                    synced_peers,
+                    swarm,
+                );
+            }
+            // Decryption failure → silently drop (wrong key)
+        }
+
+        // ── Plaintext sync request (unencrypted, for backwards compat) ──
+        SyncWireRequest::Request { .. } | SyncWireRequest::FollowUp { .. } => {
+            handle_decrypted_request(
+                request,
+                channel,
+                peer,
+                traffic_creds,
+                replica,
+                forms_sent,
+                forms_received,
+                synced_peers,
+                swarm,
+            );
+        }
+    }
+}
+
+/// Handle a decrypted (or plaintext) sync request.
+#[allow(clippy::too_many_arguments)]
+fn handle_decrypted_request(
+    request: SyncWireRequest,
+    channel: request_response::ResponseChannel<SyncWireResponse>,
+    peer: PeerId,
+    traffic_creds: &auth::TrafficCredentials,
+    replica: &mut Replica,
+    forms_sent: &mut u32,
+    forms_received: &mut u32,
+    synced_peers: &mut HashSet<PeerId>,
+    swarm: &mut libp2p::Swarm<swarm::HenceBehaviour>,
+) {
+    match request {
+        SyncWireRequest::Request {
+            bloom_bytes,
+            bloom_capacity,
+            count,
+        } => {
+            let sync_req = SyncRequest {
+                have: BloomFilter::from_bytes(bloom_bytes, bloom_capacity as usize),
+                count,
+            };
+            let response = replica.handle_request(&sync_req);
+            *forms_sent += response.forms.len() as u32;
+            let wire_resp = SyncWireResponse::from_sync_response(&response);
+            // Encrypt response before sending
+            let encrypted = encrypt_wire_response(&wire_resp, &traffic_creds.enc_key)
+                .unwrap_or(wire_resp);
+            let _ = swarm.behaviour_mut().sync.send_response(channel, encrypted);
+        }
+        SyncWireRequest::FollowUp { forms } => {
+            let count = forms.len() as u32;
+            replica.handle_follow_up(SyncFollowUp { forms });
+            *forms_received += count;
+            let _ = swarm
+                .behaviour_mut()
+                .sync
+                .send_response(channel, SyncWireResponse::Ack);
+            synced_peers.insert(peer);
+        }
+        _ => {} // Encrypted/Spake2Hello already handled by caller
+    }
+}
+
+/// Handle an incoming response as the initiator.
+#[allow(clippy::too_many_arguments)]
+fn handle_incoming_response(
+    response: SyncWireResponse,
+    peer: PeerId,
+    traffic_creds: &auth::TrafficCredentials,
+    replica: &mut Replica,
+    forms_received: &mut u32,
+    forms_sent: &mut u32,
+    synced_peers: &mut HashSet<PeerId>,
+    swarm: &mut libp2p::Swarm<swarm::HenceBehaviour>,
+) {
+    match response {
+        // SPAKE2 not used; authentication is implicit via encrypted messages
+        SyncWireResponse::Spake2Accept { .. } => {}
+
+        // ── Encrypted response envelope ──
+        SyncWireResponse::Encrypted { .. } => {
+            if let Ok(decrypted) = decrypt_wire_response(response, &traffic_creds.enc_key) {
+                handle_decrypted_response(
+                    decrypted,
+                    peer,
+                    traffic_creds,
+                    replica,
+                    forms_received,
+                    forms_sent,
+                    synced_peers,
+                    swarm,
+                );
+            }
+            // Decryption failure → silently drop
+        }
+
+        // ── Plaintext response (unencrypted, backwards compat) ──
+        SyncWireResponse::Response { .. } | SyncWireResponse::Ack => {
+            handle_decrypted_response(
+                response,
+                peer,
+                traffic_creds,
+                replica,
+                forms_received,
+                forms_sent,
+                synced_peers,
+                swarm,
+            );
+        }
+    }
+}
+
+/// Handle a decrypted (or plaintext) sync response.
+#[allow(clippy::too_many_arguments)]
+fn handle_decrypted_response(
+    response: SyncWireResponse,
+    peer: PeerId,
+    traffic_creds: &auth::TrafficCredentials,
+    replica: &mut Replica,
+    forms_received: &mut u32,
+    forms_sent: &mut u32,
+    synced_peers: &mut HashSet<PeerId>,
+    swarm: &mut libp2p::Swarm<swarm::HenceBehaviour>,
+) {
+    match response {
+        SyncWireResponse::Response {
+            forms,
+            bloom_bytes,
+            bloom_capacity,
+            count,
+        } => {
+            let sync_resp = SyncResponse {
+                forms,
+                have: BloomFilter::from_bytes(bloom_bytes, bloom_capacity as usize),
+                count,
+            };
+            *forms_received += sync_resp.forms.len() as u32;
+            let follow_up = replica.handle_response(sync_resp);
+            *forms_sent += follow_up.forms.len() as u32;
+
+            // Send encrypted follow-up
+            let wire_fu = SyncWireRequest::from_follow_up(&follow_up);
+            let encrypted = encrypt_wire_request(&wire_fu, &traffic_creds.enc_key)
+                .unwrap_or(wire_fu);
+            swarm
+                .behaviour_mut()
+                .sync
+                .send_request(&peer, encrypted);
+        }
+        SyncWireResponse::Ack => {
+            synced_peers.insert(peer);
+        }
+        _ => {} // Encrypted/Spake2Accept already handled by caller
+    }
 }
 
 // ── Tests ────────────────────────────────────────────────

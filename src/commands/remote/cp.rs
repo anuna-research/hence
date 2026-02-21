@@ -173,6 +173,11 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
 
 /// Export a P2P plan's replica to a local .spl file.
 fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
+    // Export requires an existing plan (no implicit join for exports)
+    if storage::lookup_plan(passphrase)?.is_none() {
+        return Err(CliError::new(format!("P2P plan not found: {passphrase}")));
+    }
+
     // Pre-sync to get latest state before exporting
     let sync_status = crate::p2p::maybe_pre_sync(passphrase)?;
 
