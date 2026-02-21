@@ -1,12 +1,12 @@
 {
-  "task_id": "sync-protocol",
+  "task_id": "plan-locator",
   "token_budget": 8000,
-  "tokens_used": 122,
+  "tokens_used": 155,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement set-union sync logic in-memory per CON-007.1. SyncRequest sends bloom filter of form_ids + count. SyncResponse returns missing forms + responder's bloom + count. SyncFollowUp sends forms the responder is missing. Protocol completes in at most 2 round-trips. Concurrent appends by offline agents produce merged replica containing both forms. No networking — this is pure data sync logic over abstract send/receive.",
-      "token_cost": 106,
+      "content": "Implement PlanLocator parser per CON-007.4. Parse hence:// URI scheme extracting passphrase, optional bootstrap hints, and optional name. Detect bare passphrase pattern: 4 hyphen-separated words, all present in BIP-39 English wordlist (2048 words). Bare passphrase is equivalent to hence://{passphrase} with no params. Implement plan locator detection in CLI argument dispatch — pattern match input to determine P2P passphrase vs hence.run URL vs local file vs error. Detection logic is shared across all commands.",
+      "token_cost": 129,
       "priority": "PlanMeta"
     },
     {
@@ -14,8 +14,14 @@
       "content": "Modified 3 files (+284, -0): Cargo.toml, src/main.rs, src/sync.rs",
       "token_cost": 16,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-sync-protocol-changes",
+      "content": "Modified 1 files (+523, -2): src/sync.rs",
+      "token_cost": 10,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T12:58:13Z"
+  "constructed_at": "2026-02-21T13:04:17Z"
 }
