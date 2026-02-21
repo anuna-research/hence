@@ -41,8 +41,24 @@ pub const PRE_SYNC_TIMEOUT: Duration = Duration::from_secs(2);
 /// Post-sync timeout for write commands and imports.
 pub const POST_SYNC_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Cold-start timeout: first sync with a known plan but no cached peers.
+///
+/// Used when the replica has content but has never synced (`peers_seen == 0`,
+/// `last_synced == None`). mDNS discovery + initial Noise handshake across
+/// multiple interfaces may exceed the standard 2s pre-sync timeout on the
+/// first attempt. 5s gives enough headroom for connection establishment
+/// while still being responsive.
+pub const COLD_START_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// First-use peer discovery timeout.
 pub const FIRST_USE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Log sync debug info when HENCE_SYNC_DEBUG is set.
+fn sync_debug(msg: &str) {
+    if std::env::var_os("HENCE_SYNC_DEBUG").is_some() {
+        eprintln!("[sync-dbg] {msg}");
+    }
+}
 
 // ── Public types ─────────────────────────────────────────
 
@@ -86,8 +102,11 @@ pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
             implicit_join_if_needed(&passphrase)?;
 
             let first_use = is_first_use(&passphrase)?;
+            let cold_start = is_cold_start(&passphrase)?;
             let timeout = if first_use {
                 FIRST_USE_TIMEOUT
+            } else if cold_start {
+                COLD_START_TIMEOUT
             } else {
                 PRE_SYNC_TIMEOUT
             };
@@ -260,6 +279,21 @@ fn is_first_use(passphrase: &str) -> Result<bool, CliError> {
     }
 }
 
+/// Check if this is a cold-start scenario: non-empty replica but never synced.
+///
+/// This happens when a plan is created or cloned locally but has never
+/// connected to a peer. Uses COLD_START_TIMEOUT (5s) instead of the
+/// standard 2s pre-sync timeout to give mDNS discovery and connection
+/// establishment enough time on the first attempt.
+fn is_cold_start(passphrase: &str) -> Result<bool, CliError> {
+    let entry = match storage::lookup_plan(passphrase)? {
+        Some(e) => e,
+        None => return Ok(false),
+    };
+
+    Ok(entry.last_synced.is_none() && entry.peers_seen == 0)
+}
+
 /// Load the local replica for a passphrase.
 fn load_local_replica(passphrase: &str) -> Result<Replica, CliError> {
     let entry = match storage::lookup_plan(passphrase)? {
@@ -313,10 +347,18 @@ fn run_sync_blocking(passphrase: &str, timeout: Duration) -> Result<SyncStatus, 
 /// Implements implicit join (REQ-007.8): if the passphrase is unknown,
 /// auto-registers the plan, discovers peers, performs SPAKE2 handshake,
 /// syncs the full form set, and caches the replica locally.
+///
+/// The timeout can be overridden by the `HENCE_SYNC_TIMEOUT` environment
+/// variable (in seconds) for testing purposes.
 async fn run_sync_session(
     passphrase: &str,
     timeout: Duration,
 ) -> Result<SyncStatus, CliError> {
+    let timeout = std::env::var("HENCE_SYNC_TIMEOUT")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(Duration::from_secs)
+        .unwrap_or(timeout);
     let entry = match storage::lookup_plan(passphrase)? {
         Some(e) => e,
         None => return sync_status_from_metadata(passphrase),
@@ -402,6 +444,9 @@ async fn run_sync_session(
     let mut pending_sync: HashSet<PeerId> = HashSet::new();
     // Peer addresses discovered via identify (for bootstrap hint caching)
     let mut discovered_addrs: HashMap<PeerId, Vec<Multiaddr>> = HashMap::new();
+    // Retry tracking for failed connection attempts (Noise handshake errors, etc.)
+    let mut retry_peers: HashSet<PeerId> = HashSet::new();
+    let mut retry_deadline: Option<tokio::time::Instant> = None;
 
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -417,26 +462,55 @@ async fn run_sync_session(
                         libp2p::mdns::Event::Discovered(list),
                     )) => {
                         for (peer_id, addr) in list {
+                            sync_debug(&format!(
+                                "mDNS discovered {peer_id} at {addr}"
+                            ));
+                            // Always add discovered addresses to routing table
+                            // so retries/fallbacks can reach the peer via any interface
+                            swarm
+                                .behaviour_mut()
+                                .kademlia
+                                .add_address(&peer_id, addr.clone());
                             if peers.insert(peer_id) {
-                                swarm
-                                    .behaviour_mut()
-                                    .kademlia
-                                    .add_address(&peer_id, addr.clone());
                                 pending_sync.insert(peer_id);
-                                // Dial with explicit address to establish connection;
-                                // sync starts on ConnectionEstablished
-                                let dial_opts = libp2p::swarm::dial_opts::DialOpts::peer_id(peer_id)
-                                    .addresses(vec![addr])
-                                    .build();
-                                let _ = swarm.dial(dial_opts);
+                                // Only the peer with the lower PeerId initiates the
+                                // connection. This prevents simultaneous Noise XX
+                                // handshakes that corrupt each other when both sides
+                                // dial at the same time on the same machine.
+                                if *swarm.local_peer_id() < peer_id {
+                                    let dial_opts = libp2p::swarm::dial_opts::DialOpts::peer_id(peer_id)
+                                        .addresses(vec![addr])
+                                        .build();
+                                    sync_debug(&format!("Dialing {peer_id} (lower PeerId)..."));
+                                    let _ = swarm.dial(dial_opts);
+                                } else {
+                                    // Higher PeerId: wait for incoming connection, with
+                                    // a fallback dial after 3s if the other side fails.
+                                    sync_debug(&format!(
+                                        "Waiting for {peer_id} to dial us, fallback in 3s"
+                                    ));
+                                    retry_peers.insert(peer_id);
+                                    if retry_deadline.is_none() {
+                                        retry_deadline = Some(
+                                            tokio::time::Instant::now() + Duration::from_secs(3),
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
 
                     // ── Connection established → initiate encrypted sync ──
                     SwarmEvent::ConnectionEstablished { peer_id, .. } => {
+                        sync_debug(&format!(
+                            "ConnectionEstablished with {peer_id} (pending_sync={})",
+                            pending_sync.contains(&peer_id)
+                        ));
                         if pending_sync.remove(&peer_id) {
                             let req = replica.prepare_request();
+                            sync_debug(&format!(
+                                "Sending SyncRequest (my forms: {})", replica.len()
+                            ));
                             let wire_req = SyncWireRequest::from_sync_request(&req);
                             let encrypted = encrypt_wire_request(&wire_req, &traffic_creds.enc_key)
                                 .unwrap_or(wire_req);
@@ -559,8 +633,41 @@ async fn run_sync_session(
                         swarm.add_external_address(info.observed_addr);
                     }
 
-                    // Ignore other events (relay, dcutr, connection errors, etc.)
+                    SwarmEvent::OutgoingConnectionError { peer_id, error, .. } => {
+                        sync_debug(&format!(
+                            "OutgoingConnectionError to {peer_id:?}: {error}"
+                        ));
+                        // Schedule retry for pending sync peers after transient
+                        // failures (Noise handshake errors, address conflicts, etc.)
+                        if let Some(pid) = peer_id {
+                            if pending_sync.contains(&pid) && !synced_peers.contains(&pid) {
+                                retry_peers.insert(pid);
+                                if retry_deadline.is_none() {
+                                    retry_deadline = Some(
+                                        tokio::time::Instant::now() + Duration::from_secs(1),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    // Ignore other events (relay, dcutr, etc.)
                     _ => {}
+                }
+            }
+            // ── Retry failed connection attempts ──
+            _ = async {
+                match retry_deadline {
+                    Some(when) => tokio::time::sleep_until(when).await,
+                    None => std::future::pending::<()>().await,
+                }
+            } => {
+                retry_deadline = None;
+                let to_retry: Vec<PeerId> = retry_peers.drain().collect();
+                for pid in to_retry {
+                    if pending_sync.contains(&pid) && !synced_peers.contains(&pid) {
+                        sync_debug(&format!("Retrying dial to {pid}..."));
+                        let _ = swarm.dial(pid);
+                    }
                 }
             }
             _ = tokio::time::sleep(remaining) => {
@@ -571,6 +678,11 @@ async fn run_sync_session(
 
     // Save updated replica if forms changed
     let final_len = replica.len();
+    sync_debug(&format!(
+        "Sync complete: initial={initial_len} final={final_len} \
+         forms_received={forms_received} forms_sent={forms_sent} \
+         peers={}", peers.len()
+    ));
     if final_len > initial_len {
         save_local_replica(passphrase, &discovery_id, &replica)?;
     }
@@ -648,20 +760,25 @@ fn handle_incoming_request(
 
         // ── Encrypted request envelope ──
         SyncWireRequest::Encrypted { .. } => {
-            if let Ok(decrypted) = decrypt_wire_request(request, &traffic_creds.enc_key) {
-                handle_decrypted_request(
-                    decrypted,
-                    channel,
-                    peer,
-                    traffic_creds,
-                    replica,
-                    forms_sent,
-                    forms_received,
-                    synced_peers,
-                    swarm,
-                );
+            match decrypt_wire_request(request, &traffic_creds.enc_key) {
+                Ok(decrypted) => {
+                    sync_debug("Decrypted incoming request OK");
+                    handle_decrypted_request(
+                        decrypted,
+                        channel,
+                        peer,
+                        traffic_creds,
+                        replica,
+                        forms_sent,
+                        forms_received,
+                        synced_peers,
+                        swarm,
+                    );
+                }
+                Err(e) => {
+                    sync_debug(&format!("Request decryption failed: {e}"));
+                }
             }
-            // Decryption failure → silently drop (wrong key)
         }
 
         // ── Plaintext sync request (unencrypted, for backwards compat) ──
@@ -700,11 +817,18 @@ fn handle_decrypted_request(
             bloom_capacity,
             count,
         } => {
+            sync_debug(&format!(
+                "Responder: received Request (peer has {count} forms)"
+            ));
             let sync_req = SyncRequest {
                 have: BloomFilter::from_bytes(bloom_bytes, bloom_capacity as usize),
                 count,
             };
             let response = replica.handle_request(&sync_req);
+            sync_debug(&format!(
+                "Responder: sending {} forms back (my total: {})",
+                response.forms.len(), replica.len()
+            ));
             *forms_sent += response.forms.len() as u32;
             let wire_resp = SyncWireResponse::from_sync_response(&response);
             // Encrypt response before sending
@@ -714,6 +838,7 @@ fn handle_decrypted_request(
         }
         SyncWireRequest::FollowUp { forms } => {
             let count = forms.len() as u32;
+            sync_debug(&format!("Responder: received FollowUp with {count} forms"));
             replica.handle_follow_up(SyncFollowUp { forms });
             *forms_received += count;
             let _ = swarm
@@ -744,19 +869,24 @@ fn handle_incoming_response(
 
         // ── Encrypted response envelope ──
         SyncWireResponse::Encrypted { .. } => {
-            if let Ok(decrypted) = decrypt_wire_response(response, &traffic_creds.enc_key) {
-                handle_decrypted_response(
-                    decrypted,
-                    peer,
-                    traffic_creds,
-                    replica,
-                    forms_received,
-                    forms_sent,
-                    synced_peers,
-                    swarm,
-                );
+            match decrypt_wire_response(response, &traffic_creds.enc_key) {
+                Ok(decrypted) => {
+                    sync_debug("Decrypted incoming response OK");
+                    handle_decrypted_response(
+                        decrypted,
+                        peer,
+                        traffic_creds,
+                        replica,
+                        forms_received,
+                        forms_sent,
+                        synced_peers,
+                        swarm,
+                    );
+                }
+                Err(e) => {
+                    sync_debug(&format!("Response decryption failed: {e}"));
+                }
             }
-            // Decryption failure → silently drop
         }
 
         // ── Plaintext response (unencrypted, backwards compat) ──
@@ -799,8 +929,16 @@ fn handle_decrypted_response(
                 have: BloomFilter::from_bytes(bloom_bytes, bloom_capacity as usize),
                 count,
             };
+            sync_debug(&format!(
+                "Initiator: received Response with {} forms (peer has {count})",
+                sync_resp.forms.len()
+            ));
             *forms_received += sync_resp.forms.len() as u32;
             let follow_up = replica.handle_response(sync_resp);
+            sync_debug(&format!(
+                "Initiator: sending FollowUp with {} forms (my total: {})",
+                follow_up.forms.len(), replica.len()
+            ));
             *forms_sent += follow_up.forms.len() as u32;
 
             // Send encrypted follow-up
@@ -813,6 +951,9 @@ fn handle_decrypted_response(
                 .send_request(&peer, encrypted);
         }
         SyncWireResponse::Ack => {
+            sync_debug(&format!(
+                "Initiator: received Ack, sync complete with {peer}"
+            ));
             synced_peers.insert(peer);
         }
         _ => {} // Encrypted/Spake2Accept already handled by caller
@@ -935,6 +1076,7 @@ mod tests {
     fn timeout_constants() {
         assert_eq!(PRE_SYNC_TIMEOUT, Duration::from_secs(2));
         assert_eq!(POST_SYNC_TIMEOUT, Duration::from_secs(5));
+        assert_eq!(COLD_START_TIMEOUT, Duration::from_secs(5));
         assert_eq!(FIRST_USE_TIMEOUT, Duration::from_secs(30));
     }
 }
