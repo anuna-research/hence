@@ -40,6 +40,9 @@ base64 = "0.22"
 sha2 = "0.10"
 dirs = "6"
 
+# AEAD encryption (encrypted replica storage, REQ-007.7)
+chacha20poly1305 = "0.5"
+
 # HTTP client (remote plans)
 ureq = { version = "3", features = ["json"] }
 
