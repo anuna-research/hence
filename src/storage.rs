@@ -141,6 +141,28 @@ pub fn update_sync_metadata(
     save_p2p_plans(&plans)
 }
 
+/// Update cached bootstrap hints for a P2P plan.
+///
+/// Merges new hints with existing ones, deduplicates, and keeps at most 10.
+/// Used to cache discovered peer addresses for faster WAN reconnection.
+pub fn update_bootstrap_hints(
+    passphrase: &str,
+    hints: Vec<String>,
+) -> Result<(), CliError> {
+    let mut plans = load_p2p_plans()?;
+    if let Some(entry) = plans.get_mut(passphrase) {
+        let mut all_hints = entry.bootstrap.clone();
+        for hint in hints {
+            if !all_hints.contains(&hint) {
+                all_hints.push(hint);
+            }
+        }
+        all_hints.truncate(10);
+        entry.bootstrap = all_hints;
+    }
+    save_p2p_plans(&plans)
+}
+
 // ── Path helpers ─────────────────────────────────────────
 
 /// Path to the P2P plans registry: `~/.config/hence/p2p-plans.json`.

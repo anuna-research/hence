@@ -1,12 +1,12 @@
 {
-  "task_id": "offline-ops",
+  "task_id": "wan-discovery",
   "token_budget": 8000,
-  "tokens_used": 351,
+  "tokens_used": 377,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement offline operation and reconnection per REQ-007.5. All read commands work against local .spl replica with no network. All write commands mutate local replica immediately and succeed offline. On reconnection, accumulated changes sync automatically via set-union. Concurrent offline edits by multiple agents merge without data loss (union of form sets). Spindle reasoning after merge produces consistent conclusions.",
-      "token_cost": 105,
+      "content": "Implement Kademlia DHT integration for WAN peer discovery. Configure bootstrap nodes (stateless, ~50 lines, hold no plan data). Peers advertise discovery_id as Kademlia provider key. WAN discovery within 30s given reachable bootstrap node. Implement bootstrap hint parsing from hence:// URI — connect to hint addresses before mDNS/Kademlia. Cache bootstrap hints in plans.json. Implement relay protocol (DCUtR) for NAT traversal — peers behind NAT connect through relay-capable peers. Publish minimal bootstrap node binary.",
+      "token_cost": 131,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T16:25:33Z"
+  "constructed_at": "2026-02-21T16:52:45Z"
 }
