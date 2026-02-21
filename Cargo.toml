@@ -43,6 +43,12 @@ dirs = "6"
 # AEAD encryption (encrypted replica storage, REQ-007.7)
 chacha20poly1305 = "0.5"
 
+# SPAKE2 authentication (CON-007.3)
+spake2 = "0.4"
+argon2 = "0.5"
+hkdf = "0.12"
+hmac = "0.12"
+
 # libp2p networking (REQ-007.2)
 libp2p = { version = "0.54", features = [
     "tokio",
