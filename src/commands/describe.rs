@@ -7,6 +7,8 @@ use crate::error::CliError;
 use crate::plan;
 
 pub fn run(file: &str, labels: &[String], json: bool) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
 
     let results: Vec<serde_json::Value> = labels
@@ -27,6 +29,10 @@ pub fn run(file: &str, labels: &[String], json: bool) -> Result<(), CliError> {
             }
             display_one_human(label, info);
         }
+    }
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
 
     Ok(())

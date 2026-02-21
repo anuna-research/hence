@@ -15,6 +15,8 @@ fn meta_string(meta: &spindle_core::theory::Meta, key: &str) -> Option<String> {
 }
 
 pub fn run(file: &str, json: bool) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
     let tasks = task::build_task_list(&result.conclusions);
 
@@ -122,6 +124,10 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
                 println!("  {}: {}", agent, parts.join(", "));
             }
         }
+    }
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
 
     Ok(())
