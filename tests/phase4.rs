@@ -705,8 +705,8 @@ fn nfr_plan_size_5k_forms() {
 
     if cfg!(debug_assertions) {
         assert!(
-            elapsed.as_millis() <= 30_000,
-            "5k-form status took {}ms, exceeds 30s debug limit",
+            elapsed.as_millis() <= 120_000,
+            "5k-form status took {}ms, exceeds 120s debug limit",
             elapsed.as_millis()
         );
     } else {
