@@ -20,6 +20,8 @@ pub struct Config {
     pub providers: Vec<CustomProvider>,
     #[serde(default)]
     pub hooks: HooksConfig,
+    #[serde(default)]
+    pub worktree: WorktreeConfig,
 }
 
 /// Global settings.
@@ -90,6 +92,43 @@ pub enum HookSetting {
     Script(String),
 }
 
+/// Provision file transfer mode.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProvisionMode {
+    Symlink,
+    Copy,
+}
+
+impl Default for ProvisionMode {
+    fn default() -> Self {
+        Self::Symlink
+    }
+}
+
+/// A single file provisioning entry.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProvisionFile {
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub mode: ProvisionMode,
+}
+
+/// Provision configuration for worktrees.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ProvisionConfig {
+    pub files: Vec<ProvisionFile>,
+}
+
+/// Worktree configuration section.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct WorktreeConfig {
+    pub provision: ProvisionConfig,
+}
+
 /// Resolve the global config directory: `~/.hence/`.
 pub fn global_config_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|h| h.join(".hence"))
@@ -114,7 +153,41 @@ fn load_file(path: &Path) -> Result<Option<Config>, CliError> {
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", path.display())))?;
     let config: Config =
         toml::from_str(&content).map_err(|e| CliError::new(format!("{}: {e}", path.display())))?;
+    validate_provision(&config, path)?;
     Ok(Some(config))
+}
+
+/// Validate CON-008.2 constraints on provisioning entries.
+fn validate_provision(config: &Config, path: &Path) -> Result<(), CliError> {
+    for (i, file) in config.worktree.provision.files.iter().enumerate() {
+        let ctx = format!("{}:worktree.provision.files[{}]", path.display(), i);
+
+        // from must be absolute path
+        if !Path::new(&file.from).is_absolute() {
+            return Err(CliError::new(format!(
+                "{}: 'from' must be an absolute path, got '{}'",
+                ctx, file.from
+            )));
+        }
+
+        // to must be relative without '..' components
+        let to_path = Path::new(&file.to);
+        if to_path.is_absolute() {
+            return Err(CliError::new(format!(
+                "{}: 'to' must be a relative path, got '{}'",
+                ctx, file.to
+            )));
+        }
+        for component in to_path.components() {
+            if matches!(component, std::path::Component::ParentDir) {
+                return Err(CliError::new(format!(
+                    "{}: 'to' must not contain '..' components, got '{}'",
+                    ctx, file.to
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Merge two configs. Local overrides global.
@@ -158,10 +231,25 @@ fn merge(global: Config, local: Config) -> Config {
             .or(global.hooks.post_plan_complete),
     };
 
+    // Worktree provision: merge files by 'to' path, local overrides global
+    let mut provision_files = global.worktree.provision.files;
+    for lf in local.worktree.provision.files {
+        if let Some(pos) = provision_files.iter().position(|gf| gf.to == lf.to) {
+            provision_files[pos] = lf;
+        } else {
+            provision_files.push(lf);
+        }
+    }
+
     Config {
         settings,
         providers,
         hooks,
+        worktree: WorktreeConfig {
+            provision: ProvisionConfig {
+                files: provision_files,
+            },
+        },
     }
 }
 
@@ -617,5 +705,301 @@ post_plan_complete = false
             config.hooks.post_plan_complete,
             Some(HookSetting::Enabled(false))
         ));
+    }
+
+    // ── Provisioning tests (CON-008.2) ───────────────────────
+
+    #[test]
+    fn parse_provision_files() {
+        let toml_str = r#"
+[[worktree.provision.files]]
+from = "/home/user/.gitconfig"
+to = ".gitconfig"
+mode = "symlink"
+
+[[worktree.provision.files]]
+from = "/home/user/.env"
+to = "config/.env"
+mode = "copy"
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.worktree.provision.files.len(), 2);
+        assert_eq!(config.worktree.provision.files[0].from, "/home/user/.gitconfig");
+        assert_eq!(config.worktree.provision.files[0].to, ".gitconfig");
+        assert_eq!(config.worktree.provision.files[0].mode, ProvisionMode::Symlink);
+        assert_eq!(config.worktree.provision.files[1].from, "/home/user/.env");
+        assert_eq!(config.worktree.provision.files[1].to, "config/.env");
+        assert_eq!(config.worktree.provision.files[1].mode, ProvisionMode::Copy);
+    }
+
+    #[test]
+    fn parse_provision_mode_defaults_to_symlink() {
+        let toml_str = r#"
+[[worktree.provision.files]]
+from = "/home/user/.gitconfig"
+to = ".gitconfig"
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.worktree.provision.files[0].mode, ProvisionMode::Symlink);
+    }
+
+    #[test]
+    fn parse_provision_empty_array_is_valid() {
+        let toml_str = r#"
+[worktree.provision]
+files = []
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert!(config.worktree.provision.files.is_empty());
+    }
+
+    #[test]
+    fn parse_provision_missing_section_defaults_empty() {
+        let config: Config = toml::from_str("").unwrap();
+        assert!(config.worktree.provision.files.is_empty());
+    }
+
+    #[test]
+    fn parse_provision_missing_from_is_toml_error() {
+        let toml_str = r#"
+[[worktree.provision.files]]
+to = ".gitconfig"
+mode = "symlink"
+"#;
+        let result = toml::from_str::<Config>(toml_str);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn parse_provision_missing_to_is_toml_error() {
+        let toml_str = r#"
+[[worktree.provision.files]]
+from = "/home/user/.gitconfig"
+mode = "symlink"
+"#;
+        let result = toml::from_str::<Config>(toml_str);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn parse_provision_invalid_mode_is_toml_error() {
+        let toml_str = r#"
+[[worktree.provision.files]]
+from = "/home/user/.gitconfig"
+to = ".gitconfig"
+mode = "hardlink"
+"#;
+        let result = toml::from_str::<Config>(toml_str);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn validate_provision_from_must_be_absolute() {
+        let config = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "relative/path".into(),
+                        to: ".gitconfig".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let result = validate_provision(&config, Path::new("test.toml"));
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("absolute path"));
+    }
+
+    #[test]
+    fn validate_provision_to_must_be_relative() {
+        let config = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/home/user/.gitconfig".into(),
+                        to: "/absolute/path".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let result = validate_provision(&config, Path::new("test.toml"));
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("relative path"));
+    }
+
+    #[test]
+    fn validate_provision_to_no_parent_dir() {
+        let config = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/home/user/.gitconfig".into(),
+                        to: "../escape/.gitconfig".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let result = validate_provision(&config, Path::new("test.toml"));
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("'..'"));
+    }
+
+    #[test]
+    fn validate_provision_to_no_embedded_parent_dir() {
+        let config = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/home/user/.gitconfig".into(),
+                        to: "foo/../bar/.gitconfig".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let result = validate_provision(&config, Path::new("test.toml"));
+        assert!(result.is_err());
+        assert!(result.unwrap_err().message.contains("'..'"));
+    }
+
+    #[test]
+    fn validate_provision_valid_entries_pass() {
+        let config = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![
+                        ProvisionFile {
+                            from: "/home/user/.gitconfig".into(),
+                            to: ".gitconfig".into(),
+                            mode: ProvisionMode::Symlink,
+                        },
+                        ProvisionFile {
+                            from: "/etc/config".into(),
+                            to: "config/app.conf".into(),
+                            mode: ProvisionMode::Copy,
+                        },
+                    ],
+                },
+            },
+            ..Default::default()
+        };
+        let result = validate_provision(&config, Path::new("test.toml"));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn merge_provision_local_overrides_by_to_path() {
+        let global = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/global/.gitconfig".into(),
+                        to: ".gitconfig".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/local/.gitconfig".into(),
+                        to: ".gitconfig".into(),
+                        mode: ProvisionMode::Copy,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert_eq!(merged.worktree.provision.files.len(), 1);
+        assert_eq!(merged.worktree.provision.files[0].from, "/local/.gitconfig");
+        assert_eq!(merged.worktree.provision.files[0].mode, ProvisionMode::Copy);
+    }
+
+    #[test]
+    fn merge_provision_adds_new_entries() {
+        let global = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/home/.gitconfig".into(),
+                        to: ".gitconfig".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/home/.env".into(),
+                        to: ".env".into(),
+                        mode: ProvisionMode::Copy,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert_eq!(merged.worktree.provision.files.len(), 2);
+    }
+
+    #[test]
+    fn merge_provision_empty_local_keeps_global() {
+        let global = Config {
+            worktree: WorktreeConfig {
+                provision: ProvisionConfig {
+                    files: vec![ProvisionFile {
+                        from: "/home/.gitconfig".into(),
+                        to: ".gitconfig".into(),
+                        mode: ProvisionMode::Symlink,
+                    }],
+                },
+            },
+            ..Default::default()
+        };
+        let local = Config::default();
+        let merged = merge(global, local);
+        assert_eq!(merged.worktree.provision.files.len(), 1);
+        assert_eq!(merged.worktree.provision.files[0].from, "/home/.gitconfig");
+    }
+
+    #[test]
+    fn parse_provision_roundtrip_with_other_sections() {
+        let toml_str = r#"
+[settings]
+hook_timeout = 10
+
+[[providers]]
+id = "myagent"
+name = "My Agent"
+cli = "myagent-cli"
+
+[hooks]
+post_complete = "notify.sh"
+
+[[worktree.provision.files]]
+from = "/home/user/.gitconfig"
+to = ".gitconfig"
+mode = "symlink"
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.settings.hook_timeout, 10);
+        assert_eq!(config.providers.len(), 1);
+        assert!(config.hooks.post_complete.is_some());
+        assert_eq!(config.worktree.provision.files.len(), 1);
+        assert_eq!(config.worktree.provision.files[0].from, "/home/user/.gitconfig");
     }
 }
