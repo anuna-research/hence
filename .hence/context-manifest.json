@@ -1,12 +1,12 @@
 {
-  "task_id": "traffic-encryption",
+  "task_id": "offline-ops",
   "token_budget": 8000,
-  "tokens_used": 376,
+  "tokens_used": 351,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Encrypt all sync traffic (SyncRequest, SyncResponse, SyncFollowUp) with derived enc_key using XChaCha20-Poly1305 AEAD. Authenticate all gossipsub broadcast messages with derived mac_key using HMAC-SHA256. Implement implicit join on first passphrase use per REQ-007.8: detect unknown passphrase -> discover peers -> SPAKE2 handshake -> sync full form set -> cache replica -> execute requested command. Subsequent invocations resolve from cache, sync incrementally. Add chacha20poly1305 0.10 and hkdf 0.12 crate dependencies.",
-      "token_cost": 130,
+      "content": "Implement offline operation and reconnection per REQ-007.5. All read commands work against local .spl replica with no network. All write commands mutate local replica immediately and succeed offline. On reconnection, accumulated changes sync automatically via set-union. Concurrent offline edits by multiple agents merge without data loss (union of form sets). Spindle reasoning after merge produces consistent conclusions.",
+      "token_cost": 105,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T15:08:29Z"
+  "constructed_at": "2026-02-21T16:25:33Z"
 }

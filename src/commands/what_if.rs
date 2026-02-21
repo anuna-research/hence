@@ -10,6 +10,8 @@ use crate::error::CliError;
 use crate::plan;
 
 pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
+    let sync_status = crate::p2p::maybe_pre_sync(file)?;
+
     let result = plan::load_and_reason(file)?;
 
     // Add hypothetical facts to a copy of the theory
@@ -94,6 +96,10 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
             "Summary: {orig_count} original conclusions → {new_count} total conclusions ({} new)",
             new_only.len()
         );
+    }
+
+    if let Some(status) = sync_status {
+        crate::p2p::print_sync_status(&status);
     }
 
     Ok(())
