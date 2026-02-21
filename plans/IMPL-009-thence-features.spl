@@ -1,0 +1,576 @@
+;; ============================================================================
+;; IMPL-009-TF: Thence Feature Adoption
+;; Spec: SPEC-009-thence-features.md
+;; ============================================================================
+;;
+;; Adopt six validated capabilities from the thence exploration into hence:
+;; worktree file provisioning, NDJSON event streaming, simulation mode,
+;; headless agent invocation, markdown-to-SPL translation, plan review,
+;; and run sessions.
+;;
+;; Seven REQs (008-014), ordered by dependency:
+;;   Phase 1: REQ-008 (provisioning), REQ-009 (events), REQ-010 (dry-run),
+;;            REQ-011 (headless) — all independently implementable
+;;   Phase 2: REQ-012 (translate), REQ-013 (review) — depend on REQ-011
+;;   Phase 3: REQ-014 (sessions) — depends on REQ-009
+
+(meta plan
+  (id "IMPL-009-TF")
+  (title "Thence Feature Adoption")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-22")
+  (updated "2026-02-22")
+  (author "agent:architect")
+  (spec "SPEC-009")
+  (description "Implementation plan for adopting thence features into hence: worktree provisioning, NDJSON events, dry-run, headless invocation, translate, review, and run sessions."))
+
+;; ============================================================
+;; Agents
+;; ============================================================
+
+(given agent-core-available)
+(given agent-test-available)
+
+;; ============================================================
+;; Tasks — Phase 1: Independent foundations
+;; ============================================================
+
+;; --- REQ-008: Worktree File Provisioning ---
+(given task-config-provisioning)
+(given task-file-materialization)
+(given task-spawn-provision-wiring)
+
+;; --- REQ-009: NDJSON Event Streaming ---
+(given task-event-sink)
+(given task-spawn-events)
+(given task-watch-events)
+
+;; --- REQ-010: Simulation Mode ---
+(given task-dry-run-lifecycle)
+(given task-claim-defeat)
+(given task-dry-run-cleanup-override)
+
+;; --- REQ-011: Headless Agent Invocation ---
+(given task-headless-invoke)
+(given task-headless-registry)
+
+;; ============================================================
+;; Tasks — Phase 2: Depend on headless (REQ-011)
+;; ============================================================
+
+;; --- REQ-012: Markdown-to-SPL Translation ---
+(given task-spl-reference-prompt)
+(given task-translate-command)
+(given task-translate-error-recovery)
+
+;; --- REQ-013: Plan Review Phase ---
+(given task-review-command)
+(given task-review-ambiguity-checklist)
+
+;; ============================================================
+;; Tasks — Phase 3: Depends on events (REQ-009)
+;; ============================================================
+
+;; --- REQ-014: Run Sessions ---
+(given task-session-store)
+(given task-session-commands)
+(given task-session-events)
+
+;; ============================================================
+;; Tasks — Testing
+;; ============================================================
+
+(given task-test-provisioning)
+(given task-test-events)
+(given task-test-dry-run)
+(given task-test-headless)
+(given task-test-translate)
+(given task-test-review)
+(given task-test-sessions)
+
+;; ============================================================
+;; Tasks — Validation gates
+;; ============================================================
+
+(given task-validate-phase1)
+(given task-validate-phase2)
+(given task-validate-phase3)
+(given task-final-review)
+
+;; ============================================================
+;; Task metadata
+;; ============================================================
+
+;; --- REQ-008: Worktree File Provisioning ---
+
+(meta task-config-provisioning
+  (description "Add provisioning structs to src/config.rs: WorktreeConfig, ProvisionConfig, ProvisionFile, ProvisionMode. Parse [[worktree.provision.files]] entries from TOML. Validate CON-008.2 constraints at config load time: from must be absolute path, to must be relative without '..' components, mode must be 'symlink' or 'copy'. Merge provisioning entries by 'to' path (local config wins on conflict, consistent with existing provider/hook merge strategy in config.rs merge() function lines 121-166). Missing from/to fields produce TOML parse errors. Empty provisioning array is valid.")
+  (implements "REQ-008.1")
+  (contracts "CON-008.1 CON-008.2")
+  (estimate "small")
+  (files "src/config.rs"))
+
+(meta task-file-materialization
+  (description "Add provision_files(worktree_path: &Path, files: &[ProvisionFile]) -> Result<()> function in src/container/worktree.rs. Call after existing copy_preserve_files() (line 206) and before returning from create_worktree(). Symlink mode: create symbolic link from {worktree}/{to} pointing to {from}. Copy mode: copy file content preserving permissions. Required file missing: abort spawn, clean up worktree. Optional file missing: skip silently. Create parent directories for destination path. Replace existing files at destination.")
+  (implements "REQ-008.2 REQ-008.3")
+  (contracts "CON-008.1")
+  (estimate "small")
+  (files "src/container/worktree.rs"))
+
+(meta task-spawn-provision-wiring
+  (description "Pass provisioning config from loaded config to worktree setup path in src/commands/spawn.rs. No new CLI arguments — provisioning is config-driven per ADR-008.1. Ensure provision_files() is called with the merged provisioning entries after worktree creation.")
+  (implements "REQ-008.1 REQ-008.2")
+  (estimate "small")
+  (files "src/commands/spawn.rs"))
+
+;; --- REQ-009: NDJSON Event Streaming ---
+
+(meta task-event-sink
+  (description "Create src/events.rs with EventSink enum: File(BufWriter<File>), Stdout(Stdout), Noop. Implement EventSink::open(target: Option<&str>) -> Result<EventSink> — file path opens in append mode (create parent dirs), '-' uses stdout, None returns Noop. Implement EventSink::emit(event: &Event) -> Result<()> with flush-after-each-write semantics. Define Event struct matching CON-009.1 schema: ts (ISO 8601 UTC ms precision), event (string), task (Option), plan (string), agent (Option), data (serde_json::Value). Add event builder helpers for each event type in CON-009.2 catalogue.")
+  (implements "REQ-009.1")
+  (contracts "CON-009.1 CON-009.2")
+  (estimate "medium")
+  (files "src/events.rs"))
+
+(meta task-spawn-events
+  (description "Thread EventSink through the spawn lifecycle in src/commands/spawn.rs. Emit events at each stage: spawn_start, spawn_claimed, worktree_created, provision_file (per entry), context_assembled, agent_launched, agent_exited (with exit code + duration), evaluation_complete, merge_complete, spawn_complete, spawn_failed. Consider introducing SpawnContext struct to avoid growing the parameter list (already 8 params, clippy warning at line 42). Add --events flag to Spawn variant in src/commands/app.rs. Validate --events - and --json conflict: reject with clear error when both write to stdout.")
+  (implements "REQ-009.2")
+  (contracts "CON-009.2")
+  (estimate "medium")
+  (files "src/commands/spawn.rs src/commands/app.rs"))
+
+(meta task-watch-events
+  (description "Thread EventSink through the watch loop in src/commands/watch.rs. Emit events: watch_start (delay_secs, max_tasks, spawn_enabled), cycle_start (cycle number), state_change (previous/current per task), hook_fired (pattern, command), watch_complete (cycles, tasks_spawned). Add --events flag to Watch variant in src/commands/app.rs. Validate --events - and --json stdout conflict.")
+  (implements "REQ-009.3")
+  (contracts "CON-009.2")
+  (estimate "medium")
+  (files "src/commands/watch.rs src/commands/app.rs"))
+
+;; --- REQ-010: Simulation Mode ---
+
+(meta task-dry-run-lifecycle
+  (description "Add --dry-run flag to Spawn and Watch variants in src/commands/app.rs. In spawn.rs, after context assembly check dry_run flag: if set, skip agent launch and evaluation, print summary to stderr, emit dry_run_complete event (if --events). Add --show-prompt flag: when combined with --dry-run, print the assembled context prompt to stdout. Worktree is retained for inspection (not cleaned up). Exit code 0 on success. Pass dry_run flag through to watch.rs for --spawn mode.")
+  (implements "REQ-010.1")
+  (estimate "medium")
+  (files "src/commands/spawn.rs src/commands/watch.rs src/commands/app.rs"))
+
+(meta task-claim-defeat
+  (description "After dry-run completes, append (given unclaimed-{task}) to the plan file, matching hence unclaim semantics (src/commands/unclaim.rs lines 49-60). This defeats the claim, restoring the task to ready state. Task appears as ready in hence board. Subsequent hence spawn can claim the same task. Plan file grows by two lines per dry-run (claim + unclaim) — acceptable for a development tool.")
+  (implements "REQ-010.2")
+  (estimate "small")
+  (files "src/commands/spawn.rs"))
+
+(meta task-dry-run-cleanup-override
+  (description "When --dry-run is specified, ignore --cleanup flag and retain the worktree for inspection. Print warning to stderr: '--cleanup ignored: dry-run retains worktree for inspection'. Verify --dry-run without --cleanup also retains worktree.")
+  (implements "REQ-010.3")
+  (estimate "small")
+  (files "src/commands/spawn.rs"))
+
+;; --- REQ-011: Headless Agent Invocation ---
+
+(meta task-headless-invoke
+  (description "Create src/headless.rs with HeadlessInvocation struct (provider, prompt, cwd, timeout) and HeadlessResult struct (output, exit_code, stderr). Implement invoke_headless() function: resolve provider from registry, reject TUI-based providers (use_keystroke_injection = true) with clear error, construct CLI command with auto_approve_flag and initial_prompt_flag (or stdin delivery), spawn with stdout/stderr piped, enforce timeout (kill on exceed), capture output as strings. ~100 lines.")
+  (implements "REQ-011.1")
+  (contracts "CON-011.1 CON-011.2")
+  (estimate "small")
+  (files "src/headless.rs"))
+
+(meta task-headless-registry
+  (description "Add pub fn supports_headless(provider: &ProviderInfo) -> bool in src/providers/registry.rs — returns !provider.use_keystroke_injection. This is a 1-line helper used by invoke_headless() for the TUI guard.")
+  (implements "REQ-011.1")
+  (estimate "small")
+  (files "src/providers/registry.rs"))
+
+;; --- REQ-012: Markdown-to-SPL Translation ---
+
+(meta task-spl-reference-prompt
+  (description "Create src/translate/spl_reference.rs with embedded SPL syntax reference as const &str. Cover: facts, strict rules, defeasible rules, defeaters, superiority, conjunctions, negation, metadata. Include at least two worked examples: structured task list -> SPL and prose spec -> SPL. This is the prompt context that ensures the LLM produces valid SPL output.")
+  (implements "REQ-012.2")
+  (estimate "small")
+  (files "src/translate/spl_reference.rs"))
+
+(meta task-translate-command
+  (description "Create src/commands/translate.rs implementing the translation pipeline: read markdown file, assemble prompt (SPL reference + markdown spec + optional --context), invoke agent via invoke_headless() (REQ-011), extract SPL from response, validate via spindle-parser, run sanity checks (CON-012.3: >= 1 task, >= 1 initially-ready task, no cycles, all deps resolve), display translated plan for human confirmation, write to -o file or stdout. Add Translate subcommand to src/commands/app.rs with spec (PathBuf), --agent (String), -o/--output (Option<PathBuf>), --context (Option<String>).")
+  (implements "REQ-012.1")
+  (contracts "CON-012.1 CON-012.2 CON-012.3")
+  (estimate "medium")
+  (files "src/commands/translate.rs src/commands/app.rs"))
+
+(meta task-translate-error-recovery
+  (description "Implement translation error recovery in src/commands/translate.rs per REQ-012.3. On invalid SPL: display parse error + raw agent output, retry with error context appended to prompt. On sanity check failure: display failure, retry with failure details. Maximum 3 total invocations (1 initial + 2 retries). On each retry, previous error appended to prompt for self-correction. Raw agent output available on stderr for debugging.")
+  (implements "REQ-012.3")
+  (estimate "small")
+  (files "src/commands/translate.rs"))
+
+;; --- REQ-013: Plan Review Phase ---
+
+(meta task-review-command
+  (description "Create src/commands/review.rs implementing the review pipeline: load and parse plan via spindle-parser (reject invalid SPL before agent invocation), extract task list and metadata, assemble review prompt (full plan SPL + task summary + ambiguity checklist + CON-013.1 JSON schema + optional --context), invoke agent via invoke_headless() (REQ-011), parse JSON findings from response (severity, task, message, summary, ready fields), display findings grouped by severity, print summary, exit code 0 if ready=true, exit code 1 if ready=false or parse failure. Invalid JSON falls back to raw text display with parse warning. Add Review subcommand to src/commands/app.rs.")
+  (implements "REQ-013.1 REQ-013.3")
+  (contracts "CON-013.1")
+  (estimate "medium")
+  (files "src/commands/review.rs src/commands/app.rs"))
+
+(meta task-review-ambiguity-checklist
+  (description "Embed the 7-point ambiguity detection checklist in the review prompt per REQ-013.2: (1) specific objectives, (2) acceptance criteria, (3) complete dependencies, (4) missing edges, (5) undeclared external deps, (6) contradictions, (7) appropriate evaluate-checks. This is embedded in the review prompt string, not a separate file.")
+  (implements "REQ-013.2")
+  (estimate "small")
+  (files "src/commands/review.rs"))
+
+;; --- REQ-014: Run Sessions ---
+
+(meta task-session-store
+  (description "Create src/session.rs with Session struct (id, plan_path, plan_hash, created_at, updated_at, status) and SessionStore backed by ~/.hence/sessions.db (SQLite, using existing rusqlite dependency). Implement get_or_create(name, plan_path) -> Session: create new session on first use, resume on subsequent use. Plan SHA256 change on resume triggers warning and hash update. Implement update(session) for status transitions (active -> completed). Implement list() -> Vec<Session>.")
+  (implements "REQ-014.1")
+  (estimate "medium")
+  (files "src/session.rs"))
+
+(meta task-session-commands
+  (description "Create src/commands/session.rs implementing hence session <name> (load plan from stored path, reason over it, display current task states and session metadata) and hence sessions (list all sessions with status, timestamps, plan path). Add Session and Sessions subcommands to src/commands/app.rs. Add --session flag to Watch and Spawn variants.")
+  (implements "REQ-014.1")
+  (estimate "medium")
+  (files "src/commands/session.rs src/commands/app.rs"))
+
+(meta task-session-events
+  (description "Add optional session field to Event struct in src/events.rs. When --session and --events are both specified, tag all emitted events with the session identifier. Omit session field when --session is not specified (backward compatible). Thread session name from CLI through to EventSink construction.")
+  (implements "REQ-014.2")
+  (estimate "small")
+  (files "src/events.rs src/commands/spawn.rs src/commands/watch.rs"))
+
+;; --- Testing ---
+
+(meta task-test-provisioning
+  (description "Write tests for REQ-008 per TEST-008.1/2/3. Config validation: valid symlink entry, valid mix, relative from (error), to with '..' (error), unknown mode (error), missing fields (error), no provisioning section (valid), empty array (valid). File materialization: symlink creates link, copy copies content, required missing aborts, optional missing skips, parent dirs created, existing file replaced. Mode semantics: symlink source change visible, copy source change not visible, default mode is symlink.")
+  (implements "TEST-008.1 TEST-008.2 TEST-008.3")
+  (estimate "medium"))
+
+(meta task-test-events
+  (description "Write tests for REQ-009 per TEST-009.1/2/3. Event sink I/O: file target writes NDJSON, stdout target works, no --events no output, parent dirs created, readonly path errors at startup, append mode preserves existing content. Spawn events: successful spawn emits all lifecycle events in order, failed spawn emits spawn_start + spawn_failed, each event has valid schema fields. Watch events: state changes emit events, hooks emit hook_fired, watch_complete emitted, --events file + --json coexist, --events - + --json conflicts.")
+  (implements "TEST-009.1 TEST-009.2 TEST-009.3")
+  (estimate "medium"))
+
+(meta task-test-dry-run
+  (description "Write tests for REQ-010 per TEST-010.1/2/3. Lifecycle: --dry-run completes without agent, worktree created with provisioned files, context assembled (--show-prompt), no completed fact asserted, events emitted up to dry_run_complete, works with watch --spawn. Claim defeat: plan contains unclaimed fact after dry-run, task is ready in board, subsequent spawn can claim, multiple dry-runs succeed. Cleanup override: --dry-run --cleanup retains worktree with warning, --dry-run alone retains worktree.")
+  (implements "TEST-010.1 TEST-010.2 TEST-010.3")
+  (estimate "medium"))
+
+(meta task-test-headless
+  (description "Write tests for REQ-011 per TEST-011.1. Provider with initial_prompt_flag: prompt as CLI arg. Provider without: prompt via stdin. TUI provider: rejected with error. Unknown provider: error. Timeout: process killed. Non-zero exit: returned (not fatal). Stdout captured as output. Stderr captured for diagnostics.")
+  (implements "TEST-011.1")
+  (estimate "small"))
+
+(meta task-test-translate
+  (description "Write tests for REQ-012 per TEST-012.1/2/3. Pipeline: structured list -> valid SPL, prose -> valid SPL, mixed -> valid SPL, -o writes file, no -o prints stdout, --context appended. Validation: SPL parses, >= 1 task, >= 1 ready task, deps resolve, no cycles. Error recovery: invalid SPL retries with error, sanity failure retries, 3 invocations max, clear errors.")
+  (implements "TEST-012.1 TEST-012.2 TEST-012.3")
+  (estimate "medium"))
+
+(meta task-test-review
+  (description "Write tests for REQ-013 per TEST-013.1/2/3. Pipeline: well-formed plan produces findings with summary, findings have severity/task/description, plan not modified, --context works, exit code 0 for ready, exit code 1 for not ready, invalid JSON falls back to raw text. Ambiguity: vague objectives flagged, missing deps flagged, undeclared external deps flagged, good plan gets positive assessment. Error recovery: non-JSON displayed with warning, timeout produces clear error, agent failure shows stderr.")
+  (implements "TEST-013.1 TEST-013.2 TEST-013.3")
+  (estimate "medium"))
+
+(meta task-test-sessions
+  (description "Write tests for REQ-014 per TEST-014.1/2. Session lifecycle: first --session creates record, second resumes, plan hash change warns, all tasks done -> completed status, hence session shows details, hence sessions lists all, concurrent access safe. Session events: --session + --events includes session field, --events without --session omits field, field value matches CLI arg.")
+  (implements "TEST-014.1 TEST-014.2")
+  (estimate "medium"))
+
+;; --- Validation gates ---
+
+(meta task-validate-phase1
+  (description "Build the project with Phase 1 components (REQ-008, 009, 010, 011). Run cargo test for Phase 1 test suites. Run hence spawn --dry-run against a test plan to verify provisioning + events + dry-run work together. Run hence spawn --events /tmp/test.ndjson --dry-run and verify NDJSON output is valid. Verify provisioning by creating .hence/config.toml with test entries and running --dry-run to inspect worktree. Check headless invocation by calling invoke_headless() with a known provider. Observe all output. Use hence assert to record any discovered issues as new tasks (e.g. discovered-phase1-edge-case). If all passes, assert (given verified-phase1).")
+  (implements "REQ-008 REQ-009 REQ-010 REQ-011")
+  (estimate "medium"))
+
+(meta task-validate-phase2
+  (description "Build with Phase 2 components (REQ-012, 013). Run hence translate against a test markdown spec and verify the output is valid SPL. Run hence review against the translated plan and verify structured findings output. Test error recovery: provide a deliberately ambiguous spec and verify retry logic. Test review on a well-structured plan and verify ready=true. Observe all output. Assert any discovered issues as new tasks. If all passes, assert (given verified-phase2).")
+  (implements "REQ-012 REQ-013")
+  (estimate "medium"))
+
+(meta task-validate-phase3
+  (description "Build with Phase 3 components (REQ-014). Start a session with hence watch --spawn --session test-session --events /tmp/session.ndjson. Verify session created in ~/.hence/sessions.db. Verify events contain session field. Resume session and verify plan hash change warning. Verify hence session test-session displays current task states. Verify hence sessions lists the session. Observe all output. Assert any discovered issues. If all passes, assert (given verified-phase3).")
+  (implements "REQ-014")
+  (estimate "medium"))
+
+(meta task-final-review
+  (description "Final end-to-end review. Run the full workflow: hence translate spec.md --agent claude -o plan.spl && hence review plan.spl --agent claude && hence watch plan.spl --spawn --agent claude --session final-test --events final.ndjson --dry-run. Verify all 7 REQs integrate correctly. Check for regressions in existing commands (next, board, status, spawn, watch). Run cargo test --all. Review NDJSON event log for completeness. Assert any discovered issues as new tasks. If all passes, assert (given verified-final). Plan is complete when verified-final is provable.")
+  (estimate "large"))
+
+;; ============================================================
+;; Dependencies (no-deps facts for root tasks)
+;; ============================================================
+
+(given no-deps-config-provisioning)
+(given no-deps-event-sink)
+(given no-deps-headless-invoke)
+(given no-deps-headless-registry)
+
+;; ============================================================
+;; Readiness rules
+;; ============================================================
+
+;; --- REQ-008: Worktree File Provisioning ---
+
+(normally r-ready-config-provisioning
+  (and task-config-provisioning no-deps-config-provisioning)
+  ready-config-provisioning)
+
+(normally r-ready-file-materialization
+  (and task-file-materialization completed-config-provisioning)
+  ready-file-materialization)
+
+(normally r-ready-spawn-provision-wiring
+  (and task-spawn-provision-wiring completed-file-materialization)
+  ready-spawn-provision-wiring)
+
+;; --- REQ-009: NDJSON Event Streaming ---
+
+(normally r-ready-event-sink
+  (and task-event-sink no-deps-event-sink)
+  ready-event-sink)
+
+(normally r-ready-spawn-events
+  (and task-spawn-events completed-event-sink)
+  ready-spawn-events)
+
+(normally r-ready-watch-events
+  (and task-watch-events completed-event-sink)
+  ready-watch-events)
+
+;; --- REQ-010: Simulation Mode ---
+;; Benefits from REQ-008 (can test provisioning in dry-run) but not required
+
+(normally r-ready-dry-run-lifecycle
+  (and task-dry-run-lifecycle completed-spawn-events)
+  ready-dry-run-lifecycle)
+
+(normally r-ready-claim-defeat
+  (and task-claim-defeat completed-dry-run-lifecycle)
+  ready-claim-defeat)
+
+(normally r-ready-dry-run-cleanup-override
+  (and task-dry-run-cleanup-override completed-dry-run-lifecycle)
+  ready-dry-run-cleanup-override)
+
+;; --- REQ-011: Headless Agent Invocation ---
+
+(normally r-ready-headless-invoke
+  (and task-headless-invoke no-deps-headless-invoke)
+  ready-headless-invoke)
+
+(normally r-ready-headless-registry
+  (and task-headless-registry no-deps-headless-registry)
+  ready-headless-registry)
+
+;; --- REQ-012: Markdown-to-SPL Translation ---
+
+(normally r-ready-spl-reference-prompt
+  (and task-spl-reference-prompt completed-headless-invoke completed-headless-registry)
+  ready-spl-reference-prompt)
+
+(normally r-ready-translate-command
+  (and task-translate-command completed-spl-reference-prompt)
+  ready-translate-command)
+
+(normally r-ready-translate-error-recovery
+  (and task-translate-error-recovery completed-translate-command)
+  ready-translate-error-recovery)
+
+;; --- REQ-013: Plan Review Phase ---
+
+(normally r-ready-review-command
+  (and task-review-command completed-headless-invoke completed-headless-registry)
+  ready-review-command)
+
+(normally r-ready-review-ambiguity-checklist
+  (and task-review-ambiguity-checklist completed-review-command)
+  ready-review-ambiguity-checklist)
+
+;; --- REQ-014: Run Sessions ---
+
+(normally r-ready-session-store
+  (and task-session-store completed-event-sink)
+  ready-session-store)
+
+(normally r-ready-session-commands
+  (and task-session-commands completed-session-store)
+  ready-session-commands)
+
+(normally r-ready-session-events
+  (and task-session-events completed-session-store completed-spawn-events completed-watch-events)
+  ready-session-events)
+
+;; --- Testing ---
+
+(normally r-ready-test-provisioning
+  (and task-test-provisioning completed-spawn-provision-wiring)
+  ready-test-provisioning)
+
+(normally r-ready-test-events
+  (and task-test-events completed-spawn-events completed-watch-events)
+  ready-test-events)
+
+(normally r-ready-test-dry-run
+  (and task-test-dry-run completed-claim-defeat completed-dry-run-cleanup-override)
+  ready-test-dry-run)
+
+(normally r-ready-test-headless
+  (and task-test-headless completed-headless-invoke completed-headless-registry)
+  ready-test-headless)
+
+(normally r-ready-test-translate
+  (and task-test-translate completed-translate-error-recovery)
+  ready-test-translate)
+
+(normally r-ready-test-review
+  (and task-test-review completed-review-ambiguity-checklist)
+  ready-test-review)
+
+(normally r-ready-test-sessions
+  (and task-test-sessions completed-session-commands completed-session-events)
+  ready-test-sessions)
+
+;; --- Validation gates ---
+
+(normally r-ready-validate-phase1
+  (and task-validate-phase1
+       completed-test-provisioning
+       completed-test-events
+       completed-test-dry-run
+       completed-test-headless)
+  ready-validate-phase1)
+
+(normally r-ready-validate-phase2
+  (and task-validate-phase2
+       completed-test-translate
+       completed-test-review
+       completed-validate-phase1)
+  ready-validate-phase2)
+
+(normally r-ready-validate-phase3
+  (and task-validate-phase3
+       completed-test-sessions
+       completed-validate-phase2)
+  ready-validate-phase3)
+
+(normally r-ready-final-review
+  (and task-final-review
+       completed-validate-phase3)
+  ready-final-review)
+
+;; ============================================================
+;; Assignment rules
+;; ============================================================
+
+;; --- REQ-008: Provisioning -> core agent ---
+(normally r-assign-config-provisioning (and ready-config-provisioning agent-core-available) assign-to-config-provisioning-core)
+(normally r-assign-file-materialization (and ready-file-materialization agent-core-available) assign-to-file-materialization-core)
+(normally r-assign-spawn-provision-wiring (and ready-spawn-provision-wiring agent-core-available) assign-to-spawn-provision-wiring-core)
+
+;; --- REQ-009: Events -> core agent ---
+(normally r-assign-event-sink (and ready-event-sink agent-core-available) assign-to-event-sink-core)
+(normally r-assign-spawn-events (and ready-spawn-events agent-core-available) assign-to-spawn-events-core)
+(normally r-assign-watch-events (and ready-watch-events agent-core-available) assign-to-watch-events-core)
+
+;; --- REQ-010: Dry-run -> core agent ---
+(normally r-assign-dry-run-lifecycle (and ready-dry-run-lifecycle agent-core-available) assign-to-dry-run-lifecycle-core)
+(normally r-assign-claim-defeat (and ready-claim-defeat agent-core-available) assign-to-claim-defeat-core)
+(normally r-assign-dry-run-cleanup-override (and ready-dry-run-cleanup-override agent-core-available) assign-to-dry-run-cleanup-override-core)
+
+;; --- REQ-011: Headless -> core agent ---
+(normally r-assign-headless-invoke (and ready-headless-invoke agent-core-available) assign-to-headless-invoke-core)
+(normally r-assign-headless-registry (and ready-headless-registry agent-core-available) assign-to-headless-registry-core)
+
+;; --- REQ-012: Translate -> core agent ---
+(normally r-assign-spl-reference-prompt (and ready-spl-reference-prompt agent-core-available) assign-to-spl-reference-prompt-core)
+(normally r-assign-translate-command (and ready-translate-command agent-core-available) assign-to-translate-command-core)
+(normally r-assign-translate-error-recovery (and ready-translate-error-recovery agent-core-available) assign-to-translate-error-recovery-core)
+
+;; --- REQ-013: Review -> core agent ---
+(normally r-assign-review-command (and ready-review-command agent-core-available) assign-to-review-command-core)
+(normally r-assign-review-ambiguity-checklist (and ready-review-ambiguity-checklist agent-core-available) assign-to-review-ambiguity-checklist-core)
+
+;; --- REQ-014: Sessions -> core agent ---
+(normally r-assign-session-store (and ready-session-store agent-core-available) assign-to-session-store-core)
+(normally r-assign-session-commands (and ready-session-commands agent-core-available) assign-to-session-commands-core)
+(normally r-assign-session-events (and ready-session-events agent-core-available) assign-to-session-events-core)
+
+;; --- Tests -> test agent ---
+(normally r-assign-test-provisioning (and ready-test-provisioning agent-test-available) assign-to-test-provisioning-test)
+(normally r-assign-test-events (and ready-test-events agent-test-available) assign-to-test-events-test)
+(normally r-assign-test-dry-run (and ready-test-dry-run agent-test-available) assign-to-test-dry-run-test)
+(normally r-assign-test-headless (and ready-test-headless agent-test-available) assign-to-test-headless-test)
+(normally r-assign-test-translate (and ready-test-translate agent-test-available) assign-to-test-translate-test)
+(normally r-assign-test-review (and ready-test-review agent-test-available) assign-to-test-review-test)
+(normally r-assign-test-sessions (and ready-test-sessions agent-test-available) assign-to-test-sessions-test)
+
+;; --- Validation gates -> test agent (build, run, observe, assert) ---
+(normally r-assign-validate-phase1 (and ready-validate-phase1 agent-test-available) assign-to-validate-phase1-test)
+(normally r-assign-validate-phase2 (and ready-validate-phase2 agent-test-available) assign-to-validate-phase2-test)
+(normally r-assign-validate-phase3 (and ready-validate-phase3 agent-test-available) assign-to-validate-phase3-test)
+(normally r-assign-final-review (and ready-final-review agent-test-available) assign-to-final-review-test)
+
+;; ============================================================
+;; Readiness rule metadata
+;; ============================================================
+
+(meta r-ready-config-provisioning
+  (description "No dependencies — first task, parses TOML config"))
+(meta r-ready-file-materialization
+  (description "Requires config structs to know what files to provision"))
+(meta r-ready-spawn-provision-wiring
+  (description "Requires materialization logic to wire into spawn"))
+(meta r-ready-event-sink
+  (description "No dependencies — standalone NDJSON writer"))
+(meta r-ready-spawn-events
+  (description "Requires event sink to emit spawn lifecycle events"))
+(meta r-ready-watch-events
+  (description "Requires event sink to emit watch lifecycle events"))
+(meta r-ready-dry-run-lifecycle
+  (description "Requires spawn events — dry-run emits events up to dry_run_complete"))
+(meta r-ready-claim-defeat
+  (description "Requires dry-run lifecycle to know when to defeat the claim"))
+(meta r-ready-dry-run-cleanup-override
+  (description "Requires dry-run lifecycle for --cleanup flag interaction"))
+(meta r-ready-headless-invoke
+  (description "No dependencies — standalone lightweight agent invocation"))
+(meta r-ready-headless-registry
+  (description "No dependencies — 1-line helper on provider registry"))
+(meta r-ready-spl-reference-prompt
+  (description "Requires headless invoke — reference prompt is used in headless agent calls"))
+(meta r-ready-translate-command
+  (description "Requires SPL reference prompt for translation prompt assembly"))
+(meta r-ready-translate-error-recovery
+  (description "Requires translate command to add retry logic to"))
+(meta r-ready-review-command
+  (description "Requires headless invoke for agent invocation"))
+(meta r-ready-review-ambiguity-checklist
+  (description "Requires review command to embed checklist in"))
+(meta r-ready-session-store
+  (description "Requires event sink — sessions tag events with session ID"))
+(meta r-ready-session-commands
+  (description "Requires session store for persistence"))
+(meta r-ready-session-events
+  (description "Requires session store + spawn/watch events to thread session through"))
+(meta r-ready-test-provisioning
+  (description "Requires all REQ-008 implementation tasks"))
+(meta r-ready-test-events
+  (description "Requires spawn and watch event emission"))
+(meta r-ready-test-dry-run
+  (description "Requires all REQ-010 implementation tasks"))
+(meta r-ready-test-headless
+  (description "Requires headless invoke and registry helper"))
+(meta r-ready-test-translate
+  (description "Requires full translate pipeline including error recovery"))
+(meta r-ready-test-review
+  (description "Requires full review pipeline including ambiguity checklist"))
+(meta r-ready-test-sessions
+  (description "Requires session commands and session-scoped events"))
+(meta r-ready-validate-phase1
+  (description "Requires all Phase 1 tests — build, run, observe, assert new tasks from findings"))
+(meta r-ready-validate-phase2
+  (description "Requires Phase 2 tests and Phase 1 validation — translate + review end-to-end"))
+(meta r-ready-validate-phase3
+  (description "Requires Phase 3 tests and Phase 2 validation — sessions end-to-end"))
+(meta r-ready-final-review
+  (description "Requires Phase 3 validation — full system end-to-end, integration, regression check"))
