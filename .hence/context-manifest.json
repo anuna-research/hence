@@ -1,12 +1,12 @@
 {
-  "task_id": "validate-phase2",
+  "task_id": "validate-phase3",
   "token_budget": 8000,
-  "tokens_used": 417,
+  "tokens_used": 429,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Build with Phase 2 components. Start two hence processes on localhost with the same passphrase. On process A: hence assert {passphrase} '(given test-form)'. On process B: hence status {passphrase} and verify test-form is present within 5s. Verify mDNS discovery works (peers found without bootstrap hints). Verify sync status line appears in output (peer count or offline warning). Test sync lifecycle timeouts: read commands complete within 2s even if peers unreachable. Run hence whoami and verify PeerId is displayed alongside Ed25519 key. Run cargo test for Phase 2 suite. Observe all output. Assert any discovered issues as new tasks. If all passes, assert (given verified-phase2).",
-      "token_cost": 171,
+      "content": "Build with Phase 3 components. Generate a new P2P plan with hence cp plan.spl --p2p and note the 4-word passphrase. Verify passphrase words are from BIP-39 wordlist. From a second process, run hence next {passphrase} and verify implicit join: SPAKE2 handshake completes, full form set synced, plans.json updated. Test wrong passphrase: use a different passphrase against the same peer — verify connection refused, no data leaked. Verify all sync traffic is encrypted (tcpdump or equivalent — no plaintext SPL forms on wire). Verify SPAKE2 rate limiting: attempt >10 connections/min from same PeerId, verify rejection. Run cargo test for Phase 3 suite. Assert any discovered issues. If all passes, assert (given verified-phase3).",
+      "token_cost": 183,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T18:04:22Z"
+  "constructed_at": "2026-02-21T19:42:46Z"
 }
