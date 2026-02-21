@@ -149,33 +149,79 @@ pub fn find_versions(
     }
 }
 
-/// Append content to a plan (local file or remote hence.run URL).
+/// Append content to a plan (local file, remote hence.run URL, or P2P passphrase).
 ///
+/// For P2P passphrases, decrypts the replica, appends content, and re-encrypts.
 /// For remote URLs, uses the hence.run API to append signed forms.
 /// For local files, appends directly to the file.
 pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::error::CliError> {
-    let normalized = crate::plan::normalize_file_arg(file_or_url);
-    let file_or_url = normalized.as_str();
-    if crate::plan::is_remote_url(file_or_url) {
-        use crate::commands::remote::client;
-        let token = client::extract_token(file_or_url).ok_or_else(|| {
-            crate::error::CliError::new(format!("Invalid hence.run URL: {file_or_url}"))
-        })?;
-        client::append_forms(&token, &[content.to_string()])?;
-        Ok(())
-    } else {
-        use std::io::Write;
-        let mut file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(file_or_url)
-            .map_err(|e| {
-                crate::error::CliError::new(format!("Failed to open {file_or_url}: {e}"))
+    use crate::locator::PlanLocator;
+
+    let locator = PlanLocator::parse(file_or_url)
+        .map_err(|e| crate::error::CliError::new(e.to_string()))?;
+
+    match &locator {
+        PlanLocator::P2P { passphrase, .. } => append_to_p2p(passphrase, content),
+        PlanLocator::Remote { url } => {
+            use crate::commands::remote::client;
+            let token = client::extract_token(url).ok_or_else(|| {
+                crate::error::CliError::new(format!("Invalid hence.run URL: {url}"))
             })?;
-        file.write_all(content.as_bytes()).map_err(|e| {
-            crate::error::CliError::new(format!("Failed to write to {file_or_url}: {e}"))
-        })?;
-        Ok(())
+            client::append_forms(&token, &[content.to_string()])?;
+            Ok(())
+        }
+        PlanLocator::File { path } => {
+            use std::io::Write;
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(path)
+                .map_err(|e| {
+                    crate::error::CliError::new(format!("Failed to open {path}: {e}"))
+                })?;
+            file.write_all(content.as_bytes()).map_err(|e| {
+                crate::error::CliError::new(format!("Failed to write to {path}: {e}"))
+            })?;
+            Ok(())
+        }
     }
+}
+
+/// Append SPL content to a P2P plan's encrypted replica.
+///
+/// Decrypts the existing replica, appends the new content, and re-encrypts.
+/// The content is appended as raw text, preserving multi-line s-expressions.
+fn append_to_p2p(passphrase: &str, content: &str) -> Result<(), crate::error::CliError> {
+    use crate::storage;
+
+    let entry = storage::lookup_plan(passphrase)?.ok_or_else(|| {
+        crate::error::CliError::new(format!("P2P plan not found: {passphrase}"))
+    })?;
+
+    let enc_key = storage::derive_encryption_key(passphrase);
+    let discovery_id = storage::derive_discovery_id(passphrase);
+    let replica_path = std::path::Path::new(&entry.replica_path);
+
+    // Load existing SPL text
+    let existing = if replica_path.exists() {
+        if storage::is_encrypted(replica_path)? {
+            let (text, _) = storage::load_encrypted_text(&enc_key, replica_path)?;
+            text
+        } else {
+            std::fs::read_to_string(replica_path)
+                .map_err(|e| crate::error::CliError::new(format!("Failed to read replica: {e}")))?
+        }
+    } else {
+        String::new()
+    };
+
+    // Append new content
+    let combined = format!("{existing}{content}");
+
+    // Save updated replica encrypted
+    let disc_hex = storage::hex_encode(&discovery_id);
+    storage::save_encrypted_text(&disc_hex, &discovery_id, &enc_key, &combined)?;
+
+    Ok(())
 }
 
 /// Show next actions after a lifecycle mutation (calls next::run internally).

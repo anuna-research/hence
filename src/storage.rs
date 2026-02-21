@@ -210,13 +210,58 @@ pub fn save_encrypted(
     enc_key: &[u8; 32],
     replica: &Replica,
 ) -> Result<PathBuf, CliError> {
+    let plaintext = serialize_forms(replica);
+    encrypt_and_write(plan_id, discovery_id, enc_key, &plaintext)
+}
+
+/// Load a replica from an encrypted file per REQ-007.7.
+///
+/// Validates magic bytes and discovery ID, then decrypts with XChaCha20-Poly1305.
+pub fn load_encrypted(
+    enc_key: &[u8; 32],
+    path: &Path,
+) -> Result<(Replica, [u8; 32]), CliError> {
+    let (plaintext, discovery_id) = decrypt_file(enc_key, path)?;
+    Ok((parse_forms(&plaintext), discovery_id))
+}
+
+/// Save raw SPL text as an encrypted file.
+///
+/// Unlike [`save_encrypted`], this preserves multi-line forms exactly as given,
+/// avoiding the line-splitting inherent in Replica serialization.
+pub fn save_encrypted_text(
+    plan_id: &str,
+    discovery_id: &[u8; 32],
+    enc_key: &[u8; 32],
+    text: &str,
+) -> Result<PathBuf, CliError> {
+    encrypt_and_write(plan_id, discovery_id, enc_key, text)
+}
+
+/// Load raw SPL text from an encrypted file.
+///
+/// Unlike [`load_encrypted`], this returns the raw decrypted text without
+/// splitting into Replica forms, preserving multi-line s-expressions.
+pub fn load_encrypted_text(
+    enc_key: &[u8; 32],
+    path: &Path,
+) -> Result<(String, [u8; 32]), CliError> {
+    decrypt_file(enc_key, path)
+}
+
+/// Core encryption: encrypt text and write to the replica file for `plan_id`.
+fn encrypt_and_write(
+    plan_id: &str,
+    discovery_id: &[u8; 32],
+    enc_key: &[u8; 32],
+    plaintext: &str,
+) -> Result<PathBuf, CliError> {
     let path = replica_path(plan_id)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| CliError::new(format!("Failed to create replicas dir: {e}")))?;
     }
 
-    let plaintext = serialize_forms(replica);
     let cipher = XChaCha20Poly1305::new(enc_key.into());
     let mut nonce_bytes = [0u8; NONCE_LEN];
     rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce_bytes);
@@ -225,7 +270,6 @@ pub fn save_encrypted(
         .encrypt(&nonce, plaintext.as_bytes())
         .map_err(|e| CliError::new(format!("Encryption failed: {e}")))?;
 
-    // Build the file: magic + discovery_id + nonce + ciphertext (includes auth tag)
     let mut file_bytes = Vec::with_capacity(MAGIC.len() + DISCOVERY_ID_LEN + NONCE_LEN + ciphertext.len());
     file_bytes.extend_from_slice(MAGIC);
     file_bytes.extend_from_slice(discovery_id);
@@ -237,13 +281,8 @@ pub fn save_encrypted(
     Ok(path)
 }
 
-/// Load a replica from an encrypted file per REQ-007.7.
-///
-/// Validates magic bytes and discovery ID, then decrypts with XChaCha20-Poly1305.
-pub fn load_encrypted(
-    enc_key: &[u8; 32],
-    path: &Path,
-) -> Result<(Replica, [u8; 32]), CliError> {
+/// Core decryption: read and decrypt a file, returning raw text and discovery ID.
+fn decrypt_file(enc_key: &[u8; 32], path: &Path) -> Result<(String, [u8; 32]), CliError> {
     let file_bytes = std::fs::read(path)
         .map_err(|e| CliError::new(format!("Failed to read encrypted replica: {e}")))?;
 
@@ -251,7 +290,6 @@ pub fn load_encrypted(
         return Err(CliError::new("Encrypted replica file too short"));
     }
 
-    // Parse header
     let magic = &file_bytes[..MAGIC.len()];
     if magic != MAGIC {
         return Err(CliError::new("Invalid replica file: bad magic bytes"));
@@ -267,7 +305,6 @@ pub fn load_encrypted(
 
     let ciphertext = &file_bytes[nonce_start + NONCE_LEN..];
 
-    // Decrypt
     let cipher = XChaCha20Poly1305::new(enc_key.into());
     let plaintext_bytes = cipher
         .decrypt(&nonce, ciphertext)
@@ -276,7 +313,7 @@ pub fn load_encrypted(
     let plaintext = String::from_utf8(plaintext_bytes)
         .map_err(|e| CliError::new(format!("Decrypted data is not valid UTF-8: {e}")))?;
 
-    Ok((parse_forms(&plaintext), discovery_id))
+    Ok((plaintext, discovery_id))
 }
 
 /// Check whether a file is an encrypted hence replica (starts with HENCE\x01).
@@ -311,7 +348,7 @@ fn parse_forms(text: &str) -> Replica {
 }
 
 /// Encode bytes as lowercase hex string.
-fn hex_encode(bytes: &[u8]) -> String {
+pub fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

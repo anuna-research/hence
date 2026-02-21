@@ -79,11 +79,11 @@ pub fn run(
     let claim_spl =
         generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
 
-    if plan::is_remote_url(file) {
-        // For remote plans, use the remote API to append
+    if plan::is_p2p_locator(file) {
+        lifecycle::append_to_plan(file, &claim_spl)?;
+    } else if plan::is_remote_url(file) {
         append_to_remote(file, &claim_spl)?;
     } else {
-        // For local plans, use file locking
         let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
         lock.append(&claim_spl)?;
     }
@@ -239,7 +239,11 @@ pub fn run(
             &eval_result.recommended_status,
         );
 
-        if plan::is_remote_url(file) {
+        if plan::is_p2p_locator(file) {
+            if let Err(e) = lifecycle::append_to_plan(file, &status_spl) {
+                eprintln!("Warning: failed to append status to P2P plan: {e}");
+            }
+        } else if plan::is_remote_url(file) {
             if let Err(e) = append_to_remote(file, &status_spl) {
                 eprintln!("Warning: failed to append status to remote plan: {e}");
             }

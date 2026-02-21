@@ -1,12 +1,12 @@
 {
-  "task_id": "cp-ls-forget",
+  "task_id": "passphrase-wiring",
   "token_budget": 8000,
-  "tokens_used": 186,
+  "tokens_used": 200,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement hence cp --p2p (local SPL -> new P2P plan, generate random 4-word BIP-39 passphrase, print to stdout). Implement hence cp {passphrase} plan.spl (export P2P plan to local file). Implement hence cp plan.spl {passphrase} (append forms to existing P2P plan). Implement hence cp {passphrase} --p2p (fork to new P2P plan). Implement hence ls showing TYPE/LOCATOR/FORMS/PEERS/LAST SYNCED for local, p2p, and remote plans. Implement hence forget {passphrase} removing local replica and cached credentials.",
-      "token_cost": 126,
+      "content": "Wire all existing commands to resolve passphrase locators to local replicas. Commands: next, board, status, explain, assign, complete, claim, block, unblock, assert, what-if, spawn, watch. First use of unknown passphrase triggers join flow (in Phase 1: error if no networking yet, local-only). Subsequent uses resolve from plans.json cache. Ctrl+C / process exit cleanly persists latest replica state.",
+      "token_cost": 100,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 4 files (+779, -0): Cargo.toml, src/main.rs, src/storage.rs, src/sync.rs",
       "token_cost": 20,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-cp-ls-forget-changes",
+      "content": "Modified 9 files (+415, -68): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/mod.rs, src/commands/remote/cp.rs and 4 more",
+      "token_cost": 40,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T13:17:38Z"
+  "constructed_at": "2026-02-21T13:26:12Z"
 }
