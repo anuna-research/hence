@@ -30,6 +30,8 @@ pub struct EvaluatorResult {
     pub learnings: Vec<Learning>,
     pub branch_name: String,
     pub evaluated_at: String,
+    pub checks_passed: u32,
+    pub checks_failed: u32,
 }
 
 /// Summary of the git diff between the task branch and the integration branch.
@@ -84,6 +86,9 @@ pub fn evaluate(config: &EvaluatorConfig) -> Result<EvaluatorResult, CliError> {
 
     let confidence = compute_confidence(config.exit_code, &diff, &check_results);
 
+    let checks_passed = check_results.iter().filter(|(_, ok)| *ok).count() as u32;
+    let checks_failed = check_results.iter().filter(|(_, ok)| !*ok).count() as u32;
+
     let recommended_status = if confidence >= config.evaluate_threshold {
         "completed".to_string()
     } else if confidence > 0.0 {
@@ -102,6 +107,8 @@ pub fn evaluate(config: &EvaluatorConfig) -> Result<EvaluatorResult, CliError> {
         learnings,
         branch_name: config.branch_name.clone(),
         evaluated_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        checks_passed,
+        checks_failed,
     })
 }
 
@@ -574,6 +581,8 @@ mod tests {
             learnings: vec![],
             branch_name: "hence/task-1-v1".to_string(),
             evaluated_at: "2026-01-01T00:00:00Z".to_string(),
+            checks_passed: 0,
+            checks_failed: 0,
         };
 
         write_eval_result(&result, dir.path()).unwrap();

@@ -406,6 +406,8 @@ mod tests {
             learnings: vec![],
             branch_name: branch.to_string(),
             evaluated_at: "2026-01-01T00:00:00Z".to_string(),
+            checks_passed: 0,
+            checks_failed: 0,
         }
     }
 

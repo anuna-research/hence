@@ -379,6 +379,12 @@ pub enum Commands {
         /// Trust evaluate-checks from plan meta (remote plans)
         #[arg(long)]
         trust_plan_checks: bool,
+        /// Emit NDJSON events to file or "-" for stdout
+        #[arg(long)]
+        events: Option<String>,
+        /// Output spawn result as JSON to stdout
+        #[arg(long)]
+        json: bool,
     },
 
     /// Watch a plan for state changes and optionally auto-spawn agents

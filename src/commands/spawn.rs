@@ -17,11 +17,13 @@
 //! 12. Optional cleanup
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use regex::Regex;
 use spindle_core::conclusion::Conclusion;
 use spindle_core::theory::{MetaValue, Theory};
 
+use crate::config::{self, ProvisionMode};
 use crate::container::lifecycle_scripts;
 use crate::container::prompt;
 use crate::container::pty::{self, HenceEnvVars, PtyConfig};
@@ -30,6 +32,7 @@ use crate::context::constructor::{self, ConstructorConfig, MemoryContext, TaskMe
 use crate::context::evaluator::{self, EvaluateCheck, EvaluatorConfig};
 use crate::context::merge::{self, MergeConfig, MergeStatus};
 use crate::error::CliError;
+use crate::events::{EventBuilder, EventSink};
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
 use crate::providers::registry::ProviderDefinition;
@@ -38,18 +41,51 @@ use crate::providers::registry::ProviderDefinition;
 // Public entry point
 // ---------------------------------------------------------------------------
 
+/// Immutable configuration for a spawn invocation.
+pub struct SpawnContext<'a> {
+    pub file: &'a str,
+    pub agent_name: Option<&'a str>,
+    pub task_override: Option<&'a str>,
+    pub cleanup: bool,
+    pub no_merge: bool,
+    pub show_prompt: bool,
+    pub token_budget: Option<usize>,
+    pub trust_plan_checks: bool,
+    pub json: bool,
+}
+
 /// Run the spawn lifecycle.
-#[allow(clippy::too_many_arguments)]
-pub fn run(
-    file: &str,
-    agent_name: Option<&str>,
-    task_override: Option<&str>,
-    cleanup: bool,
-    no_merge: bool,
-    show_prompt: bool,
-    token_budget: Option<usize>,
-    trust_plan_checks: bool,
-) -> Result<(), CliError> {
+pub fn run(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), CliError> {
+    run_with_events(ctx, sink)
+}
+
+/// Inner spawn lifecycle with event emission.
+///
+/// Wraps the lifecycle so that failures emit `spawn_failed` before returning.
+fn run_with_events(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), CliError> {
+    match run_lifecycle(ctx, sink) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            // Best-effort spawn_failed event — we may not have a builder yet
+            // if the error occurred before task selection, so build a minimal one.
+            let eb = EventBuilder::new(ctx.file, None, None);
+            let _ = sink.emit(&eb.spawn_failed(&e.message));
+            Err(e)
+        }
+    }
+}
+
+/// Core spawn lifecycle with full event instrumentation.
+fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), CliError> {
+    let file = ctx.file;
+    let agent_name = ctx.agent_name;
+    let task_override = ctx.task_override;
+    let cleanup = ctx.cleanup;
+    let no_merge = ctx.no_merge;
+    let show_prompt = ctx.show_prompt;
+    let token_budget = ctx.token_budget;
+    let trust_plan_checks = ctx.trust_plan_checks;
+
     // ── 0. Pre-sync P2P plan ──────────────────────────────────────────────
     let sync_status = crate::p2p::maybe_pre_sync(file)?;
     if let Some(ref status) = sync_status {
@@ -78,9 +114,15 @@ pub fn run(
     };
     eprintln!("Selected task: {task}");
 
-    // ── 4. Claim task ────────────────────────────────────────────────────
+    // ── Event builder (now that we know plan + task + agent) ─────────────
     let agent_short = &agent_id[..8.min(agent_id.len())];
+    let eb = EventBuilder::new(file, Some(task.clone()), Some(agent_short.to_string()));
+
+    // ── spawn_start ─────────────────────────────────────────────────────
     let new_ver = find_max_task_version(&plan_result.conclusions, &task, fmt) + 1;
+    sink.emit(&eb.spawn_start(true, provider.name, new_ver))?;
+
+    // ── 4. Claim task ────────────────────────────────────────────────────
     let timestamp = lifecycle::iso_timestamp();
     let claim_spl =
         generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
@@ -94,6 +136,10 @@ pub fn run(
         lock.append(&claim_spl)?;
     }
     eprintln!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
+
+    // ── spawn_claimed ───────────────────────────────────────────────────
+    let claim_id = format!("claim-v{new_ver}-{task}-by-{agent_short}");
+    sink.emit(&eb.spawn_claimed(&claim_id))?;
 
     // ── 5. Determine project root and plan ID ────────────────────────────
     let project_root = find_project_root()?;
@@ -115,6 +161,14 @@ pub fn run(
     };
     let container = worktree::create_worktree(&container_config)?;
     eprintln!("Worktree created at: {}", container.worktree_path.display());
+
+    // ── worktree_created ────────────────────────────────────────────────
+    sink.emit(&eb.worktree_created(
+        &container.worktree_path.to_string_lossy(),
+    ))?;
+
+    // ── 6b. Provision config files into worktree ────────────────────────
+    provision_config_files(&container.worktree_path, &eb, sink)?;
 
     // ── 7. Read task meta ────────────────────────────────────────────────
     let task_meta = extract_task_meta(&plan_result.theory, &task);
@@ -145,6 +199,24 @@ pub fn run(
         manifest.tokens_used, manifest.token_budget
     );
 
+    // ── context_assembled ───────────────────────────────────────────────
+    let layers: Vec<&str> = manifest
+        .elements_selected
+        .iter()
+        .map(|e| match e.priority {
+            constructor::ContextLayer::PlanMeta => "plan_meta",
+            constructor::ContextLayer::AgentMemory => "agent_memory",
+            constructor::ContextLayer::RepoContext => "repo_context",
+            constructor::ContextLayer::LiveEvents => "live_events",
+        })
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    sink.emit(&eb.context_assembled(
+        manifest.tokens_used as u64,
+        &layers,
+    ))?;
+
     // ── 9. Run lifecycle setup ───────────────────────────────────────────
     let hence_env = pty::build_hence_env(&HenceEnvVars {
         task_id: task.clone(),
@@ -169,7 +241,8 @@ pub fn run(
     let args = prompt::build_command_args(provider, &delivery);
 
     // ── 11. Spawn agent via PTY ──────────────────────────────────────────
-    eprintln!("Spawning agent: {} {}", provider.cli, args.join(" "));
+    let command_line = format!("{} {}", provider.cli, args.join(" "));
+    eprintln!("Spawning agent: {command_line}");
     let pty_config = PtyConfig {
         command: provider.cli.to_string(),
         args,
@@ -178,8 +251,19 @@ pub fn run(
         ..PtyConfig::default()
     };
 
+    // ── agent_launched ──────────────────────────────────────────────────
+    sink.emit(&eb.agent_launched(0, &command_line))?;
+
+    let agent_start = Instant::now();
     let pty_result = pty::spawn_agent(&pty_config)?;
+    let agent_duration = agent_start.elapsed();
     eprintln!("Agent exited with code: {}", pty_result.exit_code);
+
+    // ── agent_exited ────────────────────────────────────────────────────
+    sink.emit(&eb.agent_exited(
+        Some(pty_result.exit_code),
+        agent_duration.as_secs_f64(),
+    ))?;
 
     // ── 12. Run lifecycle teardown ───────────────────────────────────────
     if let Some(config) = lifecycle_config.as_ref() {
@@ -206,6 +290,13 @@ pub fn run(
         "Evaluation: status={}, confidence={:.2}",
         eval_result.recommended_status, eval_result.confidence
     );
+
+    // ── evaluation_complete ─────────────────────────────────────────────
+    sink.emit(&eb.evaluation_complete(
+        eval_result.confidence,
+        eval_result.checks_passed,
+        eval_result.checks_failed,
+    ))?;
 
     // ── 14. Write learnings to memory ────────────────────────────────────
     if let Err(e) = write_learnings_to_memory(&agent_id, &task, file, &repo_id, &eval_result) {
@@ -234,6 +325,14 @@ pub fn run(
             "Merge: {:?} - {}",
             merge_result.status, merge_result.message
         );
+
+        // ── merge_complete ──────────────────────────────────────────────
+        if merge_result.status == MergeStatus::Merged {
+            sink.emit(&eb.merge_complete(
+                &container.branch_name,
+                &container.integration_branch,
+            ))?;
+        }
 
         // Append completion/failure fact to plan log
         let status_spl = generate_completion_spl(
@@ -312,6 +411,26 @@ pub fn run(
             worktree::cleanup_worktree(&container.worktree_path)?;
             eprintln!("Worktree cleaned up.");
         }
+    }
+
+    // ── spawn_complete / spawn exit ─────────────────────────────────────
+    let outcome = &eval_result.recommended_status;
+    sink.emit(&eb.spawn_complete(outcome))?;
+
+    // Output JSON result to stdout if --json
+    if ctx.json {
+        let json_result = serde_json::json!({
+            "task": task,
+            "status": eval_result.recommended_status,
+            "confidence": eval_result.confidence,
+            "exit_code": pty_result.exit_code,
+            "duration_secs": agent_duration.as_secs_f64(),
+            "checks_passed": eval_result.checks_passed,
+            "checks_failed": eval_result.checks_failed,
+            "branch": container.branch_name,
+            "worktree": container.worktree_path.to_string_lossy(),
+        });
+        println!("{}", serde_json::to_string_pretty(&json_result)?);
     }
 
     // Exit code based on agent result
@@ -551,6 +670,82 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
     }
     meta
+}
+
+// ---------------------------------------------------------------------------
+// Config-file provisioning
+// ---------------------------------------------------------------------------
+
+/// Provision files from config into the worktree, emitting an event per entry.
+fn provision_config_files(
+    worktree_path: &Path,
+    eb: &EventBuilder,
+    sink: &mut EventSink,
+) -> Result<(), CliError> {
+    let cfg = config::load()?;
+    for entry in &cfg.worktree.provision.files {
+        let from = Path::new(&entry.from);
+        let to = worktree_path.join(&entry.to);
+        let mode_str = match entry.mode {
+            ProvisionMode::Symlink => "symlink",
+            ProvisionMode::Copy => "copy",
+        };
+
+        if !from.exists() {
+            sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, true))?;
+            eprintln!(
+                "Provision: skipped {} (source not found)",
+                entry.from
+            );
+            continue;
+        }
+
+        // Ensure parent directory of the target exists.
+        if let Some(parent) = to.parent()
+            && !parent.exists()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                CliError::new(format!(
+                    "Failed to create directory '{}': {e}",
+                    parent.display()
+                ))
+            })?;
+        }
+
+        match entry.mode {
+            ProvisionMode::Symlink => {
+                // Remove existing target to avoid "already exists" errors.
+                if to.exists() || to.symlink_metadata().is_ok() {
+                    let _ = std::fs::remove_file(&to);
+                }
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(from, &to).map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to symlink '{}' -> '{}': {e}",
+                        entry.from, entry.to
+                    ))
+                })?;
+                #[cfg(not(unix))]
+                std::fs::copy(from, &to).map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to copy '{}' -> '{}': {e}",
+                        entry.from, entry.to
+                    ))
+                })?;
+            }
+            ProvisionMode::Copy => {
+                std::fs::copy(from, &to).map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to copy '{}' -> '{}': {e}",
+                        entry.from, entry.to
+                    ))
+                })?;
+            }
+        }
+
+        sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, false))?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
