@@ -22,11 +22,12 @@ This specification covers six features in priority order:
 | Priority | Feature | REQ | Effort | Impact |
 |----------|---------|-----|--------|--------|
 | 1 | Worktree file provisioning | REQ-008 | Low | Solves inability to use untracked files (.env, credentials) in agent worktrees |
-| 2 | NDJSON event streaming | REQ-009 | Low | Structured observability for watch/spawn sessions |
+| 2 | NDJSON event streaming | REQ-009 | Medium | Structured observability for watch/spawn sessions; requires threading EventSink through spawn/watch |
 | 3 | Simulation mode | REQ-010 | Low | Test spawn lifecycle without burning API tokens |
-| 4 | Markdown-to-SPL plan translation | REQ-011 | Medium | Eliminates SPL as a barrier to entry for new users |
-| 5 | Plan review phase | REQ-012 | Medium | Catches spec ambiguities before agent execution |
-| 6 | Run sessions | REQ-013 | Medium | Groups spawned tasks into cohesive, resumable sessions |
+| 4 | Headless agent invocation | REQ-011 | Medium | Prerequisite infrastructure for translate and review commands |
+| 5 | Markdown-to-SPL plan translation | REQ-012 | Medium | Eliminates SPL as a barrier to entry for new users |
+| 6 | Plan review phase | REQ-013 | Medium | Catches spec ambiguities before agent execution |
+| 7 | Run sessions | REQ-014 | Medium | Groups spawned tasks into cohesive, resumable sessions |
 
 ---
 
@@ -133,7 +134,7 @@ The system SHALL parse `[[worktree.provision.files]]` entries from the TOML conf
 **Acceptance Criteria:**
 - [ ] `[[worktree.provision.files]]` entries are parsed from `.hence/config.toml`
 - [ ] `[[worktree.provision.files]]` entries are parsed from `~/.hence/config.toml`
-- [ ] Project-local config entries take precedence over global entries (replace, not merge)
+- [ ] When both configs define provisioning, entries are merged by `to` path: local wins on conflict (consistent with existing provider/hook merge strategy in `src/config.rs`)
 - [ ] Non-absolute `from` path produces error: `"provisioning 'from' must be an absolute path: {path}"`
 - [ ] `to` path containing `..` produces error: `"provisioning 'to' must not contain '..': {path}"`
 - [ ] `mode` value other than `"symlink"` or `"copy"` produces error
@@ -234,7 +235,7 @@ Add validation in the config loading path (CON-008.2 constraints).
 
 ### 2. `src/container/worktree.rs`
 
-Add `provision_files(worktree_path: &Path, files: &[ProvisionFile]) -> Result<()>` function. Call it from `setup_worktree()` after worktree creation and before returning.
+Add `provision_files(worktree_path: &Path, files: &[ProvisionFile]) -> Result<()>` function. Call it from `create_worktree()` (line 115) after the existing `copy_preserve_files()` call (line 206) and before returning. The new function handles symlink/copy modes and required/optional semantics, which are distinct from the existing `copy_preserve_files()` logic (which copies specific project files by filename pattern). Both functions coexist — `copy_preserve_files()` handles hence's built-in file preservation, `provision_files()` handles user-configured provisioning.
 
 ### 3. `src/commands/spawn.rs`
 
@@ -303,18 +304,24 @@ Verify mode-specific semantics.
 
 ---
 
-### ADR-008.2: Replace vs Merge for Project-Local and Global Config
+### ADR-008.2: Merge by Destination Path (Consistent with Existing Config Strategy)
 
-**Context:** When both `~/.hence/config.toml` and `.hence/config.toml` define provisioning rules, should they be merged (union of all entries) or should project-local replace global?
+**Context:** When both `~/.hence/config.toml` and `.hence/config.toml` define provisioning rules, should they be merged or should project-local replace global?
 
-**Decision:** Project-local replaces global for provisioning. If `.hence/config.toml` defines `[[worktree.provision.files]]`, the global entries are ignored entirely.
+**Decision:** Merge by `to` path, local wins on conflict. This is consistent with the existing config merge strategy in `src/config.rs`: providers merge by `id` (local overrides global), hooks merge with `or()` fallback, plugin paths concatenate.
 
-**Rationale:** Merging introduces ambiguity: what happens when both configs provision the same `to` path? Which `mode` wins? Replacement is simple, predictable, and matches the mental model: "this project has its own provisioning rules." Users who want global defaults can omit the section from project-local config.
+**Rationale:** The existing `merge()` function in `src/config.rs` (lines 121-166) merges every section — providers by id, hooks by field, plugin paths by concatenation. Introducing a "replace" strategy for provisioning alone would be inconsistent and surprising. Merging by `to` path follows the same pattern: global entries provide defaults, local entries override when they target the same destination.
+
+**Merge algorithm:**
+1. Start with global provisioning entries
+2. For each local entry, if a global entry has the same `to` path, replace it with the local entry
+3. Otherwise, append the local entry
+4. Result: union of all entries, local wins on `to` path conflict
 
 **Consequences:**
-- **Positive:** No merge conflict resolution needed.
-- **Positive:** Project config is self-contained — no need to inspect global config to understand what will be provisioned.
-- **Negative:** Cannot inherit global defaults while adding project-specific entries. Acceptable because provisioning is inherently project-specific.
+- **Positive:** Consistent with existing provider/hook merge strategy — no new merge mode to learn.
+- **Positive:** Global defaults (e.g., common certificates) inherited automatically unless overridden.
+- **Negative:** To see the effective provisioning set, must inspect both configs. Mitigated by the fact that global provisioning rules are rare in practice.
 
 ---
 
@@ -353,6 +360,8 @@ hence watch plan.spl --spawn --agent claude --json --events events.ndjson
 ```
 
 The `--events` flag takes a file path or `-` for stdout. When using `-`, events go to stdout and all other human-readable output goes to stderr (which is already the default for status messages).
+
+**Conflict with `--json`:** The existing `--json` flag on `hence watch` also writes to stdout. When both `--events -` and `--json` are specified, the system SHALL reject the combination with an error: `"--events - and --json both write to stdout; use --events <file> instead"`. The combination `--events <file>` + `--json` is allowed (events go to file, JSON state goes to stdout).
 
 ---
 
@@ -476,7 +485,8 @@ The system SHALL emit watch lifecycle events (CON-009.2) at each stage of the `h
 - [ ] `state_change` emitted for each task state transition detected
 - [ ] `hook_fired` emitted for each conclusion hook triggered (REQ-007)
 - [ ] `watch_complete` emitted when the watch loop exits
-- [ ] `--events` and `--json` can be used simultaneously without interference
+- [ ] `--events <file>` and `--json` can be used simultaneously (events to file, JSON to stdout)
+- [ ] `--events -` and `--json` produces a clear error (stdout conflict)
 - [ ] `--events` without `--json` still emits events (they are independent)
 
 **Trace:**
@@ -508,7 +518,7 @@ Event sink implementation:
 
 ### 3. `src/commands/spawn.rs`
 
-Thread `EventSink` through the spawn lifecycle. Emit events at each stage.
+Thread `EventSink` through the spawn lifecycle. Emit events at each stage. **Note:** `spawn::run()` already takes 8 parameters (clippy warning at line 42). Rather than adding another parameter, wrap the sink in the existing spawn context or introduce a `SpawnContext` struct that groups the sink with other cross-cutting concerns (config, plan path, agent name). This refactor is the primary effort driver for REQ-009.
 
 ### 4. `src/commands/watch.rs`
 
@@ -547,7 +557,8 @@ Thread `EventSink` through the watch loop. Emit events at each cycle and state c
 1. Watch with state changes — `watch_start` + `cycle_start` + `state_change` events
 2. Watch with hooks — `hook_fired` events alongside hook execution
 3. Watch exits — `watch_complete` emitted with summary
-4. `--events` + `--json` — both outputs produced, no interference
+4. `--events <file>` + `--json` — both outputs produced, no interference
+5. `--events -` + `--json` — clear error message (stdout conflict)
 
 ---
 
@@ -649,19 +660,39 @@ The system SHALL execute the full `hence spawn` lifecycle except agent process l
 
 ---
 
-### REQ-010.2: Claim Cleanup After Dry Run
+### REQ-010.2: Claim Defeat After Dry Run
 
-The system SHALL unclaim the task after a dry run completes, leaving the task in its pre-spawn state FOR each `--dry-run` invocation WITH the claim retracted by appending a release fact to the plan.
+The system SHALL defeat the task claim after a dry run completes, restoring the task to claimable state FOR each `--dry-run` invocation WITH the claim defeated by appending `(given unclaimed-{task})` to the plan (matching `hence unclaim` semantics in `src/commands/unclaim.rs`, lines 49-60).
+
+**Important:** Defeasible logic plans are append-only. Claims cannot be retracted — only defeated by counter-facts. Each dry-run appends two facts to the plan file: a versioned `claimed-{task}` and a subsequent `unclaimed-{task}`. This is the same mechanism used by `hence unclaim` and is correct, but has a trade-off: repeated dry-runs of the same task grow the plan file with claim/unclaim pairs.
 
 **Rationale:** Dry runs should not permanently consume tasks. If the claim persists, subsequent `hence next` or `hence spawn` invocations will skip the task, which is confusing when the user intended only to test the pipeline.
 
 **Acceptance Criteria:**
-- [ ] After `--dry-run`, the task is no longer claimed
+- [ ] After `--dry-run`, a `(given unclaimed-{task})` fact is appended to the plan
+- [ ] The task is derivable as `ready` (not `claimed`) after the defeat
 - [ ] The task appears as `ready` in `hence board`
 - [ ] Subsequent `hence spawn` can claim the same task
+- [ ] The plan file grows by two lines per dry-run (claim + unclaim) — acceptable for a development tool
 
 **Trace:**
 - TEST-010.2
+
+---
+
+### REQ-010.3: Dry Run Overrides Cleanup
+
+The system SHALL ignore the `--cleanup` flag when `--dry-run` is specified, retaining the worktree for inspection FOR each `--dry-run` invocation WITH a stderr message: `"--cleanup ignored: dry-run retains worktree for inspection"`.
+
+**Rationale:** The primary value of dry run is inspecting the worktree (provisioned files, context). Allowing `--cleanup` to delete it would defeat the purpose. Explicit override prevents accidental deletion.
+
+**Acceptance Criteria:**
+- [ ] `--dry-run --cleanup` retains the worktree
+- [ ] A warning is printed to stderr when both flags are specified
+- [ ] `--dry-run` without `--cleanup` retains the worktree (unchanged)
+
+**Trace:**
+- TEST-010.3
 
 ---
 
@@ -701,40 +732,196 @@ Pass `dry_run` flag through to each spawned task.
 
 ---
 
-### TEST-010.2: Claim Cleanup
+### TEST-010.2: Claim Defeat
 
 **Scenarios:**
-1. After `--dry-run`, task is no longer claimed in the plan
+1. After `--dry-run`, plan contains `(given unclaimed-{task})` fact
 2. `hence board` shows task as `ready` after dry run
 3. Subsequent `hence spawn` can claim the same task
-4. Worktree is retained for inspection (not auto-cleaned)
+4. Multiple dry-runs of the same task all succeed (each appends claim + unclaim)
+
+---
+
+### TEST-010.3: Dry Run Overrides Cleanup
+
+**Scenarios:**
+1. `--dry-run --cleanup` retains the worktree
+2. Warning printed to stderr when both flags specified
+3. `--dry-run` without `--cleanup` retains worktree (unchanged behaviour)
 
 ---
 
 ## Architecture Decision Records
 
-### ADR-010.1: Claim and Unclaim vs Skip Claim
+### ADR-010.1: Claim-then-Defeat vs Skip Claim vs Query-Only
 
-**Context:** Dry run could either (A) claim and then unclaim the task, or (B) skip claiming entirely.
+**Context:** Dry run could (A) claim then defeat the claim, (B) skip claiming entirely, or (C) query claimability without mutating the plan.
 
-**Decision:** Claim and unclaim (A).
+**Decision:** Claim-then-defeat (A).
 
-**Rationale:** The point of dry run is to test the full pipeline. Claiming exercises the plan mutation path and validates that the task is actually claimable (dependencies satisfied, not already claimed, not blocked). Skipping the claim would miss validation errors that only surface during claim. Unclaiming after completion leaves the plan in a clean state.
+**Rationale:** The point of dry run is to test the full pipeline. Claiming exercises the plan mutation path and validates that the task is actually claimable (dependencies satisfied, not already claimed, not blocked). Option (B) would miss validation errors that only surface during claim. Option (C) would require a new "dry query" mode in the reasoner that doesn't exist.
+
+The defeat mechanism uses `(given unclaimed-{task})`, the same append-only counter-fact pattern used by `hence unclaim`. This is correct defeasible logic — new facts defeat prior conclusions without retraction.
 
 **Consequences:**
 - **Positive:** Exercises the full claim path, catching real errors.
-- **Positive:** Plan is clean after dry run — no permanent side effects.
+- **Positive:** Task returns to claimable state after dry run.
+- **Negative:** Plan file grows by two lines per dry-run (claim + unclaim facts). Acceptable because dry-run is a development tool used infrequently, and plan files are small text files where a few extra lines are negligible.
 - **Negative:** Brief window where the task is claimed. In a multi-agent scenario, another agent could observe the claim and skip the task. Acceptable because dry-run is a development tool, not a production workflow.
 
 ---
 
-# REQ-011: Markdown-to-SPL Plan Translation
+# REQ-011: Headless Agent Invocation
+
+## Overview
+
+The `hence spawn` subsystem invokes agents inside a full container: git worktree, PTY session, lifecycle scripts, context layers, and evaluation pipeline. This is the right model for task execution, but it is too heavyweight for non-task agent interactions — translating a markdown spec to SPL (REQ-012), reviewing a plan for ambiguities (REQ-013), or any future command that needs an LLM response without a worktree.
+
+Headless agent invocation provides a lightweight "send prompt, get text response" abstraction that reuses the existing provider registry for agent discovery and CLI construction, but bypasses the container, PTY, and evaluation layers.
+
+**Depends on:** REQ-005 (provider registry in `src/providers/`)
+
+---
+
+## Motivation
+
+The provider registry (`src/providers/registry.rs`) stores static metadata for 21+ agent CLIs: binary name, auto-approve flag, initial prompt flag, version args. But agent invocation is tightly coupled to the spawn lifecycle: `pty::spawn_agent()` requires a `PtyConfig` with a worktree directory, the agent runs inside a PTY for interactive TUI support, and output is observed through PTY stdout rather than captured as text.
+
+REQ-012 (translate) and REQ-013 (review) both need to:
+1. Resolve a provider by name (existing registry)
+2. Construct a CLI command with the agent's flags (existing metadata)
+3. Pass a prompt as input (new: via `initial_prompt_flag` or stdin)
+4. Capture the agent's text output (new: via stdout capture, not PTY observation)
+5. Return the output as a `String` for parsing
+
+This is a ~100-line abstraction that sits alongside the existing PTY-based invocation, not a replacement for it.
+
+---
+
+## Data Contract
+
+### CON-011.1: Headless Invocation Interface
+
+```rust
+/// Lightweight agent invocation without worktree or PTY.
+pub struct HeadlessInvocation {
+    /// Provider id (e.g., "claude", "codex")
+    pub provider: String,
+    /// The prompt to send to the agent
+    pub prompt: String,
+    /// Working directory for the agent process (defaults to CWD)
+    pub cwd: Option<PathBuf>,
+    /// Timeout for the agent process
+    pub timeout: Duration,
+}
+
+pub struct HeadlessResult {
+    /// Agent's text output (stdout captured)
+    pub output: String,
+    /// Process exit code
+    pub exit_code: i32,
+    /// stderr output (for diagnostics)
+    pub stderr: String,
+}
+
+/// Invoke an agent without a worktree or PTY.
+pub fn invoke_headless(req: HeadlessInvocation) -> Result<HeadlessResult>;
+```
+
+### CON-011.2: Prompt Delivery Strategy
+
+Different agents accept prompts differently. The headless invoker uses the provider's `initial_prompt_flag` to determine delivery:
+
+| Provider has `initial_prompt_flag` | Delivery method |
+|-----------------------------------|--------------------|
+| Yes (e.g., `-p`, `--prompt`) | Pass prompt as CLI argument: `{cli} {flag} "{prompt}"` |
+| No | Write prompt to a temp file and pass via stdin: `{cli} < /tmp/prompt.txt` |
+
+Agents that use `use_keystroke_injection = true` (TUI-based agents) are NOT supported by headless invocation. The system SHALL reject headless invocation for these providers with error: `"provider '{id}' requires keystroke injection and cannot be used headlessly"`.
+
+---
+
+## Functional Requirements
+
+### REQ-011.1: Headless Invocation Function
+
+The system SHALL provide an `invoke_headless()` function that resolves a provider, constructs a CLI command, runs the agent process with stdout/stderr capture, and returns the output as a string FOR any provider that supports non-interactive invocation WITH the following semantics:
+
+1. **Provider resolution**: Look up provider in registry (built-in or custom from config)
+2. **TUI guard**: Reject providers with `use_keystroke_injection = true`
+3. **Command construction**: `{cli} {auto_approve_flag} {initial_prompt_flag} "{prompt}"` (omitting flags that are `None`)
+4. **Process execution**: `Command::new(cli).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()`
+5. **Timeout enforcement**: Kill the process if it exceeds the timeout
+6. **Output capture**: Read stdout and stderr to strings
+
+**Acceptance Criteria:**
+- [ ] Provider resolved from registry by id
+- [ ] TUI-based providers rejected with clear error
+- [ ] Prompt delivered via `initial_prompt_flag` when available
+- [ ] Prompt delivered via stdin when `initial_prompt_flag` is `None`
+- [ ] stdout captured as `output` string
+- [ ] stderr captured for diagnostics
+- [ ] Process killed on timeout with descriptive error
+- [ ] Non-zero exit code returned (not treated as fatal — caller decides)
+
+**Trace:**
+- TEST-011.1
+
+---
+
+## Files to Modify
+
+### 1. New file: `src/headless.rs`
+
+Core `invoke_headless()` function and `HeadlessInvocation`/`HeadlessResult` types.
+
+### 2. `src/providers/registry.rs`
+
+Add `pub fn supports_headless(provider: &ProviderInfo) -> bool` — returns `!provider.use_keystroke_injection`.
+
+---
+
+## Test Specifications
+
+### TEST-011.1: Headless Invocation
+
+**Scenarios:**
+1. Provider with `initial_prompt_flag` — prompt passed as CLI argument
+2. Provider without `initial_prompt_flag` — prompt delivered via stdin
+3. TUI-based provider (`use_keystroke_injection = true`) — rejected with error
+4. Unknown provider id — error
+5. Agent timeout — process killed, timeout error returned
+6. Agent non-zero exit — exit code returned in result, not treated as fatal
+7. Agent stdout captured correctly as output string
+8. Agent stderr captured correctly for diagnostics
+
+---
+
+## Architecture Decision Records
+
+### ADR-011.1: Headless vs Reusing PTY Infrastructure
+
+**Context:** Agent invocation for translate/review could (A) add a lightweight headless path, or (B) reuse the existing PTY-based spawn infrastructure with a dummy worktree.
+
+**Decision:** Lightweight headless path (A).
+
+**Rationale:** The PTY path (`src/container/pty.rs`) is designed for interactive agents in worktrees. It manages terminal state, keystroke injection, output observation via PTY reads, and lifecycle scripts. None of this is needed for "send prompt, get text." Reusing PTY would require creating a throwaway worktree, configuring a PTY session, and parsing PTY output (which includes terminal escape sequences) — all unnecessary overhead. A `Command::new().stdout(Stdio::piped())` call is simpler, faster, and produces clean text output.
+
+**Consequences:**
+- **Positive:** ~100 lines of new code vs significant refactoring of PTY path.
+- **Positive:** Clean text output (no terminal escape sequences to strip).
+- **Positive:** No worktree required — runs in CWD or any specified directory.
+- **Negative:** Two invocation paths to maintain (headless + PTY). Acceptable because they serve different purposes and share provider resolution logic.
+
+---
+
+# REQ-012: Markdown-to-SPL Plan Translation
 
 ## Overview
 
 New users must learn Spindle Lisp (SPL) syntax to write plans. This is a significant barrier to entry: SPL is a niche language, its syntax is unfamiliar to most developers, and the mapping from "what I want to do" to "SPL facts and rules" requires understanding defeasible logic concepts (strict rules, defeasible rules, defeaters, superiority). Markdown-to-SPL translation uses an LLM agent to convert natural-language markdown specifications into valid SPL plans, making hence accessible to users who have never seen SPL.
 
-**Depends on:** REQ-005 (provider registry for agent invocation)
+**Depends on:** REQ-011 (headless agent invocation)
 
 ---
 
@@ -763,7 +950,7 @@ hence translate spec.md --agent claude --context "This is a Rust project using A
 
 ## Data Contract
 
-### CON-011.1: Markdown Spec Format
+### CON-012.1: Markdown Spec Format
 
 The input markdown is free-form. The translator accepts any of these patterns:
 
@@ -803,18 +990,18 @@ Improve performance and add caching layer.
 - bench: Run benchmarks and document results | deps=perf
 ```
 
-### CON-011.2: Translation Output Contract
+### CON-012.2: Translation Output Contract
 
 The translator agent MUST produce valid SPL output. The output is parsed by spindle-parser and validated before being written. The translator generates:
 
-1. **Task facts**: `(given (task {id}))` for each identified task
-2. **Dependency rules**: Defeasible rules encoding `deps=` relationships
-3. **Task metadata**: `(meta {id} (description "..."))` annotations
-4. **Lifecycle rules**: Standard ready/blocked/completed derivation rules
+1. **Task facts**: `(given task-{id})` for each identified task
+2. **Dependency rules**: Defeasible rules encoding `deps=` relationships (e.g., `(normally r-block-api (and task-api (neg completed-auth)) blocked-api)`)
+3. **Task metadata**: `(meta task-{id} (description "...") (context-files ("src/auth.rs")))` annotations (matching hence plan conventions from REQ-005)
+4. **Lifecycle rules**: Standard ready/blocked/completed derivation rules using hence's existing task literal conventions (`ready-{id}`, `blocked-{id}`, `completed-{id}`)
 
 If the translator cannot produce valid SPL (ambiguous spec, contradictory requirements), it MUST output a structured error explaining what is unclear, rather than producing invalid SPL.
 
-### CON-011.3: Validation Pipeline
+### CON-012.3: Validation Pipeline
 
 After translation, the output passes through:
 
@@ -830,16 +1017,16 @@ After translation, the output passes through:
 
 ## Functional Requirements
 
-### REQ-011.1: Translation Command
+### REQ-012.1: Translation Command
 
-The system SHALL provide a `hence translate` subcommand that reads a markdown file, invokes an LLM agent to produce SPL, validates the output, and writes the result FOR any markdown specification WITH the following pipeline:
+The system SHALL provide a `hence translate` subcommand that reads a markdown file, invokes an LLM agent via headless invocation (REQ-011) to produce SPL, validates the output, and writes the result FOR any markdown specification WITH the following pipeline:
 
 1. Read the markdown file
 2. Assemble a translation prompt containing: the markdown spec, SPL syntax reference, example translations, and optional user-provided context
-3. Invoke the specified agent via the provider registry (REQ-005)
+3. Invoke the specified agent via `invoke_headless()` (REQ-011)
 4. Extract SPL output from the agent's response
 5. Validate the SPL via spindle-parser
-6. Run sanity checks (CON-011.3)
+6. Run sanity checks (CON-012.3)
 7. Display the translated plan for human review
 8. On confirmation, write to the output file (or stdout)
 
@@ -854,12 +1041,12 @@ The system SHALL provide a `hence translate` subcommand that reads a markdown fi
 - [ ] `--context` flag provides additional context to the translator prompt
 
 **Trace:**
-- TEST-011.1
-- CON-011.1, CON-011.2, CON-011.3
+- TEST-012.1
+- CON-012.1, CON-012.2, CON-012.3
 
 ---
 
-### REQ-011.2: SPL Syntax Reference Prompt
+### REQ-012.2: SPL Syntax Reference Prompt
 
 The system SHALL include a concise SPL syntax reference in the translation prompt FOR every translation invocation WITH the reference covering the constructs needed for plan authoring:
 
@@ -880,27 +1067,29 @@ The system SHALL include a concise SPL syntax reference in the translation promp
 - [ ] Reference includes at least two worked examples (structured + prose input → SPL output)
 
 **Trace:**
-- TEST-011.2
+- TEST-012.2
 
 ---
 
-### REQ-011.3: Translation Error Recovery
+### REQ-012.3: Translation Error Recovery
 
 The system SHALL handle translation failures gracefully FOR any markdown input WITH the following recovery behaviour:
 
-1. **Agent produces invalid SPL**: Display the parse error and the raw agent output. Offer to retry (up to 2 retries).
+1. **Agent produces invalid SPL**: Display the parse error and the raw agent output. Offer to retry with error context appended to the prompt.
 2. **Agent produces valid SPL that fails sanity checks**: Display the sanity check failure. Offer to retry with the failure context appended to the prompt.
 3. **Agent cannot decompose the spec**: Display the agent's explanation of what is unclear. Exit with non-zero status.
+
+Maximum 3 total invocations (1 initial + 2 retries). On each retry, the previous error is appended to the prompt so the agent can self-correct.
 
 **Acceptance Criteria:**
 - [ ] Invalid SPL triggers retry with error context
 - [ ] Sanity check failure triggers retry with failure details
-- [ ] Maximum 2 retries before giving up
+- [ ] Maximum 3 total invocations (1 initial + 2 retries) before giving up
 - [ ] All failures produce clear, actionable error messages
 - [ ] Raw agent output is available for debugging (printed to stderr on failure)
 
 **Trace:**
-- TEST-011.3
+- TEST-012.3
 
 ---
 
@@ -933,7 +1122,7 @@ Translate {
 
 Translation pipeline implementation:
 - Prompt assembly with SPL reference
-- Agent invocation via provider registry
+- Agent invocation via `invoke_headless()` (REQ-011)
 - SPL extraction from agent response
 - Validation via spindle-parser
 - Sanity checks
@@ -948,7 +1137,7 @@ Embedded SPL syntax reference string for inclusion in translation prompts. Maint
 
 ## Test Specifications
 
-### TEST-011.1: Translation Pipeline
+### TEST-012.1: Translation Pipeline
 
 **Scenarios:**
 1. Structured task list → valid SPL with task facts and dependency rules
@@ -960,7 +1149,7 @@ Embedded SPL syntax reference string for inclusion in translation prompts. Maint
 
 ---
 
-### TEST-011.2: Validation
+### TEST-012.2: Validation
 
 **Scenarios:**
 1. Valid SPL passes spindle-parser validation
@@ -971,19 +1160,19 @@ Embedded SPL syntax reference string for inclusion in translation prompts. Maint
 
 ---
 
-### TEST-011.3: Error Recovery
+### TEST-012.3: Error Recovery
 
 **Scenarios:**
 1. Invalid SPL → retry with error context → success on retry
 2. Sanity check failure → retry → success
-3. Persistent failure after 2 retries → clear error message, non-zero exit
+3. Persistent failure after 3 total invocations → clear error message, non-zero exit
 4. Agent explanation of unclear spec → displayed to user
 
 ---
 
 ## Architecture Decision Records
 
-### ADR-011.1: Subcommand vs Automatic Translation
+### ADR-012.1: Subcommand vs Automatic Translation
 
 **Context:** Translation could be (A) a separate `hence translate` subcommand, or (B) automatic detection in `hence spawn` when the plan file has a `.md` extension.
 
@@ -999,19 +1188,19 @@ Embedded SPL syntax reference string for inclusion in translation prompts. Maint
 
 ---
 
-# REQ-012: Plan Review Phase
+# REQ-013: Plan Review Phase
 
 ## Overview
 
 Plan review is a pre-execution validation step where an LLM reviewer examines the plan (SPL or translated from markdown) for completeness, feasibility, missing dependencies, and ambiguity before any agent is spawned against it. Catching plan-level issues early avoids wasted agent execution, failed tasks, and manual debugging of dependency cycles or underspecified objectives.
 
-**Depends on:** REQ-005 (provider registry), REQ-011 (optional — review can apply to hand-written SPL plans too)
+**Depends on:** REQ-011 (headless agent invocation)
 
 ---
 
 ## Motivation
 
-Thence enforces a mandatory spec review gate: a reviewer LLM reads the spec and plan, flags ambiguities, and the run pauses for human input before implementation begins. This catches issues that syntactic validation (spindle-parser) and sanity checks (REQ-011.3) cannot: objectives that are too vague to implement, missing acceptance criteria, tasks that depend on external services not mentioned in the spec, and contradictory requirements.
+Thence enforces a mandatory spec review gate: a reviewer LLM reads the spec and plan, flags ambiguities, and the run pauses for human input before implementation begins. This catches issues that syntactic validation (spindle-parser) and sanity checks (REQ-012.3) cannot: objectives that are too vague to implement, missing acceptance criteria, tasks that depend on external services not mentioned in the spec, and contradictory requirements.
 
 Hence can adopt this as an optional `hence review` command rather than a mandatory gate, preserving hence's philosophy of composable commands over enforced workflows.
 
@@ -1032,15 +1221,62 @@ hence translate spec.md --agent claude -o plan.spl && hence review plan.spl --ag
 
 ---
 
+## Data Contract
+
+### CON-013.1: Review Findings Schema
+
+The reviewer agent is instructed to output findings as a JSON array. The headless invocation (REQ-011) captures this output, which is parsed by `hence review`:
+
+```json
+{
+  "findings": [
+    {
+      "severity": "error",
+      "task": "auth",
+      "message": "Task 'auth' has no acceptance criteria and no evaluate-checks metadata"
+    },
+    {
+      "severity": "warning",
+      "task": null,
+      "message": "No task depends on 'deploy' — it will never block anything"
+    },
+    {
+      "severity": "info",
+      "task": "api",
+      "message": "Consider adding 'auth' as a dependency — API endpoints likely require authentication"
+    }
+  ],
+  "summary": "Plan has 1 error that should be resolved before execution.",
+  "ready": false
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `findings[].severity` | `"error"` \| `"warning"` \| `"info"` | Finding severity |
+| `findings[].task` | string \| null | Task id this finding relates to, or null for plan-wide findings |
+| `findings[].message` | string | Human-readable description |
+| `summary` | string | One-line overall assessment |
+| `ready` | bool | Whether the plan is ready for execution |
+
+If the agent output is not valid JSON matching this schema, the raw output is displayed to the user as unstructured feedback with a warning that structured parsing failed.
+
+---
+
 ## Functional Requirements
 
-### REQ-012.1: Review Command
+### REQ-013.1: Review Command
 
-The system SHALL provide a `hence review` subcommand that reads a plan file, invokes an LLM reviewer to analyse it, and presents findings to the user FOR any valid SPL plan WITH the following output:
+The system SHALL provide a `hence review` subcommand that reads a plan file, invokes an LLM reviewer via headless invocation (REQ-011), and presents findings to the user FOR any valid SPL plan WITH the following pipeline:
 
-1. **Findings list**: Each finding has a severity (`error`, `warning`, `info`) and a description
-2. **Task-level feedback**: Findings linked to specific tasks where applicable
-3. **Summary**: Overall assessment (ready for execution / needs revision)
+1. Load and parse the plan with spindle-parser (reject invalid SPL before invoking the agent)
+2. Extract task list and metadata from the plan
+3. Assemble a review prompt containing: the full plan SPL, task summary, ambiguity checklist (REQ-013.2), output schema (CON-013.1), and optional user-provided context
+4. Invoke the agent via `invoke_headless()` (REQ-011)
+5. Parse the response as JSON (CON-013.1 schema)
+6. Display findings grouped by severity with task references
+7. Print summary line
+8. Exit with code 0 if `ready == true`; exit code 1 if `ready == false` or parse failure
 
 **Acceptance Criteria:**
 - [ ] `hence review plan.spl --agent claude` produces a structured findings report
@@ -1049,24 +1285,26 @@ The system SHALL provide a `hence review` subcommand that reads a plan file, inv
 - [ ] Summary indicates whether the plan is ready for execution
 - [ ] Review does not modify the plan file
 - [ ] `--context` flag provides project context to the reviewer
-- [ ] Exit code 0 if no errors; exit code 1 if errors found
+- [ ] Exit code 0 if ready; exit code 1 if not ready
+- [ ] Invalid agent output displayed as raw text with parse warning
 
 **Trace:**
-- TEST-012.1
+- TEST-013.1
+- CON-013.1
 
 ---
 
-### REQ-012.2: Ambiguity Detection
+### REQ-013.2: Ambiguity Detection
 
 The system SHALL instruct the reviewer to detect common plan ambiguities FOR every review invocation WITH the following checklist embedded in the review prompt:
 
 1. Are all task objectives specific enough to implement without clarification?
-2. Do all tasks have acceptance criteria (explicit or inferrable)?
+2. Do all tasks have acceptance criteria (explicit or inferrable from metadata)?
 3. Are dependency relationships complete (no missing edges)?
 4. Are there tasks that should depend on each other but don't?
 5. Are there external dependencies (APIs, services, databases) that are assumed but not declared?
 6. Are there contradictory objectives between tasks?
-7. Are check commands appropriate for the task objectives?
+7. Are `evaluate-checks` commands (from task metadata) appropriate for the task objectives?
 
 **Acceptance Criteria:**
 - [ ] Review prompt includes the ambiguity checklist
@@ -1076,7 +1314,28 @@ The system SHALL instruct the reviewer to detect common plan ambiguities FOR eve
 - [ ] Reviewer flags missing external dependencies as warnings
 
 **Trace:**
-- TEST-012.2
+- TEST-013.2
+
+---
+
+### REQ-013.3: Review Error Recovery
+
+The system SHALL handle review agent failures gracefully FOR any plan input WITH the following behaviour:
+
+1. **Agent output is not valid JSON**: Display raw output as unstructured feedback. Print warning: `"Could not parse structured findings — showing raw reviewer output"`. Exit code 1.
+2. **Agent times out**: Print error: `"Review agent timed out after {N}s"`. Exit code 1.
+3. **Agent exits non-zero**: Print error with stderr from the agent. Exit code 1.
+
+No retries for review — the output is informational, not a required gate. The user can re-run manually if needed.
+
+**Acceptance Criteria:**
+- [ ] Invalid JSON output shows raw text with parse warning
+- [ ] Agent timeout produces clear error
+- [ ] Agent failure produces clear error with stderr
+- [ ] No automatic retries
+
+**Trace:**
+- TEST-013.3
 
 ---
 
@@ -1104,30 +1363,33 @@ Review {
 ### 2. New file: `src/commands/review.rs`
 
 Review pipeline implementation:
-- Load and parse plan
-- Assemble review prompt with ambiguity checklist
-- Invoke reviewer agent
-- Parse structured findings from response
-- Display findings with severity
+- Load and parse plan via spindle-parser
+- Extract task list from plan
+- Assemble review prompt with ambiguity checklist and JSON output schema
+- Invoke agent via `invoke_headless()` (REQ-011)
+- Parse JSON findings from response
+- Fallback: display raw output if JSON parsing fails
+- Display findings grouped by severity
 - Print summary and set exit code
 
 ---
 
 ## Test Specifications
 
-### TEST-012.1: Review Pipeline
+### TEST-013.1: Review Pipeline
 
 **Scenarios:**
 1. Well-formed plan produces findings report with summary
-2. Findings include severity and description
+2. Findings include severity, task reference, and description
 3. Plan file is not modified by review
 4. `--context` flag provides additional context
-5. Exit code 0 for plan with no errors
-6. Exit code 1 for plan with errors
+5. Exit code 0 for plan with no errors (`ready: true`)
+6. Exit code 1 for plan with errors (`ready: false`)
+7. Invalid JSON output falls back to raw text display with warning
 
 ---
 
-### TEST-012.2: Ambiguity Detection
+### TEST-013.2: Ambiguity Detection
 
 **Scenarios:**
 1. Plan with vague objectives flagged as warnings
@@ -1137,11 +1399,37 @@ Review pipeline implementation:
 
 ---
 
-# REQ-013: Run Sessions
+### TEST-013.3: Error Recovery
+
+**Scenarios:**
+1. Agent output is not JSON — raw text displayed with warning
+2. Agent timeout — clear error message
+3. Agent non-zero exit — error with stderr displayed
+
+---
+
+## Architecture Decision Records
+
+### ADR-013.1: Optional Command vs Mandatory Gate
+
+**Context:** Thence enforces plan review as a mandatory gate — the run will not proceed until the reviewer approves. Hence could follow this pattern or make review optional.
+
+**Decision:** Optional `hence review` command. Not a mandatory gate.
+
+**Rationale:** Hence's design philosophy is composable commands, not enforced workflows. Users compose their own pipeline: `hence translate && hence review && hence watch --spawn`. Making review mandatory would break existing workflows where users write SPL directly and spawn immediately. Users who want mandatory review can enforce it in their CI pipeline or shell scripts.
+
+**Consequences:**
+- **Positive:** Zero breaking changes. Existing workflows unaffected.
+- **Positive:** Review can be used ad-hoc on any plan at any time.
+- **Negative:** Users may forget to review. Acceptable — the tool provides the capability; the user decides the workflow.
+
+---
+
+# REQ-014: Run Sessions
 
 ## Overview
 
-A run session groups a set of spawned tasks into a cohesive unit with a shared identifier, frozen plan snapshot, and aggregate state tracking. Today, each `hence spawn` is independent — there is no concept of "this set of spawns was part of the same effort." Run sessions provide this grouping, enabling session-scoped event streams, aggregate progress reporting, and post-hoc analysis of multi-task execution campaigns.
+A run session groups a set of spawned tasks into a cohesive unit with a shared identifier, plan snapshot hash, and aggregate state tracking. Today, each `hence spawn` is independent — there is no concept of "this set of spawns was part of the same effort." Run sessions provide this grouping, enabling session-scoped event streams, aggregate progress reporting, and post-hoc analysis of multi-task execution campaigns.
 
 **Depends on:** REQ-009 (event streaming), REQ-005 (spawn lifecycle)
 
@@ -1149,9 +1437,9 @@ A run session groups a set of spawned tasks into a cohesive unit with a shared i
 
 ## Motivation
 
-Thence's run model groups all work under a run ID: the spec is frozen (SHA256 hash), all events are run-scoped, and the supervisor tracks aggregate state (all tasks closed → run complete). Hence's `watch` command approximates this (it runs continuously until all tasks are done), but there is no persistent session concept: if the watch loop is interrupted and restarted, the new invocation has no knowledge of the previous one.
+Thence's run model groups all work under a run ID: the spec is frozen (SHA256 hash), all events are run-scoped, and the supervisor tracks aggregate state (all tasks closed → run complete). Hence's `watch` command approximates this (it runs continuously until all tasks are done, tracking task counts via its existing `max_tasks` and internal counters), but there is no persistent session concept: if the watch loop is interrupted and restarted, the new invocation has no knowledge of the previous one.
 
-Run sessions add a lightweight session layer: a session ID, a frozen plan snapshot, and session-scoped event aggregation. This is not the full event-sourced architecture of thence (hence's plan-as-coordination-log is fundamentally different from thence's SQLite event store), but it provides the key benefits: grouping, resumability awareness, and aggregate state.
+Run sessions add a lightweight session layer: a session ID, a plan snapshot hash, and session-scoped event aggregation. This is not the full event-sourced architecture of thence (hence's plan-as-coordination-log is fundamentally different from thence's SQLite event store), but it provides the key benefits: grouping, resumability awareness, and aggregate state.
 
 ---
 
@@ -1178,31 +1466,30 @@ hence watch plan.spl --spawn --agent claude --session sprint-14 --events sprint-
 
 ## Functional Requirements
 
-### REQ-013.1: Session Lifecycle
+### REQ-014.1: Session Lifecycle
 
 The system SHALL create and track run sessions when `--session` is specified on `hence watch` or `hence spawn` FOR each invocation WITH the following lifecycle:
 
-1. **Session creation**: On first use of a session name, create a session record in `~/.hence/sessions.json` with: session ID (the name), plan path, plan SHA256 hash, creation timestamp, and status (`active`).
-2. **Session resume**: On subsequent use of the same session name, load the existing session. If the plan file's SHA256 has changed since session creation, emit a warning (plan has been modified since session started) but continue.
+1. **Session creation**: On first use of a session name, create a session record in `~/.hence/sessions.db` (SQLite) with: session ID (the name), plan path, plan SHA256 hash, creation timestamp, and status (`active`).
+2. **Session resume**: On subsequent use of the same session name, load the existing session. If the plan file's SHA256 has changed since session creation, emit a warning (plan has been modified since session started) and update the stored hash.
 3. **Session completion**: When `hence watch` exits with all tasks completed, update session status to `completed` with a completion timestamp.
-4. **Session metadata**: Each session records cumulative stats: tasks spawned, tasks completed, tasks failed, total duration.
+4. **Session stats**: Stats are derived from the plan file at query time (not stored cumulatively), because the plan is the source of truth. `hence session` queries the plan to count task states. The session record stores only the plan path and session metadata — not redundant copies of plan state.
 
 **Acceptance Criteria:**
 - [ ] `--session name` creates a new session on first use
 - [ ] `--session name` resumes an existing session on subsequent use
-- [ ] Plan SHA256 change triggers a warning but does not block resumption
+- [ ] Plan SHA256 change triggers a warning and updates the stored hash
 - [ ] Session status transitions: `active` → `completed`
-- [ ] Session stats track tasks spawned, completed, and failed
-- [ ] Sessions persist across process restarts (stored in `~/.hence/sessions.json`)
-- [ ] `hence session name` displays session details
+- [ ] `hence session name` loads the plan and displays current task states
+- [ ] Sessions persist across process restarts (stored in `~/.hence/sessions.db`)
 - [ ] `hence sessions` lists all sessions with status and timestamps
 
 **Trace:**
-- TEST-013.1
+- TEST-014.1
 
 ---
 
-### REQ-013.2: Session-Scoped Events
+### REQ-014.2: Session-Scoped Events
 
 The system SHALL tag all NDJSON events (REQ-009) with the session identifier when `--session` and `--events` are both specified FOR each event emitted WITH the following addition to the event schema:
 
@@ -1223,7 +1510,7 @@ The `session` field is omitted when `--session` is not specified (backward compa
 - [ ] Session field value matches the `--session` argument exactly
 
 **Trace:**
-- TEST-013.2
+- TEST-014.2
 
 ---
 
@@ -1235,16 +1522,17 @@ Add `--session` argument to `Watch` and `Spawn` variants. Add `Session` and `Ses
 
 ### 2. New file: `src/session.rs`
 
-Session management:
-- `Session` struct with id, plan path, plan hash, timestamps, stats, status
-- `SessionStore` for reading/writing `~/.hence/sessions.json`
+Session management using SQLite (hence already depends on rusqlite):
+- `Session` struct with id, plan path, plan hash, timestamps, status
+- `SessionStore` backed by `~/.hence/sessions.db`
 - `SessionStore::get_or_create(name, plan_path) -> Session`
 - `SessionStore::update(session) -> Result<()>`
 - `SessionStore::list() -> Vec<Session>`
+- SQLite provides atomic writes and flock-based concurrency safety, handling the case where multiple `hence watch` processes access sessions simultaneously.
 
 ### 3. `src/commands/watch.rs`
 
-Thread session through watch loop. Update session stats on each spawn completion.
+Thread session through watch loop. Update session status on completion.
 
 ### 4. `src/events.rs`
 
@@ -1252,26 +1540,26 @@ Add optional `session` field to Event struct.
 
 ### 5. New file: `src/commands/session.rs`
 
-Session inspection and listing commands.
+Session inspection and listing commands. `hence session <name>` loads the plan from the stored path and reasons over it to display current task states.
 
 ---
 
 ## Test Specifications
 
-### TEST-013.1: Session Lifecycle
+### TEST-014.1: Session Lifecycle
 
 **Scenarios:**
 1. First `--session sprint-14` creates a new session record
 2. Second `--session sprint-14` resumes existing session
-3. Plan SHA256 change emits warning on resume
+3. Plan SHA256 change emits warning on resume and updates hash
 4. All tasks completed → session status becomes `completed`
-5. Session stats track cumulative task counts
+5. `hence session sprint-14` shows session details and current task states from plan
 6. `hence sessions` lists all sessions
-7. `hence session sprint-14` shows session details
+7. Two concurrent watch processes with different session names do not corrupt the database
 
 ---
 
-### TEST-013.2: Session-Scoped Events
+### TEST-014.2: Session-Scoped Events
 
 **Scenarios:**
 1. `--session` + `--events` → events contain `session` field
@@ -1282,19 +1570,35 @@ Session inspection and listing commands.
 
 ## Architecture Decision Records
 
-### ADR-013.1: JSON File vs SQLite for Session Storage
+### ADR-014.1: SQLite vs JSON File for Session Storage
 
 **Context:** Session state could be stored in a JSON file or a SQLite database. Thence uses SQLite for its event store.
 
-**Decision:** JSON file (`~/.hence/sessions.json`).
+**Decision:** SQLite (`~/.hence/sessions.db`).
 
-**Rationale:** Sessions are a lightweight metadata layer, not a high-throughput event store. The expected number of sessions is small (tens to low hundreds). JSON is human-readable, trivially inspectable, and requires no additional dependency (hence already depends on serde_json). SQLite would be appropriate if sessions accumulated thousands of entries or required complex queries, neither of which applies here. If hence later adopts a full event store (closer to thence's architecture), sessions can be migrated.
+**Rationale:** Hence already depends on rusqlite (for agent memory, REQ-005). SQLite provides atomic writes and built-in file locking, which are critical because hence is a multi-agent coordination tool — multiple `hence watch` processes may run concurrently and access session state. A JSON file would require implementing file locking (flock) manually, with subtle platform-specific behaviour. SQLite handles this correctly out of the box.
 
 **Consequences:**
-- **Positive:** Zero new dependencies. Human-readable storage.
-- **Positive:** Users can inspect and manually edit sessions.
-- **Negative:** No concurrent write safety (file-level locking needed if multiple processes update simultaneously). Acceptable because `--session` is typically used by a single watch process at a time.
-- **Negative:** No query capability beyond full-file load. Acceptable given small expected size.
+- **Positive:** Concurrent access is safe (SQLite WAL mode).
+- **Positive:** No new dependency (rusqlite already in Cargo.toml).
+- **Positive:** Queryable — future features can filter/aggregate sessions without loading all records.
+- **Negative:** Not human-readable (binary format). Mitigated by `hence sessions` and `hence session <name>` commands.
+
+---
+
+### ADR-014.2: Derived Stats vs Stored Stats
+
+**Context:** Session stats (tasks completed, failed, etc.) could be (A) stored cumulatively in the session record, updated on each spawn completion, or (B) derived from the plan file at query time.
+
+**Decision:** Derived from the plan at query time (B).
+
+**Rationale:** The plan file is the source of truth for task state. Storing cumulative stats creates a consistency problem: if the plan changes (tasks added, removed, or modified) between session invocations, the stored stats become stale or contradictory. Deriving stats from the plan at query time guarantees consistency and avoids the "what do stats mean after a plan change?" problem entirely. The cost is one `load_and_reason()` call per `hence session` query, which is negligible.
+
+**Consequences:**
+- **Positive:** Stats always consistent with current plan state.
+- **Positive:** Plan changes mid-session don't create stale data.
+- **Positive:** Session record is simpler (no stat fields to maintain).
+- **Negative:** Cannot answer "how many tasks were spawned across all invocations?" without NDJSON event logs. Acceptable — that's what event streaming (REQ-009) is for.
 
 ---
 
@@ -1308,7 +1612,7 @@ REQ-008 (Worktree File Provisioning)
   ├── REQ-008.2 → TEST-008.2
   ├── REQ-008.3 → TEST-008.3
   ├── ADR-008.1 (Config vs CLI)
-  └── ADR-008.2 (Replace vs Merge)
+  └── ADR-008.2 (Merge by Destination Path)
 
 REQ-009 (NDJSON Event Streaming)
   ├── CON-009.1 (Event Schema)
@@ -1322,25 +1626,36 @@ REQ-009 (NDJSON Event Streaming)
 REQ-010 (Simulation Mode)
   ├── REQ-010.1 → TEST-010.1
   ├── REQ-010.2 → TEST-010.2
-  └── ADR-010.1 (Claim and Unclaim vs Skip)
+  ├── REQ-010.3 → TEST-010.3
+  └── ADR-010.1 (Claim-then-Defeat vs Skip vs Query-Only)
 
-REQ-011 (Markdown-to-SPL Translation)
-  ├── CON-011.1 (Markdown Spec Format)
-  ├── CON-011.2 (Translation Output Contract)
-  ├── CON-011.3 (Validation Pipeline)
+REQ-011 (Headless Agent Invocation)
+  ├── CON-011.1 (Headless Invocation Interface)
+  ├── CON-011.2 (Prompt Delivery Strategy)
   ├── REQ-011.1 → TEST-011.1
-  ├── REQ-011.2 → TEST-011.2
-  ├── REQ-011.3 → TEST-011.3
-  └── ADR-011.1 (Subcommand vs Automatic)
+  └── ADR-011.1 (Headless vs Reusing PTY)
 
-REQ-012 (Plan Review Phase)
+REQ-012 (Markdown-to-SPL Translation)
+  ├── CON-012.1 (Markdown Spec Format)
+  ├── CON-012.2 (Translation Output Contract)
+  ├── CON-012.3 (Validation Pipeline)
   ├── REQ-012.1 → TEST-012.1
-  └── REQ-012.2 → TEST-012.2
+  ├── REQ-012.2 → TEST-012.2
+  ├── REQ-012.3 → TEST-012.3
+  └── ADR-012.1 (Subcommand vs Automatic)
 
-REQ-013 (Run Sessions)
+REQ-013 (Plan Review Phase)
+  ├── CON-013.1 (Review Findings Schema)
   ├── REQ-013.1 → TEST-013.1
   ├── REQ-013.2 → TEST-013.2
-  └── ADR-013.1 (JSON vs SQLite)
+  ├── REQ-013.3 → TEST-013.3
+  └── ADR-013.1 (Optional Command vs Mandatory Gate)
+
+REQ-014 (Run Sessions)
+  ├── REQ-014.1 → TEST-014.1
+  ├── REQ-014.2 → TEST-014.2
+  ├── ADR-014.1 (SQLite vs JSON)
+  └── ADR-014.2 (Derived Stats vs Stored Stats)
 ```
 
 ---
@@ -1348,20 +1663,22 @@ REQ-013 (Run Sessions)
 ## Dependency Graph
 
 ```
-REQ-008 (Provisioning)  ──────────────────────────┐
-                                                   │
-REQ-009 (NDJSON Events) ──────────────────────────┤
-                                                   │
-REQ-010 (Dry Run)       ─── depends on REQ-008 ──┤
-                                                   ├── all depend on REQ-005 (spawn)
-REQ-011 (Translate)     ──────────────────────────┤
-                                                   │
-REQ-012 (Review)        ─── optionally after 011 ─┤
-                                                   │
-REQ-013 (Sessions)      ─── depends on REQ-009 ──┘
+REQ-008 (Provisioning)  ──────────────────────────────┐
+                                                       │
+REQ-009 (NDJSON Events) ──────────────────────────────┤
+                                                       ├── all depend on REQ-005 (spawn)
+REQ-010 (Dry Run)       ─── benefits from REQ-008 ───┤
+                                                       │
+REQ-011 (Headless)      ──────────────────────────────┤
+        │                                              │
+        ├── REQ-012 (Translate) ─── depends on 011 ───┤
+        │                                              │
+        └── REQ-013 (Review)    ─── depends on 011 ───┤
+                                                       │
+REQ-014 (Sessions)      ─── depends on REQ-009 ──────┘
 ```
 
-REQ-008, REQ-009, REQ-010, and REQ-011 are independently implementable. REQ-012 benefits from REQ-011 (review translated plans) but works on hand-written SPL plans too. REQ-013 depends on REQ-009 for session-scoped events.
+REQ-008, REQ-009, REQ-010, and REQ-011 are independently implementable (all depend only on REQ-005). REQ-012 and REQ-013 both depend on REQ-011 (headless agent invocation). REQ-014 depends on REQ-009 for session-scoped events. REQ-010 benefits from REQ-008 (can test provisioning in dry-run) but does not require it.
 
 ---
 
@@ -1370,11 +1687,12 @@ REQ-008, REQ-009, REQ-010, and REQ-011 are independently implementable. REQ-012 
 Recommended implementation sequence, optimizing for independent shippability and incremental value:
 
 1. **REQ-008** (Provisioning) — Zero new commands, low risk, immediate value for all `hence spawn` users
-2. **REQ-009** (NDJSON Events) — Foundation for observability, unblocks REQ-013
+2. **REQ-009** (NDJSON Events) — Foundation for observability, unblocks REQ-014; medium effort due to EventSink threading through spawn
 3. **REQ-010** (Dry Run) — Benefits from REQ-008 (can test provisioning without agent)
-4. **REQ-011** (Translate) — Highest UX impact, requires prompt engineering iteration
-5. **REQ-012** (Review) — Natural companion to REQ-011
-6. **REQ-013** (Sessions) — Requires REQ-009, capstone feature
+4. **REQ-011** (Headless Invocation) — ~100 lines, unblocks REQ-012 and REQ-013
+5. **REQ-012** (Translate) — Highest UX impact, requires prompt engineering iteration
+6. **REQ-013** (Review) — Natural companion to REQ-012
+7. **REQ-014** (Sessions) — Requires REQ-009, capstone feature
 
 ---
 
