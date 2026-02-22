@@ -3,26 +3,22 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 5,
-    "insertions": 767,
-    "deletions": 11,
+    "files_changed": 1,
+    "insertions": 211,
+    "deletions": 54,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/app.rs",
-      "src/commands/mod.rs",
-      "src/commands/translate.rs",
-      "src/main.rs"
+      "src/commands/translate.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-translate-command-changes",
-      "content": "Modified 5 files (+767, -11): .hence/context-manifest.json, src/commands/app.rs, src/commands/mod.rs, src/commands/translate.rs, src/main.rs",
+      "key": "task-translate-error-recovery-changes",
+      "content": "Modified 1 files (+211, -54): src/commands/translate.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/translate-command-v1",
-  "evaluated_at": "2026-02-22T02:35:47Z"
+  "branch_name": "hence/translate-error-recovery-v1",
+  "evaluated_at": "2026-02-22T02:39:36Z"
 }
