@@ -306,6 +306,13 @@ pub enum Commands {
         url: String,
     },
 
+    /// Start persistent P2P sync daemon for all registered plans
+    Serve {
+        /// Listen address (default: /ip4/0.0.0.0/tcp/4001)
+        #[arg(long, default_value = "/ip4/0.0.0.0/tcp/4001")]
+        listen: String,
+    },
+
     /// Forget a P2P plan (remove local replica and cached credentials)
     Forget {
         /// P2P passphrase (4 BIP-39 words, hyphen-separated)

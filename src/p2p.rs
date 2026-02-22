@@ -36,7 +36,7 @@ use crate::sync::{BloomFilter, Replica, SyncFollowUp, SyncRequest, SyncResponse}
 //
 // Populated after deployment. Peers will dial these nodes when
 // entry.bootstrap is empty and no config overrides are set.
-const DEFAULT_BOOTSTRAP_NODES: &[&str] = &[];
+pub(crate) const DEFAULT_BOOTSTRAP_NODES: &[&str] = &[];
 
 // ── Timeout constants (REQ-007.9) ────────────────────────
 
@@ -59,7 +59,7 @@ pub const COLD_START_TIMEOUT: Duration = Duration::from_secs(5);
 pub const FIRST_USE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Log sync debug info when HENCE_SYNC_DEBUG is set.
-fn sync_debug(msg: &str) {
+pub(crate) fn sync_debug(msg: &str) {
     if std::env::var_os("HENCE_SYNC_DEBUG").is_some() {
         eprintln!("[sync-dbg] {msg}");
     }
@@ -298,7 +298,7 @@ fn is_cold_start(passphrase: &str) -> Result<bool, CliError> {
 }
 
 /// Load the local replica for a passphrase.
-fn load_local_replica(passphrase: &str) -> Result<Replica, CliError> {
+pub(crate) fn load_local_replica(passphrase: &str) -> Result<Replica, CliError> {
     let entry = match storage::lookup_plan(passphrase)? {
         Some(e) => e,
         None => return Ok(Replica::new()),
@@ -321,7 +321,7 @@ fn load_local_replica(passphrase: &str) -> Result<Replica, CliError> {
 /// Save the replica back to encrypted storage.
 ///
 /// Accepts a pre-computed `discovery_id` to avoid redundant Argon2id calls.
-fn save_local_replica(
+pub(crate) fn save_local_replica(
     passphrase: &str,
     discovery_id: &[u8; 32],
     replica: &Replica,
@@ -753,7 +753,7 @@ async fn run_sync_session(passphrase: &str, timeout: Duration) -> Result<SyncSta
 /// Authentication is implicit: successful decryption proves the peer
 /// has the correct passphrase (and thus the same traffic credentials).
 #[allow(clippy::too_many_arguments)]
-fn handle_incoming_request(
+pub(crate) fn handle_incoming_request(
     request: SyncWireRequest,
     channel: request_response::ResponseChannel<SyncWireResponse>,
     peer: PeerId,
@@ -815,7 +815,7 @@ fn handle_incoming_request(
 
 /// Handle a decrypted (or plaintext) sync request.
 #[allow(clippy::too_many_arguments)]
-fn handle_decrypted_request(
+pub(crate) fn handle_decrypted_request(
     request: SyncWireRequest,
     channel: request_response::ResponseChannel<SyncWireResponse>,
     peer: PeerId,
@@ -869,7 +869,7 @@ fn handle_decrypted_request(
 
 /// Handle an incoming response as the initiator.
 #[allow(clippy::too_many_arguments)]
-fn handle_incoming_response(
+pub(crate) fn handle_incoming_response(
     response: SyncWireResponse,
     peer: PeerId,
     traffic_creds: &auth::TrafficCredentials,
@@ -923,7 +923,7 @@ fn handle_incoming_response(
 
 /// Handle a decrypted (or plaintext) sync response.
 #[allow(clippy::too_many_arguments)]
-fn handle_decrypted_response(
+pub(crate) fn handle_decrypted_response(
     response: SyncWireResponse,
     peer: PeerId,
     traffic_creds: &auth::TrafficCredentials,
@@ -977,7 +977,7 @@ fn handle_decrypted_response(
 // ── Multiaddr helpers ─────────────────────────────────────
 
 /// Extract a PeerId from a multiaddr containing `/p2p/<peer_id>`.
-fn extract_peer_id(addr: &Multiaddr) -> Option<PeerId> {
+pub(crate) fn extract_peer_id(addr: &Multiaddr) -> Option<PeerId> {
     addr.iter().find_map(|p| match p {
         Protocol::P2p(peer_id) => Some(peer_id),
         _ => None,
@@ -985,7 +985,7 @@ fn extract_peer_id(addr: &Multiaddr) -> Option<PeerId> {
 }
 
 /// Strip the `/p2p/<peer_id>` suffix from a multiaddr, returning the transport address.
-fn strip_peer_id(addr: &Multiaddr) -> Multiaddr {
+pub(crate) fn strip_peer_id(addr: &Multiaddr) -> Multiaddr {
     addr.iter()
         .filter(|p| !matches!(p, Protocol::P2p(_)))
         .collect()

@@ -71,7 +71,7 @@ libp2p = { version = "0.54", features = [
     "macros",
     "serde",
 ] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
 futures = "0.3"
 async-trait = "0.1"
 

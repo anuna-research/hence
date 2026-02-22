@@ -177,6 +177,7 @@ fn main() {
         } => commands::remote::cp::run(src, dst.as_deref(), p2p),
         Commands::Ls { verbose, json } => commands::remote::ls::run(verbose, json),
         Commands::Rm { ref url } => commands::remote::rm::run(url),
+        Commands::Serve { ref listen } => commands::serve::run(listen),
         Commands::Forget { ref passphrase } => commands::forget::run(passphrase),
 
         // --- Process mining ---

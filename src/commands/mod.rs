@@ -55,6 +55,7 @@ pub mod skill;
 
 // P2P plan commands
 pub mod forget;
+pub mod serve;
 
 // Remote plan commands
 pub mod remote;
