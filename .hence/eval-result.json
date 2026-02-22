@@ -3,22 +3,26 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 31,
-    "deletions": 0,
+    "files_changed": 5,
+    "insertions": 592,
+    "deletions": 5,
     "file_list": [
-      "src/providers/registry.rs"
+      ".hence/context-manifest.json",
+      "src/commands/app.rs",
+      "src/commands/mod.rs",
+      "src/commands/review.rs",
+      "src/main.rs"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-headless-registry-changes",
-      "content": "Modified 1 files (+31, -0): src/providers/registry.rs",
+      "key": "task-review-command-changes",
+      "content": "Modified 5 files (+592, -5): .hence/context-manifest.json, src/commands/app.rs, src/commands/mod.rs, src/commands/review.rs, src/main.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/headless-registry-v1",
-  "evaluated_at": "2026-02-22T00:22:17Z"
+  "branch_name": "hence/review-command-v1",
+  "evaluated_at": "2026-02-22T00:27:46Z"
 }

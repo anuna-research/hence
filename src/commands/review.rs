@@ -1,0 +1,551 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Review command — invoke a headless agent to review a plan for issues and ambiguities.
+//!
+//! Pipeline:
+//! 1. Load and parse plan via spindle-parser (reject invalid SPL before agent invocation)
+//! 2. Extract task list and metadata
+//! 3. Assemble review prompt (full plan SPL + task summary + ambiguity checklist +
+//!    CON-013.1 JSON schema + optional --context)
+//! 4. Invoke agent via invoke_headless() (REQ-011)
+//! 5. Parse JSON findings from response
+//! 6. Display findings grouped by severity
+//! 7. Print summary and exit code
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::error::CliError;
+use crate::headless::{invoke_headless, HeadlessInvocation};
+use crate::plan;
+use crate::providers::custom;
+use crate::task;
+
+// ---------------------------------------------------------------------------
+// JSON schema for review findings (CON-013.1)
+// ---------------------------------------------------------------------------
+
+/// A single review finding from the agent.
+#[derive(Debug, Deserialize)]
+struct Finding {
+    severity: String,
+    #[serde(default)]
+    task: Option<String>,
+    message: String,
+}
+
+/// Top-level review response from the agent.
+#[derive(Debug, Deserialize)]
+struct ReviewResponse {
+    findings: Vec<Finding>,
+    summary: String,
+    ready: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Public entry point
+// ---------------------------------------------------------------------------
+
+/// Run the review pipeline.
+pub fn run(
+    file: &str,
+    agent: Option<&str>,
+    context: Option<&str>,
+    json: bool,
+) -> Result<(), CliError> {
+    // ── 1. Require agent ────────────────────────────────────────────────
+    let provider_id = agent.ok_or_else(|| {
+        CliError::new(
+            "Review requires an agent provider. Use --agent <provider> or set HENCE_AGENT.",
+        )
+    })?;
+
+    // Ensure custom providers are initialized
+    custom::init_custom_providers();
+
+    // Validate provider exists before doing any work
+    custom::get_provider(provider_id).ok_or_else(|| {
+        let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
+        CliError::new(format!(
+            "Unknown provider: '{provider_id}'. Available: {}",
+            available.join(", ")
+        ))
+    })?;
+
+    // ── 2. Load and parse plan (reject invalid SPL before agent invocation)
+    eprintln!("Loading plan: {file}");
+    let plan_result = plan::load_and_reason(file)?;
+
+    // ── 3. Extract task list and metadata ────────────────────────────────
+    let tasks = task::build_task_list(&plan_result.conclusions);
+    let task_names = task::extract_task_names(&plan_result.conclusions);
+
+    // ── 4. Load raw plan text for the prompt ─────────────────────────────
+    let plan_text = load_plan_text(file)?;
+
+    // ── 5. Build task summary ────────────────────────────────────────────
+    let task_summary = build_task_summary(&tasks);
+
+    // ── 6. Assemble review prompt ────────────────────────────────────────
+    let prompt = assemble_prompt(&plan_text, &task_summary, &task_names, context);
+
+    // ── 7. Invoke agent headlessly (REQ-011) ─────────────────────────────
+    let cwd = std::env::current_dir()
+        .map_err(|e| CliError::new(format!("Failed to get current directory: {e}")))?;
+
+    eprintln!("Invoking {provider_id} for plan review...");
+    let inv = HeadlessInvocation {
+        provider: provider_id,
+        prompt: &prompt,
+        cwd: &cwd,
+        timeout: Duration::from_secs(300),
+    };
+    let result = invoke_headless(&inv)?;
+
+    if result.exit_code != Some(0) && result.exit_code.is_some() {
+        eprintln!(
+            "Warning: agent exited with code {}",
+            result.exit_code.unwrap()
+        );
+    }
+
+    // ── 8. Parse JSON findings from response ─────────────────────────────
+    let output = result.output.trim();
+    if output.is_empty() {
+        eprintln!("Warning: agent returned empty output");
+        return Err(CliError::silent(1));
+    }
+
+    match parse_review_response(output) {
+        Ok(response) => {
+            if json {
+                display_json(&response)?;
+            } else {
+                display_findings(&response);
+            }
+
+            if response.ready {
+                Ok(())
+            } else {
+                Err(CliError::silent(1))
+            }
+        }
+        Err(_) => {
+            // Invalid JSON falls back to raw text display with parse warning
+            eprintln!("Warning: could not parse agent response as JSON (CON-013.1 schema)");
+            eprintln!("Displaying raw agent output:\n");
+            println!("{output}");
+            Err(CliError::silent(1))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Plan text loading
+// ---------------------------------------------------------------------------
+
+/// Load the raw SPL text from a plan locator (file, URL, or P2P passphrase).
+fn load_plan_text(file_or_url: &str) -> Result<String, CliError> {
+    use crate::locator::PlanLocator;
+
+    let locator = PlanLocator::parse(file_or_url)?;
+
+    match &locator {
+        PlanLocator::P2P { passphrase, .. } => load_p2p_text(passphrase),
+        PlanLocator::Remote { url } => load_remote_text(url),
+        PlanLocator::File { path } => {
+            let p = Path::new(path);
+            if !p.exists() {
+                return Err(CliError::new(format!("File not found: {path}")));
+            }
+            std::fs::read_to_string(p)
+                .map_err(|e| CliError::new(format!("Failed to read {path}: {e}")))
+        }
+    }
+}
+
+/// Load raw text from a P2P plan replica.
+fn load_p2p_text(passphrase: &str) -> Result<String, CliError> {
+    use crate::storage;
+
+    let entry = storage::lookup_plan(passphrase)?
+        .ok_or_else(|| CliError::new(format!("Unknown P2P plan: {passphrase}")))?;
+
+    let enc_key = storage::derive_encryption_key(passphrase);
+    let replica_path = Path::new(&entry.replica_path);
+
+    if !replica_path.exists() {
+        return Ok(String::new());
+    }
+
+    if storage::is_encrypted(replica_path)? {
+        let (text, _) = storage::load_encrypted_text(&enc_key, replica_path)?;
+        Ok(text)
+    } else {
+        std::fs::read_to_string(replica_path)
+            .map_err(|e| CliError::new(format!("Failed to read replica: {e}")))
+    }
+}
+
+/// Load raw text from a remote hence.run plan.
+fn load_remote_text(url: &str) -> Result<String, CliError> {
+    use crate::commands::remote::client;
+
+    let token = client::extract_token(url)
+        .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+
+    let forms = client::fetch_log(&token)?;
+    Ok(forms.join("\n"))
+}
+
+// ---------------------------------------------------------------------------
+// Task summary
+// ---------------------------------------------------------------------------
+
+/// Build a human-readable task summary from the task list.
+fn build_task_summary(tasks: &[task::Task]) -> String {
+    if tasks.is_empty() {
+        return "No tasks found in plan.".to_string();
+    }
+
+    let mut lines = Vec::new();
+    lines.push(format!("Tasks ({} total):", tasks.len()));
+
+    for t in tasks {
+        let state = match t.state {
+            task::TaskState::Backlog => "backlog",
+            task::TaskState::Ready => "ready",
+            task::TaskState::InProgress => "in-progress",
+            task::TaskState::Blocked => "blocked",
+            task::TaskState::Done => "done",
+        };
+        let agents = if t.assigned_to.is_empty() {
+            String::new()
+        } else {
+            format!(" (assigned: {})", t.assigned_to.join(", "))
+        };
+        lines.push(format!("  - {}: {}{}", t.name, state, agents));
+    }
+
+    lines.join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Prompt assembly
+// ---------------------------------------------------------------------------
+
+/// Assemble the full review prompt for the agent.
+fn assemble_prompt(
+    plan_text: &str,
+    task_summary: &str,
+    task_names: &[String],
+    context: Option<&str>,
+) -> String {
+    let mut parts = Vec::new();
+
+    parts.push("You are a plan reviewer for SPL (Spindle Planning Language) plans used in multi-agent LLM coordination.\n\
+                 Your job is to review the plan for issues, ambiguities, and potential problems.\n".to_string());
+
+    // Full plan SPL
+    parts.push("## Plan SPL\n".to_string());
+    parts.push(format!("```spl\n{plan_text}\n```\n"));
+
+    // Task summary
+    parts.push(format!("## Task Summary\n\n{task_summary}\n"));
+
+    // Ambiguity checklist
+    parts.push("## Review Checklist\n\
+                 Check the plan for the following issues:\n\
+                 1. Missing task dependencies — are all prerequisite tasks declared?\n\
+                 2. Circular dependencies — do any tasks form a dependency cycle?\n\
+                 3. Unreachable tasks — are there tasks that can never become ready?\n\
+                 4. Missing agent assignments — are all tasks assigned to agents?\n\
+                 5. Ambiguous task descriptions — are task names and descriptions clear?\n\
+                 6. Missing completion conditions — does each task have clear done criteria?\n\
+                 7. Conflicting rules — do any rules contradict each other without superiority declarations?\n\
+                 8. Orphaned facts — are there facts that no rule references?\n\
+                 9. Missing readiness rules — does each task have a rule that derives its ready state?\n\
+                 10. Plan metadata completeness — does the plan have required metadata (title, description)?\n".to_string());
+
+    // Task names for reference
+    if !task_names.is_empty() {
+        parts.push(format!(
+            "## Known Task Names\n\n{}\n",
+            task_names
+                .iter()
+                .map(|t| format!("- {t}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ));
+    }
+
+    // Optional user context
+    if let Some(ctx) = context {
+        parts.push(format!("## Additional Context\n\n{ctx}\n"));
+    }
+
+    // CON-013.1 JSON schema
+    parts.push("## Response Format (CON-013.1)\n\n\
+                 You MUST respond with ONLY a JSON object matching this schema. No markdown, no explanation outside the JSON.\n\n\
+                 ```json\n\
+                 {\n\
+                 \x20 \"findings\": [\n\
+                 \x20   {\n\
+                 \x20     \"severity\": \"error\" | \"warning\" | \"info\",\n\
+                 \x20     \"task\": \"task-name or null if plan-level\",\n\
+                 \x20     \"message\": \"Description of the issue\"\n\
+                 \x20   }\n\
+                 \x20 ],\n\
+                 \x20 \"summary\": \"Brief overall assessment of the plan\",\n\
+                 \x20 \"ready\": true | false\n\
+                 }\n\
+                 ```\n\n\
+                 - Set `ready` to `true` only if there are no errors and the plan is ready for execution.\n\
+                 - Set `ready` to `false` if there are any errors or critical issues.\n\
+                 - Use severity \"error\" for blocking issues, \"warning\" for non-blocking concerns, \"info\" for suggestions.\n".to_string());
+
+    parts.join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Response parsing
+// ---------------------------------------------------------------------------
+
+/// Parse the review response from agent output.
+/// Tries to extract JSON from the output, handling cases where the agent
+/// wraps JSON in markdown code fences.
+fn parse_review_response(output: &str) -> Result<ReviewResponse, CliError> {
+    // Try direct parse first
+    if let Ok(response) = serde_json::from_str::<ReviewResponse>(output) {
+        return Ok(response);
+    }
+
+    // Try extracting JSON from markdown code fences
+    if let Some(json_str) = extract_json_block(output) {
+        if let Ok(response) = serde_json::from_str::<ReviewResponse>(json_str) {
+            return Ok(response);
+        }
+    }
+
+    // Try finding the first { ... } block
+    if let Some(start) = output.find('{') {
+        if let Some(end) = output.rfind('}') {
+            let candidate = &output[start..=end];
+            if let Ok(response) = serde_json::from_str::<ReviewResponse>(candidate) {
+                return Ok(response);
+            }
+        }
+    }
+
+    Err(CliError::new("Failed to parse review response as JSON"))
+}
+
+/// Extract content from a ```json ... ``` or ``` ... ``` code fence.
+fn extract_json_block(output: &str) -> Option<&str> {
+    let start_markers = ["```json\n", "```json\r\n", "```\n", "```\r\n"];
+
+    for marker in &start_markers {
+        if let Some(start) = output.find(marker) {
+            let content_start = start + marker.len();
+            if let Some(end) = output[content_start..].find("```") {
+                return Some(output[content_start..content_start + end].trim());
+            }
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Display
+// ---------------------------------------------------------------------------
+
+/// Display findings grouped by severity.
+fn display_findings(response: &ReviewResponse) {
+    let errors: Vec<_> = response
+        .findings
+        .iter()
+        .filter(|f| f.severity == "error")
+        .collect();
+    let warnings: Vec<_> = response
+        .findings
+        .iter()
+        .filter(|f| f.severity == "warning")
+        .collect();
+    let infos: Vec<_> = response
+        .findings
+        .iter()
+        .filter(|f| f.severity == "info")
+        .collect();
+
+    if !errors.is_empty() {
+        println!("Errors ({}):", errors.len());
+        for f in &errors {
+            print_finding(f, "  ");
+        }
+        println!();
+    }
+
+    if !warnings.is_empty() {
+        println!("Warnings ({}):", warnings.len());
+        for f in &warnings {
+            print_finding(f, "  ");
+        }
+        println!();
+    }
+
+    if !infos.is_empty() {
+        println!("Info ({}):", infos.len());
+        for f in &infos {
+            print_finding(f, "  ");
+        }
+        println!();
+    }
+
+    // Summary
+    println!("Summary: {}", response.summary);
+    println!(
+        "Ready: {} ({} errors, {} warnings, {} info)",
+        if response.ready { "yes" } else { "no" },
+        errors.len(),
+        warnings.len(),
+        infos.len(),
+    );
+}
+
+/// Print a single finding with indentation.
+fn print_finding(finding: &Finding, indent: &str) {
+    let task_label = finding
+        .task
+        .as_deref()
+        .map(|t| format!("[{t}] "))
+        .unwrap_or_default();
+    println!("{indent}{task_label}{}", finding.message);
+}
+
+/// Display the review response as JSON.
+fn display_json(response: &ReviewResponse) -> Result<(), CliError> {
+    let json = serde_json::json!({
+        "findings": response.findings.iter().map(|f| {
+            serde_json::json!({
+                "severity": f.severity,
+                "task": f.task,
+                "message": f.message,
+            })
+        }).collect::<Vec<_>>(),
+        "summary": response.summary,
+        "ready": response.ready,
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json)
+            .map_err(|e| CliError::new(format!("JSON serialization error: {e}")))?
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_valid_review_response() {
+        let json = r#"{
+            "findings": [
+                {"severity": "error", "task": "auth", "message": "Missing dependency"},
+                {"severity": "warning", "task": null, "message": "No description"},
+                {"severity": "info", "message": "Consider adding tests"}
+            ],
+            "summary": "Plan has issues",
+            "ready": false
+        }"#;
+
+        let response = parse_review_response(json).unwrap();
+        assert!(!response.ready);
+        assert_eq!(response.findings.len(), 3);
+        assert_eq!(response.findings[0].severity, "error");
+        assert_eq!(response.findings[0].task.as_deref(), Some("auth"));
+        assert_eq!(response.findings[1].task, None);
+        assert_eq!(response.findings[2].task, None);
+        assert_eq!(response.summary, "Plan has issues");
+    }
+
+    #[test]
+    fn parse_ready_response() {
+        let json = r#"{"findings": [], "summary": "Plan looks good", "ready": true}"#;
+        let response = parse_review_response(json).unwrap();
+        assert!(response.ready);
+        assert!(response.findings.is_empty());
+    }
+
+    #[test]
+    fn parse_response_from_code_fence() {
+        let output = "Here is my review:\n\n```json\n{\"findings\": [], \"summary\": \"OK\", \"ready\": true}\n```\n";
+        let response = parse_review_response(output).unwrap();
+        assert!(response.ready);
+    }
+
+    #[test]
+    fn parse_response_embedded_json() {
+        let output = "The review results are: {\"findings\": [{\"severity\": \"warning\", \"message\": \"test\"}], \"summary\": \"OK\", \"ready\": false} end";
+        let response = parse_review_response(output).unwrap();
+        assert!(!response.ready);
+        assert_eq!(response.findings.len(), 1);
+    }
+
+    #[test]
+    fn parse_response_invalid_json() {
+        let output = "This is not JSON at all";
+        assert!(parse_review_response(output).is_err());
+    }
+
+    #[test]
+    fn extract_json_block_from_markdown() {
+        let output = "```json\n{\"ready\": true}\n```";
+        let block = extract_json_block(output).unwrap();
+        assert_eq!(block, "{\"ready\": true}");
+    }
+
+    #[test]
+    fn extract_json_block_bare_fence() {
+        let output = "```\n{\"ready\": true}\n```";
+        let block = extract_json_block(output).unwrap();
+        assert_eq!(block, "{\"ready\": true}");
+    }
+
+    #[test]
+    fn extract_json_block_none() {
+        assert!(extract_json_block("no code fence here").is_none());
+    }
+
+    #[test]
+    fn build_task_summary_empty() {
+        let summary = build_task_summary(&[]);
+        assert_eq!(summary, "No tasks found in plan.");
+    }
+
+    #[test]
+    fn build_task_summary_with_tasks() {
+        let tasks = vec![
+            task::Task {
+                name: "auth".to_string(),
+                state: task::TaskState::Ready,
+                assigned_to: vec!["coder".to_string()],
+            },
+            task::Task {
+                name: "tests".to_string(),
+                state: task::TaskState::Backlog,
+                assigned_to: vec![],
+            },
+        ];
+        let summary = build_task_summary(&tasks);
+        assert!(summary.contains("Tasks (2 total):"));
+        assert!(summary.contains("auth: ready (assigned: coder)"));
+        assert!(summary.contains("tests: backlog"));
+    }
+}

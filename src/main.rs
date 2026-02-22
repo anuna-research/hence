@@ -196,6 +196,17 @@ fn main() {
             ref format,
         } => commands::mining::validate_rules::run(traces, against, format.as_deref()),
 
+        // --- Plan review ---
+        Commands::Review {
+            ref file,
+            agent: ref review_agent,
+            ref context,
+            json,
+        } => {
+            let effective_agent = review_agent.as_deref().or(agent.as_deref());
+            commands::review::run(file, effective_agent, context.as_deref(), json)
+        }
+
         // --- Agent spawn ---
         Commands::Spawn {
             ref file,
