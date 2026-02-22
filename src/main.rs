@@ -29,6 +29,8 @@ mod plan;
 mod plugin;
 mod providers;
 #[allow(dead_code)]
+mod session;
+#[allow(dead_code)]
 mod storage;
 #[allow(dead_code)]
 mod swarm;
