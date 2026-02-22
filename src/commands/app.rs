@@ -398,6 +398,9 @@ pub enum Commands {
         /// Emit NDJSON events to file or "-" for stdout
         #[arg(long)]
         events: Option<String>,
+        /// Session name to tag emitted events (requires --events)
+        #[arg(long)]
+        session: Option<String>,
         /// Output spawn result as JSON to stdout
         #[arg(long)]
         json: bool,
@@ -425,6 +428,9 @@ pub enum Commands {
         /// Emit NDJSON events to file or "-" for stdout
         #[arg(long)]
         events: Option<String>,
+        /// Session name to tag emitted events (requires --events)
+        #[arg(long)]
+        session: Option<String>,
         /// Output state changes as JSON
         #[arg(long)]
         json: bool,

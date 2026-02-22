@@ -218,6 +218,7 @@ fn main() {
             token_budget,
             trust_plan_checks,
             ref events,
+            ref session,
             json,
         } => {
             // Validate: --events - and --json both write to stdout
@@ -241,7 +242,7 @@ fn main() {
                     trust_plan_checks,
                     json,
                 };
-                events::EventSink::open(events.as_deref()).and_then(|mut sink| {
+                events::EventSink::open(events.as_deref(), session.clone()).and_then(|mut sink| {
                     commands::spawn::run(&spawn_ctx, &mut sink)
                 })
             }
@@ -256,6 +257,7 @@ fn main() {
             delay,
             pool,
             ref events,
+            ref session,
             json,
         } => {
             // Validate: --events - and --json both write to stdout
@@ -265,7 +267,7 @@ fn main() {
                      use --events <file> to separate event output from JSON result",
                 ))
             } else {
-                events::EventSink::open(events.as_deref()).and_then(|mut sink| {
+                events::EventSink::open(events.as_deref(), session.clone()).and_then(|mut sink| {
                     commands::watch::run(
                         file,
                         spawn,

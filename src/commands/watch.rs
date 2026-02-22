@@ -136,7 +136,7 @@ pub fn run(
                 {
                     eprintln!("Spawning agent for task: {task}");
 
-                    let mut spawn_sink = crate::events::EventSink::Noop;
+                    let mut spawn_sink = crate::events::EventSink::noop();
                     let spawn_ctx = crate::commands::spawn::SpawnContext {
                         file,
                         agent_name,
