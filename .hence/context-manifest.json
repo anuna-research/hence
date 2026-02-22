@@ -1,12 +1,12 @@
 {
-  "task_id": "test-events",
+  "task_id": "test-headless",
   "token_budget": 8000,
-  "tokens_used": 326,
+  "tokens_used": 272,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-009 per TEST-009.1/2/3. Event sink I/O: file target writes NDJSON, stdout target works, no --events no output, parent dirs created, readonly path errors at startup, append mode preserves existing content. Spawn events: successful spawn emits all lifecycle events in order, failed spawn emits spawn_start + spawn_failed, each event has valid schema fields. Watch events: state changes emit events, hooks emit hook_fired, watch_complete emitted, --events file + --json coexist, --events - + --json conflicts.",
-      "token_cost": 131,
+      "content": "Write tests for REQ-011 per TEST-011.1. Provider with initial_prompt_flag: prompt as CLI arg. Provider without: prompt via stdin. TUI provider: rejected with error. Unknown provider: error. Timeout: process killed. Non-zero exit: returned (not fatal). Stdout captured as output. Stderr captured for diagnostics.",
+      "token_cost": 77,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:37:41Z"
+  "constructed_at": "2026-02-22T00:43:32Z"
 }
