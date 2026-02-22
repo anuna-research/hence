@@ -47,7 +47,15 @@ fn main() {
     let cli = Cli::parse();
     let agent = cli.agent();
 
-    let result = match cli.command {
+    let command = match cli.command {
+        Some(cmd) => cmd,
+        None => {
+            print_bare_help();
+            return;
+        }
+    };
+
+    let result = match command {
         // --- Display commands ---
         Commands::Status {
             ref file,
@@ -353,4 +361,20 @@ fn main() {
     if let Err(e) = result {
         e.exit();
     }
+}
+
+fn print_bare_help() {
+    println!(
+        "\
+hence — multi-agent plan coordination using defeasible logic
+
+Quick start:
+  hence init plan.spl          Create a new plan
+  hence board plan.spl         View task board
+  hence next plan.spl          See available tasks
+  hence claim plan.spl auth    Claim a task
+
+Run 'hence --help' for all commands, or 'hence llm' for the SPL reference.
+Docs: https://hence.run/docs"
+    );
 }

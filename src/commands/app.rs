@@ -11,7 +11,7 @@ use clap::{Parser, Subcommand};
 #[command(name = "hence", version, about, long_about = None)]
 pub struct Cli {
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
 
     /// Agent name (overrides HENCE_AGENT env var)
     #[arg(long, global = true)]
