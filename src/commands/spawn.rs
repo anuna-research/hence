@@ -151,6 +151,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // ── 6. Create worktree ───────────────────────────────────────────────
     eprintln!("Creating worktree for task '{task}' v{new_ver}...");
     let preserve_patterns = load_preserve_patterns(&project_root);
+    let cfg = config::load()?;
+    let provision_files = cfg.worktree.provision.files.clone();
     let container_config = ContainerConfig {
         plan_id: plan_id.clone(),
         task_id: task.clone(),
@@ -158,6 +160,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         base_ref,
         project_root: project_root.clone(),
         preserve_patterns,
+        provision_files: provision_files.clone(),
     };
     let container = worktree::create_worktree(&container_config)?;
     eprintln!("Worktree created at: {}", container.worktree_path.display());
@@ -167,8 +170,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         &container.worktree_path.to_string_lossy(),
     ))?;
 
-    // ── 6b. Provision config files into worktree ────────────────────────
-    provision_config_files(&container.worktree_path, &eb, sink)?;
+    // ── 6b. Emit provision events ───────────────────────────────────────
+    emit_provision_events(&provision_files, &container.worktree_path, &eb, sink)?;
 
     // ── 7. Read task meta ────────────────────────────────────────────────
     let task_meta = extract_task_meta(&plan_result.theory, &task);
@@ -676,74 +679,26 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
 // Config-file provisioning
 // ---------------------------------------------------------------------------
 
-/// Provision files from config into the worktree, emitting an event per entry.
-fn provision_config_files(
-    worktree_path: &Path,
+/// Emit provision events for files that were materialized by `worktree::provision_files`.
+fn emit_provision_events(
+    files: &[config::ProvisionFile],
+    _worktree_path: &Path,
     eb: &EventBuilder,
     sink: &mut EventSink,
 ) -> Result<(), CliError> {
-    let cfg = config::load()?;
-    for entry in &cfg.worktree.provision.files {
+    for entry in files {
         let from = Path::new(&entry.from);
-        let to = worktree_path.join(&entry.to);
         let mode_str = match entry.mode {
             ProvisionMode::Symlink => "symlink",
             ProvisionMode::Copy => "copy",
         };
 
-        if !from.exists() {
-            sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, true))?;
-            eprintln!(
-                "Provision: skipped {} (source not found)",
-                entry.from
-            );
-            continue;
-        }
+        let skipped = !from.exists() && !entry.required;
+        sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, skipped))?;
 
-        // Ensure parent directory of the target exists.
-        if let Some(parent) = to.parent()
-            && !parent.exists()
-        {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                CliError::new(format!(
-                    "Failed to create directory '{}': {e}",
-                    parent.display()
-                ))
-            })?;
+        if skipped {
+            eprintln!("Provision: skipped {} (source not found)", entry.from);
         }
-
-        match entry.mode {
-            ProvisionMode::Symlink => {
-                // Remove existing target to avoid "already exists" errors.
-                if to.exists() || to.symlink_metadata().is_ok() {
-                    let _ = std::fs::remove_file(&to);
-                }
-                #[cfg(unix)]
-                std::os::unix::fs::symlink(from, &to).map_err(|e| {
-                    CliError::new(format!(
-                        "Failed to symlink '{}' -> '{}': {e}",
-                        entry.from, entry.to
-                    ))
-                })?;
-                #[cfg(not(unix))]
-                std::fs::copy(from, &to).map_err(|e| {
-                    CliError::new(format!(
-                        "Failed to copy '{}' -> '{}': {e}",
-                        entry.from, entry.to
-                    ))
-                })?;
-            }
-            ProvisionMode::Copy => {
-                std::fs::copy(from, &to).map_err(|e| {
-                    CliError::new(format!(
-                        "Failed to copy '{}' -> '{}': {e}",
-                        entry.from, entry.to
-                    ))
-                })?;
-            }
-        }
-
-        sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, false))?;
     }
     Ok(())
 }
