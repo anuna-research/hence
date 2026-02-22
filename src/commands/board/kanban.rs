@@ -41,6 +41,7 @@ pub fn print(
     done.sort();
 
     let tty = crate::tty::is_stdout_tty();
+    let color = crate::color::use_color();
 
     // Box-drawing characters: Unicode for TTY, ASCII for pipes/redirects
     let (h, v, tl, tr, bl, br, tj, bj, lj, rj, cross) = if tty {
@@ -55,11 +56,11 @@ pub fn print(
     println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
     println!(
         "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
-        pad("  BACKLOG", col_width),
-        pad("   READY", col_width),
-        pad(" IN PROGRESS", col_width),
-        pad("  BLOCKED", col_width),
-        pad("    DONE", col_width),
+        pad_colored("  BACKLOG", col_width, TaskState::Backlog, color),
+        pad_colored("   READY", col_width, TaskState::Ready, color),
+        pad_colored(" IN PROGRESS", col_width, TaskState::InProgress, color),
+        pad_colored("  BLOCKED", col_width, TaskState::Blocked, color),
+        pad_colored("    DONE", col_width, TaskState::Done, color),
     );
     println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
 
@@ -89,7 +90,7 @@ pub fn print(
 
     println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
     println!();
-    println!("{}", summary(tasks));
+    println!("{}", summary(tasks, color));
 
     // Verbose: show backlog dependencies and assignments
     if verbose {
@@ -147,4 +148,11 @@ fn pad(s: &str, width: usize) -> String {
     } else {
         format!("{s:width$}")
     }
+}
+
+/// Pad a string and wrap with state color (color applied after padding so
+/// ANSI codes don't affect width calculations).
+fn pad_colored(s: &str, width: usize, task_state: TaskState, color: bool) -> String {
+    let padded = pad(s, width);
+    crate::color::state(&padded, task_state, color)
 }
