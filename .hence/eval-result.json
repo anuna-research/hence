@@ -3,28 +3,24 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 7,
-    "insertions": 273,
-    "deletions": 39,
+    "files_changed": 3,
+    "insertions": 291,
+    "deletions": 59,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/app.rs",
       "src/commands/spawn.rs",
-      "src/commands/watch.rs",
-      "src/context/evaluator.rs",
-      "src/context/merge.rs",
-      "src/main.rs"
+      "src/config.rs",
+      "src/container/worktree.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-spawn-events-changes",
-      "content": "Modified 7 files (+273, -39): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/evaluator.rs and 2 more",
+      "key": "task-file-materialization-changes",
+      "content": "Modified 3 files (+291, -59): src/commands/spawn.rs, src/config.rs, src/container/worktree.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/spawn-events-v1",
-  "evaluated_at": "2026-02-21T23:59:29Z"
+  "branch_name": "hence/file-materialization-v1",
+  "evaluated_at": "2026-02-22T00:06:48Z"
 }
