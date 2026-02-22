@@ -28,7 +28,6 @@ mod p2p;
 mod plan;
 mod plugin;
 mod providers;
-#[allow(dead_code)]
 mod session;
 #[allow(dead_code)]
 mod storage;
@@ -206,6 +205,10 @@ fn main() {
             let effective_agent = review_agent.as_deref().or(agent.as_deref());
             commands::review::run(file, effective_agent, context.as_deref(), json)
         }
+
+        // --- Session management ---
+        Commands::Session { ref name, json } => commands::session::run_show(name, json),
+        Commands::Sessions { json } => commands::session::run_list(json),
 
         // --- Agent spawn ---
         Commands::Spawn {

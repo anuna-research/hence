@@ -46,6 +46,7 @@ impl SessionStatus {
 #[derive(Debug, Clone)]
 pub struct Session {
     pub id: i64,
+    pub name: String,
     pub plan_path: String,
     pub plan_hash: String,
     pub created_at: String,
@@ -95,15 +96,16 @@ impl SessionStore {
         // Try to find existing session.
         let existing: Option<Session> = self
             .conn
-            .prepare("SELECT id, plan_path, plan_hash, created_at, updated_at, status FROM sessions WHERE name = ?1")?
+            .prepare("SELECT id, name, plan_path, plan_hash, created_at, updated_at, status FROM sessions WHERE name = ?1")?
             .query_row(params![name], |row| {
                 Ok(Session {
                     id: row.get(0)?,
-                    plan_path: row.get(1)?,
-                    plan_hash: row.get(2)?,
-                    created_at: row.get(3)?,
-                    updated_at: row.get(4)?,
-                    status: SessionStatus::from_str(&row.get::<_, String>(5)?).unwrap_or(SessionStatus::Active),
+                    name: row.get(1)?,
+                    plan_path: row.get(2)?,
+                    plan_hash: row.get(3)?,
+                    created_at: row.get(4)?,
+                    updated_at: row.get(5)?,
+                    status: SessionStatus::from_str(&row.get::<_, String>(6)?).unwrap_or(SessionStatus::Active),
                 })
             })
             .ok();
@@ -135,12 +137,33 @@ impl SessionStore {
         let id = self.conn.last_insert_rowid();
         Ok(Session {
             id,
+            name: name.to_string(),
             plan_path: plan_path.to_string(),
             plan_hash: hash,
             created_at: now.clone(),
             updated_at: now,
             status: SessionStatus::Active,
         })
+    }
+
+    /// Look up a session by name (returns `None` if not found).
+    pub fn get_by_name(&self, name: &str) -> Result<Option<Session>, CliError> {
+        let session = self
+            .conn
+            .prepare("SELECT id, name, plan_path, plan_hash, created_at, updated_at, status FROM sessions WHERE name = ?1")?
+            .query_row(params![name], |row| {
+                Ok(Session {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    plan_path: row.get(2)?,
+                    plan_hash: row.get(3)?,
+                    created_at: row.get(4)?,
+                    updated_at: row.get(5)?,
+                    status: SessionStatus::from_str(&row.get::<_, String>(6)?).unwrap_or(SessionStatus::Active),
+                })
+            })
+            .ok();
+        Ok(session)
     }
 
     /// Persist a status transition (e.g. active → completed).
@@ -156,17 +179,18 @@ impl SessionStore {
     /// List all sessions, most-recently updated first.
     pub fn list(&self) -> Result<Vec<Session>, CliError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, plan_path, plan_hash, created_at, updated_at, status
+            "SELECT id, name, plan_path, plan_hash, created_at, updated_at, status
              FROM sessions ORDER BY updated_at DESC",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok(Session {
                 id: row.get(0)?,
-                plan_path: row.get(1)?,
-                plan_hash: row.get(2)?,
-                created_at: row.get(3)?,
-                updated_at: row.get(4)?,
-                status: SessionStatus::from_str(&row.get::<_, String>(5)?).unwrap_or(SessionStatus::Active),
+                name: row.get(1)?,
+                plan_path: row.get(2)?,
+                plan_hash: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+                status: SessionStatus::from_str(&row.get::<_, String>(6)?).unwrap_or(SessionStatus::Active),
             })
         })?;
         let mut sessions = Vec::new();
@@ -241,6 +265,7 @@ mod tests {
         let session = store
             .get_or_create("my-session", plan.path().to_str().unwrap())
             .unwrap();
+        assert_eq!(session.name, "my-session");
         assert_eq!(session.status, SessionStatus::Active);
         assert!(!session.plan_hash.is_empty());
     }
@@ -289,6 +314,25 @@ mod tests {
             .get_or_create("sess", plan.path().to_str().unwrap())
             .unwrap();
         assert_eq!(reloaded.status, SessionStatus::Completed);
+    }
+
+    #[test]
+    fn get_by_name_found() {
+        let store = test_store();
+        let plan = tmp_plan("plan-v1");
+        store
+            .get_or_create("my-session", plan.path().to_str().unwrap())
+            .unwrap();
+        let found = store.get_by_name("my-session").unwrap();
+        assert!(found.is_some());
+        assert_eq!(found.unwrap().name, "my-session");
+    }
+
+    #[test]
+    fn get_by_name_not_found() {
+        let store = test_store();
+        let found = store.get_by_name("nonexistent").unwrap();
+        assert!(found.is_none());
     }
 
     #[test]

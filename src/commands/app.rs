@@ -442,6 +442,24 @@ pub enum Commands {
         json: bool,
     },
 
+    // ── Session management ────────────────────────────────────
+    /// Show session details: load plan, reason over it, display task states
+    #[command(name = "session")]
+    Session {
+        /// Session name
+        name: String,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// List all sessions with status, timestamps, and plan path
+    Sessions {
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     // ── Interactive ──────────────────────────────────────────
     /// Start interactive REPL
     Repl {

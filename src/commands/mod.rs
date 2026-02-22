@@ -22,6 +22,9 @@ pub mod unclaim;
 // Review
 pub mod review;
 
+// Session management
+pub mod session;
+
 // Spawn
 pub mod spawn;
 pub mod watch;
