@@ -3,31 +3,33 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 8,
-    "insertions": 73,
-    "deletions": 46,
+    "files_changed": 10,
+    "insertions": 247,
+    "deletions": 194,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/afs/memory.rs",
-      "src/config.rs",
-      "src/hooks.rs",
-      "src/identity.rs",
-      "src/session.rs",
-      "src/storage.rs",
-      "src/validators.rs"
+      "src/commands/app.rs",
+      "src/main.rs",
+      "tests/integration.rs",
+      "tests/offline_ops.rs",
+      "tests/phase1.rs",
+      "tests/phase2.rs",
+      "tests/phase3.rs",
+      "tests/phase4.rs",
+      "tests/spawn_integration.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-xdg-compliance-changes",
-      "content": "Modified 8 files (+73, -46): .hence/context-manifest.json, src/afs/memory.rs, src/config.rs, src/hooks.rs, src/identity.rs and 3 more",
+      "key": "task-hence-plan-env-changes",
+      "content": "Modified 10 files (+247, -194): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/integration.rs, tests/offline_ops.rs and 5 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/xdg-compliance-v1",
-  "evaluated_at": "2026-02-22T12:54:22Z",
+  "branch_name": "hence/hence-plan-env-v1",
+  "evaluated_at": "2026-02-22T13:26:16Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
