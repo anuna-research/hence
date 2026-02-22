@@ -67,7 +67,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
             } else {
                 println!("Invalid: {e}");
             }
-            return Err(CliError::silent(1));
+            return Err(CliError::silent(crate::error::EXIT_PARSE));
         }
     };
 
@@ -271,7 +271,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     }
 
     if !valid {
-        return Err(CliError::silent(1));
+        return Err(CliError::silent(crate::error::EXIT_VALIDATION));
     }
 
     Ok(())

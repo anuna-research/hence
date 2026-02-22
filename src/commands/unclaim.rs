@@ -16,7 +16,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     // Prevent unclaiming a completed task
     if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
         eprintln!("Error: Task '{task}' is already completed. Cannot unclaim.");
-        return Err(CliError::new(format!(
+        return Err(CliError::validation(format!(
             "Task '{task}' is completed, cannot unclaim"
         )));
     }

@@ -1,12 +1,12 @@
 {
-  "task_id": "passphrase-stdin",
+  "task_id": "exit-codes",
   "token_budget": 8000,
-  "tokens_used": 186,
+  "tokens_used": 212,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Read passphrase from stdin instead of CLI args to prevent exposure in ps/history",
-      "token_cost": 20,
+      "content": "Define semantic exit codes: 2=parse, 3=validation, 4=network, 5=permission",
+      "token_cost": 18,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 5 files (+428, -66): .hence/context-manifest.json, src/commands/spawn.rs, src/commands/watch.rs, src/debug.rs, src/main.rs",
       "token_cost": 32,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-passphrase-stdin-changes",
+      "content": "Modified 4 files (+228, -9): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/offline_ops.rs",
+      "token_cost": 28,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T13:59:49Z"
+  "constructed_at": "2026-02-22T14:12:12Z"
 }

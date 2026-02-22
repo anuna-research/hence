@@ -52,7 +52,7 @@ fn read_passphrase_stdin() -> Result<String, error::CliError> {
     stdin.lock().read_line(&mut line)?;
     let passphrase = line.trim().to_string();
     if passphrase.is_empty() {
-        return Err(error::CliError::new(
+        return Err(error::CliError::validation(
             "No passphrase provided on stdin",
         ));
     }
@@ -65,7 +65,7 @@ fn resolve_file(positional: &Option<String>, global: &Option<String>) -> Result<
         .clone()
         .or_else(|| global.clone())
         .ok_or_else(|| {
-            error::CliError::new(
+            error::CliError::validation(
                 "No plan file specified. Provide a positional argument, --file/-f flag, or set HENCE_PLAN",
             )
         })

@@ -37,7 +37,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         // Remote → Local
         (PlanLocator::Remote { url }, Some(PlanLocator::File { path })) => {
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
             let forms = client::fetch_log(&token)?;
 
             std::fs::write(path, forms.join("\n") + "\n")
@@ -50,7 +50,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         // Remote → None: export to {token}.spl
         (PlanLocator::Remote { url }, None) => {
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
             let forms = client::fetch_log(&token)?;
             let output = format!("{token}.spl");
 
@@ -64,7 +64,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         // Local → Remote
         (PlanLocator::File { path }, Some(PlanLocator::Remote { url })) => {
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
 
             let (theory, _fmt) = plan::parse_file(path)?;
             let mut forms: Vec<String> = Vec::new();
@@ -128,7 +128,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
             crate::p2p::maybe_pre_sync(passphrase)?;
             // Fork existing P2P plan
             let entry = storage::lookup_plan(passphrase)?
-                .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
+                .ok_or_else(|| CliError::validation(format!("P2P plan not found: {passphrase}")))?;
             let enc_key = storage::derive_encryption_key(passphrase);
             let replica_path = std::path::Path::new(&entry.replica_path);
             if storage::is_encrypted(replica_path)? {
@@ -141,7 +141,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
         PlanLocator::Remote { url } => {
             // Fetch remote plan and create P2P copy
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
             let forms = client::fetch_log(&token)?;
             let mut replica = Replica::new();
             for form in forms {
@@ -169,14 +169,14 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
 fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
     // Export requires an existing plan (no implicit join for exports)
     if storage::lookup_plan(passphrase)?.is_none() {
-        return Err(CliError::new(format!("P2P plan not found: {passphrase}")));
+        return Err(CliError::validation(format!("P2P plan not found: {passphrase}")));
     }
 
     // Pre-sync to get latest state before exporting
     let sync_status = crate::p2p::maybe_pre_sync(passphrase)?;
 
     let entry = storage::lookup_plan(passphrase)?
-        .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
+        .ok_or_else(|| CliError::validation(format!("P2P plan not found: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let replica_path = std::path::Path::new(&entry.replica_path);
@@ -214,7 +214,7 @@ fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
     crate::p2p::maybe_pre_sync(passphrase)?;
 
     let entry = storage::lookup_plan(passphrase)?
-        .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
+        .ok_or_else(|| CliError::validation(format!("P2P plan not found: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let discovery_id = storage::derive_discovery_id(passphrase);

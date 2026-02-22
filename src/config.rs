@@ -184,7 +184,7 @@ fn load_file(path: &Path) -> Result<Option<Config>, CliError> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", path.display())))?;
     let config: Config =
-        toml::from_str(&content).map_err(|e| CliError::new(format!("{}: {e}", path.display())))?;
+        toml::from_str(&content).map_err(|e| CliError::parse(format!("{}: {e}", path.display())))?;
     validate_provision(&config, path)?;
     Ok(Some(config))
 }
@@ -196,7 +196,7 @@ fn validate_provision(config: &Config, path: &Path) -> Result<(), CliError> {
 
         // from must be absolute path
         if !Path::new(&file.from).is_absolute() {
-            return Err(CliError::new(format!(
+            return Err(CliError::validation(format!(
                 "{}: 'from' must be an absolute path, got '{}'",
                 ctx, file.from
             )));
@@ -205,14 +205,14 @@ fn validate_provision(config: &Config, path: &Path) -> Result<(), CliError> {
         // to must be relative without '..' components
         let to_path = Path::new(&file.to);
         if to_path.is_absolute() {
-            return Err(CliError::new(format!(
+            return Err(CliError::validation(format!(
                 "{}: 'to' must be a relative path, got '{}'",
                 ctx, file.to
             )));
         }
         for component in to_path.components() {
             if matches!(component, std::path::Component::ParentDir) {
-                return Err(CliError::new(format!(
+                return Err(CliError::validation(format!(
                     "{}: 'to' must not contain '..' components, got '{}'",
                     ctx, file.to
                 )));

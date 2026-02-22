@@ -22,7 +22,7 @@ pub fn run(
         eprintln!();
         eprintln!("Your input was:");
         eprintln!("  {spl_content}");
-        CliError::new("Invalid SPL syntax")
+        CliError::parse("Invalid SPL syntax")
     })?;
 
     // Validation passed — append to plan (local or remote)

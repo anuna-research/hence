@@ -57,7 +57,7 @@ pub fn run(
 ) -> Result<(), CliError> {
     // ── 1. Require agent ────────────────────────────────────────────────
     let provider_id = agent.ok_or_else(|| {
-        CliError::new(
+        CliError::validation(
             "Review requires an agent provider. Use --agent <provider> or set HENCE_AGENT.",
         )
     })?;
@@ -68,7 +68,7 @@ pub fn run(
     // Validate provider exists before doing any work
     custom::get_provider(provider_id).ok_or_else(|| {
         let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
-        CliError::new(format!(
+        CliError::validation(format!(
             "Unknown provider: '{provider_id}'. Available: {}",
             available.join(", ")
         ))
@@ -170,7 +170,7 @@ fn load_p2p_text(passphrase: &str) -> Result<String, CliError> {
     use crate::storage;
 
     let entry = storage::lookup_plan(passphrase)?
-        .ok_or_else(|| CliError::new(format!("Unknown P2P plan: {passphrase}")))?;
+        .ok_or_else(|| CliError::validation(format!("Unknown P2P plan: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let replica_path = Path::new(&entry.replica_path);
@@ -193,7 +193,7 @@ fn load_remote_text(url: &str) -> Result<String, CliError> {
     use crate::commands::remote::client;
 
     let token = client::extract_token(url)
-        .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+        .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
 
     let forms = client::fetch_log(&token)?;
     Ok(forms.join("\n"))
@@ -335,7 +335,7 @@ fn parse_review_response(output: &str) -> Result<ReviewResponse, CliError> {
         }
     }
 
-    Err(CliError::new("Failed to parse review response as JSON"))
+    Err(CliError::parse("Failed to parse review response as JSON"))
 }
 
 /// Extract content from a ```json ... ``` or ``` ... ``` code fence.

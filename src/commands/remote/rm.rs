@@ -6,7 +6,7 @@ use super::client;
 
 pub fn run(url: &str) -> Result<(), CliError> {
     let token = client::extract_token(url)
-        .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+        .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
 
     // Try to find admin token — the URL might be read/append, we need admin
     let admin_token = client::find_admin_token(&token)?.unwrap_or_else(|| token.clone());

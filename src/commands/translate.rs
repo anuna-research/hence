@@ -43,7 +43,7 @@ pub fn run(
 ) -> Result<(), CliError> {
     // ── 1. Require agent ────────────────────────────────────────────────
     let provider_id = agent.ok_or_else(|| {
-        CliError::new(
+        CliError::validation(
             "Translate requires an agent provider. Use --agent <provider> or set HENCE_AGENT.",
         )
     })?;
@@ -54,7 +54,7 @@ pub fn run(
     // Validate provider exists before doing any work
     custom::get_provider(provider_id).ok_or_else(|| {
         let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
-        CliError::new(format!(
+        CliError::validation(format!(
             "Unknown provider: '{provider_id}'. Available: {}",
             available.join(", ")
         ))
@@ -73,7 +73,7 @@ pub fn run(
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", spec.display())))?;
 
     if spec_text.trim().is_empty() {
-        return Err(CliError::new("Specification file is empty"));
+        return Err(CliError::parse("Specification file is empty"));
     }
 
     // ── 3. Assemble translation prompt ──────────────────────────────────
@@ -123,7 +123,7 @@ pub fn run(
         let raw_output = result.output.trim().to_string();
         if raw_output.is_empty() {
             // Empty output is not retryable — agent fundamentally failed
-            return Err(CliError::new("Agent returned empty output"));
+            return Err(CliError::parse("Agent returned empty output"));
         }
 
         let spl_text = match extract_spl(&raw_output) {
@@ -134,7 +134,7 @@ pub fn run(
                      Expected SPL in a ```spl or ```lisp code fence, or raw SPL starting with '('.";
                 eprintln!("  ERROR: {err_msg}");
                 error_context = Some(build_extraction_error_context(&raw_output));
-                last_error = Some(CliError::new(err_msg));
+                last_error = Some(CliError::parse(err_msg));
                 continue;
             }
         };
@@ -149,7 +149,7 @@ pub fn run(
                 // Dump raw output to stderr for debugging
                 eprintln!("Raw agent output:\n{raw_output}");
                 error_context = Some(build_parse_error_context(&e.to_string(), &raw_output));
-                last_error = Some(CliError::new(format!("Generated SPL failed to parse: {e}")));
+                last_error = Some(CliError::parse(format!("Generated SPL failed to parse: {e}")));
                 continue;
             }
         };
@@ -177,7 +177,7 @@ pub fn run(
                 .map(|c| c.message.as_str())
                 .collect();
             error_context = Some(build_sanity_error_context(&error_checks, &spl_text));
-            last_error = Some(CliError::new(
+            last_error = Some(CliError::validation(
                 "Generated plan failed sanity checks (CON-012.3). See errors above.",
             ));
             continue;

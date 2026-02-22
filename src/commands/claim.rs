@@ -20,7 +20,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
         for t in lifecycle::available_tasks(&result.conclusions, fmt) {
             eprintln!("  task{}{t}", lifecycle::sep(fmt));
         }
-        return Err(CliError::new(format!("Task '{task}' not found")));
+        return Err(CliError::validation(format!("Task '{task}' not found")));
     }
 
     // Check task is ready (unless --force)
@@ -29,7 +29,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
         eprintln!("Error: Task '{task}' is not ready.");
         eprintln!("Use 'hence why-not {file} {ready_literal}' to see why.");
         eprintln!("Use --force to claim anyway.");
-        return Err(CliError::new(format!("Task '{task}' is not ready")));
+        return Err(CliError::validation(format!("Task '{task}' is not ready")));
     }
 
     // Find claim/unclaim versions
