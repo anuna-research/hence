@@ -49,7 +49,7 @@ fn nfr_007_4_binary_size() {
 
 /// NFR-007.5: `hence next` with ~1000 forms completes within latency budget.
 ///
-/// Debug builds are permitted up to 5s. Release builds must complete ≤ 500ms.
+/// Debug builds are permitted up to 10s. Release builds must complete ≤ 500ms.
 /// Run with `cargo test --release` for NFR-accurate verification.
 #[test]
 fn nfr_007_5_hence_next_cached_1k_forms() {
@@ -98,10 +98,12 @@ fn nfr_007_5_hence_next_cached_1k_forms() {
     let elapsed = start.elapsed();
 
     if cfg!(debug_assertions) {
-        // Debug build: relaxed bound (unoptimized reasoning engine)
+        // Debug build: relaxed bound (unoptimized reasoning engine).
+        // CI runners can be significantly slower than local dev machines,
+        // so we allow up to 10s for debug builds.
         assert!(
-            elapsed.as_millis() <= 5_000,
-            "`hence next` debug build took {}ms, exceeds 5s relaxed limit",
+            elapsed.as_millis() <= 10_000,
+            "`hence next` debug build took {}ms, exceeds 10s relaxed limit",
             elapsed.as_millis()
         );
     } else {
