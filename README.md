@@ -189,6 +189,27 @@ hence board plan.spl
 # Verbose board with dependencies and block reasons
 hence board plan.spl --verbose
 
+# Dry-run spawn (assemble context without launching agent)
+hence spawn plan.spl --agent claude --dry-run
+
+# Stream NDJSON events to a file
+hence spawn plan.spl --agent claude --events events.ndjson
+
+# Watch with session tracking and events
+hence watch plan.spl --spawn --agent claude --session my-run --events events.ndjson
+
+# Translate a markdown spec into an SPL plan
+hence translate spec.md --agent claude -o plan.spl
+
+# Review a plan for issues and ambiguities
+hence review plan.spl --agent claude
+
+# List all sessions
+hence sessions
+
+# Show session details
+hence session my-run
+
 # Spindle Lisp format reference for LLMs (default)
 hence llm
 
@@ -219,6 +240,10 @@ hence llm dfl
 |---------|-------------|
 | `hence spawn <file> --agent <name>` | Spawn an agent to execute a ready task in an isolated worktree |
 | `hence watch <file> [--spawn --agent <name>]` | Watch plan for state changes, optionally auto-spawning agents |
+| `hence translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate a markdown specification into an SPL plan via headless agent |
+| `hence review <file> [--agent NAME] [--context CTX] [--json]` | Review a plan for issues and ambiguities via headless agent |
+| `hence sessions [--json]` | List all sessions with status and timestamps |
+| `hence session <name> [--json]` | Show session details and task states |
 
 `spawn` handles the full lifecycle: claim task, create git worktree, assemble context prompt, launch agent via PTY, evaluate results, merge back. Supports 21 built-in agent CLIs (claude, codex, qwen, gemini, cursor, copilot, amp, and more) plus custom providers via `config.toml`.
 
@@ -231,6 +256,11 @@ hence llm dfl
 | `--token-budget <n>` | spawn | Token budget for context assembly |
 | `--max-tasks <n>` | watch | Exit after spawning N tasks |
 | `--delay <secs>` | watch | Polling interval (default 5s) |
+| `--dry-run` | spawn, watch | Assemble context without launching agent |
+| `--events <path>` | spawn, watch | Emit NDJSON events to file or `-` for stdout |
+| `--session <name>` | spawn, watch | Tag events with a session name (requires `--events`) |
+| `--pool` | watch | Enable worktree pool pre-allocation |
+| `--trust-plan-checks` | spawn | Trust evaluate-checks from plan meta (remote plans) |
 | `--json` | watch | Output state changes as JSON |
 
 ### Explanation
@@ -842,6 +872,34 @@ Where `<plan>` is either a local file (`plan.spl`) or a hence.run URL (`https://
 
 Discoveries accumulate in the plan and are visible to all agents. Use the naming conventions (`discovered-`, `verified-`, `blocked-by-`, etc.) for cross-agent coordination.
 
+## Sessions & Events
+
+Track plan execution across spawn/watch runs with sessions and structured event streaming.
+
+### Sessions
+
+Sessions record plan execution state in a local SQLite store (`~/.hence/sessions.db`):
+
+    # Start a session when spawning
+    hence watch plan.spl --spawn --agent claude --session sprint-1 --events events.ndjson
+
+    # List all sessions
+    hence sessions
+
+    # Show session details with task progress
+    hence session sprint-1
+
+### NDJSON Event Streaming
+
+Stream structured events during spawn/watch for observability and tooling integration:
+
+    hence spawn plan.spl --agent claude --events events.ndjson
+    hence spawn plan.spl --agent claude --events -  # stdout
+
+Events include: `spawn_start`, `worktree_created`, `context_assembled`, `agent_started`, `agent_exited`, `evaluation_complete`, `spawn_complete`, `watch_start`, `cycle_start`, `state_change`, `watch_complete`, and more.
+
+Each event is a JSON object with `event`, `timestamp`, `plan`, `task`, `agent`, and event-specific `data`.
+
 ## Plugins
 
 Hence supports git-style plugin extensibility. No source modifications or recompilation required.
@@ -882,6 +940,15 @@ auto_approve_flag = "--yes"
 ```
 
 Custom providers are available to `hence spawn` and `hence watch` via `(meta task-X (provider "myagent"))` in plan files.
+
+```toml
+# Worktree file provisioning (symlink or copy files into agent worktrees)
+[worktree.provision]
+files = [
+  { from = ".env", to = ".env", mode = "copy" },
+  { from = "config/shared.toml", to = "config/shared.toml" },  # default: symlink
+]
+```
 
 ### Lifecycle Hooks
 

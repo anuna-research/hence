@@ -4,7 +4,7 @@ description: This skill should be used when the user asks to "coordinate tasks",
   "create a plan", "manage agents", "use hence", "track task progress",
   mentions "SPL", "defeasible logic", "hence.run", "multi-agent coordination",
   or needs to write, query, or manage task plans for LLM agent workflows.
-version: 0.5.0
+version: 0.6.7
 ---
 
 # Hence — Defeasible Logic Task Coordination
@@ -89,6 +89,20 @@ hence next plan.spl               # 7. Check what unlocked
 | `hence trace <file>` | Full reasoning trace |
 | `hence repl [file]` | Interactive REPL |
 | `hence llm [spl\|dfl]` | Output format reference for LLMs |
+
+### Headless Agent Commands
+
+| Command | Description |
+|---------|-------------|
+| `hence translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate markdown spec to SPL plan |
+| `hence review <file> [--agent NAME] [--context CTX] [--json]` | Review plan for issues/ambiguities |
+
+### Session Commands
+
+| Command | Description |
+|---------|-------------|
+| `hence sessions [--json]` | List sessions |
+| `hence session <name> [--json]` | Show session details |
 
 ## hence.run — Remote Plans
 
