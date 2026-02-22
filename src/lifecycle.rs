@@ -389,20 +389,20 @@ pub fn print_action_added(
 ) {
     let p = label_prefix(action_name);
     let cp = label_prefix(counter_action);
-    println!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
-    println!("  (given {action_name}-v{new_ver}-{task})");
-    println!(
+    eprintln!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
+    eprintln!("  (given {action_name}-v{new_ver}-{task})");
+    eprintln!(
         "  (normally r-{p}state-v{new_ver}-{task} {action_name}-v{new_ver}-{task} state-{state_name}-v{new_ver}-{task})"
     );
-    println!(
+    eprintln!(
         "  (normally r-{p}chain-v{new_ver}-{task} state-{state_name}-v{new_ver}-{task} {state_name}-{task})"
     );
     if let Some(prev_ver) = prev_counter_ver {
-        println!(
+        eprintln!(
             "  (normally r-{p}cancel-v{prev_ver}-{task} {action_name}-v{new_ver}-{task} (not state-{counter_state_name}-v{prev_ver}-{task}))"
         );
-        println!("  (prefer r-{p}cancel-v{prev_ver}-{task} r-{cp}state-v{prev_ver}-{task})");
-        println!(
+        eprintln!("  (prefer r-{p}cancel-v{prev_ver}-{task} r-{cp}state-v{prev_ver}-{task})");
+        eprintln!(
             "  (prefer r-{p}chain-v{new_ver}-{task} r-{cp}{counter_state_name}-v{prev_ver}-{task})"
         );
     }
@@ -424,22 +424,22 @@ pub fn print_counter_added(
 ) {
     let cp = label_prefix(counter_name);
     let p = label_prefix(action_name);
-    println!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
-    println!("  (given {counter_name}-v{new_ver}-{task})");
-    println!(
+    eprintln!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
+    eprintln!("  (given {counter_name}-v{new_ver}-{task})");
+    eprintln!(
         "  (normally r-{cp}state-v{new_ver}-{task} {counter_name}-v{new_ver}-{task} state-{counter_state_name}-v{new_ver}-{task})"
     );
     if let Some(prev_ver) = prev_action_ver {
-        println!(
+        eprintln!(
             "  (normally r-{cp}cancel-v{prev_ver}-{task} {counter_name}-v{new_ver}-{task} (not state-{action_state_name}-v{prev_ver}-{task}))"
         );
-        println!("  (prefer r-{cp}cancel-v{prev_ver}-{task} r-{p}state-v{prev_ver}-{task})");
+        eprintln!("  (prefer r-{cp}cancel-v{prev_ver}-{task} r-{p}state-v{prev_ver}-{task})");
     }
-    println!(
+    eprintln!(
         "  (normally r-{cp}{counter_state_name}-v{new_ver}-{task} {counter_name}-v{new_ver}-{task} (not {negated_literal}-{task}))"
     );
     if let Some(prev_ver) = prev_action_ver {
-        println!(
+        eprintln!(
             "  (prefer r-{cp}{counter_state_name}-v{new_ver}-{task} r-{p}chain-v{prev_ver}-{task})"
         );
     }

@@ -137,7 +137,7 @@ pub fn run(verbose: bool, json: bool) -> Result<(), CliError> {
     }
 
     if rows.is_empty() {
-        println!("No plans found.");
+        eprintln!("No plans found.");
         return Ok(());
     }
 

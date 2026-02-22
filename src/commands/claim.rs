@@ -13,12 +13,12 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
     // Check task exists
     if !lifecycle::task_exists(&result.conclusions, &task, fmt) {
         let task_literal = lifecycle::format_literal("task", &task, fmt);
-        println!("Error: Task '{task}' not found in plan.");
-        println!("Expected fact: {task_literal}");
-        println!();
-        println!("Available tasks:");
+        eprintln!("Error: Task '{task}' not found in plan.");
+        eprintln!("Expected fact: {task_literal}");
+        eprintln!();
+        eprintln!("Available tasks:");
         for t in lifecycle::available_tasks(&result.conclusions, fmt) {
-            println!("  task{}{t}", lifecycle::sep(fmt));
+            eprintln!("  task{}{t}", lifecycle::sep(fmt));
         }
         return Err(CliError::new(format!("Task '{task}' not found")));
     }
@@ -26,9 +26,9 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
     // Check task is ready (unless --force)
     let ready_literal = lifecycle::format_literal("ready", &task, fmt);
     if !force && !lifecycle::is_concluded(&result.conclusions, &ready_literal) {
-        println!("Error: Task '{task}' is not ready.");
-        println!("Use 'hence why-not {file} {ready_literal}' to see why.");
-        println!("Use --force to claim anyway.");
+        eprintln!("Error: Task '{task}' is not ready.");
+        eprintln!("Use 'hence why-not {file} {ready_literal}' to see why.");
+        eprintln!("Use --force to claim anyway.");
         return Err(CliError::new(format!("Task '{task}' is not ready")));
     }
 
@@ -38,8 +38,8 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
 
     // Already claimed?
     if versions.last_action == Some(ActionKind::Action) {
-        println!("Task '{task}' is already claimed (v{}).", versions.max_ver);
-        println!();
+        eprintln!("Task '{task}' is already claimed (v{}).", versions.max_ver);
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
@@ -83,7 +83,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
 
     let sync_status = crate::p2p::maybe_post_sync(file)?;
 
-    println!();
+    eprintln!();
     let res = lifecycle::show_next(file, Some(&agent));
 
     if let Some(status) = sync_status {

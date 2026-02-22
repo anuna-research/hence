@@ -27,8 +27,8 @@ pub fn run(
 
     // Validation passed — append to plan (local or remote)
     lifecycle::append_to_plan(file, &wrapped)?;
-    println!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
-    println!("  {spl_content}");
+    eprintln!("Added: (claims agent:{agent} :at \"{timestamp}\" ...)");
+    eprintln!("  {spl_content}");
 
     crate::hooks::run_hooks(
         crate::hooks::HookEvent::PostAssert,
@@ -41,7 +41,7 @@ pub fn run(
 
     let sync_status = crate::p2p::maybe_post_sync(file)?;
 
-    println!();
+    eprintln!();
     let res = lifecycle::show_next(file, Some(&agent));
 
     if let Some(status) = sync_status {

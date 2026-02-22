@@ -43,7 +43,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
             std::fs::write(path, forms.join("\n") + "\n")
                 .map_err(|e| CliError::new(format!("Failed to write {path}: {e}")))?;
 
-            println!("Copied {} claims to {path}", forms.len());
+            eprintln!("Copied {} claims to {path}", forms.len());
             Ok(())
         }
 
@@ -57,7 +57,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
             std::fs::write(&output, forms.join("\n") + "\n")
                 .map_err(|e| CliError::new(format!("Failed to write {output}: {e}")))?;
 
-            println!("Copied {} claims to {output}", forms.len());
+            eprintln!("Copied {} claims to {output}", forms.len());
             Ok(())
         }
 
@@ -76,7 +76,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
             }
 
             client::append_forms(&token, &forms)?;
-            println!("Appended {} claims", forms.len());
+            eprintln!("Appended {} claims", forms.len());
             Ok(())
         }
 
@@ -84,7 +84,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         (PlanLocator::File { path: src_path }, Some(PlanLocator::File { path: dst_path })) => {
             std::fs::copy(src_path, dst_path)
                 .map_err(|e| CliError::new(format!("Failed to copy: {e}")))?;
-            println!("Copied {src_path} to {dst_path}");
+            eprintln!("Copied {src_path} to {dst_path}");
             Ok(())
         }
 
@@ -199,7 +199,7 @@ fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
     std::fs::write(output, &content)
         .map_err(|e| CliError::new(format!("Failed to write {output}: {e}")))?;
 
-    println!("Exported {} forms to {output}", replica.len());
+    eprintln!("Exported {} forms to {output}", replica.len());
 
     if let Some(status) = sync_status {
         crate::p2p::print_sync_status(&status);
@@ -248,7 +248,7 @@ fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
     let disc_hex = hex_encode(&discovery_id);
     storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, &replica)?;
 
-    println!("Appended {added} new forms ({} total)", replica.len());
+    eprintln!("Appended {added} new forms ({} total)", replica.len());
 
     // Post-sync to propagate new forms
     let sync_status = crate::p2p::maybe_post_sync(passphrase)?;

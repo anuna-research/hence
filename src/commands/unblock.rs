@@ -18,18 +18,18 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     // Already unblocked?
     if versions.last_action == Some(ActionKind::Counter) {
-        println!(
+        eprintln!(
             "Task '{task}' is already unblocked (v{}).",
             versions.max_ver
         );
-        println!();
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
     // Not blocked at all?
     if !lifecycle::is_concluded(&result.conclusions, &blocked_literal) && versions.max_ver == 0 {
-        println!("Task '{task}' is not currently blocked.");
-        println!();
+        eprintln!("Task '{task}' is not currently blocked.");
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
@@ -75,7 +75,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     let sync_status = crate::p2p::maybe_post_sync(file)?;
 
-    println!();
+    eprintln!();
     let res = lifecycle::show_next(file, Some(&agent));
 
     if let Some(status) = sync_status {

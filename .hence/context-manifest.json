@@ -1,11 +1,11 @@
 {
-  "task_id": "hence-plan-env",
+  "task_id": "errors-to-stderr",
   "token_budget": 8000,
-  "tokens_used": 74,
+  "tokens_used": 111,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add HENCE_PLAN env var and --file/-f global flag to avoid repeating plan path",
+      "content": "Route all diagnostic and error output through stderr, reserve stdout for data",
       "token_cost": 19,
       "priority": "PlanMeta"
     },
@@ -20,8 +20,14 @@
       "content": "Modified 8 files (+73, -46): .hence/context-manifest.json, src/afs/memory.rs, src/config.rs, src/hooks.rs, src/identity.rs and 3 more",
       "token_cost": 33,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-hence-plan-env-changes",
+      "content": "Modified 10 files (+247, -194): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/integration.rs, tests/offline_ops.rs and 5 more",
+      "token_cost": 37,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T12:54:28Z"
+  "constructed_at": "2026-02-22T13:26:22Z"
 }

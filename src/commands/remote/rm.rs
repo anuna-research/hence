@@ -28,6 +28,6 @@ pub fn run(url: &str) -> Result<(), CliError> {
         }
     }
 
-    println!("Archived");
+    eprintln!("Archived");
     Ok(())
 }
