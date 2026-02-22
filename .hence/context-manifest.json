@@ -1,12 +1,12 @@
 {
-  "task_id": "translate-error-recovery",
+  "task_id": "test-translate",
   "token_budget": 8000,
-  "tokens_used": 289,
+  "tokens_used": 273,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement translation error recovery in src/commands/translate.rs per REQ-012.3. On invalid SPL: display parse error + raw agent output, retry with error context appended to prompt. On sanity check failure: display failure, retry with failure details. Maximum 3 total invocations (1 initial + 2 retries). On each retry, previous error appended to prompt for self-correction. Raw agent output available on stderr for debugging.",
-      "token_cost": 106,
+      "content": "Write tests for REQ-012 per TEST-012.1/2/3. Pipeline: structured list -> valid SPL, prose -> valid SPL, mixed -> valid SPL, -o writes file, no -o prints stdout, --context appended. Validation: SPL parses, >= 1 task, >= 1 ready task, deps resolve, no cycles. Error recovery: invalid SPL retries with error, sanity failure retries, 3 invocations max, clear errors.",
+      "token_cost": 90,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:35:52Z"
+  "constructed_at": "2026-02-22T02:39:41Z"
 }
