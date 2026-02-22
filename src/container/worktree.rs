@@ -903,6 +903,50 @@ mod tests {
     }
 
     #[test]
+    fn provision_symlink_source_change_visible() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("data"), "original").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("data").to_string_lossy().into(),
+            to: "data".into(),
+            mode: ProvisionMode::Symlink,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "original");
+
+        // Modify the source file — change should be visible through the symlink.
+        fs::write(src.path().join("data"), "modified").unwrap();
+        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "modified");
+    }
+
+    #[test]
+    fn provision_copy_source_change_not_visible() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("data"), "original").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("data").to_string_lossy().into(),
+            to: "data".into(),
+            mode: ProvisionMode::Copy,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "original");
+
+        // Modify the source file — copy should remain unchanged.
+        fs::write(src.path().join("data"), "modified").unwrap();
+        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "original");
+    }
+
+    #[test]
     fn create_worktree_cleans_up_on_required_provision_failure() {
         let tmp = TempDir::new().unwrap();
         let project_root = tmp.path().join("myrepo");
