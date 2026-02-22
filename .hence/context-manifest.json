@@ -1,13 +1,19 @@
 {
-  "task_id": "validate-phase1",
+  "task_id": "translate-command",
   "token_budget": 8000,
-  "tokens_used": 358,
+  "tokens_used": 328,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Build the project with Phase 1 components (REQ-008, 009, 010, 011). Run cargo test for Phase 1 test suites. Run hence spawn --dry-run against a test plan to verify provisioning + events + dry-run work together. Run hence spawn --events /tmp/test.ndjson --dry-run and verify NDJSON output is valid. Verify provisioning by creating .hence/config.toml with test entries and running --dry-run to inspect worktree. Check headless invocation by calling invoke_headless() with a known provider. Observe all output. Use hence assert to record any discovered issues as new tasks (e.g. discovered-phase1-edge-case). If all passes, assert (given verified-phase1).",
-      "token_cost": 163,
+      "content": "Create src/commands/translate.rs implementing the translation pipeline: read markdown file, assemble prompt (SPL reference + markdown spec + optional --context), invoke agent via invoke_headless() (REQ-011), extract SPL from response, validate via spindle-parser, run sanity checks (CON-012.3: >= 1 task, >= 1 initially-ready task, no cycles, all deps resolve), display translated plan for human confirmation, write to -o file or stdout. Add Translate subcommand to src/commands/app.rs with spec (PathBuf), --agent (String), -o/--output (Option<PathBuf>), --context (Option<String>).",
+      "token_cost": 145,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-validate-phase1-changes",
+      "content": "Modified 2 files (+9, -5): .hence/context-manifest.json, plans/IMPL-009-thence-features.spl",
+      "token_cost": 22,
+      "priority": "AgentMemory"
     },
     {
       "source": "memory/episodic/task-config-provisioning-changes",
@@ -62,14 +68,8 @@
       "content": "Modified 1 files (+31, -0): src/providers/registry.rs",
       "token_cost": 13,
       "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-review-command-changes",
-      "content": "Modified 5 files (+592, -5): .hence/context-manifest.json, src/commands/app.rs, src/commands/mod.rs, src/commands/review.rs, src/main.rs",
-      "token_cost": 34,
-      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:20:20Z"
+  "constructed_at": "2026-02-22T02:29:56Z"
 }
