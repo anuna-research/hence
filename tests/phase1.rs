@@ -543,9 +543,9 @@ fn cp_append_deduplicates_forms() {
         .output()
         .unwrap();
     assert!(append.status.success());
-    let append_stdout = String::from_utf8_lossy(&append.stdout);
+    let append_stderr = String::from_utf8_lossy(&append.stderr);
     assert!(
-        append_stdout.contains("0 new forms") || append_stdout.contains("Appended 0"),
-        "Should report 0 new forms on duplicate append: {append_stdout}"
+        append_stderr.contains("0 new forms") || append_stderr.contains("Appended 0"),
+        "Should report 0 new forms on duplicate append: {append_stderr}"
     );
 }

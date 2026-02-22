@@ -194,7 +194,7 @@ fn init_creates_plan() {
         .args(["init", &path_spl])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Created"));
+        .stderr(predicate::str::contains("Created"));
 
     // Verify the file was created and contains valid SPL
     let content = std::fs::read_to_string(&path_spl).unwrap();
@@ -250,14 +250,14 @@ fn lifecycle_claim_complete() {
         .args(["claim", "models", &path, "--agent", "coder"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("claim"));
+        .stderr(predicate::str::contains("claim"));
 
     // Complete the task
     hence()
         .args(["complete", "models", &path, "--agent", "coder"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("completed-models"));
+        .stderr(predicate::str::contains("completed-models"));
 
     // Verify crud is now ready (since models is completed)
     hence()
@@ -279,14 +279,14 @@ fn lifecycle_block_unblock() {
         .args(["block", "auth", "needs-api-key", &path, "--agent", "coder"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("blocked"));
+        .stderr(predicate::str::contains("blocked"));
 
     // Unblock it
     hence()
         .args(["unblock", "auth", &path, "--agent", "coder"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("unblocked"));
+        .stderr(predicate::str::contains("unblocked"));
 }
 
 #[test]
@@ -431,7 +431,7 @@ fn claim_non_ready_task_fails() {
         .args(["claim", "crud", &path, "--agent", "coder"])
         .assert()
         .failure()
-        .stdout(predicate::str::contains("not ready"));
+        .stderr(predicate::str::contains("not ready"));
 }
 
 #[test]
@@ -471,7 +471,7 @@ fn unclaim_completed_task_fails() {
         .args(["unclaim", "models", &path, "--agent", "coder"])
         .assert()
         .failure()
-        .stdout(predicate::str::contains("already completed"));
+        .stderr(predicate::str::contains("already completed"));
 }
 
 // UX-001: block should reject completed tasks
@@ -495,7 +495,7 @@ fn block_completed_task_fails() {
         .args(["block", "models", "test-reason", &path, "--agent", "coder"])
         .assert()
         .failure()
-        .stdout(predicate::str::contains("already completed"));
+        .stderr(predicate::str::contains("already completed"));
 }
 
 // REQ-007.4: mutations without --agent fall back to Ed25519 identity
@@ -511,7 +511,7 @@ fn mutation_without_agent_uses_identity() {
         .args(["complete", "models", &path])
         .assert()
         .success()
-        .stdout(predicate::str::contains("agent:ed25519:"));
+        .stderr(predicate::str::contains("agent:ed25519:"));
 }
 
 // ── Plugin integration tests ─────────────────────────────

@@ -116,6 +116,6 @@ pub fn run() -> Result<(), CliError> {
     let path = dir.join("SKILL.md");
     fs::write(&path, SKILL_CONTENT)?;
 
-    println!("Installed Claude Code skill to {}", path.display());
+    eprintln!("Installed Claude Code skill to {}", path.display());
     Ok(())
 }

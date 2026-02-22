@@ -14,10 +14,10 @@ use crate::error::CliError;
 use crate::plan;
 
 pub fn run(file: Option<&Path>) -> Result<(), CliError> {
-    println!("Hence Interactive REPL");
-    println!("Type 'help' for available commands, 'quit' to exit.");
-    println!("Enter SPL statements directly: (given fact), (normally label body head), etc.");
-    println!();
+    eprintln!("Hence Interactive REPL");
+    eprintln!("Type 'help' for available commands, 'quit' to exit.");
+    eprintln!("Enter SPL statements directly: (given fact), (normally label body head), etc.");
+    eprintln!();
 
     let mut rl = DefaultEditor::new()
         .map_err(|e| CliError::new(format!("Failed to initialize readline: {e}")))?;
@@ -40,12 +40,12 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
             Ok(content) => {
                 spl_buffer.push_str(&content);
                 spl_buffer.push('\n');
-                println!("Loaded: {path_str}");
+                eprintln!("Loaded: {path_str}");
                 // Show initial status
                 show_status(&spl_buffer);
             }
             Err(e) => {
-                println!("Warning: Could not load {path_str}: {e}");
+                eprintln!("Warning: Could not load {path_str}: {e}");
             }
         }
     }
@@ -62,7 +62,7 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
 
                 match input {
                     "quit" | "exit" | "(quit)" | "(exit)" => {
-                        println!("Goodbye!");
+                        eprintln!("Goodbye!");
                         break;
                     }
                     "help" | "(help)" => {
@@ -73,7 +73,7 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
                     }
                     "clear" | "(clear)" => {
                         spl_buffer.clear();
-                        println!("Theory cleared.");
+                        eprintln!("Theory cleared.");
                     }
                     "show" | "(show)" => {
                         if spl_buffer.is_empty() {
@@ -88,10 +88,10 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
                             Ok(content) => {
                                 spl_buffer.push_str(&content);
                                 spl_buffer.push('\n');
-                                println!("Loaded: {path}");
+                                eprintln!("Loaded: {path}");
                                 show_status(&spl_buffer);
                             }
-                            Err(e) => println!("Error loading {path}: {e}"),
+                            Err(e) => eprintln!("Error loading {path}: {e}"),
                         }
                     }
                     _ if input.starts_with("explain ") => {
@@ -122,7 +122,7 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
                         spl_buffer.push('\n');
                         // Verify it parses
                         match plan::parse_spl_string(&spl_buffer) {
-                            Ok(_) => println!("Added."),
+                            Ok(_) => eprintln!("Added."),
                             Err(e) => {
                                 // Remove the bad line
                                 let lines: Vec<&str> = spl_buffer.lines().collect();
@@ -130,26 +130,26 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
                                 if !spl_buffer.is_empty() {
                                     spl_buffer.push('\n');
                                 }
-                                println!("Parse error: {e}");
+                                eprintln!("Parse error: {e}");
                             }
                         }
                     }
                     _ => {
-                        println!("Unknown command: {input}");
-                        println!("Type 'help' for available commands.");
+                        eprintln!("Unknown command: {input}");
+                        eprintln!("Type 'help' for available commands.");
                     }
                 }
             }
             Err(ReadlineError::Interrupted) => {
-                println!("^C");
+                eprintln!("^C");
                 continue;
             }
             Err(ReadlineError::Eof) => {
-                println!("\nGoodbye!");
+                eprintln!("\nGoodbye!");
                 break;
             }
             Err(e) => {
-                println!("Error: {e}");
+                eprintln!("Error: {e}");
                 break;
             }
         }
@@ -167,46 +167,46 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
 }
 
 fn print_help() {
-    println!("SPL Statements:");
-    println!("  (given fact)                    Add a fact");
-    println!("  (normally label body head)      Add a defeasible rule");
-    println!("  (always label body head)        Add a strict rule");
-    println!("  (except label body head)        Add a defeater");
-    println!("  (prefer r2 r1)                  Add superiority");
-    println!();
-    println!("Theory Management:");
-    println!("  load <file>                     Load SPL file");
-    println!("  show                            Show current theory");
-    println!("  clear                           Clear all statements");
-    println!("  status                          Show all conclusions");
-    println!();
-    println!("Queries:");
-    println!("  ? <literal>                     Query if literal is provable");
-    println!("  explain <literal>               Show derivation");
-    println!("  why-not <literal>               Explain why not provable");
-    println!("  require <literal>               What facts are needed?");
-    println!("  what-if <fact1>, <fact2>, ...    Hypothetical reasoning");
-    println!();
-    println!("Other:");
-    println!("  help                            Show this help");
-    println!("  quit / exit                     Exit REPL");
+    eprintln!("SPL Statements:");
+    eprintln!("  (given fact)                    Add a fact");
+    eprintln!("  (normally label body head)      Add a defeasible rule");
+    eprintln!("  (always label body head)        Add a strict rule");
+    eprintln!("  (except label body head)        Add a defeater");
+    eprintln!("  (prefer r2 r1)                  Add superiority");
+    eprintln!();
+    eprintln!("Theory Management:");
+    eprintln!("  load <file>                     Load SPL file");
+    eprintln!("  show                            Show current theory");
+    eprintln!("  clear                           Clear all statements");
+    eprintln!("  status                          Show all conclusions");
+    eprintln!();
+    eprintln!("Queries:");
+    eprintln!("  ? <literal>                     Query if literal is provable");
+    eprintln!("  explain <literal>               Show derivation");
+    eprintln!("  why-not <literal>               Explain why not provable");
+    eprintln!("  require <literal>               What facts are needed?");
+    eprintln!("  what-if <fact1>, <fact2>, ...    Hypothetical reasoning");
+    eprintln!();
+    eprintln!("Other:");
+    eprintln!("  help                            Show this help");
+    eprintln!("  quit / exit                     Exit REPL");
 }
 
 fn reason_buffer(buffer: &str) -> Option<(Theory, Vec<spindle_core::conclusion::Conclusion>)> {
     if buffer.is_empty() {
-        println!("(empty theory)");
+        eprintln!("(empty theory)");
         return None;
     }
     match plan::parse_spl_string(buffer) {
         Ok(theory) => match reason(&theory) {
             Ok(conclusions) => Some((theory, conclusions)),
             Err(e) => {
-                println!("Reasoning error: {e}");
+                eprintln!("Reasoning error: {e}");
                 None
             }
         },
         Err(e) => {
-            println!("Parse error: {e}");
+            eprintln!("Parse error: {e}");
             None
         }
     }
@@ -259,8 +259,8 @@ fn run_explain(buffer: &str, literal_str: &str) {
         let target = Literal::simple(literal_str);
         match spindle_core::explanation::explain(&theory, &target) {
             Ok(Some(expl)) => print!("{}", expl.to_natural_language()),
-            Ok(None) => println!("{literal_str}: no explanation available"),
-            Err(e) => println!("Explain error: {e}"),
+            Ok(None) => eprintln!("{literal_str}: no explanation available"),
+            Err(e) => eprintln!("Explain error: {e}"),
         }
     }
 }
@@ -281,7 +281,7 @@ fn run_why_not(buffer: &str, literal_str: &str) {
                     }
                 }
             }
-            Err(e) => println!("Why-not error: {e}"),
+            Err(e) => eprintln!("Why-not error: {e}"),
         }
     }
 }
@@ -300,7 +300,7 @@ fn run_require(buffer: &str, literal_str: &str) {
                     }
                 }
             }
-            Err(e) => println!("Require error: {e}"),
+            Err(e) => eprintln!("Require error: {e}"),
         }
     }
 }
@@ -366,7 +366,7 @@ fn run_what_if(buffer: &str, facts: &[String]) {
                     }
                 }
             }
-            Err(e) => println!("Reasoning error: {e}"),
+            Err(e) => eprintln!("Reasoning error: {e}"),
         }
     }
 }

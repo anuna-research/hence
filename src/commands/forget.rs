@@ -15,6 +15,6 @@ pub fn run(passphrase: &str) -> Result<(), CliError> {
     }
 
     storage::forget_plan(passphrase)?;
-    println!("Forgot P2P plan: {passphrase}");
+    eprintln!("Forgot P2P plan: {passphrase}");
     Ok(())
 }

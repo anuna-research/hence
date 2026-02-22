@@ -104,6 +104,6 @@ pub fn run(file: &Path) -> Result<(), CliError> {
     std::fs::write(file, &content)
         .map_err(|e| CliError::new(format!("Failed to write {}: {e}", file.display())))?;
 
-    println!("Created plan: {}", file.display());
+    eprintln!("Created plan: {}", file.display());
     Ok(())
 }

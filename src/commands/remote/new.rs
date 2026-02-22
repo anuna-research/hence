@@ -106,7 +106,7 @@ pub fn run(file: Option<&Path>) -> Result<(), CliError> {
         && let Some(append_token) = caps["append"].as_str()
     {
         client::append_forms(append_token, &forms)?;
-        println!("Uploaded {} claims", forms.len());
+        eprintln!("Uploaded {} claims", forms.len());
     }
 
     // Output URLs
