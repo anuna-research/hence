@@ -22,6 +22,9 @@ pub mod unclaim;
 // Review
 pub mod review;
 
+// Translation
+pub mod translate;
+
 // Session management
 pub mod session;
 

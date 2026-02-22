@@ -196,6 +196,22 @@ fn main() {
             ref format,
         } => commands::mining::validate_rules::run(traces, against, format.as_deref()),
 
+        // --- Translation ---
+        Commands::Translate {
+            ref spec,
+            agent: ref translate_agent,
+            ref output,
+            ref context,
+        } => {
+            let effective_agent = translate_agent.as_deref().or(agent.as_deref());
+            commands::translate::run(
+                spec,
+                effective_agent,
+                output.as_deref(),
+                context.as_deref(),
+            )
+        }
+
         // --- Plan review ---
         Commands::Review {
             ref file,

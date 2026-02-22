@@ -353,6 +353,22 @@ pub enum Commands {
         action: String,
     },
 
+    // ── Translation ───────────────────────────────────────────
+    /// Translate a markdown specification into an SPL plan using a headless agent
+    Translate {
+        /// Markdown specification file
+        spec: PathBuf,
+        /// Agent provider for translation (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Output file (defaults to stdout)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Additional context for the translation
+        #[arg(long)]
+        context: Option<String>,
+    },
+
     // ── Plan review ───────────────────────────────────────────
     /// Review a plan for issues and ambiguities using a headless agent
     Review {
