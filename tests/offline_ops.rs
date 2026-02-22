@@ -297,7 +297,7 @@ fn offline_read_explain() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["explain", &passphrase, "ready-models"])
+        .args(["explain", "ready-models", &passphrase])
         .output()
         .unwrap();
 
@@ -315,7 +315,7 @@ fn offline_read_why_not() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["why-not", &passphrase, "ready-crud"])
+        .args(["why-not", "ready-crud", &passphrase])
         .output()
         .unwrap();
 
@@ -403,7 +403,7 @@ fn offline_read_require() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["require", &passphrase, "ready-crud"])
+        .args(["require", "ready-crud", &passphrase])
         .output()
         .unwrap();
 
@@ -475,7 +475,7 @@ fn offline_write_complete() {
     // Use short sync timeout to ensure mDNS doesn't discover unrelated peers
     let output = hence_with_home(home.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
 
@@ -517,7 +517,7 @@ fn offline_write_claim() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["claim", &passphrase, "models", "--agent", "coder"])
+        .args(["claim", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
 
@@ -549,9 +549,9 @@ fn offline_write_block() {
     let output = hence_with_home(home.path())
         .args([
             "block",
-            &passphrase,
             "models",
             "waiting for dependency",
+            &passphrase,
             "--agent",
             "coder",
         ])
@@ -586,8 +586,8 @@ fn offline_write_assert() {
     let output = hence_with_home(home.path())
         .args([
             "assert",
-            &passphrase,
             "(given custom-fact-offline)",
+            &passphrase,
             "--agent",
             "coder",
         ])
@@ -621,13 +621,13 @@ fn offline_write_accumulates() {
 
     // Claim models
     hence_with_home(home.path())
-        .args(["claim", &passphrase, "models", "--agent", "coder"])
+        .args(["claim", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
     // Complete models
     hence_with_home(home.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
@@ -635,8 +635,8 @@ fn offline_write_accumulates() {
     hence_with_home(home.path())
         .args([
             "assert",
-            &passphrase,
             "(given custom-accumulate-test)",
+            &passphrase,
             "--agent",
             "coder",
         ])
@@ -690,11 +690,11 @@ fn sync_accumulated_offline_writes() {
 
     // A makes multiple offline writes
     hence_with_home(home_a.path())
-        .args(["claim", &passphrase, "models", "--agent", "coder"])
+        .args(["claim", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
     hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
@@ -745,13 +745,13 @@ fn concurrent_offline_edits_merge_without_data_loss() {
 
     // A claims and completes models (offline)
     hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder-a"])
+        .args(["complete", "models", &passphrase, "--agent", "coder-a"])
         .assert()
         .success();
 
     // B claims auth (offline, independently)
     hence_with_home(home_b.path())
-        .args(["claim", &passphrase, "auth", "--agent", "coder-b"])
+        .args(["claim", "auth", &passphrase, "--agent", "coder-b"])
         .assert()
         .success();
 
@@ -820,13 +820,13 @@ fn reasoning_consistent_after_merge() {
 
     // A: complete models (unlocks ready-crud via r-crud rule)
     hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder-a"])
+        .args(["complete", "models", &passphrase, "--agent", "coder-a"])
         .assert()
         .success();
 
     // B: claim auth (with chain cancellation)
     hence_with_home(home_b.path())
-        .args(["claim", &passphrase, "auth", "--agent", "coder-b"])
+        .args(["claim", "auth", &passphrase, "--agent", "coder-b"])
         .assert()
         .success();
 
@@ -875,7 +875,7 @@ fn offline_claim_then_unclaim_reasoning() {
 
     // Claim auth
     hence_with_home(home.path())
-        .args(["claim", &passphrase, "auth", "--agent", "alice"])
+        .args(["claim", "auth", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
@@ -892,7 +892,7 @@ fn offline_claim_then_unclaim_reasoning() {
 
     // Unclaim auth
     hence_with_home(home.path())
-        .args(["unclaim", &passphrase, "auth", "--agent", "bob"])
+        .args(["unclaim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
@@ -926,9 +926,9 @@ fn offline_block_then_unblock_reasoning() {
     hence_with_home(home.path())
         .args([
             "block",
-            &passphrase,
             "models",
             "dependency issue",
+            &passphrase,
             "--agent",
             "alice",
         ])
@@ -948,7 +948,7 @@ fn offline_block_then_unblock_reasoning() {
 
     // Unblock models
     hence_with_home(home.path())
-        .args(["unblock", &passphrase, "models", "--agent", "bob"])
+        .args(["unblock", "models", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
@@ -992,7 +992,7 @@ fn offline_completion_unlocks_dependencies() {
 
     // Complete models
     hence_with_home(home.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 

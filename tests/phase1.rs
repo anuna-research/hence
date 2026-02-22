@@ -270,7 +270,7 @@ fn equivalence_explain_local_vs_p2p() {
 
     // Local explain
     let local = hence()
-        .args(["explain", plan_path.to_str().unwrap(), "ready-models"])
+        .args(["explain", "ready-models", plan_path.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(local.status.success());
@@ -285,7 +285,7 @@ fn equivalence_explain_local_vs_p2p() {
         .to_string();
 
     let p2p = hence_with_home(home.path())
-        .args(["explain", &passphrase, "ready-models"])
+        .args(["explain", "ready-models", &passphrase])
         .output()
         .unwrap();
     assert!(

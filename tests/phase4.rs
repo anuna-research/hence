@@ -233,14 +233,14 @@ fn test_007_5_offline_edit_and_reconnection() {
     // A completes "models" offline (short sync timeout to avoid P2P interference)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["complete", &passphrase, "models", "--agent", "alice"])
+        .args(["complete", "models", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
     // B completes "auth" offline (short sync timeout)
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["complete", &passphrase, "auth", "--agent", "bob"])
+        .args(["complete", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
@@ -373,14 +373,14 @@ fn test_007_6_concurrent_claims_different_tasks() {
     // A claims "models" offline (short sync timeout to avoid P2P interference)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "models", "--agent", "alice"])
+        .args(["claim", "models", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
     // B claims "auth" offline (short sync timeout)
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "auth", "--agent", "bob"])
+        .args(["claim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
@@ -497,19 +497,19 @@ fn test_007_6_concurrent_claim_unclaim_superiority() {
     // A claims "models" offline (short sync timeout)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "models", "--agent", "alice"])
+        .args(["claim", "models", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
     // B claims "auth" offline, then unclaims it (short sync timeout)
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "auth", "--agent", "bob"])
+        .args(["claim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["unclaim", &passphrase, "auth", "--agent", "bob"])
+        .args(["unclaim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 

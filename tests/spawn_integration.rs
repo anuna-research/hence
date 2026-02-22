@@ -453,7 +453,7 @@ fn explain_ready_task_in_spawn_plan() {
     .unwrap();
 
     hence()
-        .args(["explain", plan_path.to_str().unwrap(), "ready-auth"])
+        .args(["explain", "ready-auth", plan_path.to_str().unwrap()])
         .assert()
         .success();
 }
@@ -476,7 +476,7 @@ fn why_not_blocked_task_in_spawn_plan() {
 
     // crud is not ready because auth is not completed
     hence()
-        .args(["why-not", plan_path.to_str().unwrap(), "ready-crud"])
+        .args(["why-not", "ready-crud", plan_path.to_str().unwrap()])
         .assert()
         .success();
 }
