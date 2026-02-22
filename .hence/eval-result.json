@@ -3,23 +3,22 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 145,
-    "deletions": 5,
+    "files_changed": 1,
+    "insertions": 5,
+    "deletions": 0,
     "file_list": [
-      ".hence/context-manifest.json",
       "src/commands/spawn.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-claim-defeat-changes",
-      "content": "Modified 2 files (+145, -5): .hence/context-manifest.json, src/commands/spawn.rs",
+      "key": "task-dry-run-cleanup-override-changes",
+      "content": "Modified 1 files (+5, -0): src/commands/spawn.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/claim-defeat-v1",
-  "evaluated_at": "2026-02-22T02:03:45Z"
+  "branch_name": "hence/dry-run-cleanup-override-v1",
+  "evaluated_at": "2026-02-22T02:06:48Z"
 }
