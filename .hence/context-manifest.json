@@ -1,12 +1,12 @@
 {
-  "task_id": "session-store",
+  "task_id": "headless-registry",
   "token_budget": 8000,
-  "tokens_used": 245,
+  "tokens_used": 199,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/session.rs with Session struct (id, plan_path, plan_hash, created_at, updated_at, status) and SessionStore backed by ~/.hence/sessions.db (SQLite, using existing rusqlite dependency). Implement get_or_create(name, plan_path) -> Session: create new session on first use, resume on subsequent use. Plan SHA256 change on resume triggers warning and hash update. Implement update(session) for status transitions (active -> completed). Implement list() -> Vec<Session>.",
-      "token_cost": 118,
+      "content": "Add pub fn supports_headless(provider: &ProviderInfo) -> bool in src/providers/registry.rs — returns !provider.use_keystroke_injection. This is a 1-line helper used by invoke_headless() for the TUI guard.",
+      "token_cost": 51,
       "priority": "PlanMeta"
     },
     {
@@ -50,8 +50,14 @@
       "content": "Modified 1 files (+44, -0): src/container/worktree.rs",
       "token_cost": 13,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-session-store-changes",
+      "content": "Modified 3 files (+323, -5): .hence/context-manifest.json, src/main.rs, src/session.rs",
+      "token_cost": 21,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:16:06Z"
+  "constructed_at": "2026-02-22T00:20:31Z"
 }
