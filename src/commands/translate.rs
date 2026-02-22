@@ -31,6 +31,9 @@ use crate::translate::spl_reference::SPL_REFERENCE;
 // Public entry point
 // ---------------------------------------------------------------------------
 
+/// Maximum total agent invocations per translate run (1 initial + 2 retries).
+const MAX_ATTEMPTS: u32 = 3;
+
 /// Run the translate pipeline.
 pub fn run(
     spec: &Path,
@@ -74,81 +77,139 @@ pub fn run(
     }
 
     // ── 3. Assemble translation prompt ──────────────────────────────────
-    let prompt = assemble_prompt(&spec_text, context);
+    let base_prompt = assemble_prompt(&spec_text, context);
 
-    // ── 4. Invoke agent headlessly (REQ-011) ────────────────────────────
     let cwd = std::env::current_dir()
         .map_err(|e| CliError::new(format!("Failed to get current directory: {e}")))?;
 
-    eprintln!("Invoking {provider_id} for translation...");
-    let inv = HeadlessInvocation {
-        provider: provider_id,
-        prompt: &prompt,
-        cwd: &cwd,
-        timeout: Duration::from_secs(300),
-    };
-    let result = invoke_headless(&inv)?;
+    // ── 4-7. Invoke agent with retry loop (REQ-012.3) ───────────────────
+    let mut error_context: Option<String> = None;
+    let mut last_error: Option<CliError> = None;
 
-    if result.exit_code != Some(0) && result.exit_code.is_some() {
-        eprintln!(
-            "Warning: agent exited with code {}",
-            result.exit_code.unwrap()
-        );
-    }
+    for attempt in 1..=MAX_ATTEMPTS {
+        if attempt > 1 {
+            eprintln!("\nRetry {}/{} (attempt {}/{})...", attempt - 1, MAX_ATTEMPTS - 1, attempt, MAX_ATTEMPTS);
+        }
 
-    // ── 5. Extract SPL from response ────────────────────────────────────
-    let raw_output = result.output.trim();
-    if raw_output.is_empty() {
-        return Err(CliError::new("Agent returned empty output"));
-    }
-
-    let spl_text = extract_spl(raw_output).ok_or_else(|| {
-        eprintln!("Raw agent output:\n{raw_output}");
-        CliError::new(
-            "Could not extract SPL from agent response. \
-             Expected SPL in a ```spl or ```lisp code fence, or raw SPL starting with '('.",
-        )
-    })?;
-
-    // ── 6. Validate via spindle-parser ──────────────────────────────────
-    eprintln!("Validating generated SPL...");
-    let theory = plan::parse_spl_string(&spl_text).map_err(|e| {
-        eprintln!("Generated SPL:\n{spl_text}");
-        CliError::new(format!("Generated SPL failed to parse: {e}"))
-    })?;
-
-    // ── 7. Sanity checks (CON-012.3) ────────────────────────────────────
-    let conclusions =
-        reason(&theory).map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
-
-    let checks = run_sanity_checks(&theory, &conclusions);
-    let has_errors = checks.iter().any(|c| c.level == CheckLevel::Error);
-
-    for check in &checks {
-        let prefix = match check.level {
-            CheckLevel::Error => "ERROR",
-            CheckLevel::Warning => "WARNING",
+        // Build prompt: base + any error context from previous attempt
+        let prompt = match &error_context {
+            Some(ctx) => format!("{base_prompt}\n{ctx}"),
+            None => base_prompt.clone(),
         };
-        eprintln!("  {prefix}: {}", check.message);
+
+        // ── Invoke agent headlessly (REQ-011) ───────────────────────
+        eprintln!("Invoking {provider_id} for translation...");
+        let inv = HeadlessInvocation {
+            provider: provider_id,
+            prompt: &prompt,
+            cwd: &cwd,
+            timeout: Duration::from_secs(300),
+        };
+        let result = invoke_headless(&inv)?;
+
+        if result.exit_code != Some(0) && result.exit_code.is_some() {
+            eprintln!(
+                "Warning: agent exited with code {}",
+                result.exit_code.unwrap()
+            );
+        }
+
+        // ── Extract SPL from response ───────────────────────────────
+        let raw_output = result.output.trim().to_string();
+        if raw_output.is_empty() {
+            // Empty output is not retryable — agent fundamentally failed
+            return Err(CliError::new("Agent returned empty output"));
+        }
+
+        let spl_text = match extract_spl(&raw_output) {
+            Some(spl) => spl,
+            None => {
+                eprintln!("Raw agent output:\n{raw_output}");
+                let err_msg = "Could not extract SPL from agent response. \
+                     Expected SPL in a ```spl or ```lisp code fence, or raw SPL starting with '('.";
+                eprintln!("  ERROR: {err_msg}");
+                error_context = Some(build_extraction_error_context(&raw_output));
+                last_error = Some(CliError::new(err_msg));
+                continue;
+            }
+        };
+
+        // ── Validate via spindle-parser ─────────────────────────────
+        eprintln!("Validating generated SPL...");
+        let theory = match plan::parse_spl_string(&spl_text) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("Generated SPL:\n{spl_text}");
+                eprintln!("  ERROR: {e}");
+                // Dump raw output to stderr for debugging
+                eprintln!("Raw agent output:\n{raw_output}");
+                error_context = Some(build_parse_error_context(&e.to_string(), &raw_output));
+                last_error = Some(CliError::new(format!("Generated SPL failed to parse: {e}")));
+                continue;
+            }
+        };
+
+        // ── Sanity checks (CON-012.3) ───────────────────────────────
+        let conclusions =
+            reason(&theory).map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
+
+        let checks = run_sanity_checks(&theory, &conclusions);
+        let has_errors = checks.iter().any(|c| c.level == CheckLevel::Error);
+
+        for check in &checks {
+            let prefix = match check.level {
+                CheckLevel::Error => "ERROR",
+                CheckLevel::Warning => "WARNING",
+            };
+            eprintln!("  {prefix}: {}", check.message);
+        }
+
+        if has_errors {
+            eprintln!("\nGenerated SPL (with errors):\n{spl_text}");
+            let error_checks: Vec<&str> = checks
+                .iter()
+                .filter(|c| c.level == CheckLevel::Error)
+                .map(|c| c.message.as_str())
+                .collect();
+            error_context = Some(build_sanity_error_context(&error_checks, &spl_text));
+            last_error = Some(CliError::new(
+                "Generated plan failed sanity checks (CON-012.3). See errors above.",
+            ));
+            continue;
+        }
+
+        // ── Success! Write output ───────────────────────────────────
+        if attempt > 1 {
+            eprintln!("Self-correction succeeded on attempt {attempt}.");
+        }
+
+        return write_output(output, &spl_text, &conclusions, &checks);
     }
 
-    if has_errors {
-        eprintln!("\nGenerated SPL (with errors):\n{spl_text}");
-        return Err(CliError::new(
-            "Generated plan failed sanity checks (CON-012.3). See errors above.",
-        ));
-    }
+    // All attempts exhausted
+    eprintln!(
+        "\nAll {MAX_ATTEMPTS} translation attempts failed. \
+         The agent could not produce valid SPL."
+    );
+    Err(last_error.unwrap_or_else(|| CliError::new("Translation failed after all retries")))
+}
 
-    // ── 8. Display for confirmation and write output ────────────────────
+/// Write the translated plan to output file or stdout.
+fn write_output(
+    output: Option<&Path>,
+    spl_text: &str,
+    conclusions: &[spindle_core::conclusion::Conclusion],
+    checks: &[Check],
+) -> Result<(), CliError> {
     match output {
         Some(path) => {
             // Write to file, display summary to stderr
-            std::fs::write(path, &spl_text).map_err(|e| {
+            std::fs::write(path, spl_text).map_err(|e| {
                 CliError::new(format!("Failed to write {}: {e}", path.display()))
             })?;
 
-            let task_names = task::extract_task_names(&conclusions);
-            let ready = task::extract_ready(&conclusions);
+            let task_names = task::extract_task_names(conclusions);
+            let ready = task::extract_ready(conclusions);
 
             eprintln!("\nTranslated plan written to: {}", path.display());
             eprintln!(
@@ -221,6 +282,52 @@ fn assemble_prompt(spec_text: &str, context: Option<&str>) -> String {
     );
 
     parts.join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Error context for retries (REQ-012.3)
+// ---------------------------------------------------------------------------
+
+/// Build error context when SPL could not be extracted from agent output.
+fn build_extraction_error_context(raw_output: &str) -> String {
+    format!(
+        "## Previous Attempt Failed\n\n\
+         Could not extract SPL from your previous response. \
+         Expected SPL inside a ```spl code fence.\n\n\
+         Your raw output was:\n```\n{raw_output}\n```\n\n\
+         Please fix your response. Respond with ONLY the SPL inside a ```spl code fence.\n"
+    )
+}
+
+/// Build error context when SPL failed to parse.
+fn build_parse_error_context(parse_error: &str, raw_output: &str) -> String {
+    format!(
+        "## Previous Attempt Failed\n\n\
+         Your previous SPL output could not be parsed. The parse error was:\n\
+         {parse_error}\n\n\
+         Your raw output was:\n```\n{raw_output}\n```\n\n\
+         Please fix the SPL syntax errors and try again. \
+         Respond with ONLY the corrected SPL inside a ```spl code fence.\n"
+    )
+}
+
+/// Build error context when SPL fails sanity checks.
+fn build_sanity_error_context(errors: &[&str], spl_text: &str) -> String {
+    let error_list = errors
+        .iter()
+        .enumerate()
+        .map(|(i, msg)| format!("{}. {msg}", i + 1))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    format!(
+        "## Previous Attempt Failed\n\n\
+         Your previous SPL output failed the following sanity checks:\n\
+         {error_list}\n\n\
+         The SPL you generated was:\n```spl\n{spl_text}\n```\n\n\
+         Please fix these issues and try again. \
+         Respond with ONLY the corrected SPL inside a ```spl code fence.\n"
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -717,5 +824,55 @@ mod tests {
     fn prompt_requests_spl_code_fence() {
         let prompt = assemble_prompt("spec", None);
         assert!(prompt.contains("```spl"));
+    }
+
+    // ── Error recovery context tests (REQ-012.3) ─────────────────────────
+
+    #[test]
+    fn max_attempts_is_three() {
+        assert_eq!(MAX_ATTEMPTS, 3);
+    }
+
+    #[test]
+    fn extraction_error_context_includes_raw_output() {
+        let ctx = build_extraction_error_context("I don't know what SPL is");
+        assert!(ctx.contains("Previous Attempt Failed"));
+        assert!(ctx.contains("I don't know what SPL is"));
+        assert!(ctx.contains("```spl code fence"));
+    }
+
+    #[test]
+    fn parse_error_context_includes_error_and_output() {
+        let ctx = build_parse_error_context(
+            "unexpected token at line 3",
+            "```spl\n(given task-auth\n```",
+        );
+        assert!(ctx.contains("Previous Attempt Failed"));
+        assert!(ctx.contains("unexpected token at line 3"));
+        assert!(ctx.contains("(given task-auth"));
+        assert!(ctx.contains("fix the SPL syntax errors"));
+    }
+
+    #[test]
+    fn sanity_error_context_includes_checks_and_spl() {
+        let errors = vec![
+            "No initially-ready tasks found.",
+            "Circular dependency detected: a -> b -> a",
+        ];
+        let spl = "(given task-a)\n(given task-b)";
+        let ctx = build_sanity_error_context(&errors, spl);
+        assert!(ctx.contains("Previous Attempt Failed"));
+        assert!(ctx.contains("No initially-ready tasks found."));
+        assert!(ctx.contains("Circular dependency detected"));
+        assert!(ctx.contains("(given task-a)"));
+        assert!(ctx.contains("fix these issues"));
+    }
+
+    #[test]
+    fn sanity_error_context_numbers_errors() {
+        let errors = vec!["Error one", "Error two"];
+        let ctx = build_sanity_error_context(&errors, "(given task-a)");
+        assert!(ctx.contains("1. Error one"));
+        assert!(ctx.contains("2. Error two"));
     }
 }
