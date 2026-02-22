@@ -223,6 +223,11 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     // ── Dry-run exit point ──────────────────────────────────────────────
     if ctx.dry_run {
+        // --cleanup is incompatible with --dry-run; warn and ignore.
+        if cleanup {
+            eprintln!("--cleanup ignored: dry-run retains worktree for inspection");
+        }
+
         // Print summary to stderr
         eprintln!("--- DRY RUN ---");
         eprintln!("Task:      {task}");

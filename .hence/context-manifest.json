@@ -1,12 +1,12 @@
 {
-  "task_id": "claim-defeat",
+  "task_id": "dry-run-cleanup-override",
   "token_budget": 8000,
-  "tokens_used": 292,
+  "tokens_used": 253,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "After dry-run completes, append (given unclaimed-{task}) to the plan file, matching hence unclaim semantics (src/commands/unclaim.rs lines 49-60). This defeats the claim, restoring the task to ready state. Task appears as ready in hence board. Subsequent hence spawn can claim the same task. Plan file grows by two lines per dry-run (claim + unclaim) — acceptable for a development tool.",
-      "token_cost": 97,
+      "content": "When --dry-run is specified, ignore --cleanup flag and retain the worktree for inspection. Print warning to stderr: '--cleanup ignored: dry-run retains worktree for inspection'. Verify --dry-run without --cleanup also retains worktree.",
+      "token_cost": 58,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T01:56:44Z"
+  "constructed_at": "2026-02-22T02:03:50Z"
 }
