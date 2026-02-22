@@ -208,6 +208,11 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         };
         container = worktree::create_worktree(&container_config)?;
     }
+    // Register worktree for signal-based cleanup. The guard deregisters on
+    // drop (normal return), while the signal handler removes the directory
+    // if SIGINT/SIGTERM arrives mid-lifecycle.
+    let _signal_guard = crate::signal::WorktreeGuard::new(container.worktree_path.clone());
+
     eprintln!("Worktree created at: {}", container.worktree_path.display());
     debug::log("spawn", "Worktree created", &trace_id, &[
         ("path", &container.worktree_path.to_string_lossy()),

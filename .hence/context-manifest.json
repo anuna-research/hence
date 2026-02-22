@@ -1,12 +1,12 @@
 {
-  "task_id": "color-support",
+  "task_id": "ctrl-c-handling",
   "token_budget": 8000,
-  "tokens_used": 292,
+  "tokens_used": 337,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add ANSI color for task states, errors, warnings, and proof trees",
-      "token_cost": 16,
+      "content": "Install signal handler for SIGINT/SIGTERM with graceful cleanup of worktrees",
+      "token_cost": 19,
       "priority": "PlanMeta"
     },
     {
@@ -56,8 +56,14 @@
       "content": "Modified 12 files (+215, -77): .hence/context-manifest.json, Cargo.toml, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/tree.rs and 7 more",
       "token_cost": 41,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-color-support-changes",
+      "content": "Modified 13 files (+270, -57): .hence/context-manifest.json, src/color.rs, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs and 8 more",
+      "token_cost": 42,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T14:41:35Z"
+  "constructed_at": "2026-02-22T14:57:00Z"
 }

@@ -32,6 +32,8 @@ mod plugin;
 mod providers;
 mod session;
 #[allow(dead_code)]
+mod signal;
+#[allow(dead_code)]
 mod storage;
 #[allow(dead_code)]
 mod swarm;
@@ -74,6 +76,8 @@ fn resolve_file(positional: &Option<String>, global: &Option<String>) -> Result<
 }
 
 fn main() {
+    signal::install_handlers();
+
     let cli = Cli::parse();
     let agent = cli.agent();
     let global_file = cli.file();
