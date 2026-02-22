@@ -105,17 +105,18 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     }
 
     // ── 1. Load plan ─────────────────────────────────────────────────────
-    eprintln!("Loading plan: {file}");
     let plan_result;
     let fmt;
     {
+        let sp = crate::progress::spinner(&format!("Loading plan: {file}"));
         let _span = DebugSpan::begin("spawn", "load_plan", &trace_id)
             .field("plan", file);
-        plan_result = plan::load_and_reason(file)?;
+        plan_result = plan::load_and_reason(file).inspect_err(|_| crate::progress::abandon(&sp))?;
         fmt = plan_result.format;
         debug::log("spawn", "Plan loaded and reasoned", &trace_id, &[
             ("conclusions", &plan_result.conclusions.len().to_string()),
         ]);
+        crate::progress::finish(&sp, &format!("Plan loaded: {file}"));
     }
 
     // ── 2. Detect agent ──────────────────────────────────────────────────
@@ -187,15 +188,15 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let repo_id = detect_repo_identity(&project_root);
 
     // ── 6. Create worktree ───────────────────────────────────────────────
-    eprintln!("Creating worktree for task '{task}' v{new_ver}...");
     let container;
     let provision_files;
     {
+        let sp = crate::progress::spinner(&format!("Creating worktree for task '{task}' v{new_ver}..."));
         let _span = DebugSpan::begin("spawn", "create_worktree", &trace_id)
             .field("task", &task)
             .field("version", &new_ver.to_string());
         let preserve_patterns = load_preserve_patterns(&project_root);
-        let cfg = config::load()?;
+        let cfg = config::load().inspect_err(|_| crate::progress::abandon(&sp))?;
         provision_files = cfg.worktree.provision.files.clone();
         let container_config = ContainerConfig {
             plan_id: plan_id.clone(),
@@ -206,14 +207,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             preserve_patterns,
             provision_files: provision_files.clone(),
         };
-        container = worktree::create_worktree(&container_config)?;
+        container = worktree::create_worktree(&container_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(&sp, &format!("Worktree created at: {}", container.worktree_path.display()));
     }
     // Register worktree for signal-based cleanup. The guard deregisters on
     // drop (normal return), while the signal handler removes the directory
     // if SIGINT/SIGTERM arrives mid-lifecycle.
     let _signal_guard = crate::signal::WorktreeGuard::new(container.worktree_path.clone());
-
-    eprintln!("Worktree created at: {}", container.worktree_path.display());
     debug::log("spawn", "Worktree created", &trace_id, &[
         ("path", &container.worktree_path.to_string_lossy()),
         ("branch", &container.branch_name),
@@ -232,6 +233,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let prompt_text;
     let manifest;
     {
+        let sp = crate::progress::spinner("Assembling context...");
         let _span = DebugSpan::begin("spawn", "assemble_context", &trace_id)
             .field("task", &task);
         let memory_entries = load_memory_entries(&agent_id, file, &repo_id);
@@ -250,8 +252,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             memory_entries,
             plan_ref: file.to_string(),
         };
-        (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)?;
-        constructor::write_manifest(&manifest, &container.worktree_path)?;
+        (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        constructor::write_manifest(&manifest, &container.worktree_path)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(&sp, &format!(
+            "Context assembled: {} tokens used / {} budget",
+            manifest.tokens_used, manifest.token_budget
+        ));
     }
 
     if show_prompt && !ctx.dry_run {
@@ -259,10 +267,6 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         eprintln!("{prompt_text}");
         eprintln!("--- END PROMPT ---");
     }
-    eprintln!(
-        "Context assembled: {} tokens used / {} budget",
-        manifest.tokens_used, manifest.token_budget
-    );
 
     // ── context_assembled ───────────────────────────────────────────────
     let layers: Vec<&str> = manifest
@@ -355,7 +359,6 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     // ── 11. Spawn agent via PTY ──────────────────────────────────────────
     let command_line = format!("{} {}", provider.cli, args.join(" "));
-    eprintln!("Spawning agent: {command_line}");
     debug::log("spawn", "Spawning agent via PTY", &trace_id, &[
         ("command", &command_line),
         ("working_dir", &container.worktree_path.to_string_lossy()),
@@ -374,13 +377,19 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let pty_result;
     let agent_duration;
     {
+        let sp = crate::progress::spinner(&format!("Spawning agent: {command_line}"));
         let _span = DebugSpan::begin("spawn", "agent_execution", &trace_id)
             .field("command", &command_line);
         let agent_start = Instant::now();
-        pty_result = pty::spawn_agent(&pty_config)?;
+        pty_result = pty::spawn_agent(&pty_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
         agent_duration = agent_start.elapsed();
+        crate::progress::finish(&sp, &format!(
+            "Agent exited with code: {} ({:.1}s)",
+            pty_result.exit_code,
+            agent_duration.as_secs_f64()
+        ));
     }
-    eprintln!("Agent exited with code: {}", pty_result.exit_code);
     debug::log("spawn", "Agent exited", &trace_id, &[
         ("exit_code", &pty_result.exit_code.to_string()),
         ("duration_secs", &format!("{:.2}", agent_duration.as_secs_f64())),
@@ -398,6 +407,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let evaluate_threshold = task_meta.evaluate_threshold.unwrap_or(0.7);
     let eval_result;
     {
+        let sp = crate::progress::spinner("Evaluating results...");
         let _span = DebugSpan::begin("spawn", "evaluate", &trace_id)
             .field("task", &task);
         let evaluate_checks = build_evaluate_checks(&task_meta, trust_plan_checks, &lifecycle_config);
@@ -415,14 +425,15 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             evaluate_checks,
             evaluate_threshold,
         };
-        eval_result = evaluator::evaluate(&eval_config)?;
-        evaluator::write_eval_result(&eval_result, &container.worktree_path)?;
+        eval_result = evaluator::evaluate(&eval_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        evaluator::write_eval_result(&eval_result, &container.worktree_path)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(&sp, &format!(
+            "Evaluation: status={}, confidence={:.2}",
+            eval_result.recommended_status, eval_result.confidence
+        ));
     }
-
-    eprintln!(
-        "Evaluation: status={}, confidence={:.2}",
-        eval_result.recommended_status, eval_result.confidence
-    );
     debug::log("spawn", "Evaluation complete", &trace_id, &[
         ("status", &eval_result.recommended_status),
         ("confidence", &format!("{:.2}", eval_result.confidence)),
@@ -463,11 +474,13 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             threshold: evaluate_threshold,
         };
 
-        let merge_result = merge::merge_task_branch(&merge_config)?;
-        eprintln!(
+        let sp = crate::progress::spinner("Merging task branch...");
+        let merge_result = merge::merge_task_branch(&merge_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(&sp, &format!(
             "Merge: {:?} - {}",
             merge_result.status, merge_result.message
-        );
+        ));
         debug::log("spawn", "Merge completed", &trace_id, &[
             ("status", &format!("{:?}", merge_result.status)),
         ]);
