@@ -32,6 +32,12 @@ use crate::swarm::{
 };
 use crate::sync::{BloomFilter, Replica, SyncFollowUp, SyncRequest, SyncResponse};
 
+// ── Default bootstrap nodes ──────────────────────────────
+//
+// Populated after deployment. Peers will dial these nodes when
+// entry.bootstrap is empty and no config overrides are set.
+const DEFAULT_BOOTSTRAP_NODES: &[&str] = &[];
+
 // ── Timeout constants (REQ-007.9) ────────────────────────
 
 /// Pre-sync timeout for read commands and exports.
@@ -405,8 +411,24 @@ async fn run_sync_session(passphrase: &str, timeout: Duration) -> Result<SyncSta
         .subscribe(&topic)
         .map_err(|e| CliError::new(format!("Gossipsub subscribe error: {e}")))?;
 
+    // Collect bootstrap addresses: entry hints + config + defaults
+    let config_nodes = crate::config::load()
+        .map(|c| c.p2p.bootstrap_nodes)
+        .unwrap_or_default();
+    let mut bootstrap_addrs: Vec<String> = entry.bootstrap.clone();
+    for node in config_nodes
+        .iter()
+        .map(|s| s.as_str())
+        .chain(DEFAULT_BOOTSTRAP_NODES.iter().copied())
+    {
+        let node_str = node.to_string();
+        if !bootstrap_addrs.contains(&node_str) {
+            bootstrap_addrs.push(node_str);
+        }
+    }
+
     // Dial bootstrap peers and add them to Kademlia routing table
-    for addr_str in &entry.bootstrap {
+    for addr_str in &bootstrap_addrs {
         if let Ok(addr) = addr_str.parse::<Multiaddr>() {
             if let Some(peer_id) = extract_peer_id(&addr) {
                 let transport_addr = strip_peer_id(&addr);

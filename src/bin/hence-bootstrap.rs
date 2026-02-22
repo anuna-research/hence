@@ -60,10 +60,71 @@ async fn main() {
     eprintln!("hence-bootstrap PeerId: {}", swarm.local_peer_id());
 
     loop {
-        if let libp2p::swarm::SwarmEvent::NewListenAddr { address, .. } =
-            swarm.select_next_some().await
-        {
-            eprintln!("Listening on {address}/p2p/{}", swarm.local_peer_id());
+        match swarm.select_next_some().await {
+            libp2p::swarm::SwarmEvent::NewListenAddr { address, .. } => {
+                eprintln!("Listening on {address}/p2p/{}", swarm.local_peer_id());
+            }
+
+            // ── Identify → Kademlia address propagation (critical for WAN discovery) ──
+            libp2p::swarm::SwarmEvent::Behaviour(BootstrapBehaviourEvent::Identify(
+                identify::Event::Received { peer_id, info, .. },
+            )) => {
+                eprintln!(
+                    "Identify: {peer_id} agent={} addrs={}",
+                    info.agent_version,
+                    info.listen_addrs.len()
+                );
+                for addr in &info.listen_addrs {
+                    swarm
+                        .behaviour_mut()
+                        .kademlia
+                        .add_address(&peer_id, addr.clone());
+                }
+                swarm.add_external_address(info.observed_addr);
+            }
+
+            // ── Kademlia routing events ──
+            libp2p::swarm::SwarmEvent::Behaviour(BootstrapBehaviourEvent::Kademlia(event)) => {
+                match &event {
+                    kad::Event::RoutingUpdated {
+                        peer, addresses, ..
+                    } => {
+                        eprintln!(
+                            "Kademlia: routing updated for {peer} ({} addrs)",
+                            addresses.len()
+                        );
+                    }
+                    kad::Event::OutboundQueryProgressed { result, .. } => match result {
+                        kad::QueryResult::GetProviders(Ok(
+                            kad::GetProvidersOk::FoundProviders { key, providers },
+                        )) => {
+                            eprintln!("Kademlia: found {} providers for {key:?}", providers.len());
+                        }
+                        kad::QueryResult::Bootstrap(Ok(kad::BootstrapOk {
+                            num_remaining, ..
+                        })) => {
+                            eprintln!("Kademlia: bootstrap progress ({num_remaining} remaining)");
+                        }
+                        _ => {}
+                    },
+                    _ => {}
+                }
+            }
+
+            // ── Relay events ──
+            libp2p::swarm::SwarmEvent::Behaviour(BootstrapBehaviourEvent::Relay(event)) => {
+                eprintln!("Relay: {event:?}");
+            }
+
+            // ── Connection lifecycle ──
+            libp2p::swarm::SwarmEvent::ConnectionEstablished { peer_id, .. } => {
+                eprintln!("Connected: {peer_id}");
+            }
+            libp2p::swarm::SwarmEvent::ConnectionClosed { peer_id, .. } => {
+                eprintln!("Disconnected: {peer_id}");
+            }
+
+            _ => {}
         }
     }
 }

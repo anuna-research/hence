@@ -22,6 +22,8 @@ pub struct Config {
     pub hooks: HooksConfig,
     #[serde(default)]
     pub worktree: WorktreeConfig,
+    #[serde(default)]
+    pub p2p: P2pConfig,
 }
 
 /// Global settings.
@@ -129,6 +131,14 @@ pub struct ProvisionConfig {
 #[serde(default)]
 pub struct WorktreeConfig {
     pub provision: ProvisionConfig,
+}
+
+/// P2P network configuration.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct P2pConfig {
+    /// Bootstrap node multiaddrs (e.g. "/ip4/1.2.3.4/tcp/4001/p2p/12D3Koo...").
+    pub bootstrap_nodes: Vec<String>,
 }
 
 /// Resolve the global config directory: `~/.hence/`.
@@ -243,6 +253,21 @@ fn merge(global: Config, local: Config) -> Config {
         }
     }
 
+    // P2P: local overrides global, merge bootstrap_nodes lists
+    let p2p = P2pConfig {
+        bootstrap_nodes: if local.p2p.bootstrap_nodes.is_empty() {
+            global.p2p.bootstrap_nodes
+        } else {
+            let mut nodes = global.p2p.bootstrap_nodes;
+            for n in local.p2p.bootstrap_nodes {
+                if !nodes.contains(&n) {
+                    nodes.push(n);
+                }
+            }
+            nodes
+        },
+    };
+
     Config {
         settings,
         providers,
@@ -252,6 +277,7 @@ fn merge(global: Config, local: Config) -> Config {
                 files: provision_files,
             },
         },
+        p2p,
     }
 }
 
@@ -1026,5 +1052,61 @@ mode = "symlink"
             config.worktree.provision.files[0].from,
             "/home/user/.gitconfig"
         );
+    }
+
+    // ── P2P config tests ──────────────────────────────────────
+
+    #[test]
+    fn parse_p2p_bootstrap_nodes() {
+        let toml_str = r#"
+[p2p]
+bootstrap_nodes = ["/ip4/1.2.3.4/tcp/4001/p2p/12D3KooExample"]
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.p2p.bootstrap_nodes.len(), 1);
+        assert_eq!(
+            config.p2p.bootstrap_nodes[0],
+            "/ip4/1.2.3.4/tcp/4001/p2p/12D3KooExample"
+        );
+    }
+
+    #[test]
+    fn parse_p2p_empty_defaults() {
+        let config: Config = toml::from_str("").unwrap();
+        assert!(config.p2p.bootstrap_nodes.is_empty());
+    }
+
+    #[test]
+    fn merge_p2p_bootstrap_nodes_dedup() {
+        let global = Config {
+            p2p: P2pConfig {
+                bootstrap_nodes: vec!["/ip4/1.2.3.4/tcp/4001/p2p/A".into()],
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            p2p: P2pConfig {
+                bootstrap_nodes: vec![
+                    "/ip4/1.2.3.4/tcp/4001/p2p/A".into(),
+                    "/ip4/5.6.7.8/tcp/4001/p2p/B".into(),
+                ],
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert_eq!(merged.p2p.bootstrap_nodes.len(), 2);
+    }
+
+    #[test]
+    fn merge_p2p_empty_local_keeps_global() {
+        let global = Config {
+            p2p: P2pConfig {
+                bootstrap_nodes: vec!["/ip4/1.2.3.4/tcp/4001/p2p/A".into()],
+            },
+            ..Default::default()
+        };
+        let local = Config::default();
+        let merged = merge(global, local);
+        assert_eq!(merged.p2p.bootstrap_nodes.len(), 1);
     }
 }
