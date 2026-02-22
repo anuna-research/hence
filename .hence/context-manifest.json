@@ -1,12 +1,12 @@
 {
-  "task_id": "test-dry-run",
+  "task_id": "validate-phase1",
   "token_budget": 8000,
-  "tokens_used": 319,
+  "tokens_used": 358,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-010 per TEST-010.1/2/3. Lifecycle: --dry-run completes without agent, worktree created with provisioned files, context assembled (--show-prompt), no completed fact asserted, events emitted up to dry_run_complete, works with watch --spawn. Claim defeat: plan contains unclaimed fact after dry-run, task is ready in board, subsequent spawn can claim, multiple dry-runs succeed. Cleanup override: --dry-run --cleanup retains worktree with warning, --dry-run alone retains worktree.",
-      "token_cost": 124,
+      "content": "Build the project with Phase 1 components (REQ-008, 009, 010, 011). Run cargo test for Phase 1 test suites. Run hence spawn --dry-run against a test plan to verify provisioning + events + dry-run work together. Run hence spawn --events /tmp/test.ndjson --dry-run and verify NDJSON output is valid. Verify provisioning by creating .hence/config.toml with test entries and running --dry-run to inspect worktree. Check headless invocation by calling invoke_headless() with a known provider. Observe all output. Use hence assert to record any discovered issues as new tasks (e.g. discovered-phase1-edge-case). If all passes, assert (given verified-phase1).",
+      "token_cost": 163,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:11:59Z"
+  "constructed_at": "2026-02-22T02:20:20Z"
 }
