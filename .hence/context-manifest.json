@@ -1,12 +1,12 @@
 {
-  "task_id": "test-provisioning",
+  "task_id": "session-store",
   "token_budget": 8000,
-  "tokens_used": 239,
+  "tokens_used": 245,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-008 per TEST-008.1/2/3. Config validation: valid symlink entry, valid mix, relative from (error), to with '..' (error), unknown mode (error), missing fields (error), no provisioning section (valid), empty array (valid). File materialization: symlink creates link, copy copies content, required missing aborts, optional missing skips, parent dirs created, existing file replaced. Mode semantics: symlink source change visible, copy source change not visible, default mode is symlink.",
-      "token_cost": 125,
+      "content": "Create src/session.rs with Session struct (id, plan_path, plan_hash, created_at, updated_at, status) and SessionStore backed by ~/.hence/sessions.db (SQLite, using existing rusqlite dependency). Implement get_or_create(name, plan_path) -> Session: create new session on first use, resume on subsequent use. Plan SHA256 change on resume triggers warning and hash update. Implement update(session) for status transitions (active -> completed). Implement list() -> Vec<Session>.",
+      "token_cost": 118,
       "priority": "PlanMeta"
     },
     {
@@ -44,8 +44,14 @@
       "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
       "token_cost": 14,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-test-provisioning-changes",
+      "content": "Modified 1 files (+44, -0): src/container/worktree.rs",
+      "token_cost": 13,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:12:01Z"
+  "constructed_at": "2026-02-22T00:16:06Z"
 }
