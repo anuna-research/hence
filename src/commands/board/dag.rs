@@ -16,6 +16,7 @@ pub fn print(
     tasks: &[Task],
 ) -> Result<(), CliError> {
     let tty = crate::tty::is_stdout_tty();
+    let color = crate::color::use_color();
 
     let (icon_done, icon_ready, icon_ip, icon_blocked, icon_backlog) = if tty {
         ("\u{2713}", "\u{25cf}", "\u{25b6}", "\u{2717}", "\u{25cb}")
@@ -24,7 +25,12 @@ pub fn print(
     };
 
     println!(
-        "Legend: {icon_done} done  {icon_ready} ready  {icon_ip} in-progress  {icon_blocked} blocked  {icon_backlog} backlog"
+        "Legend: {} done  {} ready  {} in-progress  {} blocked  {} backlog",
+        crate::color::state(icon_done, TaskState::Done, color),
+        crate::color::state(icon_ready, TaskState::Ready, color),
+        crate::color::state(icon_ip, TaskState::InProgress, color),
+        crate::color::state(icon_blocked, TaskState::Blocked, color),
+        crate::color::state(icon_backlog, TaskState::Backlog, color),
     );
     println!();
 
@@ -106,7 +112,7 @@ pub fn print(
                 draw.set(&mut node_line, start + i, c);
             }
         }
-        println!("{}", draw.rtrim(&node_line));
+        println!("{}", crate::color::colorize_status_icons(&draw.rtrim(&node_line), color));
 
         // Draw edges to next layer (if not last)
         if layer_idx < max_layer {
@@ -122,7 +128,7 @@ pub fn print(
     }
 
     println!();
-    println!("{}", summary(tasks));
+    println!("{}", summary(tasks, color));
 
     Ok(())
 }

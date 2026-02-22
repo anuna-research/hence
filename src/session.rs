@@ -115,8 +115,9 @@ impl SessionStore {
         if let Some(mut session) = existing {
             // Resuming — check for plan changes.
             if session.plan_hash != hash {
+                let warn = crate::color::warn_prefix_lower(crate::color::use_color_stderr());
                 eprintln!(
-                    "warning: plan file changed since session was created (hash {:.8}… → {:.8}…); updating stored hash",
+                    "{warn} plan file changed since session was created (hash {:.8}… → {:.8}…); updating stored hash",
                     session.plan_hash, hash,
                 );
                 self.conn.execute(

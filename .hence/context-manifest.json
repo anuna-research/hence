@@ -1,12 +1,12 @@
 {
-  "task_id": "tty-detection",
+  "task_id": "color-support",
   "token_budget": 8000,
-  "tokens_used": 253,
+  "tokens_used": 292,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add is-terminal crate and gate human-friendly formatting on TTY detection",
-      "token_cost": 18,
+      "content": "Add ANSI color for task states, errors, warnings, and proof trees",
+      "token_cost": 16,
       "priority": "PlanMeta"
     },
     {
@@ -50,8 +50,14 @@
       "content": "Modified 23 files (+139, -98): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 18 more",
       "token_cost": 41,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-tty-detection-changes",
+      "content": "Modified 12 files (+215, -77): .hence/context-manifest.json, Cargo.toml, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/tree.rs and 7 more",
+      "token_cost": 41,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T14:29:13Z"
+  "constructed_at": "2026-02-22T14:41:35Z"
 }

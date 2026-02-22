@@ -3,35 +3,36 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 12,
-    "insertions": 215,
-    "deletions": 77,
+    "files_changed": 13,
+    "insertions": 270,
+    "deletions": 57,
     "file_list": [
       ".hence/context-manifest.json",
-      "Cargo.toml",
+      "src/color.rs",
       "src/commands/board/dag.rs",
       "src/commands/board/kanban.rs",
+      "src/commands/board/mod.rs",
       "src/commands/board/tree.rs",
-      "src/commands/describe.rs",
-      "src/commands/require.rs",
+      "src/commands/explain.rs",
       "src/commands/trace.rs",
-      "src/commands/what_if.rs",
       "src/commands/why_not.rs",
+      "src/error.rs",
       "src/main.rs",
-      "src/tty.rs"
+      "src/session.rs",
+      "src/validators.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-tty-detection-changes",
-      "content": "Modified 12 files (+215, -77): .hence/context-manifest.json, Cargo.toml, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/tree.rs and 7 more",
+      "key": "task-color-support-changes",
+      "content": "Modified 13 files (+270, -57): .hence/context-manifest.json, src/color.rs, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs and 8 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/tty-detection-v1",
-  "evaluated_at": "2026-02-22T14:41:29Z",
+  "branch_name": "hence/color-support-v1",
+  "evaluated_at": "2026-02-22T14:56:55Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

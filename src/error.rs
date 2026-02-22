@@ -67,7 +67,8 @@ impl CliError {
 
     pub fn exit(&self) -> ! {
         if !self.message.is_empty() {
-            eprintln!("Error: {}", self.message);
+            let prefix = crate::color::error_prefix(crate::color::use_color_stderr());
+            eprintln!("{prefix} {}", self.message);
         }
         std::process::exit(self.code);
     }

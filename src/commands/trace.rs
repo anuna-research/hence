@@ -10,14 +10,15 @@ pub fn run(file: &str) -> Result<(), CliError> {
 
     let result = plan::load_and_reason(file)?;
 
+    let color = crate::color::use_color();
     let sep = if crate::tty::is_stdout_tty() { "\u{2550}" } else { "=" };
     println!("{}", sep.repeat(63));
-    println!("Full Reasoning Trace");
+    println!("{}", crate::color::bold("Full Reasoning Trace", color));
     println!("{}", sep.repeat(63));
     println!();
 
     // Show facts in DFL format: [label] >> literal
-    println!("Facts:");
+    println!("{}", crate::color::bold("Facts:", color));
     for r in result.theory.facts() {
         let head = r.head_literal().name();
         println!("  [{}] >> {}", r.label, head);
@@ -25,7 +26,7 @@ pub fn run(file: &str) -> Result<(), CliError> {
     println!();
 
     // Show rules in DFL format: [label] body arrow head
-    println!("Rules:");
+    println!("{}", crate::color::bold("Rules:", color));
     for r in result.theory.rules() {
         if r.rule_type != RuleType::Fact {
             let body: Vec<String> = r
@@ -65,7 +66,7 @@ pub fn run(file: &str) -> Result<(), CliError> {
     // Show superiorities
     let sups = result.theory.superiorities();
     if !sups.is_empty() {
-        println!("Superiorities:");
+        println!("{}", crate::color::bold("Superiorities:", color));
         for s in sups {
             println!("  {} > {}", s.superior, s.inferior);
         }
@@ -73,7 +74,7 @@ pub fn run(file: &str) -> Result<(), CliError> {
     }
 
     // Show positive conclusions
-    println!("Conclusions:");
+    println!("{}", crate::color::bold("Conclusions:", color));
     for c in &result.conclusions {
         if !c.is_positive() {
             continue;

@@ -31,12 +31,16 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             println!("{}", serde_json::to_string_pretty(&output)?);
         } else {
             let tty = crate::tty::is_stdout_tty();
+            let color = crate::color::use_color();
             let sep = if tty { "\u{2550}" } else { "=" };
             println!("{}", sep.repeat(63));
-            println!("Why not: {literal_str}");
+            println!("{}", crate::color::bold(&format!("Why not: {literal_str}"), color));
             println!("{}", sep.repeat(63));
             println!();
-            println!("Actually, {literal_str} IS concluded ({type_str}).");
+            println!(
+                "Actually, {} IS concluded ({type_str}).",
+                crate::color::green(literal_str, color)
+            );
             println!();
             println!("Use 'hence explain' to see the derivation.");
         }
@@ -165,13 +169,23 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
         println!("{}", serde_json::to_string_pretty(&output)?);
     } else {
         let tty = crate::tty::is_stdout_tty();
+        let color = crate::color::use_color();
         let sep = if tty { "\u{2550}" } else { "=" };
-        let (pass, fail) = if tty { ("\u{2713}", "\u{2717}") } else { ("[PASS]", "[FAIL]") };
+        let (pass, fail) = if color {
+            (
+                "\x1b[32m\u{2713}\x1b[0m",
+                "\x1b[31m\u{2717}\x1b[0m",
+            )
+        } else if tty {
+            ("\u{2713}", "\u{2717}")
+        } else {
+            ("[PASS]", "[FAIL]")
+        };
         let arrow = if tty { "\u{2192}" } else { "->" };
         let bullet = if tty { "\u{2022}" } else { "*" };
 
         println!("{}", sep.repeat(63));
-        println!("Why not: {literal_str}");
+        println!("{}", crate::color::bold(&format!("Why not: {literal_str}"), color));
         println!("{}", sep.repeat(63));
         println!();
 
@@ -251,14 +265,16 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             // Failure point summary
             if !any_applicable {
                 println!();
-                println!("{s}{s}{s} FAILURE POINT {s}{s}{s}", s = sep.repeat(3));
+                let header = format!("{s}{s}{s} FAILURE POINT {s}{s}{s}", s = sep.repeat(3));
+                println!("{}", crate::color::red(&header, color));
                 println!("Rules exist but prerequisites are not satisfied.");
                 println!();
             }
 
             // Suggestions
             if !missing.is_empty() {
-                println!("{s}{s}{s} SUGGESTIONS {s}{s}{s}", s = sep.repeat(3));
+                let header = format!("{s}{s}{s} SUGGESTIONS {s}{s}{s}", s = sep.repeat(3));
+                println!("{}", crate::color::yellow(&header, color));
                 for (i, lit) in missing.iter().enumerate() {
                     println!("  {}. Prove or assert '{}' to enable rule", i + 1, lit);
                 }

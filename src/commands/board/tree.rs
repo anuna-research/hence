@@ -16,11 +16,16 @@ pub fn print(
     tasks: &[Task],
 ) -> Result<(), CliError> {
     let tty = crate::tty::is_stdout_tty();
+    let color = crate::color::use_color();
     let g = Glyphs::new(tty);
 
     println!(
         "Legend: {} done  {} ready  {} in-progress  {} blocked  {} backlog",
-        g.done, g.ready, g.in_progress, g.blocked, g.backlog
+        crate::color::state(g.done, TaskState::Done, color),
+        crate::color::state(g.ready, TaskState::Ready, color),
+        crate::color::state(g.in_progress, TaskState::InProgress, color),
+        crate::color::state(g.blocked, TaskState::Blocked, color),
+        crate::color::state(g.backlog, TaskState::Backlog, color),
     );
     println!();
 
@@ -72,7 +77,7 @@ pub fn print(
     for (i, &task) in root_tasks.iter().enumerate() {
         let is_last = i == root_count - 1;
         let branch = if is_last { g.last_branch } else { g.mid_branch };
-        let status = format_status_with_agent(status_map.get(task), &g);
+        let status = format_status_with_agent(status_map.get(task), &g, color);
         println!("{branch}{status} {task}");
         printed.insert(task);
 
@@ -90,13 +95,14 @@ pub fn print(
                     &dependents,
                     &mut printed,
                     &g,
+                    color,
                 );
             }
         }
     }
 
     println!();
-    println!("{}", summary(tasks));
+    println!("{}", summary(tasks, color));
 
     Ok(())
 }
@@ -154,13 +160,15 @@ impl Glyphs {
     }
 }
 
-fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs) -> String {
+fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs, color: bool) -> String {
     let icon = g.status_icon(task);
+    let task_state = task.map(|t| t.state).unwrap_or(TaskState::Backlog);
+    let colored_icon = crate::color::state(icon, task_state, color);
     match task {
         Some(t) if !t.assigned_to.is_empty() && t.state != TaskState::Done => {
-            format!("{icon} @{}", t.assigned_to[0])
+            format!("{colored_icon} @{}", t.assigned_to[0])
         }
-        _ => icon.to_string(),
+        _ => colored_icon,
     }
 }
 
@@ -173,13 +181,19 @@ fn print_subtree<'a>(
     dependents: &HashMap<&'a str, Vec<&'a str>>,
     printed: &mut HashSet<&'a str>,
     g: &Glyphs,
+    color: bool,
 ) {
     let branch = if is_last { g.last_branch } else { g.mid_branch };
-    let status = format_status_with_agent(status_map.get(task), g);
+    let status = format_status_with_agent(status_map.get(task), g, color);
 
     if printed.contains(task) {
         let icon = g.status_icon(status_map.get(task));
-        println!("{prefix}{branch}{icon} {task} ({})", g.see_above);
+        let task_state = status_map
+            .get(task)
+            .map(|t| t.state)
+            .unwrap_or(TaskState::Backlog);
+        let colored_icon = crate::color::state(icon, task_state, color);
+        println!("{prefix}{branch}{colored_icon} {task} ({})", g.see_above);
         return;
     }
 
@@ -205,6 +219,7 @@ fn print_subtree<'a>(
                 dependents,
                 printed,
                 g,
+                color,
             );
         }
     }

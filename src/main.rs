@@ -10,6 +10,7 @@
 mod afs;
 #[allow(dead_code)]
 mod auth;
+mod color;
 mod commands;
 mod config;
 mod container;
@@ -336,7 +337,8 @@ fn main() {
                         let store = session::SessionStore::open()
                             .and_then(|s| s.get_or_create(session_name, &f).map(|_| s));
                         if let Err(e) = store {
-                            eprintln!("warning: failed to open session store: {e}");
+                            let warn = color::warn_prefix_lower(color::use_color_stderr());
+                            eprintln!("{warn} failed to open session store: {e}");
                         }
                     }
 
@@ -372,7 +374,8 @@ fn main() {
                         let store = session::SessionStore::open()
                             .and_then(|s| s.get_or_create(session_name, &f).map(|_| s));
                         if let Err(e) = store {
-                            eprintln!("warning: failed to open session store: {e}");
+                            let warn = color::warn_prefix_lower(color::use_color_stderr());
+                            eprintln!("{warn} failed to open session store: {e}");
                         }
                     }
 
