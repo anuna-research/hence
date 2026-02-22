@@ -686,3 +686,10 @@
 (claims agent:ed25519:xfRAzZFG
   :at "2026-02-22T03:35:08Z"
   (given completed-test-translate))
+
+(claims agent:claude
+  :at "2026-02-22T03:37:45Z"
+  (given claim-v1-validate-phase2-by-claude)
+  (normally r-cl-state-v1-validate-phase2-by-claude claim-v1-validate-phase2-by-claude state-claimed-v1-validate-phase2-by-claude)
+  (normally r-cl-chain-v1-validate-phase2-by-claude state-claimed-v1-validate-phase2-by-claude claimed-validate-phase2)
+)
