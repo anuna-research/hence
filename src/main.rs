@@ -38,6 +38,7 @@ mod swarm;
 mod sync;
 mod task;
 mod translate;
+mod tty;
 mod validators;
 
 use clap::Parser;

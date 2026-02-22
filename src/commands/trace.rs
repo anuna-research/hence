@@ -10,9 +10,10 @@ pub fn run(file: &str) -> Result<(), CliError> {
 
     let result = plan::load_and_reason(file)?;
 
-    println!("═══════════════════════════════════════════════════════════════");
+    let sep = if crate::tty::is_stdout_tty() { "\u{2550}" } else { "=" };
+    println!("{}", sep.repeat(63));
     println!("Full Reasoning Trace");
-    println!("═══════════════════════════════════════════════════════════════");
+    println!("{}", sep.repeat(63));
     println!();
 
     // Show facts in DFL format: [label] >> literal

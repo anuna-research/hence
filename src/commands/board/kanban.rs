@@ -40,17 +40,28 @@ pub fn print(
     blocked.sort();
     done.sort();
 
+    let tty = crate::tty::is_stdout_tty();
+
+    // Box-drawing characters: Unicode for TTY, ASCII for pipes/redirects
+    let (h, v, tl, tr, bl, br, tj, bj, lj, rj, cross) = if tty {
+        ("─", "│", "┌", "┐", "└", "┘", "┬", "┴", "├", "┤", "┼")
+    } else {
+        ("-", "|", "+", "+", "+", "+", "+", "+", "+", "+", "+")
+    };
+
+    let bar = h.repeat(col_width);
+
     // Header
-    println!("┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐");
+    println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
     println!(
-        "│{}│{}│{}│{}│{}│",
+        "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
         pad("  BACKLOG", col_width),
         pad("   READY", col_width),
         pad(" IN PROGRESS", col_width),
         pad("  BLOCKED", col_width),
         pad("    DONE", col_width),
     );
-    println!("├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤");
+    println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
 
     // Rows
     let max_rows = [
@@ -67,7 +78,7 @@ pub fn print(
 
     for i in 0..max_rows {
         println!(
-            "│{}│{}│{}│{}│{}│",
+            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
             pad(backlog.get(i).map_or("", |s| s), col_width),
             pad(ready.get(i).map_or("", |s| s), col_width),
             pad(in_progress.get(i).map_or("", |s| s), col_width),
@@ -76,7 +87,7 @@ pub fn print(
         );
     }
 
-    println!("└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘");
+    println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
     println!();
     println!("{}", summary(tasks));
 
@@ -105,11 +116,12 @@ pub fn print(
             .filter(|t| !t.assigned_to.is_empty() && t.state != TaskState::Done)
             .collect();
         if !assigned.is_empty() {
+            let arrow = if tty { "\u{2192}" } else { "->" };
             println!();
             println!("ASSIGNMENTS:");
             for t in &assigned {
                 for agent in &t.assigned_to {
-                    println!("  {} \u{2192} {}", t.name, agent);
+                    println!("  {} {arrow} {}", t.name, agent);
                 }
             }
         }

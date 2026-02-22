@@ -30,9 +30,11 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             });
             println!("{}", serde_json::to_string_pretty(&output)?);
         } else {
-            println!("═══════════════════════════════════════════════════════════════");
+            let tty = crate::tty::is_stdout_tty();
+            let sep = if tty { "\u{2550}" } else { "=" };
+            println!("{}", sep.repeat(63));
             println!("Why not: {literal_str}");
-            println!("═══════════════════════════════════════════════════════════════");
+            println!("{}", sep.repeat(63));
             println!();
             println!("Actually, {literal_str} IS concluded ({type_str}).");
             println!();
@@ -162,9 +164,15 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
         });
         println!("{}", serde_json::to_string_pretty(&output)?);
     } else {
-        println!("═══════════════════════════════════════════════════════════════");
+        let tty = crate::tty::is_stdout_tty();
+        let sep = if tty { "\u{2550}" } else { "=" };
+        let (pass, fail) = if tty { ("\u{2713}", "\u{2717}") } else { ("[PASS]", "[FAIL]") };
+        let arrow = if tty { "\u{2192}" } else { "->" };
+        let bullet = if tty { "\u{2022}" } else { "*" };
+
+        println!("{}", sep.repeat(63));
         println!("Why not: {literal_str}");
-        println!("═══════════════════════════════════════════════════════════════");
+        println!("{}", sep.repeat(63));
         println!();
 
         if !has_rules {
@@ -178,23 +186,23 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             println!();
 
             // (1) Definitely provable
-            println!("(1) Definitely provable (+Δ): ✗");
+            println!("(1) Definitely provable (+Δ): {fail}");
             println!("    Not definitely provable");
             println!();
-            println!("  → Checking defeasible proof path...");
+            println!("  {arrow} Checking defeasible proof path...");
             println!();
 
             // (2) Negation not provable
-            println!("(2) Negation not definitely provable (-Δ ¬q): ✓");
+            println!("(2) Negation not definitely provable (-Δ ¬q): {pass}");
             println!("    No strict rule derives ¬{literal_str}");
             println!();
 
             // (3) Applicable rule
             if any_applicable {
-                println!("(3) Applicable rule exists: ✓");
+                println!("(3) Applicable rule exists: {pass}");
                 println!("    At least one applicable rule exists");
             } else {
-                println!("(3) Applicable rule exists: ✗");
+                println!("(3) Applicable rule exists: {fail}");
                 println!("    Rules exist but none are applicable (missing prerequisites)");
                 println!();
                 println!("    Rules for this literal:");
@@ -213,7 +221,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                         .collect();
 
                     let applicable = rule_missing.is_empty();
-                    let icon = if applicable { "✓" } else { "✗" };
+                    let icon = if applicable { pass } else { fail };
                     // Format rule display: [label] body => head
                     let body_strs: Vec<String> =
                         r.body.iter().map(|l| l.name().to_string()).collect();
@@ -233,7 +241,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                     if !rule_missing.is_empty() {
                         println!("        Missing:");
                         for m in &rule_missing {
-                            println!("          • {m}");
+                            println!("          {bullet} {m}");
                         }
                     }
                 }
@@ -243,14 +251,14 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             // Failure point summary
             if !any_applicable {
                 println!();
-                println!("═══ FAILURE POINT ═══");
+                println!("{s}{s}{s} FAILURE POINT {s}{s}{s}", s = sep.repeat(3));
                 println!("Rules exist but prerequisites are not satisfied.");
                 println!();
             }
 
             // Suggestions
             if !missing.is_empty() {
-                println!("═══ SUGGESTIONS ═══");
+                println!("{s}{s}{s} SUGGESTIONS {s}{s}{s}", s = sep.repeat(3));
                 for (i, lit) in missing.iter().enumerate() {
                     println!("  {}. Prove or assert '{}' to enable rule", i + 1, lit);
                 }

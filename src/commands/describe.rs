@@ -23,9 +23,10 @@ pub fn run(file: &str, labels: &[String], json: bool) -> Result<(), CliError> {
             println!("{}", serde_json::to_string_pretty(&results)?);
         }
     } else {
+        let thin_sep = if crate::tty::is_stdout_tty() { "\u{2500}" } else { "-" };
         for (i, (label, info)) in labels.iter().zip(results.iter()).enumerate() {
             if i > 0 {
-                println!("───────────────────────────────────────────────────────────────");
+                println!("{}", thin_sep.repeat(63));
             }
             display_one_human(label, info);
         }

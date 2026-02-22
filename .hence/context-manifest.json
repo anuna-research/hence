@@ -1,11 +1,11 @@
 {
-  "task_id": "exit-codes",
+  "task_id": "tty-detection",
   "token_budget": 8000,
-  "tokens_used": 212,
+  "tokens_used": 253,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Define semantic exit codes: 2=parse, 3=validation, 4=network, 5=permission",
+      "content": "Add is-terminal crate and gate human-friendly formatting on TTY detection",
       "token_cost": 18,
       "priority": "PlanMeta"
     },
@@ -44,8 +44,14 @@
       "content": "Modified 4 files (+228, -9): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/offline_ops.rs",
       "token_cost": 28,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-exit-codes-changes",
+      "content": "Modified 23 files (+139, -98): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 18 more",
+      "token_cost": 41,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T14:12:12Z"
+  "constructed_at": "2026-02-22T14:29:13Z"
 }

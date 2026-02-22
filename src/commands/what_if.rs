@@ -65,9 +65,14 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
         });
         println!("{}", serde_json::to_string_pretty(&output)?);
     } else {
-        println!("═══════════════════════════════════════════════════════════════");
+        let tty = crate::tty::is_stdout_tty();
+        let thick_sep = if tty { "\u{2550}" } else { "=" };
+        let thin_sep = if tty { "\u{2500}" } else { "-" };
+        let arrow = if tty { "\u{2192}" } else { "->" };
+
+        println!("{}", thick_sep.repeat(63));
         println!("What-If Analysis");
-        println!("═══════════════════════════════════════════════════════════════");
+        println!("{}", thick_sep.repeat(63));
         println!();
 
         println!("Hypothetical facts:");
@@ -76,7 +81,7 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
         }
         println!();
 
-        println!("───────────────────────────────────────────────────────────────");
+        println!("{}", thin_sep.repeat(63));
         println!("NEW conclusions (would become derivable):");
         if new_only.is_empty() {
             println!("  (no new conclusions)");
@@ -91,9 +96,9 @@ pub fn run(file: &str, facts: &[String], json: bool) -> Result<(), CliError> {
 
         let orig_count = result.conclusions.len();
         let new_count = new_conclusions.len();
-        println!("───────────────────────────────────────────────────────────────");
+        println!("{}", thin_sep.repeat(63));
         println!(
-            "Summary: {orig_count} original conclusions → {new_count} total conclusions ({} new)",
+            "Summary: {orig_count} original conclusions {arrow} {new_count} total conclusions ({} new)",
             new_only.len()
         );
     }
