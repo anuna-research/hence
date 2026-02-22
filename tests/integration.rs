@@ -516,7 +516,7 @@ fn mutation_without_agent_uses_identity() {
 
 // ── Plugin integration tests ─────────────────────────────
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 /// Create an executable script in a directory.
@@ -1166,4 +1166,349 @@ fn board_format_plugin_receives_json() {
         content.contains("ready") || content.contains("tasks"),
         "board formatter should receive JSON: {content}"
     );
+}
+
+// ── Review command (TEST-013) ────────────────────────────
+
+/// Helper: set up a fake review agent in a temp directory.
+/// Creates .hence/config.toml with a custom provider pointing to a script,
+/// and a valid SPL plan file.
+#[cfg(unix)]
+fn setup_review_env(tmp: &TempDir, script_content: &str) -> PathBuf {
+    let config_dir = tmp.path().join(".hence");
+    std::fs::create_dir_all(&config_dir).unwrap();
+
+    let script_path = tmp.path().join("fake-reviewer");
+    create_script(tmp.path(), "fake-reviewer", script_content);
+
+    let config = format!(
+        "[[providers]]\n\
+         id = \"fake-reviewer\"\n\
+         name = \"Fake Reviewer\"\n\
+         cli = \"{}\"\n\
+         initial_prompt_flag = \"-p\"\n",
+        script_path.display()
+    );
+    std::fs::write(config_dir.join("config.toml"), config).unwrap();
+
+    let plan = tmp.path().join("plan.spl");
+    create_ready_plan(&plan, &["auth", "deploy"]);
+    plan
+}
+
+// ── TEST-013.1: Review Pipeline ──────────────────────────
+
+#[test]
+fn review_no_agent_errors() {
+    hence()
+        .env_remove("HENCE_AGENT")
+        .args(["review", &fixture("basic-tasks.spl")])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Review requires an agent provider"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_ready_plan_exit_0() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"Plan looks great\", \"ready\": true}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ready: yes"))
+        .stdout(predicate::str::contains("Plan looks great"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_not_ready_plan_exit_1() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"error\", \"task\": \"auth\", \"message\": \"Missing dependency on models\"}], \"summary\": \"Plan has issues\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .code(1)
+        .stdout(predicate::str::contains("Ready: no"))
+        .stdout(predicate::str::contains("Missing dependency on models"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_findings_displayed_by_severity() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        concat!(
+            "#!/bin/sh\n",
+            "cat <<'EOF'\n",
+            "{\"findings\": [",
+            "{\"severity\": \"error\", \"task\": \"auth\", \"message\": \"Circular dep\"},",
+            "{\"severity\": \"warning\", \"task\": \"deploy\", \"message\": \"Vague objective\"},",
+            "{\"severity\": \"info\", \"message\": \"Consider tests\"}",
+            "], \"summary\": \"Mixed findings\", \"ready\": false}\n",
+            "EOF\n",
+        ),
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Errors (1):"))
+        .stdout(predicate::str::contains("[auth] Circular dep"))
+        .stdout(predicate::str::contains("Warnings (1):"))
+        .stdout(predicate::str::contains("[deploy] Vague objective"))
+        .stdout(predicate::str::contains("Info (1):"))
+        .stdout(predicate::str::contains("Consider tests"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_plan_not_modified() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"OK\", \"ready\": true}'\n",
+    );
+
+    let before = std::fs::read_to_string(&plan).unwrap();
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success();
+
+    let after = std::fs::read_to_string(&plan).unwrap();
+    assert_eq!(before, after, "review must not modify the plan file");
+}
+
+#[cfg(unix)]
+#[test]
+fn review_context_flag() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"Reviewed with context\", \"ready\": true}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args([
+            "review",
+            plan.to_str().unwrap(),
+            "--agent",
+            "fake-reviewer",
+            "--context",
+            "Rust + Axum web framework",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Reviewed with context"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_json_output() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"warning\", \"message\": \"test\"}], \"summary\": \"OK\", \"ready\": true}'\n",
+    );
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "review",
+            plan.to_str().unwrap(),
+            "--agent",
+            "fake-reviewer",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(json["ready"].as_bool().unwrap());
+    assert!(json["findings"].is_array());
+    assert!(json["summary"].is_string());
+}
+
+#[cfg(unix)]
+#[test]
+fn review_invalid_json_fallback() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho 'This is not JSON at all, just plain text'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "could not parse agent response as JSON",
+        ))
+        .stdout(predicate::str::contains("This is not JSON at all"));
+}
+
+// ── TEST-013.2: Ambiguity Detection ──────────────────────
+
+#[cfg(unix)]
+#[test]
+fn review_vague_objectives_flagged() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"warning\", \"task\": \"deploy\", \"message\": \"Vague objective: deploy task has no specific acceptance criteria\"}], \"summary\": \"Ambiguity detected\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Warnings"))
+        .stdout(predicate::str::contains("Vague objective"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_missing_deps_flagged() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"error\", \"task\": \"deploy\", \"message\": \"Missing dependency: deploy should depend on tests\"}], \"summary\": \"Dependency gap found\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Errors"))
+        .stdout(predicate::str::contains("Missing dependency"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_undeclared_external_deps_flagged() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"warning\", \"message\": \"Undeclared external dependency: PostgreSQL database assumed but not declared\"}], \"summary\": \"External deps missing\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Warnings"))
+        .stdout(predicate::str::contains("Undeclared external dependency"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_good_plan_positive_assessment() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"Well-structured plan with clear objectives and complete dependencies\", \"ready\": true}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ready: yes"))
+        .stdout(predicate::str::contains("0 errors, 0 warnings, 0 info"));
+}
+
+// ── TEST-013.3: Error Recovery ───────────────────────────
+
+#[cfg(unix)]
+#[test]
+fn review_non_json_displayed_with_warning() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho 'Agent could not process the plan due to an internal error'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("could not parse"))
+        .stdout(predicate::str::contains("Agent could not process"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_empty_output_error() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(&tmp, "#!/bin/sh\nexit 0\n");
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("agent returned empty output"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_agent_nonzero_exit_warning() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"OK\", \"ready\": true}'\nexit 2\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success() // ready:true → exit 0 despite agent exit code
+        .stderr(predicate::str::contains("Warning: agent exited with code 2"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_agent_failure_stderr_warning() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho 'Error: API key expired' >&2\nexit 1\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Warning: agent exited with code 1"))
+        .stderr(predicate::str::contains("agent returned empty output"));
 }

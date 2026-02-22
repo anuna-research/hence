@@ -189,4 +189,27 @@ mod tests {
         let err = invoke_headless(&inv).unwrap_err();
         assert!(err.message.contains("Unknown provider"));
     }
+
+    // TEST-013.3: timeout kills long-running agent process
+    #[cfg(unix)]
+    #[test]
+    fn timeout_kills_long_running_process() {
+        use std::process::{Command, Stdio};
+
+        let mut child = Command::new("sleep")
+            .arg("60")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let result = wait_with_timeout(&mut child, Duration::from_secs(1)).unwrap();
+        // Process killed by timeout → exit code is None (signal death)
+        assert!(
+            result.exit_code.is_none(),
+            "killed process should have no exit code, got: {:?}",
+            result.exit_code
+        );
+        assert!(result.output.is_empty());
+    }
 }
