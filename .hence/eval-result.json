@@ -3,26 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 5,
-    "insertions": 592,
-    "deletions": 5,
+    "files_changed": 4,
+    "insertions": 60,
+    "deletions": 15,
     "file_list": [
       ".hence/context-manifest.json",
       "src/commands/app.rs",
-      "src/commands/mod.rs",
-      "src/commands/review.rs",
+      "src/commands/watch.rs",
       "src/main.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-review-command-changes",
-      "content": "Modified 5 files (+592, -5): .hence/context-manifest.json, src/commands/app.rs, src/commands/mod.rs, src/commands/review.rs, src/main.rs",
+      "key": "task-watch-events-changes",
+      "content": "Modified 4 files (+60, -15): .hence/context-manifest.json, src/commands/app.rs, src/commands/watch.rs, src/main.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/review-command-v1",
-  "evaluated_at": "2026-02-22T00:27:46Z"
+  "branch_name": "hence/watch-events-v1",
+  "evaluated_at": "2026-02-22T00:31:04Z"
 }
