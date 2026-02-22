@@ -322,6 +322,16 @@ impl EventBuilder {
         )
     }
 
+    pub fn dry_run_complete(&self, token_count: u64, worktree_path: &str) -> Event {
+        self.event(
+            "dry_run_complete",
+            serde_json::json!({
+                "token_count": token_count,
+                "worktree_path": worktree_path,
+            }),
+        )
+    }
+
     // ── Watch lifecycle events ──────────────────────────────
 
     pub fn watch_start(&self, delay_secs: u64, max_tasks: u32, spawn_enabled: bool) -> Event {
@@ -559,6 +569,16 @@ mod tests {
         assert_eq!(b.merge_complete("main", "abc123").event, "merge_complete");
         assert_eq!(b.spawn_complete("success").event, "spawn_complete");
         assert_eq!(b.spawn_failed("boom").event, "spawn_failed");
+        assert_eq!(b.dry_run_complete(500, "/tmp/wt").event, "dry_run_complete");
+    }
+
+    #[test]
+    fn dry_run_complete_data_fields() {
+        let b = EventBuilder::new("plan.spl", Some("auth".into()), Some("claude".into()));
+        let event = b.dry_run_complete(4200, "/tmp/worktree");
+        assert_eq!(event.event, "dry_run_complete");
+        assert_eq!(event.data["token_count"], 4200);
+        assert_eq!(event.data["worktree_path"], "/tmp/worktree");
     }
 
     #[test]

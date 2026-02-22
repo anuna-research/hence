@@ -49,6 +49,7 @@ pub struct SpawnContext<'a> {
     pub cleanup: bool,
     pub no_merge: bool,
     pub show_prompt: bool,
+    pub dry_run: bool,
     pub token_budget: Option<usize>,
     pub trust_plan_checks: bool,
     pub json: bool,
@@ -192,7 +193,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)?;
     constructor::write_manifest(&manifest, &container.worktree_path)?;
 
-    if show_prompt {
+    if show_prompt && !ctx.dry_run {
         eprintln!("--- ASSEMBLED PROMPT ---");
         eprintln!("{prompt_text}");
         eprintln!("--- END PROMPT ---");
@@ -219,6 +220,32 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         manifest.tokens_used as u64,
         &layers,
     ))?;
+
+    // ── Dry-run exit point ──────────────────────────────────────────────
+    if ctx.dry_run {
+        // Print summary to stderr
+        eprintln!("--- DRY RUN ---");
+        eprintln!("Task:      {task}");
+        eprintln!("Agent:     {agent_id} (provider: {})", provider.name);
+        eprintln!("Worktree:  {}", container.worktree_path.display());
+        eprintln!("Tokens:    {} / {}", manifest.tokens_used, manifest.token_budget);
+        eprintln!("Layers:    {}", layers.join(", "));
+        eprintln!("--- END DRY RUN ---");
+
+        // With --show-prompt, print the assembled context prompt to stdout
+        if show_prompt {
+            println!("{prompt_text}");
+        }
+
+        // Emit dry_run_complete event (if --events)
+        sink.emit(&eb.dry_run_complete(
+            manifest.tokens_used as u64,
+            &container.worktree_path.to_string_lossy(),
+        ))?;
+
+        // Worktree is retained for inspection (not cleaned up)
+        return Ok(());
+    }
 
     // ── 9. Run lifecycle setup ───────────────────────────────────────────
     let hence_env = pty::build_hence_env(&HenceEnvVars {
