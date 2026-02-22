@@ -3,27 +3,22 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 6,
-    "insertions": 300,
-    "deletions": 18,
+    "files_changed": 1,
+    "insertions": 29,
+    "deletions": 13,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/app.rs",
-      "src/commands/mod.rs",
-      "src/commands/session.rs",
-      "src/main.rs",
-      "src/session.rs"
+      "src/commands/review.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-session-commands-changes",
-      "content": "Modified 6 files (+300, -18): .hence/context-manifest.json, src/commands/app.rs, src/commands/mod.rs, src/commands/session.rs, src/main.rs and 1 more",
+      "key": "task-review-ambiguity-checklist-changes",
+      "content": "Modified 1 files (+29, -13): src/commands/review.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/session-commands-v1",
-  "evaluated_at": "2026-02-22T01:12:52Z"
+  "branch_name": "hence/review-ambiguity-checklist-v1",
+  "evaluated_at": "2026-02-22T01:15:34Z"
 }
