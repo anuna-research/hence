@@ -1,12 +1,12 @@
 {
-  "task_id": "dry-run-cleanup-override",
+  "task_id": "spl-reference-prompt",
   "token_budget": 8000,
-  "tokens_used": 253,
+  "tokens_used": 283,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "When --dry-run is specified, ignore --cleanup flag and retain the worktree for inspection. Print warning to stderr: '--cleanup ignored: dry-run retains worktree for inspection'. Verify --dry-run without --cleanup also retains worktree.",
-      "token_cost": 58,
+      "content": "Create src/translate/spl_reference.rs with embedded SPL syntax reference as const &str. Cover: facts, strict rules, defeasible rules, defeaters, superiority, conjunctions, negation, metadata. Include at least two worked examples: structured task list -> SPL and prose spec -> SPL. This is the prompt context that ensures the LLM produces valid SPL output.",
+      "token_cost": 88,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:03:50Z"
+  "constructed_at": "2026-02-22T02:06:53Z"
 }
