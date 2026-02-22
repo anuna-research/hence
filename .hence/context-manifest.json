@@ -1,12 +1,12 @@
 {
-  "task_id": "review-ambiguity-checklist",
+  "task_id": "test-review",
   "token_budget": 8000,
-  "tokens_used": 277,
+  "tokens_used": 320,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Embed the 7-point ambiguity detection checklist in the review prompt per REQ-013.2: (1) specific objectives, (2) acceptance criteria, (3) complete dependencies, (4) missing edges, (5) undeclared external deps, (6) contradictions, (7) appropriate evaluate-checks. This is embedded in the review prompt string, not a separate file.",
-      "token_cost": 82,
+      "content": "Write tests for REQ-013 per TEST-013.1/2/3. Pipeline: well-formed plan produces findings with summary, findings have severity/task/description, plan not modified, --context works, exit code 0 for ready, exit code 1 for not ready, invalid JSON falls back to raw text. Ambiguity: vague objectives flagged, missing deps flagged, undeclared external deps flagged, good plan gets positive assessment. Error recovery: non-JSON displayed with warning, timeout produces clear error, agent failure shows stderr.",
+      "token_cost": 125,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T01:12:57Z"
+  "constructed_at": "2026-02-22T01:15:39Z"
 }

@@ -3,22 +3,24 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 29,
-    "deletions": 13,
+    "files_changed": 3,
+    "insertions": 481,
+    "deletions": 1,
     "file_list": [
-      "src/commands/review.rs"
+      "src/commands/review.rs",
+      "src/headless.rs",
+      "tests/integration.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-review-ambiguity-checklist-changes",
-      "content": "Modified 1 files (+29, -13): src/commands/review.rs",
+      "key": "task-test-review-changes",
+      "content": "Modified 3 files (+481, -1): src/commands/review.rs, src/headless.rs, tests/integration.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/review-ambiguity-checklist-v1",
-  "evaluated_at": "2026-02-22T01:15:34Z"
+  "branch_name": "hence/test-review-v1",
+  "evaluated_at": "2026-02-22T01:33:38Z"
 }
