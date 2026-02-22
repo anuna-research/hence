@@ -1,12 +1,12 @@
 {
-  "task_id": "debug-logging",
+  "task_id": "passphrase-stdin",
   "token_budget": 8000,
-  "tokens_used": 155,
+  "tokens_used": 186,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add HENCE_DEBUG=1 structured logging to stderr and OpenTelemetry spans for spawn/watch",
-      "token_cost": 21,
+      "content": "Read passphrase from stdin instead of CLI args to prevent exposure in ps/history",
+      "token_cost": 20,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 19 files (+137, -131): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 14 more",
       "token_cost": 42,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-debug-logging-changes",
+      "content": "Modified 5 files (+428, -66): .hence/context-manifest.json, src/commands/spawn.rs, src/commands/watch.rs, src/debug.rs, src/main.rs",
+      "token_cost": 32,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T13:45:56Z"
+  "constructed_at": "2026-02-22T13:59:49Z"
 }

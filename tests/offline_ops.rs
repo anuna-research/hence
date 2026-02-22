@@ -1007,3 +1007,178 @@ fn offline_completion_unlocks_dependencies() {
         "ready-crud should be concluded after models completion.\nstdout:\n{after}"
     );
 }
+
+// ── Passphrase stdin tests ──────────────────────────────────
+
+/// `hence forget` reads passphrase from stdin when no positional arg is given.
+#[test]
+fn forget_reads_passphrase_from_stdin() {
+    let _lock = P2P_LOCK.lock().unwrap();
+    let home = TempDir::new().unwrap();
+    let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
+
+    // Verify the plan exists first via status
+    let status = hence_with_home(home.path())
+        .args(["status", &passphrase])
+        .output()
+        .unwrap();
+    assert!(status.status.success(), "Plan should exist before forget");
+
+    // Forget via stdin (no positional arg)
+    let output = std::process::Command::new(hence_bin())
+        .args(["forget"])
+        .env("HOME", home.path().to_str().unwrap())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(format!("{passphrase}\n").as_bytes())
+                .unwrap();
+            child.wait_with_output()
+        })
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "forget via stdin should succeed.\nstderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("Forgot P2P plan"),
+        "Should print confirmation.\nstderr: {stderr}"
+    );
+}
+
+/// `hence forget` still works with a positional passphrase arg.
+#[test]
+fn forget_accepts_positional_passphrase() {
+    let _lock = P2P_LOCK.lock().unwrap();
+    let home = TempDir::new().unwrap();
+    let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
+
+    hence_with_home(home.path())
+        .args(["forget", &passphrase])
+        .assert()
+        .success()
+        .stderr(predicates::str::contains("Forgot P2P plan"));
+}
+
+/// `hence forget` with empty stdin fails with a clear error.
+#[test]
+fn forget_empty_stdin_errors() {
+    let home = TempDir::new().unwrap();
+
+    let output = std::process::Command::new(hence_bin())
+        .args(["forget"])
+        .env("HOME", home.path().to_str().unwrap())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            // Close stdin immediately (empty input)
+            drop(child.stdin.take());
+            child.wait_with_output()
+        })
+        .unwrap();
+
+    assert!(
+        !output.status.success(),
+        "forget with empty stdin should fail"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("No passphrase provided on stdin"),
+        "Should explain the error.\nstderr: {stderr}"
+    );
+}
+
+/// `hence cp` reads passphrase from stdin when src is `-`.
+#[test]
+fn cp_reads_src_passphrase_from_stdin() {
+    let _lock = P2P_LOCK.lock().unwrap();
+    let home = TempDir::new().unwrap();
+    let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
+
+    let export_dir = TempDir::new().unwrap();
+    let export_path = export_dir.path().join("exported.spl");
+
+    // `echo passphrase | hence cp - exported.spl`
+    let output = std::process::Command::new(hence_bin())
+        .args(["cp", "-", export_path.to_str().unwrap()])
+        .env("HOME", home.path().to_str().unwrap())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(format!("{passphrase}\n").as_bytes())
+                .unwrap();
+            child.wait_with_output()
+        })
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "cp with stdin src should succeed.\nstderr: {stderr}"
+    );
+    assert!(
+        export_path.exists(),
+        "Exported file should exist"
+    );
+}
+
+/// `hence cp` reads passphrase from stdin when dst is `-`.
+#[test]
+fn cp_reads_dst_passphrase_from_stdin() {
+    let _lock = P2P_LOCK.lock().unwrap();
+    let home = TempDir::new().unwrap();
+    let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
+
+    // Export to a local file first
+    let export_dir = TempDir::new().unwrap();
+    let export_path = export_dir.path().join("plan.spl");
+    hence_with_home(home.path())
+        .args(["cp", &passphrase, export_path.to_str().unwrap()])
+        .assert()
+        .success();
+
+    // Now append from the exported file back to P2P via stdin dst
+    // `echo passphrase | hence cp exported.spl -`
+    let output = std::process::Command::new(hence_bin())
+        .args(["cp", export_path.to_str().unwrap(), "-"])
+        .env("HOME", home.path().to_str().unwrap())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(format!("{passphrase}\n").as_bytes())
+                .unwrap();
+            child.wait_with_output()
+        })
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "cp with stdin dst should succeed.\nstderr: {stderr}"
+    );
+}

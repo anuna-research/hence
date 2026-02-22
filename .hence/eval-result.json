@@ -3,28 +3,27 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 5,
-    "insertions": 428,
-    "deletions": 66,
+    "files_changed": 4,
+    "insertions": 228,
+    "deletions": 9,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/spawn.rs",
-      "src/commands/watch.rs",
-      "src/debug.rs",
-      "src/main.rs"
+      "src/commands/app.rs",
+      "src/main.rs",
+      "tests/offline_ops.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-debug-logging-changes",
-      "content": "Modified 5 files (+428, -66): .hence/context-manifest.json, src/commands/spawn.rs, src/commands/watch.rs, src/debug.rs, src/main.rs",
+      "key": "task-passphrase-stdin-changes",
+      "content": "Modified 4 files (+228, -9): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/offline_ops.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/debug-logging-v1",
-  "evaluated_at": "2026-02-22T13:59:44Z",
+  "branch_name": "hence/passphrase-stdin-v1",
+  "evaluated_at": "2026-02-22T14:09:10Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
