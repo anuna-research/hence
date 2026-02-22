@@ -3,27 +3,46 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 228,
-    "deletions": 9,
+    "files_changed": 23,
+    "insertions": 139,
+    "deletions": 98,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs",
+      "src/commands/assert.rs",
+      "src/commands/block.rs",
+      "src/commands/claim.rs",
+      "src/commands/complete.rs",
+      "src/commands/forget.rs",
+      "src/commands/init.rs",
+      "src/commands/remote/client.rs",
+      "src/commands/remote/cp.rs",
+      "src/commands/remote/rm.rs",
+      "src/commands/review.rs",
+      "src/commands/session.rs",
+      "src/commands/spawn.rs",
+      "src/commands/translate.rs",
+      "src/commands/unclaim.rs",
+      "src/commands/validate.rs",
+      "src/config.rs",
+      "src/error.rs",
+      "src/identity.rs",
+      "src/lifecycle.rs",
+      "src/locator.rs",
       "src/main.rs",
-      "tests/offline_ops.rs"
+      "src/plan.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-passphrase-stdin-changes",
-      "content": "Modified 4 files (+228, -9): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/offline_ops.rs",
+      "key": "task-exit-codes-changes",
+      "content": "Modified 23 files (+139, -98): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 18 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/passphrase-stdin-v1",
-  "evaluated_at": "2026-02-22T14:09:10Z",
+  "branch_name": "hence/exit-codes-v1",
+  "evaluated_at": "2026-02-22T14:29:07Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
