@@ -14,7 +14,7 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
     let completed_literal = lifecycle::format_literal("completed", &task, fmt);
     if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
         eprintln!("Error: Task '{task}' is already completed. Cannot block.");
-        return Err(CliError::new(format!(
+        return Err(CliError::validation(format!(
             "Task '{task}' is completed, cannot block"
         )));
     }

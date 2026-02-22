@@ -6,7 +6,7 @@ use crate::error::CliError;
 
 pub fn run(file: &Path) -> Result<(), CliError> {
     if file.exists() {
-        return Err(CliError::new(format!(
+        return Err(CliError::validation(format!(
             "Error: {} already exists.",
             file.display()
         )));

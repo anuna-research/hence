@@ -603,13 +603,10 @@ fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinit
     if let Some(name) = agent_name {
         custom::get_provider(name).ok_or_else(|| {
             let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
-            CliError {
-                message: format!(
-                    "Unknown provider: '{name}'. Available: {}",
-                    available.join(", ")
-                ),
-                code: 2,
-            }
+            CliError::validation(format!(
+                "Unknown provider: '{name}'. Available: {}",
+                available.join(", ")
+            ))
         })
     } else {
         // Auto-detect: try each provider in priority order (custom first, then built-in)
@@ -623,12 +620,9 @@ fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinit
                 return Ok(provider);
             }
         }
-        Err(CliError {
-            message:
-                "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>."
-                    .to_string(),
-            code: 2,
-        })
+        Err(CliError::validation(
+            "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>.",
+        ))
     }
 }
 

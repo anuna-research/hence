@@ -158,14 +158,14 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
     use crate::locator::PlanLocator;
 
     let locator =
-        PlanLocator::parse(file_or_url).map_err(|e| crate::error::CliError::new(e.to_string()))?;
+        PlanLocator::parse(file_or_url).map_err(|e| crate::error::CliError::parse(e.to_string()))?;
 
     match &locator {
         PlanLocator::P2P { passphrase, .. } => append_to_p2p(passphrase, content),
         PlanLocator::Remote { url } => {
             use crate::commands::remote::client;
             let token = client::extract_token(url).ok_or_else(|| {
-                crate::error::CliError::new(format!("Invalid hence.run URL: {url}"))
+                crate::error::CliError::validation(format!("Invalid hence.run URL: {url}"))
             })?;
             client::append_forms(&token, &[content.to_string()])?;
             Ok(())
@@ -192,7 +192,7 @@ fn append_to_p2p(passphrase: &str, content: &str) -> Result<(), crate::error::Cl
     use crate::storage;
 
     let entry = storage::lookup_plan(passphrase)?
-        .ok_or_else(|| crate::error::CliError::new(format!("P2P plan not found: {passphrase}")))?;
+        .ok_or_else(|| crate::error::CliError::validation(format!("P2P plan not found: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let discovery_id = storage::derive_discovery_id(passphrase);

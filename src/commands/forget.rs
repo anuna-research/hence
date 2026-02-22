@@ -9,7 +9,7 @@ pub fn run(passphrase: &str) -> Result<(), CliError> {
     // Check if the plan exists before forgetting
     let entry = storage::lookup_plan(passphrase)?;
     if entry.is_none() {
-        return Err(CliError::new(format!(
+        return Err(CliError::validation(format!(
             "No P2P plan found for passphrase: {passphrase}"
         )));
     }

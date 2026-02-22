@@ -22,7 +22,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         for t in lifecycle::available_tasks(&result.conclusions, fmt) {
             eprintln!("  task{}{t}", lifecycle::sep(fmt));
         }
-        return Err(CliError::new(format!("Task '{task}' not found")));
+        return Err(CliError::validation(format!("Task '{task}' not found")));
     }
 
     // Check if already completed (idempotent)

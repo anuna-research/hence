@@ -28,7 +28,7 @@ const PKCS8_PREFIX: [u8; 16] = [
 /// (default `~/.config/hence/`).
 pub fn config_dir() -> Result<PathBuf, CliError> {
     crate::config::global_config_dir()
-        .ok_or_else(|| CliError::new("Could not determine config directory"))
+        .ok_or_else(|| CliError::permission("Could not determine config directory"))
 }
 
 /// Get the identity file path: ~/.config/hence/identity.json
@@ -55,7 +55,7 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
         .map_err(|e| CliError::new(format!("Failed to read identity: {e}")))?;
 
     let json: serde_json::Value = serde_json::from_str(&content)
-        .map_err(|e| CliError::new(format!("Invalid identity file: {e}")))?;
+        .map_err(|e| CliError::parse(format!("Invalid identity file: {e}")))?;
 
     let b64url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let b64std = base64::engine::general_purpose::STANDARD;
@@ -65,21 +65,21 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
         let der_bytes = b64url
             .decode(priv_b64)
             .or_else(|_| b64std.decode(priv_b64))
-            .map_err(|e| CliError::new(format!("Invalid private key encoding: {e}")))?;
+            .map_err(|e| CliError::parse(format!("Invalid private key encoding: {e}")))?;
 
         // Extract raw 32 bytes from PKCS#8 DER (skip 16-byte header)
         if der_bytes.len() == 48 {
             let key_bytes: [u8; 32] = der_bytes[16..48]
                 .try_into()
-                .map_err(|_| CliError::new("Failed to extract key from PKCS#8 DER"))?;
+                .map_err(|_| CliError::parse("Failed to extract key from PKCS#8 DER"))?;
             return Ok(SigningKey::from_bytes(&key_bytes));
         } else if der_bytes.len() == 32 {
             let key_bytes: [u8; 32] = der_bytes
                 .try_into()
-                .map_err(|_| CliError::new("Private key must be 32 bytes"))?;
+                .map_err(|_| CliError::parse("Private key must be 32 bytes"))?;
             return Ok(SigningKey::from_bytes(&key_bytes));
         } else {
-            return Err(CliError::new(format!(
+            return Err(CliError::parse(format!(
                 "Unexpected private key length: {} bytes",
                 der_bytes.len()
             )));
@@ -89,12 +89,12 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     // Fall back to Rust format (private_key, standard base64, raw bytes)
     let private_b64 = json["private_key"]
         .as_str()
-        .ok_or_else(|| CliError::new("Identity file missing privateKey or private_key"))?;
+        .ok_or_else(|| CliError::parse("Identity file missing privateKey or private_key"))?;
 
     let private_bytes = b64std
         .decode(private_b64)
         .or_else(|_| b64url.decode(private_b64))
-        .map_err(|e| CliError::new(format!("Invalid private key encoding: {e}")))?;
+        .map_err(|e| CliError::parse(format!("Invalid private key encoding: {e}")))?;
 
     let key_bytes: [u8; 32] = private_bytes
         .try_into()
@@ -108,7 +108,7 @@ fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
 fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|e| CliError::new(format!("Failed to create config dir: {e}")))?;
+            .map_err(|e| CliError::permission(format!("Failed to create config dir: {e}")))?;
     }
 
     let mut rng = rand::rngs::OsRng;
@@ -128,7 +128,7 @@ fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     });
 
     std::fs::write(path, serde_json::to_string_pretty(&json)?)
-        .map_err(|e| CliError::new(format!("Failed to write identity: {e}")))?;
+        .map_err(|e| CliError::permission(format!("Failed to write identity: {e}")))?;
 
     eprintln!("Created new identity at {}", path.display());
     Ok(signing_key)
