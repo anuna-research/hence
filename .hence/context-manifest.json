@@ -1,12 +1,12 @@
 {
-  "task_id": "session-commands",
+  "task_id": "review-ambiguity-checklist",
   "token_budget": 8000,
-  "tokens_used": 280,
+  "tokens_used": 277,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/commands/session.rs implementing hence session <name> (load plan from stored path, reason over it, display current task states and session metadata) and hence sessions (list all sessions with status, timestamps, plan path). Add Session and Sessions subcommands to src/commands/app.rs. Add --session flag to Watch and Spawn variants.",
-      "token_cost": 85,
+      "content": "Embed the 7-point ambiguity detection checklist in the review prompt per REQ-013.2: (1) specific objectives, (2) acceptance criteria, (3) complete dependencies, (4) missing edges, (5) undeclared external deps, (6) contradictions, (7) appropriate evaluate-checks. This is embedded in the review prompt string, not a separate file.",
+      "token_cost": 82,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:59:25Z"
+  "constructed_at": "2026-02-22T01:12:57Z"
 }

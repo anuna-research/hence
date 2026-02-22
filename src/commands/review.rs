@@ -255,19 +255,16 @@ fn assemble_prompt(
     // Task summary
     parts.push(format!("## Task Summary\n\n{task_summary}\n"));
 
-    // Ambiguity checklist
-    parts.push("## Review Checklist\n\
-                 Check the plan for the following issues:\n\
-                 1. Missing task dependencies — are all prerequisite tasks declared?\n\
-                 2. Circular dependencies — do any tasks form a dependency cycle?\n\
-                 3. Unreachable tasks — are there tasks that can never become ready?\n\
-                 4. Missing agent assignments — are all tasks assigned to agents?\n\
-                 5. Ambiguous task descriptions — are task names and descriptions clear?\n\
-                 6. Missing completion conditions — does each task have clear done criteria?\n\
-                 7. Conflicting rules — do any rules contradict each other without superiority declarations?\n\
-                 8. Orphaned facts — are there facts that no rule references?\n\
-                 9. Missing readiness rules — does each task have a rule that derives its ready state?\n\
-                 10. Plan metadata completeness — does the plan have required metadata (title, description)?\n".to_string());
+    // Ambiguity checklist (REQ-013.2)
+    parts.push("## Ambiguity Detection Checklist (REQ-013.2)\n\
+                 Examine the plan for each of the following ambiguity categories:\n\
+                 1. **Specific objectives** — Are all task objectives specific enough to implement without clarification? Flag vague objectives as warnings.\n\
+                 2. **Acceptance criteria** — Do all tasks have acceptance criteria (explicit or inferrable from metadata)? Flag missing acceptance criteria as warnings.\n\
+                 3. **Complete dependencies** — Are dependency relationships complete (no missing edges)? Flag missing dependencies as errors.\n\
+                 4. **Missing edges** — Are there tasks that should depend on each other but don't? Flag missing edges as errors.\n\
+                 5. **Undeclared external deps** — Are there external dependencies (APIs, services, databases) that are assumed but not declared? Flag undeclared external dependencies as warnings.\n\
+                 6. **Contradictions** — Are there contradictory objectives between tasks? Flag contradictions as errors.\n\
+                 7. **Appropriate evaluate-checks** — Are `evaluate-checks` commands (from task metadata) appropriate for the task objectives? Flag inappropriate or missing checks as warnings.\n".to_string());
 
     // Task names for reference
     if !task_names.is_empty() {
@@ -547,5 +544,24 @@ mod tests {
         assert!(summary.contains("Tasks (2 total):"));
         assert!(summary.contains("auth: ready (assigned: coder)"));
         assert!(summary.contains("tests: backlog"));
+    }
+
+    #[test]
+    fn prompt_contains_ambiguity_checklist() {
+        let plan_text = "task(auth). task(deploy).";
+        let task_summary = "Tasks (2 total):\n  - auth: ready\n  - deploy: backlog";
+        let task_names = vec!["auth".to_string(), "deploy".to_string()];
+
+        let prompt = assemble_prompt(plan_text, task_summary, &task_names, None);
+
+        // REQ-013.2: all 7 checklist items must be present
+        assert!(prompt.contains("Ambiguity Detection Checklist"));
+        assert!(prompt.contains("Specific objectives"));
+        assert!(prompt.contains("Acceptance criteria"));
+        assert!(prompt.contains("Complete dependencies"));
+        assert!(prompt.contains("Missing edges"));
+        assert!(prompt.contains("Undeclared external deps"));
+        assert!(prompt.contains("Contradictions"));
+        assert!(prompt.contains("Appropriate evaluate-checks"));
     }
 }
