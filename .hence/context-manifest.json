@@ -1,12 +1,12 @@
 {
-  "task_id": "spawn-provision-wiring",
+  "task_id": "test-provisioning",
   "token_budget": 8000,
-  "tokens_used": 164,
+  "tokens_used": 239,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Pass provisioning config from loaded config to worktree setup path in src/commands/spawn.rs. No new CLI arguments — provisioning is config-driven per ADR-008.1. Ensure provision_files() is called with the merged provisioning entries after worktree creation.",
-      "token_cost": 64,
+      "content": "Write tests for REQ-008 per TEST-008.1/2/3. Config validation: valid symlink entry, valid mix, relative from (error), to with '..' (error), unknown mode (error), missing fields (error), no provisioning section (valid), empty array (valid). File materialization: symlink creates link, copy copies content, required missing aborts, optional missing skips, parent dirs created, existing file replaced. Mode semantics: symlink source change visible, copy source change not visible, default mode is symlink.",
+      "token_cost": 125,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 3 files (+291, -59): src/commands/spawn.rs, src/config.rs, src/container/worktree.rs",
       "token_cost": 23,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-spawn-provision-wiring-changes",
+      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
+      "token_cost": 14,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:06:53Z"
+  "constructed_at": "2026-02-22T00:12:01Z"
 }
