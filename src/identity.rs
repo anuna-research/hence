@@ -138,20 +138,27 @@ pub fn public_key_id(key: &SigningKey) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(verifying_key.to_bytes())
 }
 
-/// Get the supervisor identity string: `supervisor:{8-char-pubkey-prefix}`.
-///
-/// The supervisor uses the same Ed25519 keypair as the agent but with a
-/// `supervisor:` prefix to distinguish lifecycle claims from agent work claims.
-pub fn supervisor_id(key: &SigningKey) -> String {
-    let full_id = public_key_id(key);
-    let prefix = &full_id[..8.min(full_id.len())];
-    format!("supervisor:{prefix}")
+/// Get the 8-char short prefix of the public key identifier.
+pub fn short_id(key: &SigningKey) -> String {
+    let full = public_key_id(key);
+    full[..full.len().min(8)].to_string()
 }
 
-/// Get the agent identity string: `agent:{8-char-pubkey-prefix}`.
-#[allow(dead_code)]
-pub fn agent_id_short(key: &SigningKey) -> String {
-    let full_id = public_key_id(key);
-    let prefix = &full_id[..8.min(full_id.len())];
-    format!("agent:{prefix}")
+/// Format a supervisor identity string: `supervisor:{8-char-prefix}`.
+///
+/// Supervisor identity is used for signing lifecycle claims (lease, renewal,
+/// stale, timeout, delegation). The identity is for auditability — attributing
+/// who signed each claim — not for access control enforcement.
+pub fn supervisor_id(key: &SigningKey) -> String {
+    format!("supervisor:{}", short_id(key))
+}
+
+/// Format an agent identity string: `agent:{8-char-prefix}`.
+pub fn agent_id(key: &SigningKey) -> String {
+    format!("agent:{}", short_id(key))
+}
+
+/// Format an evaluator identity string: `evaluator:{8-char-prefix}`.
+pub fn evaluator_id(key: &SigningKey) -> String {
+    format!("evaluator:{}", short_id(key))
 }

@@ -4,7 +4,7 @@
 
 The `hence spawn` subsystem (REQ-005) provisions and executes agents against plan tasks but treats execution as a synchronous, fire-and-forget lifecycle. Once an agent is spawned, there is no mechanism to detect whether it is still making progress, to reclaim a task from a stalled agent, or to propagate failure through the dependency graph when a task cannot be completed.
 
-REQ-006 introduces a supervision layer that separates three roles — **supervisor**, **agent**, and **evaluator** — with distinct identities, trust boundaries, and responsibilities. The supervisor holds a time-bounded lease on a task, monitors agent liveness through passive observation, and asserts staleness when activity ceases. The plan's defeasible logic propagates failure consequences through the dependency graph without procedural coordination code.
+REQ-006 introduces a supervision layer that separates three roles — **supervisor**, **agent**, and **evaluator** — with distinct cryptographic identities and responsibilities. The identities provide auditability (who signed what), not access control. The supervisor holds a time-bounded lease on a task, monitors agent liveness through passive observation, and asserts staleness when activity ceases. The plan's defeasible logic propagates failure consequences through the dependency graph without procedural coordination code.
 
 **Repository:** `hence` (CLI), `spindle-rust` (reasoning engine)
 **Depends on:** REQ-005 (spawn lifecycle), REQ-004 (remote plan signing), spindle-rust temporal reasoning (Allen's Interval Algebra, `active-at`/`past-at`/`future-at` state queries, as-of reference time filtering)
@@ -35,17 +35,13 @@ The supervision model draws from BEAM/OTP (Erlang, 1986–1998) where the separa
 
 The current `agent_id` conflates three distinct roles into a single identity. REQ-006 separates them:
 
-| Role | Responsibility | Identity | Trust Boundary |
-|------|---------------|----------|----------------|
-| **Supervisor** | Holds lease, monitors liveness, renews or asserts staleness, reports results | `supervisor:{ed25519-pubkey-prefix}` | Plan write access; lifecycle management |
-| **Agent** | Performs task work in the worktree | `agent:{ed25519-pubkey-prefix}` | Worktree write access; no plan access; no self-assessment |
-| **Evaluator** | Assesses agent output quality and correctness | `evaluator:{ed25519-pubkey-prefix}` | Worktree read access; plan write access (result only) |
+| Role | Responsibility | Identity |
+|------|---------------|----------|
+| **Supervisor** | Holds lease, monitors liveness, renews or asserts staleness, reports results | `supervisor:{ed25519-pubkey-prefix}` |
+| **Agent** | Performs task work in the worktree | `agent:{ed25519-pubkey-prefix}` |
+| **Evaluator** | Assesses agent output quality and correctness | `evaluator:{ed25519-pubkey-prefix}` |
 
-No single entity holds all three powers:
-- The **agent** cannot claim its own work is complete — the evaluator decides.
-- The **agent** cannot renew its own lease — the supervisor does, based on observed activity.
-- The **evaluator** cannot extend a lease — it reports what it observes.
-- The **supervisor** cannot assess quality — it only manages lifecycle.
+Each role has a distinct Ed25519 keypair for **auditability** — you can trace which identity signed which claim. There are no enforced permission boundaries between roles. The separation is structural (the spawn lifecycle routes work through these roles by convention), not an access control mechanism. All three roles run on the same machine with the same filesystem permissions; pretending otherwise would be access control theater.
 
 ```
   ┌─────────────────────────────────────────────────────┐
@@ -58,8 +54,8 @@ No single entity holds all three powers:
   │  Coordination: reference_time = now                 │
   └──────────┬─────────────────┬──────────────┬─────────┘
              │                 │              │
-        plan write        plan write     plan read
-        (lifecycle)       (results)      (task work)
+        signs as          signs as        signs as
+      supervisor:        evaluator:       agent:
              │                 │              │
   ┌──────────▼───────┐ ┌──────▼──────┐ ┌─────▼──────────┐
   │   Supervisor     │ │  Evaluator  │ │     Agent       │
@@ -67,7 +63,7 @@ No single entity holds all three powers:
   │  spawn process   │ │  assesses   │ │  LLM in PTY     │
   │  holds lease     │ │  output     │ │  works in       │
   │  monitors agent  │ │  reports    │ │  worktree       │
-  │  asserts stale   │ │  confidence │ │  no plan access │
+  │  asserts stale   │ │  confidence │ │                  │
   │  reports merge   │ │             │ │                  │
   └────────┬─────────┘ └─────────────┘ └────────┬────────┘
            │                                     │
@@ -116,7 +112,7 @@ This is analogous to BEAM's process linking: linked processes receive exit signa
 
 The system SHALL distinguish the supervisor (spawn process) from the agent (LLM worker) in all plan claims by using a `supervisor:{id}` category for lifecycle claims (lease, renewal, stale, delegation) and reserving `agent:{id}` for the agent's own cryptographic identity FOR spawn operators WITH supervisor identity derived from the spawn process's Ed25519 keypair at `~/.config/hence/identity.json`.
 
-**Rationale:** The supervisor and agent may run on different machines with different cryptographic identities. The entity that manages the lease (supervisor) is not the entity that does the work (agent). Conflating them prevents independent identity verification and breaks the trust model when agents are remote.
+**Rationale:** Distinct cryptographic identities provide auditability — any claim in the plan can be attributed to the role that signed it. The supervisor and agent may run on different machines with different keypairs. The identities are for attribution, not access control: all roles run with the same filesystem permissions and no enforcement boundary prevents cross-role operations. Convention and the spawn lifecycle structure determine what each role signs.
 
 **Acceptance Criteria:**
 - [ ] Supervisor claims use `supervisor:{pubkey-prefix}` category
@@ -135,7 +131,7 @@ The system SHALL distinguish the supervisor (spawn process) from the agent (LLM 
 
 The system SHALL record the delegation of a task from supervisor to agent as an explicit fact in the plan, linking the supervisor identity, agent identity, task identifier, and version FOR spawn operators WITH the delegation fact signed by the supervisor's Ed25519 key.
 
-**Rationale:** Audit trail requires knowing which supervisor assigned which agent to which task. When agents have independent cryptographic identities (e.g., on remote machines), the delegation record establishes the chain of authority.
+**Rationale:** Audit trail requires knowing which supervisor assigned which agent to which task. When agents have independent cryptographic identities (e.g., on remote machines), the delegation record establishes attribution.
 
 **SPL Form:**
 
@@ -511,9 +507,11 @@ Lifecycle claim types:
   - Stale:      (given stale-{task}-v{N})
   - Timeout:    (given timeout-{task}-v{N})
 
-All lifecycle claims are signed by the supervisor's Ed25519 key.
-Agent claims (work output) are signed by the agent's Ed25519 key.
-Evaluator claims (results) are signed by the evaluator's Ed25519 key.
+Each role signs with its own Ed25519 key for attribution:
+  - Supervisor signs lifecycle claims (lease, delegation, renewal, stale, timeout)
+  - Agent signs work output claims
+  - Evaluator signs result claims
+No enforced permission boundary — signing identity is for auditability, not access control.
 ```
 
 **Implements:**
@@ -628,18 +626,19 @@ Loop events:
 
 ---
 
-### ADR-006.3: Supervisor as Plan Writer, Agent as Worktree Writer
+### ADR-006.3: Identity Separation Without Access Control
 
-**Context:** The current architecture has the spawn process (supervisor) writing claims to the plan on behalf of the agent. REQ-006 formalizes this by giving the supervisor and agent separate identities and distinct write permissions.
+**Context:** The current architecture has the spawn process (supervisor) writing claims to the plan on behalf of the agent. An earlier draft of REQ-006 proposed enforced permission boundaries: agent cannot write to plan, supervisor cannot write to worktree, evaluator has read-only worktree access.
 
-**Decision:** The supervisor writes to the plan. The agent writes to the worktree. Neither crosses the other's boundary.
+**Decision:** Distinct cryptographic identities for auditability. No enforced permission boundaries.
 
-**Rationale:** The agent should not have plan write access because: (1) it could falsely claim completion, bypassing the evaluator; (2) it could renew its own lease indefinitely, defeating the timeout mechanism; (3) it could interfere with other agents' claims. The supervisor should not write to the worktree because: (1) it is not doing the task work; (2) worktree changes should be attributable to the agent for evaluation.
+**Rationale:** All three roles (supervisor, agent, evaluator) run on the same machine with the same filesystem permissions. Enforcing access control boundaries would be theater — the agent process can read the plan file, the supervisor can touch the worktree. Pretending otherwise adds complexity without security benefit. The actual threat model is not adversarial agents; you spawned these processes yourself. What matters is knowing *who signed what* when auditing the plan log. The spawn lifecycle structures which role does what by convention: the supervisor signs lifecycle claims, the agent works in the worktree, the evaluator signs results. Convention, not enforcement.
 
 **Consequences:**
-- **Positive:** Clear trust boundaries — each role can only affect its designated state.
+- **Positive:** Simpler implementation — no permission checks, sandbox wrappers, or access control lists.
+- **Positive:** Honest about the threat model — auditability without pretending to have isolation.
 - **Positive:** Agent commits in the worktree carry the agent's identity (git author), not the supervisor's.
-- **Negative:** Agent cannot report progress or status to the plan directly. If needed, a future extension could allow the supervisor to relay agent-reported status (observed via worktree convention files).
+- **Negative:** A misbehaving agent *could* write to the plan. This is accepted as a non-threat for locally-spawned processes. If remote untrusted agents are introduced in the future, access control can be added at that layer.
 
 ---
 

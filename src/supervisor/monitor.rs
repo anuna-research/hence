@@ -1,133 +1,137 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Passive activity monitoring for agent liveness detection (REQ-006.5).
+//! Passive activity monitoring (REQ-006.5).
 //!
-//! Monitors agent liveness through two observation sources:
-//! - PTY output (stdout/stderr activity)
-//! - Worktree file modifications (mtime changes)
+//! Tracks agent liveness through observation of side effects — PTY output
+//! (stdout/stderr activity) and worktree file modifications (mtime changes) —
+//! without requiring the agent to actively report its status.
 //!
-//! The agent never reports its own health — the supervisor observes side effects.
+//! LLM agents cannot reliably follow timing instructions ("send a heartbeat
+//! every 2 minutes"). Passive observation is more robust: the supervisor
+//! watches what the agent does, not what it says about itself.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::Arc;
+use std::time::{Instant, SystemTime};
+
+// ---------------------------------------------------------------------------
+// ActivityMonitor
+// ---------------------------------------------------------------------------
 
 /// Tracks agent activity from PTY output and worktree file changes.
+///
+/// The supervisor polls `check_activity()` each loop iteration. If either
+/// the PTY has produced output or a worktree file has a newer mtime than
+/// the last check, `last_activity` is updated and `idle_duration()` resets.
 pub struct ActivityMonitor {
-    /// When the last activity was observed.
-    last_activity_at: Instant,
-    /// Worktree path to monitor for file changes.
+    /// Worktree path to scan for file modifications.
     worktree_path: PathBuf,
-    /// Snapshot of file mtimes from the last poll.
-    last_mtime_snapshot: Option<SystemTime>,
-    /// Flag set by the PTY reader thread when output is observed.
-    pty_activity_flag: Arc<AtomicBool>,
+    /// Shared flag set by the PTY reader thread on output.
+    pty_activity: Arc<AtomicBool>,
+    /// Instant of the most recent observed activity.
+    last_activity: Instant,
+    /// Most recent worktree mtime seen (for delta detection).
+    last_mtime: SystemTime,
 }
 
 impl ActivityMonitor {
-    /// Create a new activity monitor for the given worktree.
-    pub fn new(worktree_path: PathBuf) -> Self {
+    /// Create a new monitor for the given worktree path.
+    pub fn new(worktree_path: &Path) -> Self {
+        let now_mtime = scan_newest_mtime(worktree_path).unwrap_or(SystemTime::UNIX_EPOCH);
         Self {
-            last_activity_at: Instant::now(),
-            worktree_path,
-            last_mtime_snapshot: None,
-            pty_activity_flag: Arc::new(AtomicBool::new(false)),
+            worktree_path: worktree_path.to_path_buf(),
+            pty_activity: Arc::new(AtomicBool::new(false)),
+            last_activity: Instant::now(),
+            last_mtime: now_mtime,
         }
     }
 
-    /// Get a clone of the PTY activity flag for the reader thread to set.
+    /// Returns an `Arc<AtomicBool>` that the PTY reader thread should set to
+    /// `true` whenever it reads output. The monitor consumes (resets) this
+    /// flag each poll cycle.
     pub fn pty_activity_flag(&self) -> Arc<AtomicBool> {
-        self.pty_activity_flag.clone()
+        Arc::clone(&self.pty_activity)
     }
 
-    /// Record that activity was observed (resets idle timer).
+    /// Record that activity was observed (updates `last_activity` to now).
     pub fn record_activity(&mut self) {
-        self.last_activity_at = Instant::now();
+        self.last_activity = Instant::now();
     }
 
-    /// Duration since the last observed activity.
-    pub fn idle_duration(&self) -> Duration {
-        self.last_activity_at.elapsed()
+    /// Duration since the most recent observed activity.
+    pub fn idle_duration(&self) -> std::time::Duration {
+        self.last_activity.elapsed()
     }
 
-    /// Check for new activity from both PTY output and worktree changes.
-    /// Returns true if any activity was detected since the last check.
+    /// Check both PTY output flag and worktree mtime for new activity.
+    /// Returns `true` if any activity was detected since the last call.
     pub fn check_activity(&mut self) -> bool {
-        let mut activity = false;
+        let mut active = false;
 
-        // Check PTY output flag (set by reader thread)
-        if self.pty_activity_flag.swap(false, Ordering::Relaxed) {
-            activity = true;
+        // Check PTY output flag (set by reader thread).
+        if self.pty_activity.swap(false, Ordering::Relaxed) {
+            active = true;
         }
 
-        // Check worktree file modifications
-        if self.check_worktree_changes() {
-            activity = true;
+        // Check worktree file modifications.
+        if let Some(newest) = scan_newest_mtime(&self.worktree_path) {
+            if newest > self.last_mtime {
+                self.last_mtime = newest;
+                active = true;
+            }
         }
 
-        if activity {
+        if active {
             self.record_activity();
         }
 
-        activity
-    }
-
-    /// Check if any files in the worktree have been modified since the last check.
-    fn check_worktree_changes(&mut self) -> bool {
-        let newest_mtime = scan_newest_mtime(&self.worktree_path);
-
-        let changed = match (newest_mtime, self.last_mtime_snapshot) {
-            (Some(current), Some(previous)) => current > previous,
-            (Some(_), None) => true, // First check with files present
-            _ => false,
-        };
-
-        if newest_mtime.is_some() {
-            self.last_mtime_snapshot = newest_mtime;
-        }
-
-        changed
+        active
     }
 }
 
-/// Scan a directory for the newest file modification time.
-/// Only checks top-level and one level deep to keep overhead low.
-fn scan_newest_mtime(dir: &Path) -> Option<SystemTime> {
+// ---------------------------------------------------------------------------
+// Worktree mtime scanning
+// ---------------------------------------------------------------------------
+
+/// Scan a directory tree and return the newest file mtime.
+///
+/// Skips `.git` directories and hidden dotfiles to avoid noise from git
+/// internal operations. Returns `None` if no files are found or all
+/// stat calls fail.
+pub fn scan_newest_mtime(dir: &Path) -> Option<SystemTime> {
     let mut newest: Option<SystemTime> = None;
 
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
+    let walker = match std::fs::read_dir(dir) {
+        Ok(w) => w,
         Err(_) => return None,
     };
 
-    for entry in entries.flatten() {
-        let path = entry.path();
+    for entry in walker.flatten() {
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
 
-        // Skip .git directory
-        if path
-            .file_name()
-            .is_some_and(|n| n == ".git" || n == ".hence")
-        {
+        // Skip .git and other hidden directories/files
+        if name_str.starts_with('.') {
             continue;
         }
 
-        if let Ok(meta) = path.metadata() {
-            if let Ok(mtime) = meta.modified() {
-                newest = Some(newest.map_or(mtime, |prev: SystemTime| prev.max(mtime)));
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(sub_newest) = scan_newest_mtime(&path) {
+                newest = Some(match newest {
+                    Some(current) if sub_newest > current => sub_newest,
+                    Some(current) => current,
+                    None => sub_newest,
+                });
             }
-
-            // Check one level deep for directories
-            if meta.is_dir()
-                && let Ok(sub_entries) = std::fs::read_dir(&path)
-            {
-                for sub_entry in sub_entries.flatten() {
-                    if let Ok(sub_meta) = sub_entry.metadata()
-                        && let Ok(mtime) = sub_meta.modified()
-                    {
-                        newest = Some(newest.map_or(mtime, |prev: SystemTime| prev.max(mtime)));
-                    }
-                }
+        } else if let Ok(meta) = entry.metadata() {
+            if let Ok(mtime) = meta.modified() {
+                newest = Some(match newest {
+                    Some(current) if mtime > current => mtime,
+                    Some(current) => current,
+                    None => mtime,
+                });
             }
         }
     }
@@ -135,59 +139,78 @@ fn scan_newest_mtime(dir: &Path) -> Option<SystemTime> {
     newest
 }
 
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
 
     #[test]
-    fn monitor_tracks_pty_activity() {
-        let dir = std::env::temp_dir().join("hence-test-monitor-pty");
-        let _ = fs::create_dir_all(&dir);
+    fn activity_monitor_detects_pty_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut monitor = ActivityMonitor::new(dir.path());
 
-        let mut monitor = ActivityMonitor::new(dir.clone());
-
-        // No activity initially
-        assert!(!monitor.check_activity());
-
-        // Set PTY flag (simulating reader thread)
+        // Simulate PTY output
         monitor.pty_activity_flag().store(true, Ordering::Relaxed);
         assert!(monitor.check_activity());
-
-        // Flag consumed
+        // Second check without new output should be false
         assert!(!monitor.check_activity());
-
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn monitor_tracks_worktree_changes() {
-        let dir = std::env::temp_dir().join("hence-test-monitor-wt");
-        let _ = fs::create_dir_all(&dir);
+    fn activity_monitor_detects_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut monitor = ActivityMonitor::new(dir.path());
 
-        let mut monitor = ActivityMonitor::new(dir.clone());
-
-        // First check — establishes baseline
-        monitor.check_activity();
-
-        // Create a new file
-        std::thread::sleep(Duration::from_millis(50));
-        fs::write(dir.join("test.txt"), "hello").unwrap();
-
+        // Create a file after the monitor was initialized
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::write(dir.path().join("test.rs"), "hello").unwrap();
         assert!(monitor.check_activity());
-
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn idle_duration_increases() {
-        let dir = std::env::temp_dir().join("hence-test-monitor-idle");
-        let _ = fs::create_dir_all(&dir);
+    fn scan_newest_mtime_empty_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        // Empty dir has no files
+        assert!(scan_newest_mtime(dir.path()).is_none());
+    }
 
-        let monitor = ActivityMonitor::new(dir.clone());
-        std::thread::sleep(Duration::from_millis(50));
-        assert!(monitor.idle_duration() >= Duration::from_millis(50));
+    #[test]
+    fn scan_newest_mtime_skips_dotfiles() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(".hidden"), "secret").unwrap();
+        // Only dotfile → should return None
+        assert!(scan_newest_mtime(dir.path()).is_none());
+    }
 
-        let _ = fs::remove_dir_all(&dir);
+    #[test]
+    fn scan_newest_mtime_finds_newest() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.rs"), "first").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::write(dir.path().join("b.rs"), "second").unwrap();
+        let newest = scan_newest_mtime(dir.path()).unwrap();
+        let b_mtime = fs::metadata(dir.path().join("b.rs"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(newest, b_mtime);
+    }
+
+    #[test]
+    fn idle_duration_resets_on_activity() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut monitor = ActivityMonitor::new(dir.path());
+
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let idle_before = monitor.idle_duration();
+
+        monitor.record_activity();
+        let idle_after = monitor.idle_duration();
+
+        assert!(idle_before > idle_after);
     }
 }

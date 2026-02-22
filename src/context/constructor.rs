@@ -78,6 +78,14 @@ pub struct TaskMeta {
     pub note: Option<String>,
     pub evaluate_checks: Vec<String>,
     pub evaluate_threshold: Option<f64>,
+    /// Lease TTL override (ISO 8601 duration, e.g. "PT30M"). REQ-006.3.
+    pub lease_ttl: Option<String>,
+    /// Idle timeout override (ISO 8601 duration, e.g. "PT5M"). REQ-006.6.
+    pub idle_timeout: Option<String>,
+    /// Wall-clock timeout override (ISO 8601 duration, e.g. "PT60M"). REQ-006.7.
+    pub timeout: Option<String>,
+    /// Max retries before permanent failure (default: 2). REQ-006.11.
+    pub max_retries: Option<u32>,
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -387,12 +395,9 @@ mod tests {
             task_meta: TaskMeta {
                 description: Some("Implement the frobnicator.".to_string()),
                 context_files: vec!["schema.sql".to_string()],
-                token_budget: None,
-                provider: None,
                 depends_context: Some("task-1 completed migration.".to_string()),
                 note: Some("Watch out for edge cases.".to_string()),
-                evaluate_checks: vec![],
-                evaluate_threshold: None,
+                ..TaskMeta::default()
             },
             memory_entries: vec![
                 MemoryContext {
@@ -450,16 +455,11 @@ mod tests {
             token_budget: Some(10),
             task_meta: TaskMeta {
                 description: Some("Short desc.".to_string()),
-                context_files: vec![],
-                token_budget: None,
-                provider: None,
                 depends_context: Some(
                     "A very long dependency context string that should exceed the budget by a lot and get excluded from the prompt entirely."
                         .to_string(),
                 ),
-                note: None,
-                evaluate_checks: vec![],
-                evaluate_threshold: None,
+                ..TaskMeta::default()
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

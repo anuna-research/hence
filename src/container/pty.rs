@@ -47,6 +47,9 @@ impl Default for PtyConfig {
 }
 
 /// Result of a PTY session.
+///
+/// Used by the non-supervised spawn path. The supervised path
+/// (`supervisor::run_supervised`) manages PTY lifecycle directly.
 #[allow(dead_code)]
 pub struct PtyResult {
     /// Process exit code.
@@ -112,6 +115,9 @@ pub fn redact_plan_ref(plan_ref: &str) -> String {
 ///
 /// This function blocks until the child process exits.  Output from the PTY
 /// is forwarded to the current process's stdout in real-time.
+///
+/// For supervised spawns, use `supervisor::run_supervised` instead, which
+/// adds lease management, liveness monitoring, and timeout enforcement.
 #[allow(dead_code)]
 pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
     let pty_system = native_pty_system();

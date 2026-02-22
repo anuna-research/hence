@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Supervisor module — manages agent lifecycle with leases, liveness
-//! monitoring, and failure propagation (REQ-006).
+//! Supervisor module — lease management, liveness monitoring, and failure
+//! propagation for the spawn lifecycle (REQ-006).
 //!
-//! The supervisor is the spawn process itself. It holds a time-bounded lease
-//! on a task, monitors agent liveness through passive observation, and asserts
-//! staleness when activity ceases. The plan's defeasible logic propagates
-//! failure consequences through the dependency graph.
+//! Three roles with distinct cryptographic identities provide auditability:
+//! - **Supervisor** signs lifecycle claims (lease, renewal, stale, timeout)
+//! - **Agent** signs work output claims
+//! - **Evaluator** signs result assessments
+//!
+//! The identities are for attribution, not access control. All roles run on
+//! the same machine with the same filesystem permissions.
 
+pub mod claims;
 pub mod monitor;
 pub mod supervisor_loop;
+
+pub use supervisor_loop::{AgentExitReason, SupervisorConfig, run_supervised};

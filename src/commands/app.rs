@@ -377,7 +377,7 @@ pub enum Commands {
         #[arg(long)]
         idle_timeout: Option<String>,
         /// Wall-clock timeout as ISO 8601 duration (default: PT60M)
-        #[arg(long)]
+        #[arg(long, alias = "wall-clock-timeout")]
         timeout: Option<String>,
     },
 
