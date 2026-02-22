@@ -1,12 +1,12 @@
 {
-  "task_id": "session-events",
+  "task_id": "test-events",
   "token_budget": 8000,
-  "tokens_used": 269,
+  "tokens_used": 326,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add optional session field to Event struct in src/events.rs. When --session and --events are both specified, tag all emitted events with the session identifier. Omit session field when --session is not specified (backward compatible). Thread session name from CLI through to EventSink construction.",
-      "token_cost": 74,
+      "content": "Write tests for REQ-009 per TEST-009.1/2/3. Event sink I/O: file target writes NDJSON, stdout target works, no --events no output, parent dirs created, readonly path errors at startup, append mode preserves existing content. Spawn events: successful spawn emits all lifecycle events in order, failed spawn emits spawn_start + spawn_failed, each event has valid schema fields. Watch events: state changes emit events, hooks emit hook_fired, watch_complete emitted, --events file + --json coexist, --events - + --json conflicts.",
+      "token_cost": 131,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:31:09Z"
+  "constructed_at": "2026-02-22T00:37:41Z"
 }
