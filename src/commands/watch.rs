@@ -27,6 +27,7 @@ pub fn run(
     max_tasks: Option<usize>,
     delay: u64,
     _pool: bool,
+    dry_run: bool,
     json: bool,
     sink: &mut EventSink,
 ) -> Result<(), CliError> {
@@ -144,6 +145,7 @@ pub fn run(
                         cleanup,
                         no_merge: false,
                         show_prompt: false,
+                        dry_run,
                         token_budget: None,
                         trust_plan_checks: false,
                         json: false,

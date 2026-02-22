@@ -1,12 +1,12 @@
 {
-  "task_id": "test-headless",
+  "task_id": "dry-run-lifecycle",
   "token_budget": 8000,
-  "tokens_used": 272,
+  "tokens_used": 312,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-011 per TEST-011.1. Provider with initial_prompt_flag: prompt as CLI arg. Provider without: prompt via stdin. TUI provider: rejected with error. Unknown provider: error. Timeout: process killed. Non-zero exit: returned (not fatal). Stdout captured as output. Stderr captured for diagnostics.",
-      "token_cost": 77,
+      "content": "Add --dry-run flag to Spawn and Watch variants in src/commands/app.rs. In spawn.rs, after context assembly check dry_run flag: if set, skip agent launch and evaluation, print summary to stderr, emit dry_run_complete event (if --events). Add --show-prompt flag: when combined with --dry-run, print the assembled context prompt to stdout. Worktree is retained for inspection (not cleaned up). Exit code 0 on success. Pass dry_run flag through to watch.rs for --spawn mode.",
+      "token_cost": 117,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:43:32Z"
+  "constructed_at": "2026-02-22T00:52:40Z"
 }

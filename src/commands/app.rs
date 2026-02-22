@@ -386,9 +386,12 @@ pub enum Commands {
         /// Skip merge and result reporting (used by watch)
         #[arg(long)]
         no_merge: bool,
-        /// Print assembled prompt to stderr
+        /// Print assembled prompt to stderr (or stdout with --dry-run)
         #[arg(long)]
         show_prompt: bool,
+        /// Dry run: assemble context but skip agent launch and evaluation
+        #[arg(long)]
+        dry_run: bool,
         /// Token budget for context assembly
         #[arg(long)]
         token_budget: Option<usize>,
@@ -425,6 +428,9 @@ pub enum Commands {
         /// Enable worktree pool pre-allocation
         #[arg(long)]
         pool: bool,
+        /// Dry run: pass --dry-run to spawned agents (requires --spawn)
+        #[arg(long)]
+        dry_run: bool,
         /// Emit NDJSON events to file or "-" for stdout
         #[arg(long)]
         events: Option<String>,
