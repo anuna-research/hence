@@ -353,6 +353,22 @@ pub enum Commands {
         action: String,
     },
 
+    // ── Plan review ───────────────────────────────────────────
+    /// Review a plan for issues and ambiguities using a headless agent
+    Review {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Agent provider for review (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Additional context for the review
+        #[arg(long)]
+        context: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     // ── Agent spawn ───────────────────────────────────────────
     /// Spawn an agent to execute a task
     Spawn {

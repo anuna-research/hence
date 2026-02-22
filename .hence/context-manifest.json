@@ -1,12 +1,12 @@
 {
-  "task_id": "headless-registry",
+  "task_id": "review-command",
   "token_budget": 8000,
-  "tokens_used": 199,
+  "tokens_used": 327,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add pub fn supports_headless(provider: &ProviderInfo) -> bool in src/providers/registry.rs — returns !provider.use_keystroke_injection. This is a 1-line helper used by invoke_headless() for the TUI guard.",
-      "token_cost": 51,
+      "content": "Create src/commands/review.rs implementing the review pipeline: load and parse plan via spindle-parser (reject invalid SPL before agent invocation), extract task list and metadata, assemble review prompt (full plan SPL + task summary + ambiguity checklist + CON-013.1 JSON schema + optional --context), invoke agent via invoke_headless() (REQ-011), parse JSON findings from response (severity, task, message, summary, ready fields), display findings grouped by severity, print summary, exit code 0 if ready=true, exit code 1 if ready=false or parse failure. Invalid JSON falls back to raw text display with parse warning. Add Review subcommand to src/commands/app.rs.",
+      "token_cost": 166,
       "priority": "PlanMeta"
     },
     {
@@ -56,8 +56,14 @@
       "content": "Modified 3 files (+323, -5): .hence/context-manifest.json, src/main.rs, src/session.rs",
       "token_cost": 21,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-headless-registry-changes",
+      "content": "Modified 1 files (+31, -0): src/providers/registry.rs",
+      "token_cost": 13,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:20:31Z"
+  "constructed_at": "2026-02-22T00:22:22Z"
 }
