@@ -4,7 +4,8 @@
 //! Session management backed by SQLite.
 //!
 //! Each session tracks a single plan execution. Sessions live at
-//! `~/.hence/sessions.db` and are keyed by name. Re-opening a session
+//! `$XDG_DATA_HOME/hence/sessions.db` (default `~/.local/share/hence/sessions.db`)
+//! and are keyed by name. Re-opening a session
 //! with the same name resumes the existing row; if the plan file's
 //! SHA-256 hash has changed since last open a warning is emitted and
 //! the stored hash is updated.
@@ -56,7 +57,7 @@ pub struct Session {
 
 // ── Store ────────────────────────────────────────────────
 
-/// SQLite-backed session store at `~/.hence/sessions.db`.
+/// SQLite-backed session store at `$XDG_DATA_HOME/hence/sessions.db`.
 pub struct SessionStore {
     conn: Connection,
 }
@@ -205,11 +206,11 @@ impl SessionStore {
 
 // ── Helpers ──────────────────────────────────────────────
 
-/// Resolve `~/.hence/sessions.db`.
+/// Resolve `$XDG_DATA_HOME/hence/sessions.db`.
 fn db_path() -> Result<PathBuf, CliError> {
-    let home =
-        dirs::home_dir().ok_or_else(|| CliError::new("could not determine home directory"))?;
-    Ok(home.join(".hence").join("sessions.db"))
+    let data_dir = crate::config::global_data_dir()
+        .ok_or_else(|| CliError::new("could not determine data directory"))?;
+    Ok(data_dir.join("sessions.db"))
 }
 
 /// SHA-256 hex digest of a file's contents.

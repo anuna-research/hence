@@ -4,8 +4,8 @@
 //! Local replica storage and P2P plan registry.
 //!
 //! Provides three layers:
-//! 1. **Plain replica storage** — `.spl` files at `~/.local/share/hence/replicas/{plan_id}.spl`
-//! 2. **P2P plan registry** — `~/.config/hence/plans.json` mapping passphrases to plan metadata
+//! 1. **Plain replica storage** — `.spl` files at `$XDG_DATA_HOME/hence/replicas/{plan_id}.spl`
+//! 2. **P2P plan registry** — `$XDG_CONFIG_HOME/hence/plans.json` mapping passphrases to plan metadata
 //! 3. **Encrypted replica storage** (REQ-007.7) — `HENCE\x01` file format with XChaCha20-Poly1305
 //!
 //! On load: decrypt → plain text → parse into [`Replica`].
@@ -56,7 +56,7 @@ pub struct PlanEntry {
     pub bootstrap: Vec<String>,
 }
 
-/// Load the P2P plan registry from `~/.config/hence/plans.json`.
+/// Load the P2P plan registry from `$XDG_CONFIG_HOME/hence/plans.json`.
 ///
 /// Returns an empty map if the file does not exist.
 /// The existing plans.json may contain remote (hence.run) plan entries;
@@ -72,7 +72,7 @@ pub fn load_p2p_plans() -> Result<HashMap<String, PlanEntry>, CliError> {
         .map_err(|e| CliError::new(format!("Invalid P2P plans registry: {e}")))
 }
 
-/// Save the P2P plan registry to `~/.config/hence/plans.json`.
+/// Save the P2P plan registry to `$XDG_CONFIG_HOME/hence/plans.json`.
 pub fn save_p2p_plans(plans: &HashMap<String, PlanEntry>) -> Result<(), CliError> {
     let path = p2p_plans_path()?;
     if let Some(parent) = path.parent() {
@@ -159,24 +159,23 @@ pub fn update_bootstrap_hints(passphrase: &str, hints: Vec<String>) -> Result<()
 
 // ── Path helpers ─────────────────────────────────────────
 
-/// Path to the P2P plans registry: `~/.config/hence/p2p-plans.json`.
+/// Path to the P2P plans registry: `$XDG_CONFIG_HOME/hence/p2p-plans.json`.
 fn p2p_plans_path() -> Result<PathBuf, CliError> {
     Ok(crate::identity::config_dir()?.join("p2p-plans.json"))
 }
 
-/// Data directory: `~/.local/share/hence/`.
+/// Data directory: `$XDG_DATA_HOME/hence/` (default `~/.local/share/hence/`).
 fn data_dir() -> Result<PathBuf, CliError> {
-    let home =
-        dirs::home_dir().ok_or_else(|| CliError::new("Could not determine home directory"))?;
-    Ok(home.join(".local").join("share").join("hence"))
+    crate::config::global_data_dir()
+        .ok_or_else(|| CliError::new("Could not determine data directory"))
 }
 
-/// Replicas directory: `~/.local/share/hence/replicas/`.
+/// Replicas directory: `$XDG_DATA_HOME/hence/replicas/`.
 fn replicas_dir() -> Result<PathBuf, CliError> {
     Ok(data_dir()?.join("replicas"))
 }
 
-/// Path to a specific replica file: `~/.local/share/hence/replicas/{plan_id}.spl`.
+/// Path to a specific replica file: `$XDG_DATA_HOME/hence/replicas/{plan_id}.spl`.
 pub fn replica_path(plan_id: &str) -> Result<PathBuf, CliError> {
     Ok(replicas_dir()?.join(format!("{plan_id}.spl")))
 }
