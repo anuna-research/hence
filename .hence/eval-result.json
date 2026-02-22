@@ -3,24 +3,22 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 3,
-    "insertions": 291,
-    "deletions": 59,
+    "files_changed": 1,
+    "insertions": 11,
+    "deletions": 5,
     "file_list": [
-      "src/commands/spawn.rs",
-      "src/config.rs",
-      "src/container/worktree.rs"
+      ".hence/context-manifest.json"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-file-materialization-changes",
-      "content": "Modified 3 files (+291, -59): src/commands/spawn.rs, src/config.rs, src/container/worktree.rs",
+      "key": "task-spawn-provision-wiring-changes",
+      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/file-materialization-v1",
-  "evaluated_at": "2026-02-22T00:06:48Z"
+  "branch_name": "hence/spawn-provision-wiring-v1",
+  "evaluated_at": "2026-02-22T00:11:55Z"
 }

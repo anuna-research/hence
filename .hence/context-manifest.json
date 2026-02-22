@@ -1,12 +1,12 @@
 {
-  "task_id": "file-materialization",
+  "task_id": "spawn-provision-wiring",
   "token_budget": 8000,
-  "tokens_used": 208,
+  "tokens_used": 164,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add provision_files(worktree_path: &Path, files: &[ProvisionFile]) -> Result<()> function in src/container/worktree.rs. Call after existing copy_preserve_files() (line 206) and before returning from create_worktree(). Symlink mode: create symbolic link from {worktree}/{to} pointing to {from}. Copy mode: copy file content preserving permissions. Required file missing: abort spawn, clean up worktree. Optional file missing: skip silently. Create parent directories for destination path. Replace existing files at destination.",
-      "token_cost": 131,
+      "content": "Pass provisioning config from loaded config to worktree setup path in src/commands/spawn.rs. No new CLI arguments — provisioning is config-driven per ADR-008.1. Ensure provision_files() is called with the merged provisioning entries after worktree creation.",
+      "token_cost": 64,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 7 files (+273, -39): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/evaluator.rs and 2 more",
       "token_cost": 40,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-file-materialization-changes",
+      "content": "Modified 3 files (+291, -59): src/commands/spawn.rs, src/config.rs, src/container/worktree.rs",
+      "token_cost": 23,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T23:59:34Z"
+  "constructed_at": "2026-02-22T00:06:53Z"
 }
