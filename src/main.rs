@@ -255,17 +255,31 @@ fn main() {
             max_tasks,
             delay,
             pool,
+            ref events,
             json,
-        } => commands::watch::run(
-            file,
-            spawn,
-            agent.as_deref(),
-            cleanup,
-            max_tasks,
-            delay,
-            pool,
-            json,
-        ),
+        } => {
+            // Validate: --events - and --json both write to stdout
+            if json && events.as_deref() == Some("-") {
+                Err(error::CliError::new(
+                    "--events - and --json both write to stdout; \
+                     use --events <file> to separate event output from JSON result",
+                ))
+            } else {
+                events::EventSink::open(events.as_deref()).and_then(|mut sink| {
+                    commands::watch::run(
+                        file,
+                        spawn,
+                        agent.as_deref(),
+                        cleanup,
+                        max_tasks,
+                        delay,
+                        pool,
+                        json,
+                        &mut sink,
+                    )
+                })
+            }
+        }
 
         // --- Interactive ---
         Commands::Repl { ref file } => commands::repl::run(file.as_deref()),
