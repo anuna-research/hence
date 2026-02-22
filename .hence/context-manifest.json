@@ -1,12 +1,12 @@
 {
-  "task_id": "test-review",
+  "task_id": "test-sessions",
   "token_budget": 8000,
-  "tokens_used": 320,
+  "tokens_used": 289,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-013 per TEST-013.1/2/3. Pipeline: well-formed plan produces findings with summary, findings have severity/task/description, plan not modified, --context works, exit code 0 for ready, exit code 1 for not ready, invalid JSON falls back to raw text. Ambiguity: vague objectives flagged, missing deps flagged, undeclared external deps flagged, good plan gets positive assessment. Error recovery: non-JSON displayed with warning, timeout produces clear error, agent failure shows stderr.",
-      "token_cost": 125,
+      "content": "Write tests for REQ-014 per TEST-014.1/2. Session lifecycle: first --session creates record, second resumes, plan hash change warns, all tasks done -> completed status, hence session shows details, hence sessions lists all, concurrent access safe. Session events: --session + --events includes session field, --events without --session omits field, field value matches CLI arg.",
+      "token_cost": 94,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T01:15:39Z"
+  "constructed_at": "2026-02-22T01:33:43Z"
 }
