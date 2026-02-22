@@ -1,12 +1,12 @@
 {
-  "task_id": "spawn-events",
+  "task_id": "file-materialization",
   "token_budget": 8000,
-  "tokens_used": 184,
+  "tokens_used": 208,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Thread EventSink through the spawn lifecycle in src/commands/spawn.rs. Emit events at each stage: spawn_start, spawn_claimed, worktree_created, provision_file (per entry), context_assembled, agent_launched, agent_exited (with exit code + duration), evaluation_complete, merge_complete, spawn_complete, spawn_failed. Consider introducing SpawnContext struct to avoid growing the parameter list (already 8 params, clippy warning at line 42). Add --events flag to Spawn variant in src/commands/app.rs. Validate --events - and --json conflict: reject with clear error when both write to stdout.",
-      "token_cost": 147,
+      "content": "Add provision_files(worktree_path: &Path, files: &[ProvisionFile]) -> Result<()> function in src/container/worktree.rs. Call after existing copy_preserve_files() (line 206) and before returning from create_worktree(). Symlink mode: create symbolic link from {worktree}/{to} pointing to {from}. Copy mode: copy file content preserving permissions. Required file missing: abort spawn, clean up worktree. Optional file missing: skip silently. Create parent directories for destination path. Replace existing files at destination.",
+      "token_cost": 131,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 2 files (+194, -0): src/headless.rs, src/main.rs",
       "token_cost": 14,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-spawn-events-changes",
+      "content": "Modified 7 files (+273, -39): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/evaluator.rs and 2 more",
+      "token_cost": 40,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T23:45:23Z"
+  "constructed_at": "2026-02-21T23:59:34Z"
 }

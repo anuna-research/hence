@@ -113,6 +113,13 @@ pub struct ProvisionFile {
     pub to: String,
     #[serde(default)]
     pub mode: ProvisionMode,
+    /// If true (default), a missing source file aborts the spawn.
+    #[serde(default = "default_required")]
+    pub required: bool,
+}
+
+fn default_required() -> bool {
+    true
 }
 
 /// Provision configuration for worktrees.
@@ -802,6 +809,7 @@ mode = "hardlink"
                         from: "relative/path".into(),
                         to: ".gitconfig".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
@@ -821,6 +829,7 @@ mode = "hardlink"
                         from: "/home/user/.gitconfig".into(),
                         to: "/absolute/path".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
@@ -840,6 +849,7 @@ mode = "hardlink"
                         from: "/home/user/.gitconfig".into(),
                         to: "../escape/.gitconfig".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
@@ -859,6 +869,7 @@ mode = "hardlink"
                         from: "/home/user/.gitconfig".into(),
                         to: "foo/../bar/.gitconfig".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
@@ -879,11 +890,13 @@ mode = "hardlink"
                             from: "/home/user/.gitconfig".into(),
                             to: ".gitconfig".into(),
                             mode: ProvisionMode::Symlink,
+                            required: true,
                         },
                         ProvisionFile {
                             from: "/etc/config".into(),
                             to: "config/app.conf".into(),
                             mode: ProvisionMode::Copy,
+                            required: true,
                         },
                     ],
                 },
@@ -903,6 +916,7 @@ mode = "hardlink"
                         from: "/global/.gitconfig".into(),
                         to: ".gitconfig".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
@@ -915,6 +929,7 @@ mode = "hardlink"
                         from: "/local/.gitconfig".into(),
                         to: ".gitconfig".into(),
                         mode: ProvisionMode::Copy,
+                        required: true,
                     }],
                 },
             },
@@ -935,6 +950,7 @@ mode = "hardlink"
                         from: "/home/.gitconfig".into(),
                         to: ".gitconfig".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
@@ -947,6 +963,7 @@ mode = "hardlink"
                         from: "/home/.env".into(),
                         to: ".env".into(),
                         mode: ProvisionMode::Copy,
+                        required: true,
                     }],
                 },
             },
@@ -965,6 +982,7 @@ mode = "hardlink"
                         from: "/home/.gitconfig".into(),
                         to: ".gitconfig".into(),
                         mode: ProvisionMode::Symlink,
+                        required: true,
                     }],
                 },
             },
