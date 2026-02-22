@@ -422,6 +422,9 @@ pub enum Commands {
         /// Enable worktree pool pre-allocation
         #[arg(long)]
         pool: bool,
+        /// Emit NDJSON events to file or "-" for stdout
+        #[arg(long)]
+        events: Option<String>,
         /// Output state changes as JSON
         #[arg(long)]
         json: bool,

@@ -1,12 +1,12 @@
 {
-  "task_id": "review-command",
+  "task_id": "watch-events",
   "token_budget": 8000,
-  "tokens_used": 327,
+  "tokens_used": 289,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/commands/review.rs implementing the review pipeline: load and parse plan via spindle-parser (reject invalid SPL before agent invocation), extract task list and metadata, assemble review prompt (full plan SPL + task summary + ambiguity checklist + CON-013.1 JSON schema + optional --context), invoke agent via invoke_headless() (REQ-011), parse JSON findings from response (severity, task, message, summary, ready fields), display findings grouped by severity, print summary, exit code 0 if ready=true, exit code 1 if ready=false or parse failure. Invalid JSON falls back to raw text display with parse warning. Add Review subcommand to src/commands/app.rs.",
-      "token_cost": 166,
+      "content": "Thread EventSink through the watch loop in src/commands/watch.rs. Emit events: watch_start (delay_secs, max_tasks, spawn_enabled), cycle_start (cycle number), state_change (previous/current per task), hook_fired (pattern, command), watch_complete (cycles, tasks_spawned). Add --events flag to Watch variant in src/commands/app.rs. Validate --events - and --json stdout conflict.",
+      "token_cost": 94,
       "priority": "PlanMeta"
     },
     {
@@ -62,8 +62,14 @@
       "content": "Modified 1 files (+31, -0): src/providers/registry.rs",
       "token_cost": 13,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-review-command-changes",
+      "content": "Modified 5 files (+592, -5): .hence/context-manifest.json, src/commands/app.rs, src/commands/mod.rs, src/commands/review.rs, src/main.rs",
+      "token_cost": 34,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:22:22Z"
+  "constructed_at": "2026-02-22T00:27:51Z"
 }
