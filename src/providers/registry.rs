@@ -394,6 +394,11 @@ pub fn get_provider(id: &str) -> Option<&'static ProviderDefinition> {
     PROVIDERS.iter().find(|p| p.id == id)
 }
 
+/// Returns `true` if the provider supports headless (non-TUI) invocation.
+pub fn supports_headless(provider: &ProviderDefinition) -> bool {
+    !provider.use_keystroke_injection
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -666,5 +671,31 @@ mod tests {
     #[test]
     fn pi_matches_emdash() {
         check("pi", "pi", None, None, Some("-c"), &[]);
+    }
+
+    #[test]
+    fn supports_headless_false_for_keystroke_providers() {
+        for p in PROVIDERS {
+            if p.use_keystroke_injection {
+                assert!(
+                    !supports_headless(p),
+                    "provider '{}' uses keystroke injection but supports_headless returned true",
+                    p.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn supports_headless_true_for_cli_providers() {
+        for p in PROVIDERS {
+            if !p.use_keystroke_injection {
+                assert!(
+                    supports_headless(p),
+                    "provider '{}' does not use keystroke injection but supports_headless returned false",
+                    p.id
+                );
+            }
+        }
     }
 }
