@@ -1403,4 +1403,107 @@ mod tests {
             "claimed-auth should be defeated"
         );
     }
+
+    #[test]
+    fn test_multiple_dry_run_rounds_all_defeat_claims() {
+        // Simulate three consecutive dry-runs: each round claims and then unclaims
+        // the task. After all rounds, the task should remain ready and unclaimed.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let mut plan_text = base_plan.to_string();
+
+        for round in 1..=3u32 {
+            let claim = generate_agent_claim_spl(
+                "agent-abc123",
+                "auth",
+                round,
+                "agent-ab",
+                Format::Spl,
+                &format!("2026-01-15T10:{:02}:00Z", round),
+            );
+            let unclaim = generate_dry_run_unclaim_spl(
+                "agent-abc123",
+                "auth",
+                round,
+                "agent-ab",
+                Format::Spl,
+                &format!("2026-01-15T10:{:02}:30Z", round),
+            );
+            plan_text.push_str(&claim);
+            plan_text.push_str(&unclaim);
+        }
+
+        let theory =
+            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions =
+            spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded after all rounds
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded after 3 dry-run rounds"
+        );
+
+        // claimed-auth should NOT be concluded (all claims defeated)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated after 3 dry-run rounds"
+        );
+
+        // completed-auth should NOT exist (dry-run never completes)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "completed-auth"),
+            "completed-auth should not exist after dry-runs"
+        );
+    }
+
+    #[test]
+    fn test_dry_run_unclaim_no_completed_fact() {
+        // Verify that a dry-run (claim + unclaim) never produces a completed fact
+        let claim = generate_agent_claim_spl(
+            "agent-abc123",
+            "deploy",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-20T10:00:00Z",
+        );
+        let unclaim = generate_dry_run_unclaim_spl(
+            "agent-abc123",
+            "deploy",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-20T10:01:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-deploy)\n(normally r-ready-deploy task-deploy ready-deploy)\n{claim}{unclaim}"
+        );
+
+        let theory =
+            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions =
+            spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // No completed fact should be present
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "completed-deploy"),
+            "dry-run should not produce completed-deploy"
+        );
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "failed-deploy"),
+            "dry-run should not produce failed-deploy"
+        );
+
+        // Task should be ready and unclaimed
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-deploy"),
+            "task should remain ready after dry-run"
+        );
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-deploy"),
+            "task should be unclaimed after dry-run"
+        );
+    }
 }

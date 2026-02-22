@@ -1,12 +1,12 @@
 {
-  "task_id": "spl-reference-prompt",
+  "task_id": "test-dry-run",
   "token_budget": 8000,
-  "tokens_used": 283,
+  "tokens_used": 319,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/translate/spl_reference.rs with embedded SPL syntax reference as const &str. Cover: facts, strict rules, defeasible rules, defeaters, superiority, conjunctions, negation, metadata. Include at least two worked examples: structured task list -> SPL and prose spec -> SPL. This is the prompt context that ensures the LLM produces valid SPL output.",
-      "token_cost": 88,
+      "content": "Write tests for REQ-010 per TEST-010.1/2/3. Lifecycle: --dry-run completes without agent, worktree created with provisioned files, context assembled (--show-prompt), no completed fact asserted, events emitted up to dry_run_complete, works with watch --spawn. Claim defeat: plan contains unclaimed fact after dry-run, task is ready in board, subsequent spawn can claim, multiple dry-runs succeed. Cleanup override: --dry-run --cleanup retains worktree with warning, --dry-run alone retains worktree.",
+      "token_cost": 124,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:06:53Z"
+  "constructed_at": "2026-02-22T02:11:59Z"
 }
