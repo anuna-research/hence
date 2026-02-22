@@ -141,7 +141,7 @@ fn resolve_kebab_assignment(
                     && rest.as_bytes()[t.len()] == b'-'
             })
             .collect();
-        candidates.sort_by(|a, b| b.len().cmp(&a.len()));
+        candidates.sort_by_key(|b| std::cmp::Reverse(b.len()));
 
         if let Some(task) = candidates.first() {
             let agent = &rest[task.len() + 1..];
@@ -445,24 +445,19 @@ mod tests {
         tasks.insert("local-baseline".to_string());
 
         // Hyphenated agent: assign-to-baseline-claude-tester
-        let a =
-            parse_assignment_with_context("assign-to-baseline-claude-tester", &tasks).unwrap();
+        let a = parse_assignment_with_context("assign-to-baseline-claude-tester", &tasks).unwrap();
         assert_eq!(a.task, "baseline");
         assert_eq!(a.agent, "claude-tester");
 
         // Multi-segment task + hyphenated agent
-        let a = parse_assignment_with_context(
-            "assign-to-local-baseline-claude-tester",
-            &tasks,
-        )
-        .unwrap();
+        let a = parse_assignment_with_context("assign-to-local-baseline-claude-tester", &tasks)
+            .unwrap();
         assert_eq!(a.task, "local-baseline");
         assert_eq!(a.agent, "claude-tester");
 
         // Fallback when no known tasks match
         let empty: HashSet<String> = HashSet::new();
-        let a =
-            parse_assignment_with_context("assign-to-auth-coder", &empty).unwrap();
+        let a = parse_assignment_with_context("assign-to-auth-coder", &empty).unwrap();
         assert_eq!(a.task, "auth");
         assert_eq!(a.agent, "coder");
     }
