@@ -1,12 +1,12 @@
 {
-  "task_id": "translate-command",
+  "task_id": "translate-error-recovery",
   "token_budget": 8000,
-  "tokens_used": 328,
+  "tokens_used": 289,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/commands/translate.rs implementing the translation pipeline: read markdown file, assemble prompt (SPL reference + markdown spec + optional --context), invoke agent via invoke_headless() (REQ-011), extract SPL from response, validate via spindle-parser, run sanity checks (CON-012.3: >= 1 task, >= 1 initially-ready task, no cycles, all deps resolve), display translated plan for human confirmation, write to -o file or stdout. Add Translate subcommand to src/commands/app.rs with spec (PathBuf), --agent (String), -o/--output (Option<PathBuf>), --context (Option<String>).",
-      "token_cost": 145,
+      "content": "Implement translation error recovery in src/commands/translate.rs per REQ-012.3. On invalid SPL: display parse error + raw agent output, retry with error context appended to prompt. On sanity check failure: display failure, retry with failure details. Maximum 3 total invocations (1 initial + 2 retries). On each retry, previous error appended to prompt for self-correction. Raw agent output available on stderr for debugging.",
+      "token_cost": 106,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:29:56Z"
+  "constructed_at": "2026-02-22T02:35:52Z"
 }
