@@ -20,7 +20,7 @@ fn fixture(name: &str) -> String {
 #[test]
 fn status_shows_conclusions() {
     hence()
-        .args(["status", &fixture("basic-tasks.spl")])
+        .args(["plan", "status", &fixture("basic-tasks.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("+d ready-models"))
@@ -30,7 +30,7 @@ fn status_shows_conclusions() {
 #[test]
 fn status_json_output() {
     hence()
-        .args(["status", &fixture("basic-tasks.spl"), "--json"])
+        .args(["plan", "status", &fixture("basic-tasks.spl"), "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"defeasible\""));
@@ -39,7 +39,7 @@ fn status_json_output() {
 #[test]
 fn next_shows_assignments() {
     hence()
-        .args(["next", &fixture("basic-tasks.spl"), "--agent", "coder"])
+        .args(["task", "next", &fixture("basic-tasks.spl"), "--agent", "coder"])
         .assert()
         .success()
         .stdout(predicate::str::contains("models @coder"));
@@ -49,6 +49,7 @@ fn next_shows_assignments() {
 fn next_json_output() {
     hence()
         .args([
+            "task",
             "next",
             &fixture("basic-tasks.spl"),
             "--agent",
@@ -63,7 +64,7 @@ fn next_json_output() {
 #[test]
 fn board_shows_tasks() {
     hence()
-        .args(["board", &fixture("basic-tasks.spl")])
+        .args(["plan", "board", &fixture("basic-tasks.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("READY"))
@@ -73,7 +74,7 @@ fn board_shows_tasks() {
 #[test]
 fn board_json_output() {
     hence()
-        .args(["board", &fixture("basic-tasks.spl"), "--json"])
+        .args(["plan", "board", &fixture("basic-tasks.spl"), "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"ready\""));
@@ -82,7 +83,7 @@ fn board_json_output() {
 #[test]
 fn assign_shows_assignments() {
     hence()
-        .args(["assign", &fixture("basic-tasks.spl")])
+        .args(["task", "assign", &fixture("basic-tasks.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("models"));
@@ -93,7 +94,7 @@ fn assign_shows_assignments() {
 #[test]
 fn explain_shows_derivation() {
     hence()
-        .args(["explain", "ready-models", &fixture("basic-tasks.spl")])
+        .args(["query", "explain", "ready-models", &fixture("basic-tasks.spl")])
         .assert()
         .success();
 }
@@ -101,7 +102,7 @@ fn explain_shows_derivation() {
 #[test]
 fn why_not_shows_missing() {
     hence()
-        .args(["why-not", "ready-crud", &fixture("basic-tasks.spl")])
+        .args(["query", "why-not", "ready-crud", &fixture("basic-tasks.spl")])
         .assert()
         .success();
 }
@@ -109,7 +110,7 @@ fn why_not_shows_missing() {
 #[test]
 fn require_shows_needed_facts() {
     hence()
-        .args(["require", "ready-tests", &fixture("basic-tasks.spl")])
+        .args(["query", "require", "ready-tests", &fixture("basic-tasks.spl")])
         .assert()
         .success();
 }
@@ -117,7 +118,7 @@ fn require_shows_needed_facts() {
 #[test]
 fn what_if_shows_new_conclusions() {
     hence()
-        .args(["what-if", &fixture("basic-tasks.spl"), "completed-models"])
+        .args(["query", "what-if", &fixture("basic-tasks.spl"), "completed-models"])
         .assert()
         .success()
         .stdout(predicate::str::contains("ready-crud"));
@@ -126,7 +127,7 @@ fn what_if_shows_new_conclusions() {
 #[test]
 fn describe_shows_rule() {
     hence()
-        .args(["describe", &fixture("basic-tasks.spl"), "r-models"])
+        .args(["query", "describe", &fixture("basic-tasks.spl"), "r-models"])
         .assert()
         .success()
         .stdout(predicate::str::contains("r-models"));
@@ -137,7 +138,7 @@ fn describe_shows_rule() {
 #[test]
 fn validate_succeeds() {
     hence()
-        .args(["validate", &fixture("basic-tasks.spl")])
+        .args(["plan", "validate", &fixture("basic-tasks.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("Valid"));
@@ -146,7 +147,7 @@ fn validate_succeeds() {
 #[test]
 fn validate_json() {
     hence()
-        .args(["validate", &fixture("basic-tasks.spl"), "--json"])
+        .args(["plan", "validate", &fixture("basic-tasks.spl"), "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"valid\""));
@@ -155,7 +156,7 @@ fn validate_json() {
 #[test]
 fn trace_shows_facts_and_rules() {
     hence()
-        .args(["trace", &fixture("basic-tasks.spl")])
+        .args(["query", "trace", &fixture("basic-tasks.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("Facts"))
@@ -165,7 +166,7 @@ fn trace_shows_facts_and_rules() {
 #[test]
 fn info_shows_plan_metadata() {
     hence()
-        .args(["info", &fixture("basic-tasks.spl")])
+        .args(["plan", "info", &fixture("basic-tasks.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("Basic Task Test"))
@@ -175,7 +176,7 @@ fn info_shows_plan_metadata() {
 #[test]
 fn info_json_output() {
     hence()
-        .args(["info", &fixture("basic-tasks.spl"), "--json"])
+        .args(["plan", "info", &fixture("basic-tasks.spl"), "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"title\""))
@@ -191,7 +192,7 @@ fn init_creates_plan() {
     let path_spl = format!("{path}.spl");
 
     hence()
-        .args(["init", &path_spl])
+        .args(["plan", "init", &path_spl])
         .assert()
         .success()
         .stderr(predicate::str::contains("Created"));
@@ -218,7 +219,7 @@ fn llm_outputs_reference() {
 #[test]
 fn whoami_outputs_key() {
     hence()
-        .args(["whoami"])
+        .args(["agent", "whoami"])
         .assert()
         .success()
         .stdout(predicate::str::contains("ed25519:"))
@@ -228,7 +229,7 @@ fn whoami_outputs_key() {
 #[test]
 fn whoami_json_output() {
     hence()
-        .args(["whoami", "--json"])
+        .args(["agent", "whoami", "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"publicKey\""))
@@ -247,21 +248,21 @@ fn lifecycle_claim_complete() {
 
     // Claim a task
     hence()
-        .args(["claim", "models", &path, "--agent", "coder"])
+        .args(["task", "claim", "models", &path, "--agent", "coder"])
         .assert()
         .success()
         .stderr(predicate::str::contains("claim"));
 
     // Complete the task
     hence()
-        .args(["complete", "models", &path, "--agent", "coder"])
+        .args(["task", "complete", "models", &path, "--agent", "coder"])
         .assert()
         .success()
         .stderr(predicate::str::contains("completed-models"));
 
     // Verify crud is now ready (since models is completed)
     hence()
-        .args(["status", &path])
+        .args(["plan", "status", &path])
         .assert()
         .success()
         .stdout(predicate::str::contains("ready-crud"));
@@ -276,14 +277,14 @@ fn lifecycle_block_unblock() {
 
     // Block a task
     hence()
-        .args(["block", "auth", "needs-api-key", &path, "--agent", "coder"])
+        .args(["task", "block", "auth", "needs-api-key", &path, "--agent", "coder"])
         .assert()
         .success()
         .stderr(predicate::str::contains("blocked"));
 
     // Unblock it
     hence()
-        .args(["unblock", "auth", &path, "--agent", "coder"])
+        .args(["task", "unblock", "auth", &path, "--agent", "coder"])
         .assert()
         .success()
         .stderr(predicate::str::contains("unblocked"));
@@ -299,6 +300,7 @@ fn lifecycle_assert_fact() {
     // Assert a new fact
     hence()
         .args([
+            "task",
             "assert",
             "(given discovered-api-deprecated)",
             &path,
@@ -310,7 +312,7 @@ fn lifecycle_assert_fact() {
 
     // Verify it's in status
     hence()
-        .args(["status", &path])
+        .args(["plan", "status", &path])
         .assert()
         .success()
         .stdout(predicate::str::contains("discovered-api-deprecated"));
@@ -321,7 +323,7 @@ fn lifecycle_assert_fact() {
 #[test]
 fn extract_log_json() {
     hence()
-        .args(["extract-log", "port.spl", "--format", "json"])
+        .args(["learn", "extract-log", "port.spl", "--format", "json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"cases\""));
@@ -330,7 +332,7 @@ fn extract_log_json() {
 #[test]
 fn extract_log_summary() {
     hence()
-        .args(["extract-log", "port.spl", "--format", "summary"])
+        .args(["learn", "extract-log", "port.spl", "--format", "summary"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Event Log Summary"));
@@ -339,7 +341,7 @@ fn extract_log_summary() {
 #[test]
 fn learn_summary() {
     hence()
-        .args(["learn", "port.spl", "--format", "summary"])
+        .args(["learn", "rules", "port.spl", "--format", "summary"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Mining Results"));
@@ -348,7 +350,7 @@ fn learn_summary() {
 #[test]
 fn learn_json() {
     hence()
-        .args(["learn", "port.spl", "--format", "json"])
+        .args(["learn", "rules", "port.spl", "--format", "json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"rules\""));
@@ -359,7 +361,7 @@ fn learn_json() {
 #[test]
 fn missing_file_reports_error() {
     hence()
-        .args(["status", "nonexistent.spl"])
+        .args(["plan", "status", "nonexistent.spl"])
         .assert()
         .failure();
 }
@@ -367,7 +369,7 @@ fn missing_file_reports_error() {
 #[test]
 fn invalid_format_reports_error() {
     hence()
-        .args(["extract-log", "port.spl", "--format", "invalid"])
+        .args(["learn", "extract-log", "port.spl", "--format", "invalid"])
         .assert()
         .failure();
 }
@@ -378,7 +380,7 @@ fn invalid_format_reports_error() {
 fn superiority_overrides_assignment() {
     // In basic-tasks.spl, reviewer is preferred over coder for auth
     hence()
-        .args(["next", &fixture("basic-tasks.spl"), "--agent", "reviewer"])
+        .args(["task", "next", &fixture("basic-tasks.spl"), "--agent", "reviewer"])
         .assert()
         .success()
         .stdout(predicate::str::contains("auth @reviewer"));
@@ -394,7 +396,7 @@ fn validate_invalid_plan_exits_nonzero() {
     std::fs::write(&path, "(given broken").unwrap();
 
     hence()
-        .args(["validate", &path])
+        .args(["plan", "validate", &path])
         .assert()
         .failure()
         .stdout(predicate::str::contains("Invalid"));
@@ -403,7 +405,7 @@ fn validate_invalid_plan_exits_nonzero() {
 #[test]
 fn validate_missing_file_exits_nonzero() {
     hence()
-        .args(["validate", "nonexistent-file-12345.spl"])
+        .args(["plan", "validate", "nonexistent-file-12345.spl"])
         .assert()
         .failure();
 }
@@ -412,7 +414,7 @@ fn validate_missing_file_exits_nonzero() {
 #[test]
 fn board_tree_json_errors() {
     hence()
-        .args(["board", &fixture("basic-tasks.spl"), "--tree", "--json"])
+        .args(["plan", "board", &fixture("basic-tasks.spl"), "--tree", "--json"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("incompatible with --json"));
@@ -428,7 +430,7 @@ fn claim_non_ready_task_fails() {
 
     // crud depends on completed-models, so it's not ready
     hence()
-        .args(["claim", "crud", &path, "--agent", "coder"])
+        .args(["task", "claim", "crud", &path, "--agent", "coder"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("not ready"));
@@ -442,7 +444,7 @@ fn claim_non_ready_task_force_succeeds() {
     std::fs::write(&path, &content).unwrap();
 
     hence()
-        .args(["claim", "crud", &path, "--agent", "coder", "--force"])
+        .args(["task", "claim", "crud", &path, "--agent", "coder", "--force"])
         .assert()
         .success()
         .stdout(predicate::str::contains("claim"));
@@ -458,17 +460,17 @@ fn unclaim_completed_task_fails() {
 
     // Claim then complete a task
     hence()
-        .args(["claim", "models", &path, "--agent", "coder"])
+        .args(["task", "claim", "models", &path, "--agent", "coder"])
         .assert()
         .success();
     hence()
-        .args(["complete", "models", &path, "--agent", "coder"])
+        .args(["task", "complete", "models", &path, "--agent", "coder"])
         .assert()
         .success();
 
     // Now try to unclaim it — should fail
     hence()
-        .args(["unclaim", "models", &path, "--agent", "coder"])
+        .args(["task", "unclaim", "models", &path, "--agent", "coder"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("already completed"));
@@ -483,16 +485,16 @@ fn block_completed_task_fails() {
     std::fs::write(&path, &content).unwrap();
 
     hence()
-        .args(["claim", "models", &path, "--agent", "coder"])
+        .args(["task", "claim", "models", &path, "--agent", "coder"])
         .assert()
         .success();
     hence()
-        .args(["complete", "models", &path, "--agent", "coder"])
+        .args(["task", "complete", "models", &path, "--agent", "coder"])
         .assert()
         .success();
 
     hence()
-        .args(["block", "models", "test-reason", &path, "--agent", "coder"])
+        .args(["task", "block", "models", "test-reason", &path, "--agent", "coder"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("already completed"));
@@ -508,7 +510,7 @@ fn mutation_without_agent_uses_identity() {
 
     hence()
         .env_remove("HENCE_AGENT")
-        .args(["complete", "models", &path])
+        .args(["task", "complete", "models", &path])
         .assert()
         .success()
         .stderr(predicate::str::contains("agent:ed25519:"));
@@ -580,7 +582,7 @@ fn hook_post_claim_executes() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "alpha", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "alpha", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
 
@@ -619,12 +621,13 @@ fn hook_post_complete_executes() {
     // Claim then complete
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "beta", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "beta", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "complete",
             "beta",
             plan.to_str().unwrap(),
@@ -661,6 +664,7 @@ fn hook_post_block_executes() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "block",
             "delta",
             "some-reason",
@@ -699,6 +703,7 @@ fn hook_post_unblock_executes() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "block",
             "epsilon",
             "reason",
@@ -711,6 +716,7 @@ fn hook_post_unblock_executes() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "unblock",
             "epsilon",
             plan.to_str().unwrap(),
@@ -747,6 +753,7 @@ fn hook_post_assert_executes() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "assert",
             "(given custom-fact)",
             plan.to_str().unwrap(),
@@ -777,7 +784,7 @@ fn hook_failure_does_not_affect_exit_code() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "eta", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "eta", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success()
         .stderr(predicate::str::contains("Warning"));
@@ -811,7 +818,7 @@ fn hook_disabled_via_config() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "theta", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "theta", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
 
@@ -843,7 +850,7 @@ fn hook_timeout_produces_warning() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "iota", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "iota", plan.to_str().unwrap(), "--agent", "coder"])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
         .success()
@@ -873,12 +880,12 @@ fn post_plan_complete_fires_when_all_done() {
     for t in &["one", "two"] {
         hence()
             .current_dir(tmp.path())
-            .args(["claim", t, plan.to_str().unwrap(), "--agent", "coder"])
+            .args(["task", "claim", t, plan.to_str().unwrap(), "--agent", "coder"])
             .assert()
             .success();
         hence()
             .current_dir(tmp.path())
-            .args(["complete", t, plan.to_str().unwrap(), "--agent", "coder"])
+            .args(["task", "complete", t, plan.to_str().unwrap(), "--agent", "coder"])
             .assert()
             .success();
     }
@@ -908,12 +915,13 @@ fn post_plan_complete_not_on_partial() {
     // Complete only one task
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "aaa", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "aaa", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "complete",
             "aaa",
             plan.to_str().unwrap(),
@@ -954,12 +962,13 @@ fn post_plan_complete_fires_after_post_complete() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", "solo", plan.to_str().unwrap(), "--agent", "coder"])
+        .args(["task", "claim", "solo", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
     hence()
         .current_dir(tmp.path())
         .args([
+            "task",
             "complete",
             "solo",
             plan.to_str().unwrap(),
@@ -996,7 +1005,7 @@ fn validator_diagnostics_in_output() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["validate", plan.to_str().unwrap()])
+        .args(["plan", "validate", plan.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("[check-test]"))
@@ -1017,7 +1026,7 @@ fn validator_empty_stdout_ok() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["validate", plan.to_str().unwrap()])
+        .args(["plan", "validate", plan.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("Valid"));
@@ -1037,7 +1046,7 @@ fn validator_malformed_json_warning() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["validate", plan.to_str().unwrap()])
+        .args(["plan", "validate", plan.to_str().unwrap()])
         .assert()
         .success()
         .stderr(predicate::str::contains("invalid JSON"));
@@ -1061,7 +1070,7 @@ fn validator_strict_promotes_warnings() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["validate", plan.to_str().unwrap(), "--strict"])
+        .args(["plan", "validate", plan.to_str().unwrap(), "--strict"])
         .assert()
         .failure();
 }
@@ -1128,6 +1137,7 @@ fn external_command_propagates_exit_code() {
 fn board_format_unknown_shows_error() {
     hence()
         .args([
+            "plan",
             "board",
             &fixture("basic-tasks.spl"),
             "--format",
@@ -1156,7 +1166,7 @@ fn board_format_plugin_receives_json() {
     let orig_path = std::env::var("PATH").unwrap_or_default();
     hence()
         .env("PATH", format!("{}:{}", bin_dir.display(), orig_path))
-        .args(["board", &fixture("basic-tasks.spl"), "--format", "myformat"])
+        .args(["plan", "board", &fixture("basic-tasks.spl"), "--format", "myformat"])
         .assert()
         .success();
 
@@ -1202,7 +1212,7 @@ fn setup_review_env(tmp: &TempDir, script_content: &str) -> PathBuf {
 fn review_no_agent_errors() {
     hence()
         .env_remove("HENCE_AGENT")
-        .args(["review", &fixture("basic-tasks.spl")])
+        .args(["plan", "review", &fixture("basic-tasks.spl")])
         .assert()
         .failure()
         .stderr(predicate::str::contains(
@@ -1221,7 +1231,7 @@ fn review_ready_plan_exit_0() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Ready: yes"))
@@ -1239,7 +1249,7 @@ fn review_not_ready_plan_exit_1() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .code(1)
@@ -1267,7 +1277,7 @@ fn review_findings_displayed_by_severity() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("Errors (1):"))
@@ -1291,7 +1301,7 @@ fn review_plan_not_modified() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .success();
 
@@ -1311,6 +1321,7 @@ fn review_context_flag() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "review",
             plan.to_str().unwrap(),
             "--agent",
@@ -1335,6 +1346,7 @@ fn review_json_output() {
     let output = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "review",
             plan.to_str().unwrap(),
             "--agent",
@@ -1362,7 +1374,7 @@ fn review_invalid_json_fallback() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .code(1)
@@ -1385,7 +1397,7 @@ fn review_vague_objectives_flagged() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("Warnings"))
@@ -1403,7 +1415,7 @@ fn review_missing_deps_flagged() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("Errors"))
@@ -1421,7 +1433,7 @@ fn review_undeclared_external_deps_flagged() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("Warnings"))
@@ -1439,7 +1451,7 @@ fn review_good_plan_positive_assessment() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Ready: yes"))
@@ -1459,7 +1471,7 @@ fn review_non_json_displayed_with_warning() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("could not parse"))
@@ -1474,7 +1486,7 @@ fn review_empty_output_error() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("agent returned empty output"));
@@ -1491,7 +1503,7 @@ fn review_agent_nonzero_exit_warning() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .success() // ready:true → exit 0 despite agent exit code
         .stderr(predicate::str::contains(
@@ -1510,7 +1522,7 @@ fn review_agent_failure_stderr_warning() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .args(["plan", "review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
         .stderr(predicate::str::contains(
@@ -1596,6 +1608,7 @@ fn translate_structured_list_produces_valid_spl() {
     let output = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1639,6 +1652,7 @@ fn translate_prose_produces_valid_spl() {
     let output = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1678,6 +1692,7 @@ fn translate_mixed_spec_produces_valid_spl() {
     let output = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1710,6 +1725,7 @@ fn translate_no_output_flag_prints_stdout() {
     let output = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1742,6 +1758,7 @@ fn translate_output_flag_writes_file() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1798,6 +1815,7 @@ fn translate_context_flag_appended_to_prompt() {
     let output = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1838,6 +1856,7 @@ fn translate_output_parses_as_valid_spl() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1850,7 +1869,7 @@ fn translate_output_parses_as_valid_spl() {
 
     // The output file should be parseable by `hence validate`
     hence()
-        .args(["validate", output_path.to_str().unwrap()])
+        .args(["plan", "validate", output_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("Valid"));
@@ -1867,6 +1886,7 @@ fn translate_output_has_tasks_and_ready() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1879,14 +1899,14 @@ fn translate_output_has_tasks_and_ready() {
 
     // Verify >= 1 task via board command
     hence()
-        .args(["board", output_path.to_str().unwrap()])
+        .args(["plan", "board", output_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("READY"));
 
     // Verify >= 1 ready task via status command
     hence()
-        .args(["status", output_path.to_str().unwrap()])
+        .args(["plan", "status", output_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("ready-setup"));
@@ -1903,6 +1923,7 @@ fn translate_output_deps_resolve_no_cycles() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1950,6 +1971,7 @@ fn translate_retries_on_invalid_spl_extraction() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -1995,6 +2017,7 @@ fn translate_retries_on_parse_error() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -2040,6 +2063,7 @@ fn translate_retries_on_sanity_failure() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -2084,6 +2108,7 @@ fn translate_max_three_invocations_then_fails() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -2121,6 +2146,7 @@ fn translate_error_messages_are_clear() {
     let result = hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",
@@ -2148,7 +2174,7 @@ fn translate_error_messages_are_clear() {
 fn translate_no_agent_errors() {
     hence()
         .env_remove("HENCE_AGENT")
-        .args(["translate", "spec.md"])
+        .args(["plan", "translate", "spec.md"])
         .assert()
         .failure()
         .stderr(predicate::str::contains(
@@ -2177,6 +2203,7 @@ fn translate_missing_spec_errors() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             "nonexistent-spec.md",
             "--agent",
@@ -2196,6 +2223,7 @@ fn translate_empty_agent_output_errors() {
     hence()
         .current_dir(tmp.path())
         .args([
+            "plan",
             "translate",
             spec_path.to_str().unwrap(),
             "--agent",

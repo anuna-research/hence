@@ -4,7 +4,7 @@
 //!
 //! Validator scripts in `$XDG_CONFIG_HOME/hence/validators/` (default
 //! `~/.config/hence/validators/`) and `.hence/validators/` are executed during
-//! `hence validate`. They receive the plan file path as $1 and output JSON
+//! `hence plan validate`. They receive the plan file path as $1 and output JSON
 //! diagnostics to stdout.
 
 use std::path::{Path, PathBuf};

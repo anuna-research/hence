@@ -18,7 +18,7 @@ fn hence() -> Command {
 #[test]
 fn spawn_help() {
     hence()
-        .args(["spawn", "--help"])
+        .args(["agent", "spawn", "--help"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Spawn an agent to execute a task"));
@@ -27,7 +27,7 @@ fn spawn_help() {
 #[test]
 fn spawn_help_shows_agent_flag() {
     hence()
-        .args(["spawn", "--help"])
+        .args(["agent", "spawn", "--help"])
         .assert()
         .success()
         .stdout(predicate::str::contains("--agent"));
@@ -36,7 +36,7 @@ fn spawn_help_shows_agent_flag() {
 #[test]
 fn spawn_help_shows_task_flag() {
     hence()
-        .args(["spawn", "--help"])
+        .args(["agent", "spawn", "--help"])
         .assert()
         .success()
         .stdout(predicate::str::contains("--task"));
@@ -47,7 +47,7 @@ fn spawn_help_shows_task_flag() {
 #[test]
 fn watch_help() {
     hence()
-        .args(["watch", "--help"])
+        .args(["agent", "watch", "--help"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Watch a plan"));
@@ -56,7 +56,7 @@ fn watch_help() {
 #[test]
 fn watch_help_shows_spawn_flag() {
     hence()
-        .args(["watch", "--help"])
+        .args(["agent", "watch", "--help"])
         .assert()
         .success()
         .stdout(predicate::str::contains("--spawn"));
@@ -65,7 +65,7 @@ fn watch_help_shows_spawn_flag() {
 #[test]
 fn watch_help_shows_max_tasks_flag() {
     hence()
-        .args(["watch", "--help"])
+        .args(["agent", "watch", "--help"])
         .assert()
         .success()
         .stdout(predicate::str::contains("--max-tasks"));
@@ -76,7 +76,7 @@ fn watch_help_shows_max_tasks_flag() {
 #[test]
 fn spawn_no_file_errors() {
     hence()
-        .args(["spawn", "nonexistent.spl", "--agent", "claude"])
+        .args(["agent", "spawn", "nonexistent.spl", "--agent", "claude"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("not found").or(predicate::str::contains("No such file")));
@@ -99,7 +99,7 @@ fn spawn_outside_git_repo_errors() {
     .unwrap();
 
     hence()
-        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .current_dir(dir.path())
         .assert()
         .failure()
@@ -117,7 +117,7 @@ fn spawn_empty_plan_no_ready_tasks() {
     std::fs::write(&plan_path, "(meta plan (title \"Empty Plan\"))").unwrap();
 
     hence()
-        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .assert()
         .success()
         .stderr(predicate::str::contains("No ready tasks"));
@@ -162,7 +162,7 @@ fn spawn_plan_no_ready_tasks_in_git_repo() {
     .unwrap();
 
     hence()
-        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .current_dir(dir.path())
         .assert()
         .success()
@@ -188,7 +188,7 @@ fn board_shows_tasks_from_spawn_plan() {
     .unwrap();
 
     hence()
-        .args(["board", plan_path.to_str().unwrap()])
+        .args(["plan", "board", plan_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("auth"));
@@ -209,7 +209,7 @@ fn board_shows_ready_column() {
     .unwrap();
 
     hence()
-        .args(["board", plan_path.to_str().unwrap()])
+        .args(["plan", "board", plan_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("READY"));
@@ -230,7 +230,7 @@ fn board_json_includes_ready_tasks() {
     .unwrap();
 
     hence()
-        .args(["board", plan_path.to_str().unwrap(), "--json"])
+        .args(["plan", "board", plan_path.to_str().unwrap(), "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"ready\""))
@@ -242,7 +242,7 @@ fn board_json_includes_ready_tasks() {
 #[test]
 fn validate_impl_005_plan() {
     hence()
-        .args(["validate", "plans/IMPL-005-spawn.spl"])
+        .args(["plan", "validate", "plans/IMPL-005-spawn.spl"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Valid"));
@@ -251,7 +251,7 @@ fn validate_impl_005_plan() {
 #[test]
 fn validate_impl_005_plan_json() {
     hence()
-        .args(["validate", "plans/IMPL-005-spawn.spl", "--json"])
+        .args(["plan", "validate", "plans/IMPL-005-spawn.spl", "--json"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"valid\""));
@@ -262,7 +262,7 @@ fn validate_impl_005_plan_json() {
 #[test]
 fn info_impl_005_shows_metadata() {
     hence()
-        .args(["info", "plans/IMPL-005-spawn.spl"])
+        .args(["plan", "info", "plans/IMPL-005-spawn.spl"])
         .assert()
         .success()
         .stdout(predicate::str::contains("IMPL-005"))
@@ -272,7 +272,7 @@ fn info_impl_005_shows_metadata() {
 #[test]
 fn board_impl_005_shows_tasks() {
     hence()
-        .args(["board", "plans/IMPL-005-spawn.spl"])
+        .args(["plan", "board", "plans/IMPL-005-spawn.spl"])
         .assert()
         .success()
         .stdout(predicate::str::contains("DONE"));
@@ -302,7 +302,7 @@ fn status_shows_spawn_plan_conclusions() {
 
     // auth and models should be ready, crud should not
     hence()
-        .args(["status", plan_path.to_str().unwrap()])
+        .args(["plan", "status", plan_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("ready-auth"))
@@ -330,7 +330,7 @@ fn what_if_completing_task_unlocks_dependent() {
 
     // Completing models should make crud ready
     hence()
-        .args(["what-if", plan_path.to_str().unwrap(), "completed-models"])
+        .args(["query", "what-if", plan_path.to_str().unwrap(), "completed-models"])
         .assert()
         .success()
         .stdout(predicate::str::contains("ready-crud"));
@@ -354,6 +354,7 @@ fn spawn_unknown_provider_errors() {
 
     hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -422,7 +423,7 @@ fn spawn_claims_task_in_plan_file() {
     // Spawn claims the task, creates a worktree, then launches the dummy
     // "claude" which exits immediately. The claim should be in the plan file.
     let _ = hence()
-        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .env("PATH", &new_path)
         .current_dir(dir.path())
         .timeout(std::time::Duration::from_secs(30))
@@ -453,7 +454,7 @@ fn explain_ready_task_in_spawn_plan() {
     .unwrap();
 
     hence()
-        .args(["explain", "ready-auth", plan_path.to_str().unwrap()])
+        .args(["query", "explain", "ready-auth", plan_path.to_str().unwrap()])
         .assert()
         .success();
 }
@@ -476,7 +477,7 @@ fn why_not_blocked_task_in_spawn_plan() {
 
     // crud is not ready because auth is not completed
     hence()
-        .args(["why-not", "ready-crud", plan_path.to_str().unwrap()])
+        .args(["query", "why-not", "ready-crud", plan_path.to_str().unwrap()])
         .assert()
         .success();
 }
@@ -500,7 +501,7 @@ fn assign_shows_spawn_plan_assignments() {
     .unwrap();
 
     hence()
-        .args(["assign", plan_path.to_str().unwrap()])
+        .args(["task", "assign", plan_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("auth"));
@@ -524,7 +525,7 @@ fn validate_good_spawn_plan() {
     .unwrap();
 
     hence()
-        .args(["validate", plan_path.to_str().unwrap()])
+        .args(["plan", "validate", plan_path.to_str().unwrap()])
         .assert()
         .success()
         .stdout(predicate::str::contains("Valid"));

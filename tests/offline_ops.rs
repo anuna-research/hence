@@ -71,7 +71,7 @@ fn create_p2p_plan(home: &Path, plan_text: &str) -> (String, TempDir) {
     std::fs::write(&plan_path, plan_text).unwrap();
 
     let output = hence_with_home(home)
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -151,7 +151,7 @@ fn run_concurrent_sync(
             std::process::Command::new(hence_bin())
                 .env("HOME", path_a.to_str().unwrap())
                 .env("HENCE_SYNC_TIMEOUT", "10")
-                .args(["status", &pp_a])
+                .args(["plan", "status", &pp_a])
                 .output()
                 .unwrap()
         });
@@ -163,7 +163,7 @@ fn run_concurrent_sync(
             std::process::Command::new(hence_bin())
                 .env("HOME", path_b.to_str().unwrap())
                 .env("HENCE_SYNC_TIMEOUT", "10")
-                .args(["status", &pp_b])
+                .args(["plan", "status", &pp_b])
                 .output()
                 .unwrap()
         });
@@ -201,7 +201,7 @@ fn offline_read_status() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
 
@@ -228,7 +228,7 @@ fn offline_read_next() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["next", &passphrase, "--agent", "coder"])
+        .args(["task", "next", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
 
@@ -251,7 +251,7 @@ fn offline_read_board() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["board", &passphrase])
+        .args(["plan", "board", &passphrase])
         .output()
         .unwrap();
 
@@ -274,7 +274,7 @@ fn offline_read_assign() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["assign", &passphrase])
+        .args(["task", "assign", &passphrase])
         .output()
         .unwrap();
 
@@ -297,7 +297,7 @@ fn offline_read_explain() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["explain", "ready-models", &passphrase])
+        .args(["query", "explain", "ready-models", &passphrase])
         .output()
         .unwrap();
 
@@ -315,7 +315,7 @@ fn offline_read_why_not() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["why-not", "ready-crud", &passphrase])
+        .args(["query", "why-not", "ready-crud", &passphrase])
         .output()
         .unwrap();
 
@@ -339,7 +339,7 @@ fn offline_read_summary() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["summary", &passphrase])
+        .args(["plan", "summary", &passphrase])
         .output()
         .unwrap();
 
@@ -362,7 +362,7 @@ fn offline_read_info() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["info", &passphrase])
+        .args(["plan", "info", &passphrase])
         .output()
         .unwrap();
 
@@ -385,7 +385,7 @@ fn offline_read_describe() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["describe", &passphrase, "r-models"])
+        .args(["query", "describe", &passphrase, "r-models"])
         .output()
         .unwrap();
 
@@ -403,7 +403,7 @@ fn offline_read_require() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["require", "ready-crud", &passphrase])
+        .args(["query", "require", "ready-crud", &passphrase])
         .output()
         .unwrap();
 
@@ -421,7 +421,7 @@ fn offline_read_trace() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["trace", &passphrase])
+        .args(["query", "trace", &passphrase])
         .output()
         .unwrap();
 
@@ -444,7 +444,7 @@ fn offline_read_what_if() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["what-if", &passphrase, "completed-models"])
+        .args(["query", "what-if", &passphrase, "completed-models"])
         .output()
         .unwrap();
 
@@ -475,7 +475,7 @@ fn offline_write_complete() {
     // Use short sync timeout to ensure mDNS doesn't discover unrelated peers
     let output = hence_with_home(home.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["complete", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
 
@@ -499,7 +499,7 @@ fn offline_write_complete() {
 
     // Verify the completion persisted — status should show it
     let status = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status.status.success());
@@ -517,7 +517,7 @@ fn offline_write_claim() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     let output = hence_with_home(home.path())
-        .args(["claim", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "claim", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
 
@@ -529,7 +529,7 @@ fn offline_write_claim() {
 
     // Verify claim persisted
     let status = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status.status.success());
@@ -548,6 +548,7 @@ fn offline_write_block() {
 
     let output = hence_with_home(home.path())
         .args([
+            "task",
             "block",
             "models",
             "waiting for dependency",
@@ -566,7 +567,7 @@ fn offline_write_block() {
 
     // Verify block persisted
     let status = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status.status.success());
@@ -585,6 +586,7 @@ fn offline_write_assert() {
 
     let output = hence_with_home(home.path())
         .args([
+            "task",
             "assert",
             "(given custom-fact-offline)",
             &passphrase,
@@ -602,7 +604,7 @@ fn offline_write_assert() {
 
     // Verify assertion persisted
     let status = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status.status.success());
@@ -621,19 +623,20 @@ fn offline_write_accumulates() {
 
     // Claim models
     hence_with_home(home.path())
-        .args(["claim", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "claim", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
     // Complete models
     hence_with_home(home.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
     // Assert a custom fact
     hence_with_home(home.path())
         .args([
+            "task",
             "assert",
             "(given custom-accumulate-test)",
             &passphrase,
@@ -645,7 +648,7 @@ fn offline_write_accumulates() {
 
     // All should be reflected in status
     let status = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status.status.success());
@@ -690,17 +693,17 @@ fn sync_accumulated_offline_writes() {
 
     // A makes multiple offline writes
     hence_with_home(home_a.path())
-        .args(["claim", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "claim", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
     hence_with_home(home_a.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
     // Verify A has the writes locally
     let status_a = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status_a.status.success());
@@ -745,19 +748,19 @@ fn concurrent_offline_edits_merge_without_data_loss() {
 
     // A claims and completes models (offline)
     hence_with_home(home_a.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder-a"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder-a"])
         .assert()
         .success();
 
     // B claims auth (offline, independently)
     hence_with_home(home_b.path())
-        .args(["claim", "auth", &passphrase, "--agent", "coder-b"])
+        .args(["task", "claim", "auth", &passphrase, "--agent", "coder-b"])
         .assert()
         .success();
 
     // Verify independent state before sync
     let a_status = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let a_stdout = String::from_utf8_lossy(&a_status.stdout);
@@ -768,7 +771,7 @@ fn concurrent_offline_edits_merge_without_data_loss() {
     );
 
     let b_status = hence_with_home(home_b.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let b_stdout = String::from_utf8_lossy(&b_status.stdout);
@@ -820,13 +823,13 @@ fn reasoning_consistent_after_merge() {
 
     // A: complete models (unlocks ready-crud via r-crud rule)
     hence_with_home(home_a.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder-a"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder-a"])
         .assert()
         .success();
 
     // B: claim auth (with chain cancellation)
     hence_with_home(home_b.path())
-        .args(["claim", "auth", &passphrase, "--agent", "coder-b"])
+        .args(["task", "claim", "auth", &passphrase, "--agent", "coder-b"])
         .assert()
         .success();
 
@@ -875,13 +878,13 @@ fn offline_claim_then_unclaim_reasoning() {
 
     // Claim auth
     hence_with_home(home.path())
-        .args(["claim", "auth", &passphrase, "--agent", "alice"])
+        .args(["task", "claim", "auth", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
     // Verify claimed
     let status1 = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let stdout1 = String::from_utf8_lossy(&status1.stdout);
@@ -892,14 +895,14 @@ fn offline_claim_then_unclaim_reasoning() {
 
     // Unclaim auth
     hence_with_home(home.path())
-        .args(["unclaim", "auth", &passphrase, "--agent", "bob"])
+        .args(["task", "unclaim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
     // Verify unclaimed (claim defeated by unclaim via superiority)
     // The unclaim should produce ~claimed-auth (negation) and defeat claimed-auth
     let status2 = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let stdout2 = String::from_utf8_lossy(&status2.stdout);
@@ -925,6 +928,7 @@ fn offline_block_then_unblock_reasoning() {
     // Block models
     hence_with_home(home.path())
         .args([
+            "task",
             "block",
             "models",
             "dependency issue",
@@ -937,7 +941,7 @@ fn offline_block_then_unblock_reasoning() {
 
     // Verify blocked
     let status1 = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let stdout1 = String::from_utf8_lossy(&status1.stdout);
@@ -948,14 +952,14 @@ fn offline_block_then_unblock_reasoning() {
 
     // Unblock models
     hence_with_home(home.path())
-        .args(["unblock", "models", &passphrase, "--agent", "bob"])
+        .args(["task", "unblock", "models", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
     // Verify unblocked (block defeated by unblock via superiority)
     // The unblock should produce ~blocked-models and defeat blocked-models
     let status2 = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let stdout2 = String::from_utf8_lossy(&status2.stdout);
@@ -981,7 +985,7 @@ fn offline_completion_unlocks_dependencies() {
 
     // Before completing models, ready-crud should NOT be concluded
     let status_before = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let before = String::from_utf8_lossy(&status_before.stdout);
@@ -992,13 +996,13 @@ fn offline_completion_unlocks_dependencies() {
 
     // Complete models
     hence_with_home(home.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
         .assert()
         .success();
 
     // After completing models, ready-crud SHOULD be concluded
     let status_after = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let after = String::from_utf8_lossy(&status_after.stdout);
@@ -1019,14 +1023,14 @@ fn forget_reads_passphrase_from_stdin() {
 
     // Verify the plan exists first via status
     let status = hence_with_home(home.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status.status.success(), "Plan should exist before forget");
 
     // Forget via stdin (no positional arg)
     let output = std::process::Command::new(hence_bin())
-        .args(["forget"])
+        .args(["remote", "forget"])
         .env("HOME", home.path().to_str().unwrap())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -1063,7 +1067,7 @@ fn forget_accepts_positional_passphrase() {
     let (passphrase, _tmp) = create_p2p_plan(home.path(), TEST_PLAN);
 
     hence_with_home(home.path())
-        .args(["forget", &passphrase])
+        .args(["remote", "forget", &passphrase])
         .assert()
         .success()
         .stderr(predicates::str::contains("Forgot P2P plan"));
@@ -1075,7 +1079,7 @@ fn forget_empty_stdin_errors() {
     let home = TempDir::new().unwrap();
 
     let output = std::process::Command::new(hence_bin())
-        .args(["forget"])
+        .args(["remote", "forget"])
         .env("HOME", home.path().to_str().unwrap())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -1111,7 +1115,7 @@ fn cp_reads_src_passphrase_from_stdin() {
 
     // `echo passphrase | hence cp - exported.spl`
     let output = std::process::Command::new(hence_bin())
-        .args(["cp", "-", export_path.to_str().unwrap()])
+        .args(["remote", "cp", "-", export_path.to_str().unwrap()])
         .env("HOME", home.path().to_str().unwrap())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -1151,14 +1155,14 @@ fn cp_reads_dst_passphrase_from_stdin() {
     let export_dir = TempDir::new().unwrap();
     let export_path = export_dir.path().join("plan.spl");
     hence_with_home(home.path())
-        .args(["cp", &passphrase, export_path.to_str().unwrap()])
+        .args(["remote", "cp", &passphrase, export_path.to_str().unwrap()])
         .assert()
         .success();
 
     // Now append from the exported file back to P2P via stdin dst
     // `echo passphrase | hence cp exported.spl -`
     let output = std::process::Command::new(hence_bin())
-        .args(["cp", export_path.to_str().unwrap(), "-"])
+        .args(["remote", "cp", export_path.to_str().unwrap(), "-"])
         .env("HOME", home.path().to_str().unwrap())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

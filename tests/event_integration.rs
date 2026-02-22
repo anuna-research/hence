@@ -134,6 +134,7 @@ fn test_009_1_file_target_writes_ndjson() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -171,6 +172,7 @@ fn test_009_1_stdout_target_works() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -206,7 +208,7 @@ fn test_009_1_no_events_no_output() {
     let path_env = path_with_dummy_claude(dir.path());
 
     let output = hence()
-        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .env("PATH", &path_env)
         .current_dir(dir.path())
         .timeout(std::time::Duration::from_secs(30))
@@ -241,6 +243,7 @@ fn test_009_1_parent_dirs_created() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -298,6 +301,7 @@ fn test_009_1_readonly_path_errors_at_startup() {
 
     hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -334,6 +338,7 @@ fn test_009_1_append_mode_preserves_existing() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -382,6 +387,7 @@ fn test_009_2_successful_spawn_lifecycle_events() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -476,6 +482,7 @@ fn test_009_2_failed_spawn_no_ready_task() {
     // (it exits early with "No ready tasks")
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -549,6 +556,7 @@ fn test_009_2_failed_spawn_emits_spawn_failed() {
     // Use a nonexistent provider that will cause spawn to fail
     let result = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -587,6 +595,7 @@ fn test_009_2_events_have_valid_schema_fields() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -636,6 +645,7 @@ fn test_009_2_task_scoped_events_have_task_field() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -687,6 +697,7 @@ fn test_009_2_session_tag_applied_to_events() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -739,6 +750,7 @@ fn test_009_3_watch_state_changes_emit_events() {
 
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -803,6 +815,7 @@ fn test_009_3_watch_complete_has_summary() {
 
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -856,6 +869,7 @@ fn test_009_3_events_file_and_json_coexist() {
 
     let output = hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -911,6 +925,7 @@ fn test_009_3_events_stdout_and_json_conflicts() {
     // --events - and --json both write to stdout → should error
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--events",
@@ -944,6 +959,7 @@ fn test_009_3_spawn_events_stdout_and_json_conflicts() {
     // For spawn as well: --events - and --json conflict
     hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--events",
@@ -980,6 +996,7 @@ fn test_009_3_watch_start_has_config_data() {
 
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -1036,6 +1053,7 @@ fn test_009_3_state_change_event_structure() {
 
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",

@@ -26,7 +26,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                 "literal": literal_str,
                 "is_concluded": true,
                 "status": type_str,
-                "message": "Use 'hence explain' to see the derivation."
+                "message": "Use 'hence query explain' to see the derivation."
             });
             println!("{}", serde_json::to_string_pretty(&output)?);
         } else {
@@ -42,7 +42,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                 crate::color::green(literal_str, color)
             );
             println!();
-            println!("Use 'hence explain' to see the derivation.");
+            println!("Use 'hence query explain' to see the derivation.");
         }
         return Ok(());
     }

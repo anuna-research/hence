@@ -76,7 +76,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             );
             println!();
             println!(
-                "{} is NOT concluded. Use 'hence why-not' to see why.",
+                "{} is NOT concluded. Use 'hence query why-not' to see why.",
                 crate::color::yellow(literal_str, color)
             );
         }

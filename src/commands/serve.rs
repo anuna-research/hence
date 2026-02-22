@@ -55,8 +55,8 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
     if plans_map.is_empty() {
         return Err(CliError::new(
             "No P2P plans registered.\n\
-             Create one with: hence cp <file> --p2p\n\
-             Or join one with: hence board <passphrase>",
+             Create one with: hence remote cp <file> --p2p\n\
+             Or join one with: hence plan board <passphrase>",
         ));
     }
 

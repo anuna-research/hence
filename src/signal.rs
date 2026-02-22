@@ -2,7 +2,7 @@
 
 //! Signal handling for graceful cleanup of worktrees on SIGINT/SIGTERM.
 //!
-//! When `hence spawn` or `hence watch` creates a git worktree for a task,
+//! When `hence agent spawn` or `hence agent watch` creates a git worktree for a task,
 //! the worktree path is registered here. If the process receives SIGINT
 //! (Ctrl-C) or SIGTERM, the handler removes registered worktrees before
 //! re-raising the signal so the shell sees the correct exit status

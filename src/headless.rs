@@ -46,7 +46,7 @@ pub fn invoke_headless(inv: &HeadlessInvocation<'_>) -> Result<HeadlessResult, C
     if provider.use_keystroke_injection {
         return Err(CliError::new(format!(
             "Provider '{}' requires keystroke injection (TUI) and cannot be invoked headlessly. \
-             Use `hence spawn` instead, which provides full PTY support.",
+             Use `hence agent spawn` instead, which provides full PTY support.",
             provider.id,
         )));
     }

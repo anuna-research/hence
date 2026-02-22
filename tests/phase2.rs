@@ -65,7 +65,7 @@ fn run_concurrent_sync(
                 .env("HOME", path_a.to_str().unwrap())
                 .env("HENCE_SYNC_TIMEOUT", "10")
                 .env("HENCE_SYNC_DEBUG", "1")
-                .args(["status", &pp_a])
+                .args(["plan", "status", &pp_a])
                 .output()
                 .unwrap()
         });
@@ -78,7 +78,7 @@ fn run_concurrent_sync(
                 .env("HOME", path_b.to_str().unwrap())
                 .env("HENCE_SYNC_TIMEOUT", "10")
                 .env("HENCE_SYNC_DEBUG", "1")
-                .args(["status", &pp_b])
+                .args(["plan", "status", &pp_b])
                 .output()
                 .unwrap()
         });
@@ -206,7 +206,7 @@ fn lan_peer_discovery_and_sync() {
 
     // A: create P2P plan → generates random passphrase
     let cp_a = hence_with_home(home_a.path())
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -221,7 +221,7 @@ fn lan_peer_discovery_and_sync() {
 
     // A: complete a task (offline — no peers yet, but form persists locally)
     let complete = hence_with_home(home_a.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
     assert!(
@@ -281,7 +281,7 @@ fn offline_write_with_sync_on_reconnection() {
 
     // A: create P2P plan
     let cp_a = hence_with_home(home_a.path())
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(cp_a.status.success());
@@ -293,7 +293,7 @@ fn offline_write_with_sync_on_reconnection() {
     // ── Phase 1: offline write succeeds with warning ──
 
     let complete = hence_with_home(home_a.path())
-        .args(["complete", "models", &passphrase, "--agent", "coder"])
+        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
 
@@ -313,7 +313,7 @@ fn offline_write_with_sync_on_reconnection() {
 
     // Form persisted locally — verify via status
     let status_a = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status_a.status.success());

@@ -106,6 +106,7 @@ fn test_014_1_first_session_creates_record() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -140,6 +141,7 @@ fn test_014_1_second_session_resumes() {
     // First invocation — creates session
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -168,6 +170,7 @@ fn test_014_1_second_session_resumes() {
     let events_path2 = dir.path().join("events2.ndjson");
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -209,6 +212,7 @@ fn test_014_1_plan_hash_change_warns() {
     // First invocation — creates session with plan hash
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -249,6 +253,7 @@ fn test_014_1_plan_hash_change_warns() {
     let events_path2 = dir.path().join("events2.ndjson");
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -314,6 +319,7 @@ fn test_014_1_all_tasks_done_completes_session() {
     // Watch with session — should complete and set session status to "completed"
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -347,6 +353,7 @@ fn test_014_1_session_shows_details() {
     // Create a session
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -439,7 +446,8 @@ fn test_014_1_sessions_lists_all() {
         let events_path = dir.path().join(format!("{name}-events.ndjson"));
         let _ = hence()
             .args([
-                "spawn",
+                "agent",
+            "spawn",
                 plan_path.to_str().unwrap(),
                 "--agent",
                 "claude",
@@ -529,6 +537,7 @@ fn test_014_1_concurrent_access_safe() {
 
     let child1 = std::process::Command::new(assert_cmd::cargo::cargo_bin!("hence"))
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -545,6 +554,7 @@ fn test_014_1_concurrent_access_safe() {
 
     let child2 = std::process::Command::new(assert_cmd::cargo::cargo_bin!("hence"))
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -609,6 +619,7 @@ fn test_014_2_session_and_events_includes_session_field() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -650,6 +661,7 @@ fn test_014_2_events_without_session_omits_field() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -689,6 +701,7 @@ fn test_014_2_session_field_matches_cli_arg() {
 
     let _ = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -743,6 +756,7 @@ fn test_014_2_watch_session_events_tagged() {
 
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",
@@ -794,6 +808,7 @@ fn test_014_2_watch_events_without_session_omits_field() {
 
     hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--delay",

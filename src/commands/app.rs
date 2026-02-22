@@ -38,10 +38,38 @@ impl Cli {
     }
 }
 
+// ── Namespace sub-enums ──────────────────────────────────────
+
+/// Plan management commands
 #[derive(Subcommand, Debug)]
-#[command(allow_external_subcommands = true)]
-pub enum Commands {
-    // ── Display commands ─────────────────────────────────────
+pub enum PlanCommands {
+    /// Create a new plan from template
+    Init {
+        /// Output file path
+        file: PathBuf,
+    },
+
+    /// Check plan for errors and warnings
+    Validate {
+        /// Plan file
+        file: Option<String>,
+        /// Strict mode (warnings become errors)
+        #[arg(long)]
+        strict: bool,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show plan metadata from (meta plan ...) block
+    Info {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Show all derived conclusions
     Status {
         /// Plan file or hence.run URL
@@ -58,15 +86,6 @@ pub enum Commands {
         /// Trust policy file
         #[arg(long)]
         policy: Option<PathBuf>,
-    },
-
-    /// Show next available actions for the current agent
-    Next {
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
     },
 
     /// Show task board (kanban view)
@@ -93,15 +112,6 @@ pub enum Commands {
         format: Option<String>,
     },
 
-    /// Show agent-to-task assignments
-    Assign {
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
     /// Show plan summary with progress
     Summary {
         /// Plan file or hence.run URL
@@ -111,7 +121,58 @@ pub enum Commands {
         json: bool,
     },
 
-    // ── Task lifecycle ───────────────────────────────────────
+    /// Translate a markdown specification into an SPL plan using a headless agent
+    Translate {
+        /// Markdown specification file
+        spec: PathBuf,
+        /// Agent provider for translation (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Output file (defaults to stdout)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Additional context for the translation
+        #[arg(long)]
+        context: Option<String>,
+    },
+
+    /// Review a plan for issues and ambiguities using a headless agent
+    Review {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Agent provider for review (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Additional context for the review
+        #[arg(long)]
+        context: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Task lifecycle commands
+#[derive(Subcommand, Debug)]
+pub enum TaskCommands {
+    /// Show next available actions for the current agent
+    Next {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show agent-to-task assignments
+    Assign {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Mark a task as completed
     Complete {
         /// Task name (without task- prefix)
@@ -167,246 +228,11 @@ pub enum Commands {
         #[arg(long)]
         task: Option<String>,
     },
+}
 
-    // ── Explanation commands ─────────────────────────────────
-    /// Show proof/derivation for a conclusion
-    Explain {
-        /// Literal to explain
-        literal: String,
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Debug why something isn't provable
-    WhyNot {
-        /// Literal to check
-        literal: String,
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Abduction: what facts are needed to derive a literal
-    Require {
-        /// Goal literal
-        literal: String,
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Verbose output
-        #[arg(short, long)]
-        verbose: bool,
-        /// Assumed facts (comma-separated)
-        #[arg(long)]
-        assume: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Hypothetical reasoning: what changes if we add facts
-    WhatIf {
-        /// Plan file or hence.run URL
-        file: String,
-        /// Facts to hypothetically add
-        facts: Vec<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Show rule/fact definitions and metadata
-    Describe {
-        /// Plan file or hence.run URL
-        file: String,
-        /// Rule or fact labels to describe
-        labels: Vec<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    // ── Utility commands ─────────────────────────────────────
-    /// Check plan for errors and warnings
-    Validate {
-        /// Plan file
-        file: Option<String>,
-        /// Strict mode (warnings become errors)
-        #[arg(long)]
-        strict: bool,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Show full reasoning trace
-    Trace {
-        /// Plan file
-        file: Option<String>,
-    },
-
-    /// Show plan metadata from (meta plan ...) block
-    Info {
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Create a new plan from template
-    Init {
-        /// Output file path
-        file: PathBuf,
-    },
-
-    /// Output LLM reference for SPL/DFL format
-    Llm {
-        /// Format: "spl" or "dfl"
-        format: Option<String>,
-    },
-
-    /// Show this agent's Ed25519 public key
-    Whoami {
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Generate shell completions
-    Completions {
-        /// Shell: bash, zsh, fish, powershell
-        shell: clap_complete::Shell,
-    },
-
-    // ── Remote plan commands ─────────────────────────────────
-    /// Create a new hosted plan on hence.run
-    New {
-        /// Optional local file to upload
-        file: Option<PathBuf>,
-    },
-
-    /// Copy between local, P2P, and remote plans
-    Cp {
-        /// Source (local path, passphrase, or hence.run URL)
-        src: String,
-        /// Destination (local path, passphrase, or hence.run URL)
-        dst: Option<String>,
-        /// Create a new P2P plan (generates a random passphrase)
-        #[arg(long)]
-        p2p: bool,
-    },
-
-    /// List known plans (local, P2P, and remote)
-    Ls {
-        /// Verbose output
-        #[arg(short, long)]
-        verbose: bool,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    /// Archive a remote plan
-    Rm {
-        /// hence.run URL
-        url: String,
-    },
-
-    /// Start persistent P2P sync daemon for all registered plans
-    Serve {
-        /// Listen address (default: /ip4/0.0.0.0/tcp/4001)
-        #[arg(long, default_value = "/ip4/0.0.0.0/tcp/4001")]
-        listen: String,
-    },
-
-    /// Forget a P2P plan (remove local replica and cached credentials)
-    Forget {
-        /// P2P passphrase (4 BIP-39 words, hyphen-separated). Reads from stdin if omitted.
-        passphrase: Option<String>,
-    },
-
-    // ── Process mining ───────────────────────────────────────
-    /// Extract event log from plan files
-    ExtractLog {
-        /// Plan files
-        files: Vec<PathBuf>,
-        /// Output format: json or summary
-        #[arg(long, default_value = "json")]
-        format: Option<String>,
-    },
-
-    /// Mine rules from plan traces
-    Learn {
-        /// Trace files
-        files: Vec<PathBuf>,
-        /// Output format: dfl, json, or summary
-        #[arg(long, default_value = "dfl")]
-        format: Option<String>,
-        /// Minimum support threshold
-        #[arg(long, default_value = "1")]
-        min_support: usize,
-        /// Minimum confidence threshold
-        #[arg(long, default_value = "0.5")]
-        min_confidence: f64,
-    },
-
-    /// Compare learned rules against existing
-    ValidateRules {
-        /// Trace files
-        traces: Vec<PathBuf>,
-        /// Existing rules file to compare against
-        #[arg(long)]
-        against: PathBuf,
-        /// Output format: summary or json
-        #[arg(long, default_value = "summary")]
-        format: Option<String>,
-    },
-
-    // ── Skill management ────────────────────────────────────
-    /// Install Claude Code skill
-    Skill {
-        /// Subcommand: "init"
-        action: String,
-    },
-
-    // ── Translation ───────────────────────────────────────────
-    /// Translate a markdown specification into an SPL plan using a headless agent
-    Translate {
-        /// Markdown specification file
-        spec: PathBuf,
-        /// Agent provider for translation (e.g. "claude", "codex")
-        #[arg(long)]
-        agent: Option<String>,
-        /// Output file (defaults to stdout)
-        #[arg(short, long)]
-        output: Option<PathBuf>,
-        /// Additional context for the translation
-        #[arg(long)]
-        context: Option<String>,
-    },
-
-    // ── Plan review ───────────────────────────────────────────
-    /// Review a plan for issues and ambiguities using a headless agent
-    Review {
-        /// Plan file or hence.run URL
-        file: Option<String>,
-        /// Agent provider for review (e.g. "claude", "codex")
-        #[arg(long)]
-        agent: Option<String>,
-        /// Additional context for the review
-        #[arg(long)]
-        context: Option<String>,
-        /// Output in JSON format
-        #[arg(long)]
-        json: bool,
-    },
-
-    // ── Agent spawn ───────────────────────────────────────────
+/// Agent management commands
+#[derive(Subcommand, Debug)]
+pub enum AgentCommands {
     /// Spawn an agent to execute a task
     Spawn {
         /// Plan file or hence.run URL
@@ -479,7 +305,226 @@ pub enum Commands {
         json: bool,
     },
 
-    // ── Session management ────────────────────────────────────
+    /// Show this agent's Ed25519 public key
+    Whoami {
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Remote plan commands
+#[derive(Subcommand, Debug)]
+pub enum RemoteCommands {
+    /// Create a new hosted plan on hence.run
+    New {
+        /// Optional local file to upload
+        file: Option<PathBuf>,
+    },
+
+    /// Copy between local, P2P, and remote plans
+    Cp {
+        /// Source (local path, passphrase, or hence.run URL)
+        src: String,
+        /// Destination (local path, passphrase, or hence.run URL)
+        dst: Option<String>,
+        /// Create a new P2P plan (generates a random passphrase)
+        #[arg(long)]
+        p2p: bool,
+    },
+
+    /// List known plans (local, P2P, and remote)
+    Ls {
+        /// Verbose output
+        #[arg(short, long)]
+        verbose: bool,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Archive a remote plan
+    Rm {
+        /// hence.run URL
+        url: String,
+    },
+
+    /// Start persistent P2P sync daemon for all registered plans
+    Serve {
+        /// Listen address (default: /ip4/0.0.0.0/tcp/4001)
+        #[arg(long, default_value = "/ip4/0.0.0.0/tcp/4001")]
+        listen: String,
+    },
+
+    /// Forget a P2P plan (remove local replica and cached credentials)
+    Forget {
+        /// P2P passphrase (4 BIP-39 words, hyphen-separated). Reads from stdin if omitted.
+        passphrase: Option<String>,
+    },
+}
+
+/// Query and explanation commands
+#[derive(Subcommand, Debug)]
+pub enum QueryCommands {
+    /// Show proof/derivation for a conclusion
+    Explain {
+        /// Literal to explain
+        literal: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Debug why something isn't provable
+    WhyNot {
+        /// Literal to check
+        literal: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Abduction: what facts are needed to derive a literal
+    Require {
+        /// Goal literal
+        literal: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Verbose output
+        #[arg(short, long)]
+        verbose: bool,
+        /// Assumed facts (comma-separated)
+        #[arg(long)]
+        assume: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Hypothetical reasoning: what changes if we add facts
+    WhatIf {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Facts to hypothetically add
+        facts: Vec<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show rule/fact definitions and metadata
+    Describe {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Rule or fact labels to describe
+        labels: Vec<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show full reasoning trace
+    Trace {
+        /// Plan file
+        file: Option<String>,
+    },
+}
+
+/// Process mining commands
+#[derive(Subcommand, Debug)]
+pub enum LearnCommands {
+    /// Extract event log from plan files
+    ExtractLog {
+        /// Plan files
+        files: Vec<PathBuf>,
+        /// Output format: json or summary
+        #[arg(long, default_value = "json")]
+        format: Option<String>,
+    },
+
+    /// Mine rules from plan traces
+    Rules {
+        /// Trace files
+        files: Vec<PathBuf>,
+        /// Output format: dfl, json, or summary
+        #[arg(long, default_value = "dfl")]
+        format: Option<String>,
+        /// Minimum support threshold
+        #[arg(long, default_value = "1")]
+        min_support: usize,
+        /// Minimum confidence threshold
+        #[arg(long, default_value = "0.5")]
+        min_confidence: f64,
+    },
+
+    /// Compare learned rules against existing
+    ValidateRules {
+        /// Trace files
+        traces: Vec<PathBuf>,
+        /// Existing rules file to compare against
+        #[arg(long)]
+        against: PathBuf,
+        /// Output format: summary or json
+        #[arg(long, default_value = "summary")]
+        format: Option<String>,
+    },
+}
+
+// ── Main Commands enum ──────────────────────────────────────
+
+#[derive(Subcommand, Debug)]
+#[command(allow_external_subcommands = true)]
+pub enum Commands {
+    // ── Namespace subcommands (preferred) ─────────────────────
+
+    /// Plan management: init, validate, info, status, board, summary, translate, review
+    #[command(subcommand)]
+    Plan(PlanCommands),
+
+    /// Task lifecycle: next, assign, complete, claim, unclaim, block, unblock, assert
+    #[command(name = "task", subcommand)]
+    Task(TaskCommands),
+
+    /// Agent management: spawn, watch, whoami
+    #[command(subcommand)]
+    Agent(AgentCommands),
+
+    /// Remote plans: new, cp, ls, rm, serve, forget
+    #[command(subcommand)]
+    Remote(RemoteCommands),
+
+    /// Query and explanation: explain, why-not, require, what-if, describe, trace
+    #[command(subcommand)]
+    Query(QueryCommands),
+
+    /// Process mining: extract-log, rules, validate-rules
+    #[command(name = "learn", subcommand)]
+    Learn(LearnCommands),
+
+    // ── Top-level commands (no namespace) ─────────────────────
+
+    /// Output LLM reference for SPL/DFL format
+    Llm {
+        /// Format: "spl" or "dfl"
+        format: Option<String>,
+    },
+
+    /// Generate shell completions
+    Completions {
+        /// Shell: bash, zsh, fish, powershell
+        shell: clap_complete::Shell,
+    },
+
+    /// Install Claude Code skill
+    Skill {
+        /// Subcommand: "init"
+        action: String,
+    },
+
     /// Show session details: load plan, reason over it, display task states
     #[command(name = "session")]
     Session {
@@ -497,7 +542,6 @@ pub enum Commands {
         json: bool,
     },
 
-    // ── Interactive ──────────────────────────────────────────
     /// Start interactive REPL
     Repl {
         /// Optional plan file to preload
