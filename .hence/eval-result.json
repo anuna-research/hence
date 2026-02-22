@@ -3,25 +3,24 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 514,
+    "files_changed": 3,
+    "insertions": 878,
     "deletions": 5,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/main.rs",
-      "src/translate/mod.rs",
-      "src/translate/spl_reference.rs"
+      "src/commands/spawn.rs",
+      "tests/dry_run_integration.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-spl-reference-prompt-changes",
-      "content": "Modified 4 files (+514, -5): .hence/context-manifest.json, src/main.rs, src/translate/mod.rs, src/translate/spl_reference.rs",
+      "key": "task-test-dry-run-changes",
+      "content": "Modified 3 files (+878, -5): .hence/context-manifest.json, src/commands/spawn.rs, tests/dry_run_integration.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/spl-reference-prompt-v1",
-  "evaluated_at": "2026-02-22T02:11:54Z"
+  "branch_name": "hence/test-dry-run-v1",
+  "evaluated_at": "2026-02-22T02:20:15Z"
 }
