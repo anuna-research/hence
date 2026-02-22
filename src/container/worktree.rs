@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::config::{ProvisionFile, ProvisionMode};
 use crate::error::CliError;
 
 // ---------------------------------------------------------------------------
@@ -31,6 +32,8 @@ pub struct ContainerConfig {
     /// Filename patterns to copy from the main repo into the worktree
     /// (e.g. `[".env", ".env.local", "docker-compose.override.yml"]`).
     pub preserve_patterns: Vec<String>,
+    /// Files to provision into the worktree (symlink or copy).
+    pub provision_files: Vec<ProvisionFile>,
 }
 
 /// State of a container.
@@ -209,6 +212,13 @@ pub fn create_worktree(config: &ContainerConfig) -> Result<WorktreeContainer, Cl
         &config.preserve_patterns,
     )?;
 
+    // Provision configured files (symlink/copy).
+    if let Err(e) = provision_files(&worktree_path, &config.provision_files) {
+        // Clean up the worktree on provisioning failure.
+        let _ = cleanup_worktree(&worktree_path);
+        return Err(e);
+    }
+
     push_event(&mut events, ContainerState::Ready, Some("Worktree created"));
 
     Ok(WorktreeContainer {
@@ -249,6 +259,73 @@ pub fn copy_preserve_files(
                     dst.display()
                 ))
             })?;
+        }
+    }
+    Ok(())
+}
+
+/// Provision files into a worktree via symlink or copy.
+///
+/// For each entry, creates the destination parent directory, then either
+/// symlinks or copies the source file. Required files that are missing cause
+/// an error; optional missing files are silently skipped. Existing files at
+/// the destination are replaced.
+pub fn provision_files(worktree_path: &Path, files: &[ProvisionFile]) -> Result<(), CliError> {
+    for entry in files {
+        let from = Path::new(&entry.from);
+        let to = worktree_path.join(&entry.to);
+
+        if !from.exists() {
+            if entry.required {
+                return Err(CliError::new(format!(
+                    "Required provision file not found: '{}'",
+                    entry.from
+                )));
+            }
+            // Optional — skip silently.
+            continue;
+        }
+
+        // Create parent directories for the destination.
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|e| {
+                CliError::new(format!(
+                    "Failed to create directory '{}': {e}",
+                    parent.display()
+                ))
+            })?;
+        }
+
+        // Remove existing file/symlink at destination.
+        if to.exists() || to.symlink_metadata().is_ok() {
+            let _ = fs::remove_file(&to);
+        }
+
+        match entry.mode {
+            ProvisionMode::Symlink => {
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(from, &to).map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to symlink '{}' -> '{}': {e}",
+                        entry.from, entry.to
+                    ))
+                })?;
+                #[cfg(not(unix))]
+                fs::copy(from, &to).map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to copy '{}' -> '{}': {e}",
+                        entry.from, entry.to
+                    ))
+                })?;
+            }
+            ProvisionMode::Copy => {
+                fs::copy(from, &to).map_err(|e| {
+                    CliError::new(format!(
+                        "Failed to copy '{}' -> '{}': {e}",
+                        entry.from, entry.to
+                    ))
+                })?;
+            }
         }
     }
     Ok(())
@@ -504,6 +581,7 @@ mod tests {
             base_ref: "main".into(),
             project_root: project_root.clone(),
             preserve_patterns: vec![],
+            provision_files: vec![],
         };
 
         let container = create_worktree(&config).unwrap();
@@ -587,6 +665,7 @@ mod tests {
             base_ref: "main".into(),
             project_root: project_root.clone(),
             preserve_patterns: vec![],
+            provision_files: vec![],
         };
 
         let container = create_worktree(&config).unwrap();
@@ -661,6 +740,7 @@ mod tests {
             base_ref: "main".into(),
             project_root: project_root.clone(),
             preserve_patterns: vec![".env".into(), ".env.local".into()],
+            provision_files: vec![],
         };
 
         let container = create_worktree(&config).unwrap();
@@ -671,5 +751,258 @@ mod tests {
 
         // .env.local does not exist in the source, so it should not appear.
         assert!(!container.worktree_path.join(".env.local").exists());
+    }
+
+    // -----------------------------------------------------------------------
+    // provision_files
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn provision_files_symlink_creates_link() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("config.toml"), "key = 1").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("config.toml").to_string_lossy().into(),
+            to: ".config".into(),
+            mode: ProvisionMode::Symlink,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+
+        let link = dst.path().join(".config");
+        assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_to_string(&link).unwrap(), "key = 1");
+    }
+
+    #[test]
+    fn provision_files_copy_copies_content() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("data.txt"), "hello").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("data.txt").to_string_lossy().into(),
+            to: "data.txt".into(),
+            mode: ProvisionMode::Copy,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+
+        let target = dst.path().join("data.txt");
+        assert!(!target.symlink_metadata().unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "hello");
+    }
+
+    #[test]
+    fn provision_files_required_missing_aborts() {
+        let dst = TempDir::new().unwrap();
+
+        let files = vec![ProvisionFile {
+            from: "/nonexistent/file.txt".into(),
+            to: "file.txt".into(),
+            mode: ProvisionMode::Copy,
+            required: true,
+        }];
+
+        let result = provision_files(dst.path(), &files);
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("Required provision file")
+        );
+    }
+
+    #[test]
+    fn provision_files_optional_missing_skips() {
+        let dst = TempDir::new().unwrap();
+
+        let files = vec![ProvisionFile {
+            from: "/nonexistent/file.txt".into(),
+            to: "file.txt".into(),
+            mode: ProvisionMode::Copy,
+            required: false,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+        assert!(!dst.path().join("file.txt").exists());
+    }
+
+    #[test]
+    fn provision_files_creates_parent_dirs() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("secret"), "s3cret").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("secret").to_string_lossy().into(),
+            to: "deep/nested/dir/secret".into(),
+            mode: ProvisionMode::Copy,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(dst.path().join("deep/nested/dir/secret")).unwrap(),
+            "s3cret"
+        );
+    }
+
+    #[test]
+    fn provision_files_replaces_existing() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("cfg"), "new content").unwrap();
+        fs::write(dst.path().join("cfg"), "old content").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("cfg").to_string_lossy().into(),
+            to: "cfg".into(),
+            mode: ProvisionMode::Copy,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(dst.path().join("cfg")).unwrap(),
+            "new content"
+        );
+    }
+
+    #[test]
+    fn provision_files_multiple_entries() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("a"), "alpha").unwrap();
+        fs::write(src.path().join("b"), "beta").unwrap();
+
+        let files = vec![
+            ProvisionFile {
+                from: src.path().join("a").to_string_lossy().into(),
+                to: "a".into(),
+                mode: ProvisionMode::Symlink,
+                required: true,
+            },
+            ProvisionFile {
+                from: src.path().join("b").to_string_lossy().into(),
+                to: "sub/b".into(),
+                mode: ProvisionMode::Copy,
+                required: true,
+            },
+        ];
+
+        provision_files(dst.path(), &files).unwrap();
+
+        assert!(
+            dst.path()
+                .join("a")
+                .symlink_metadata()
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(dst.path().join("a")).unwrap(), "alpha");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("sub/b")).unwrap(),
+            "beta"
+        );
+    }
+
+    #[test]
+    fn provision_symlink_source_change_visible() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("data"), "original").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("data").to_string_lossy().into(),
+            to: "data".into(),
+            mode: ProvisionMode::Symlink,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "original"
+        );
+
+        // Modify the source file — change should be visible through the symlink.
+        fs::write(src.path().join("data"), "modified").unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "modified"
+        );
+    }
+
+    #[test]
+    fn provision_copy_source_change_not_visible() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+
+        fs::write(src.path().join("data"), "original").unwrap();
+
+        let files = vec![ProvisionFile {
+            from: src.path().join("data").to_string_lossy().into(),
+            to: "data".into(),
+            mode: ProvisionMode::Copy,
+            required: true,
+        }];
+
+        provision_files(dst.path(), &files).unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "original"
+        );
+
+        // Modify the source file — copy should remain unchanged.
+        fs::write(src.path().join("data"), "modified").unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "original"
+        );
+    }
+
+    #[test]
+    fn create_worktree_cleans_up_on_required_provision_failure() {
+        let tmp = TempDir::new().unwrap();
+        let project_root = tmp.path().join("myrepo");
+        fs::create_dir_all(&project_root).unwrap();
+        let _repo = init_test_repo(&project_root);
+
+        let config = ContainerConfig {
+            plan_id: "p3".into(),
+            task_id: "t4".into(),
+            version: 1,
+            base_ref: "main".into(),
+            project_root: project_root.clone(),
+            preserve_patterns: vec![],
+            provision_files: vec![ProvisionFile {
+                from: "/nonexistent/required-file".into(),
+                to: "required-file".into(),
+                mode: ProvisionMode::Copy,
+                required: true,
+            }],
+        };
+
+        let result = create_worktree(&config);
+        assert!(result.is_err());
+
+        // Worktree directory should have been cleaned up.
+        let expected_path = tmp.path().join("worktrees/myrepo/p3-t4-v1");
+        assert!(!expected_path.exists());
     }
 }

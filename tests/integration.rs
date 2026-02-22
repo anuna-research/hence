@@ -516,7 +516,7 @@ fn mutation_without_agent_uses_identity() {
 
 // ── Plugin integration tests ─────────────────────────────
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 /// Create an executable script in a directory.
@@ -1166,4 +1166,1042 @@ fn board_format_plugin_receives_json() {
         content.contains("ready") || content.contains("tasks"),
         "board formatter should receive JSON: {content}"
     );
+}
+
+// ── Review command (TEST-013) ────────────────────────────
+
+/// Helper: set up a fake review agent in a temp directory.
+/// Creates .hence/config.toml with a custom provider pointing to a script,
+/// and a valid SPL plan file.
+#[cfg(unix)]
+fn setup_review_env(tmp: &TempDir, script_content: &str) -> PathBuf {
+    let config_dir = tmp.path().join(".hence");
+    std::fs::create_dir_all(&config_dir).unwrap();
+
+    let script_path = tmp.path().join("fake-reviewer");
+    create_script(tmp.path(), "fake-reviewer", script_content);
+
+    let config = format!(
+        "[[providers]]\n\
+         id = \"fake-reviewer\"\n\
+         name = \"Fake Reviewer\"\n\
+         cli = \"{}\"\n\
+         initial_prompt_flag = \"-p\"\n",
+        script_path.display()
+    );
+    std::fs::write(config_dir.join("config.toml"), config).unwrap();
+
+    let plan = tmp.path().join("plan.spl");
+    create_ready_plan(&plan, &["auth", "deploy"]);
+    plan
+}
+
+// ── TEST-013.1: Review Pipeline ──────────────────────────
+
+#[test]
+fn review_no_agent_errors() {
+    hence()
+        .env_remove("HENCE_AGENT")
+        .args(["review", &fixture("basic-tasks.spl")])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Review requires an agent provider",
+        ));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_ready_plan_exit_0() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"Plan looks great\", \"ready\": true}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ready: yes"))
+        .stdout(predicate::str::contains("Plan looks great"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_not_ready_plan_exit_1() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"error\", \"task\": \"auth\", \"message\": \"Missing dependency on models\"}], \"summary\": \"Plan has issues\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .code(1)
+        .stdout(predicate::str::contains("Ready: no"))
+        .stdout(predicate::str::contains("Missing dependency on models"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_findings_displayed_by_severity() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        concat!(
+            "#!/bin/sh\n",
+            "cat <<'EOF'\n",
+            "{\"findings\": [",
+            "{\"severity\": \"error\", \"task\": \"auth\", \"message\": \"Circular dep\"},",
+            "{\"severity\": \"warning\", \"task\": \"deploy\", \"message\": \"Vague objective\"},",
+            "{\"severity\": \"info\", \"message\": \"Consider tests\"}",
+            "], \"summary\": \"Mixed findings\", \"ready\": false}\n",
+            "EOF\n",
+        ),
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Errors (1):"))
+        .stdout(predicate::str::contains("[auth] Circular dep"))
+        .stdout(predicate::str::contains("Warnings (1):"))
+        .stdout(predicate::str::contains("[deploy] Vague objective"))
+        .stdout(predicate::str::contains("Info (1):"))
+        .stdout(predicate::str::contains("Consider tests"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_plan_not_modified() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"OK\", \"ready\": true}'\n",
+    );
+
+    let before = std::fs::read_to_string(&plan).unwrap();
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success();
+
+    let after = std::fs::read_to_string(&plan).unwrap();
+    assert_eq!(before, after, "review must not modify the plan file");
+}
+
+#[cfg(unix)]
+#[test]
+fn review_context_flag() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"Reviewed with context\", \"ready\": true}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args([
+            "review",
+            plan.to_str().unwrap(),
+            "--agent",
+            "fake-reviewer",
+            "--context",
+            "Rust + Axum web framework",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Reviewed with context"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_json_output() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"warning\", \"message\": \"test\"}], \"summary\": \"OK\", \"ready\": true}'\n",
+    );
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "review",
+            plan.to_str().unwrap(),
+            "--agent",
+            "fake-reviewer",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(json["ready"].as_bool().unwrap());
+    assert!(json["findings"].is_array());
+    assert!(json["summary"].is_string());
+}
+
+#[cfg(unix)]
+#[test]
+fn review_invalid_json_fallback() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho 'This is not JSON at all, just plain text'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "could not parse agent response as JSON",
+        ))
+        .stdout(predicate::str::contains("This is not JSON at all"));
+}
+
+// ── TEST-013.2: Ambiguity Detection ──────────────────────
+
+#[cfg(unix)]
+#[test]
+fn review_vague_objectives_flagged() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"warning\", \"task\": \"deploy\", \"message\": \"Vague objective: deploy task has no specific acceptance criteria\"}], \"summary\": \"Ambiguity detected\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Warnings"))
+        .stdout(predicate::str::contains("Vague objective"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_missing_deps_flagged() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"error\", \"task\": \"deploy\", \"message\": \"Missing dependency: deploy should depend on tests\"}], \"summary\": \"Dependency gap found\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Errors"))
+        .stdout(predicate::str::contains("Missing dependency"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_undeclared_external_deps_flagged() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [{\"severity\": \"warning\", \"message\": \"Undeclared external dependency: PostgreSQL database assumed but not declared\"}], \"summary\": \"External deps missing\", \"ready\": false}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("Warnings"))
+        .stdout(predicate::str::contains("Undeclared external dependency"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_good_plan_positive_assessment() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"Well-structured plan with clear objectives and complete dependencies\", \"ready\": true}'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ready: yes"))
+        .stdout(predicate::str::contains("0 errors, 0 warnings, 0 info"));
+}
+
+// ── TEST-013.3: Error Recovery ───────────────────────────
+
+#[cfg(unix)]
+#[test]
+fn review_non_json_displayed_with_warning() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho 'Agent could not process the plan due to an internal error'\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("could not parse"))
+        .stdout(predicate::str::contains("Agent could not process"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_empty_output_error() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(&tmp, "#!/bin/sh\nexit 0\n");
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("agent returned empty output"));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_agent_nonzero_exit_warning() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho '{\"findings\": [], \"summary\": \"OK\", \"ready\": true}'\nexit 2\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .success() // ready:true → exit 0 despite agent exit code
+        .stderr(predicate::str::contains(
+            "Warning: agent exited with code 2",
+        ));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_agent_failure_stderr_warning() {
+    let tmp = TempDir::new().unwrap();
+    let plan = setup_review_env(
+        &tmp,
+        "#!/bin/sh\necho 'Error: API key expired' >&2\nexit 1\n",
+    );
+
+    hence()
+        .current_dir(tmp.path())
+        .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Warning: agent exited with code 1",
+        ))
+        .stderr(predicate::str::contains("agent returned empty output"));
+}
+
+// ── Translate command (TEST-012) ─────────────────────────
+
+/// Helper: set up a fake translate agent in a temp directory.
+/// Creates .hence/config.toml with a custom provider pointing to a script,
+/// and a markdown specification file.
+#[cfg(unix)]
+fn setup_translate_env(
+    tmp: &TempDir,
+    script_content: &str,
+    spec_content: &str,
+) -> (PathBuf, PathBuf) {
+    let config_dir = tmp.path().join(".hence");
+    std::fs::create_dir_all(&config_dir).unwrap();
+
+    let script_path = tmp.path().join("fake-translator");
+    create_script(tmp.path(), "fake-translator", script_content);
+
+    let config = format!(
+        "[[providers]]\n\
+         id = \"fake-translator\"\n\
+         name = \"Fake Translator\"\n\
+         cli = \"{}\"\n\
+         initial_prompt_flag = \"-p\"\n",
+        script_path.display()
+    );
+    std::fs::write(config_dir.join("config.toml"), config).unwrap();
+
+    let spec = tmp.path().join("spec.md");
+    std::fs::write(&spec, spec_content).unwrap();
+
+    (spec, tmp.path().to_path_buf())
+}
+
+/// Valid SPL that the fake agent can return — 3 tasks with dependencies.
+const VALID_SPL_OUTPUT: &str = r#"```spl
+(meta plan
+  (id "TRANSLATED-001")
+  (title "Test Translation")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-22")
+  (author "agent:translator"))
+
+(given agent-coder-available)
+
+(given task-setup)
+(given task-implement)
+(given task-test)
+
+(given no-deps-setup)
+
+(normally r-ready-setup (and task-setup no-deps-setup) ready-setup)
+(normally r-ready-implement (and task-implement completed-setup) ready-implement)
+(normally r-ready-test (and task-test completed-implement) ready-test)
+
+(normally assign-setup (and ready-setup agent-coder-available) assign-to-setup-coder)
+(normally assign-implement (and ready-implement agent-coder-available) assign-to-implement-coder)
+(normally assign-test (and ready-test agent-coder-available) assign-to-test-coder)
+```
+"#;
+
+// ── TEST-012.1: Translation Pipeline ─────────────────────
+
+#[cfg(unix)]
+#[test]
+fn translate_structured_list_produces_valid_spl() {
+    let tmp = TempDir::new().unwrap();
+    let spec = "# Task List\n\n\
+                 1. Setup project scaffolding\n\
+                 2. Implement core features (depends on: setup)\n\
+                 3. Write tests (depends on: implement)\n";
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, spec);
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "translate should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    // Validation: SPL parses, has tasks, has ready task
+    assert!(
+        stdout.contains("(given task-setup)"),
+        "output should contain task facts"
+    );
+    assert!(
+        stdout.contains("ready-setup"),
+        "output should contain readiness rules"
+    );
+    assert!(
+        stdout.contains("(meta plan"),
+        "output should contain plan metadata"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_prose_produces_valid_spl() {
+    let tmp = TempDir::new().unwrap();
+    let spec = "# Authentication Service\n\n\
+                 Build a JWT-based authentication service. First set up the database models, \
+                 then implement the login and registration endpoints, and finally write \
+                 integration tests that verify the full auth flow.\n";
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, spec);
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "translate prose should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("(given task-"),
+        "output should contain task facts"
+    );
+    assert!(stdout.contains("normally"), "output should contain rules");
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_mixed_spec_produces_valid_spl() {
+    let tmp = TempDir::new().unwrap();
+    let spec = "# Payment Integration\n\n\
+                 We need to integrate Stripe for payment processing.\n\n\
+                 ## Tasks\n\
+                 1. Set up Stripe SDK\n\
+                 2. Create payment models\n\
+                 3. Implement checkout flow (depends on: 1, 2)\n\n\
+                 ## Notes\n\
+                 Use the test API keys during development.\n";
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, spec);
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "translate mixed spec should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("(given task-"),
+        "output should contain task facts"
+    );
+}
+
+// ── TEST-012.2: Output Handling ──────────────────────────
+
+#[cfg(unix)]
+#[test]
+fn translate_no_output_flag_prints_stdout() {
+    let tmp = TempDir::new().unwrap();
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    // Without -o, SPL should go to stdout
+    assert!(
+        stdout.contains("(meta plan"),
+        "SPL should be printed to stdout"
+    );
+    assert!(
+        stdout.contains("(given task-setup)"),
+        "SPL should contain task facts on stdout"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_output_flag_writes_file() {
+    let tmp = TempDir::new().unwrap();
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+    let output_path = tmp.path().join("output.spl");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        result.status.success(),
+        "translate with -o should succeed; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    // stdout should NOT contain SPL when -o is used
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        !stdout.contains("(meta plan"),
+        "SPL should not go to stdout when -o is used"
+    );
+    // File should contain the SPL
+    let file_content = std::fs::read_to_string(&output_path).unwrap();
+    assert!(
+        file_content.contains("(meta plan"),
+        "output file should contain plan metadata"
+    );
+    assert!(
+        file_content.contains("(given task-setup)"),
+        "output file should contain task facts"
+    );
+    // stderr should mention the output file
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("output.spl"),
+        "stderr should mention output file path"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_context_flag_appended_to_prompt() {
+    let tmp = TempDir::new().unwrap();
+    // Script that captures the prompt argument and echoes valid SPL
+    let script = format!(
+        "#!/bin/sh\n\
+         # Write the prompt to a file so we can inspect it\n\
+         echo \"$2\" > {}/captured-prompt.txt\n\
+         cat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n",
+        tmp.path().display()
+    );
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+
+    let output = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "--context",
+            "Use Rust and the Axum framework",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "translate with --context should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // Verify the prompt contained the context
+    let captured = std::fs::read_to_string(tmp.path().join("captured-prompt.txt")).unwrap();
+    assert!(
+        captured.contains("Additional Context"),
+        "prompt should include Additional Context section"
+    );
+    assert!(
+        captured.contains("Use Rust and the Axum framework"),
+        "prompt should include the --context text"
+    );
+}
+
+// ── TEST-012.2: Validation (SPL structure checks) ────────
+
+#[cfg(unix)]
+#[test]
+fn translate_output_parses_as_valid_spl() {
+    let tmp = TempDir::new().unwrap();
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+    let output_path = tmp.path().join("plan.spl");
+
+    hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    // The output file should be parseable by `hence validate`
+    hence()
+        .args(["validate", output_path.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Valid"));
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_output_has_tasks_and_ready() {
+    let tmp = TempDir::new().unwrap();
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+    let output_path = tmp.path().join("plan.spl");
+
+    hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    // Verify >= 1 task via board command
+    hence()
+        .args(["board", output_path.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("READY"));
+
+    // Verify >= 1 ready task via status command
+    hence()
+        .args(["status", output_path.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-setup"));
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_output_deps_resolve_no_cycles() {
+    let tmp = TempDir::new().unwrap();
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+    let output_path = tmp.path().join("plan.spl");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+
+    assert!(result.status.success());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    // No cycle errors or unresolved dep errors in stderr
+    assert!(
+        !stderr.contains("Circular dependency"),
+        "should have no cycles"
+    );
+    assert!(!stderr.contains("ERROR"), "should have no errors");
+}
+
+// ── TEST-012.3: Error Recovery ───────────────────────────
+
+#[cfg(unix)]
+#[test]
+fn translate_retries_on_invalid_spl_extraction() {
+    let tmp = TempDir::new().unwrap();
+    // Script that returns invalid output first, then valid SPL on second call.
+    // Uses a state file to track invocations.
+    let state_file = tmp.path().join("invocation-count");
+    let script = format!(
+        "#!/bin/sh\n\
+         STATE={state}\n\
+         if [ ! -f \"$STATE\" ]; then\n\
+           echo 1 > \"$STATE\"\n\
+           echo 'I cannot help you with that. Here is some prose instead.'\n\
+         else\n\
+           COUNT=$(cat \"$STATE\")\n\
+           echo $((COUNT + 1)) > \"$STATE\"\n\
+           cat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n\
+         fi\n",
+        state = state_file.display()
+    );
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        result.status.success(),
+        "should succeed after retry; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("Retry"), "stderr should mention retry");
+    assert!(
+        stderr.contains("Self-correction succeeded"),
+        "should report self-correction success"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_retries_on_parse_error() {
+    let tmp = TempDir::new().unwrap();
+    // Script that returns unparseable SPL first, then valid SPL on second call.
+    let state_file = tmp.path().join("invocation-count");
+    let script = format!(
+        "#!/bin/sh\n\
+         STATE={state}\n\
+         if [ ! -f \"$STATE\" ]; then\n\
+           echo 1 > \"$STATE\"\n\
+           printf '```spl\\n(given task-auth\\n```\\n'\n\
+         else\n\
+           COUNT=$(cat \"$STATE\")\n\
+           echo $((COUNT + 1)) > \"$STATE\"\n\
+           cat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n\
+         fi\n",
+        state = state_file.display()
+    );
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        result.status.success(),
+        "should succeed after retry on parse error; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("Retry"), "stderr should mention retry");
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_retries_on_sanity_failure() {
+    let tmp = TempDir::new().unwrap();
+    // First attempt: valid SPL but no tasks (fails sanity). Second attempt: valid SPL.
+    let state_file = tmp.path().join("invocation-count");
+    let no_tasks_spl = r#"```spl
+(given bird)
+(normally r1 bird flies)
+```"#;
+    let script = format!(
+        "#!/bin/sh\n\
+         STATE={state}\n\
+         if [ ! -f \"$STATE\" ]; then\n\
+           echo 1 > \"$STATE\"\n\
+           cat <<'ENDNOSPL'\n{no_tasks_spl}\nENDNOSPL\n\
+         else\n\
+           COUNT=$(cat \"$STATE\")\n\
+           echo $((COUNT + 1)) > \"$STATE\"\n\
+           cat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n\
+         fi\n",
+        state = state_file.display()
+    );
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        result.status.success(),
+        "should succeed after retry on sanity failure; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("no tasks"),
+        "stderr should report sanity error about missing tasks"
+    );
+    assert!(stderr.contains("Retry"), "stderr should mention retry");
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_max_three_invocations_then_fails() {
+    let tmp = TempDir::new().unwrap();
+    // Script that always returns invalid output (prose, never SPL).
+    let state_file = tmp.path().join("invocation-count");
+    let script = format!(
+        "#!/bin/sh\n\
+         STATE={state}\n\
+         if [ ! -f \"$STATE\" ]; then\n\
+           echo 1 > \"$STATE\"\n\
+         else\n\
+           COUNT=$(cat \"$STATE\")\n\
+           echo $((COUNT + 1)) > \"$STATE\"\n\
+         fi\n\
+         echo 'Sorry, I cannot produce SPL. Here is some random text.'\n",
+        state = state_file.display()
+    );
+    let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        !result.status.success(),
+        "should fail after exhausting all attempts"
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("All 3 translation attempts failed"),
+        "stderr should report all attempts exhausted"
+    );
+    // Verify exactly 3 invocations occurred
+    let count: i32 = std::fs::read_to_string(&state_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert_eq!(count, 3, "should invoke agent exactly 3 times");
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_error_messages_are_clear() {
+    let tmp = TempDir::new().unwrap();
+    // Script that always returns prose (extraction failure).
+    let script = "#!/bin/sh\necho 'I do not understand what SPL is. Here is some text instead.'\n";
+    let (spec_path, _) = setup_translate_env(&tmp, script, "# Plan\n\nDo things.\n");
+
+    let result = hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(!result.status.success());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    // Should clearly describe what went wrong
+    assert!(
+        stderr.contains("Could not extract SPL"),
+        "error should mention SPL extraction failure"
+    );
+    assert!(
+        stderr.contains("```spl"),
+        "error should mention expected format"
+    );
+}
+
+// ── Translate edge cases ─────────────────────────────────
+
+#[test]
+fn translate_no_agent_errors() {
+    hence()
+        .env_remove("HENCE_AGENT")
+        .args(["translate", "spec.md"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Translate requires an agent provider",
+        ));
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_missing_spec_errors() {
+    let tmp = TempDir::new().unwrap();
+    let config_dir = tmp.path().join(".hence");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    let script_path = tmp.path().join("fake-translator");
+    create_script(tmp.path(), "fake-translator", "#!/bin/sh\necho ok\n");
+    let config = format!(
+        "[[providers]]\n\
+         id = \"fake-translator\"\n\
+         name = \"Fake Translator\"\n\
+         cli = \"{}\"\n\
+         initial_prompt_flag = \"-p\"\n",
+        script_path.display()
+    );
+    std::fs::write(config_dir.join("config.toml"), config).unwrap();
+
+    hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            "nonexistent-spec.md",
+            "--agent",
+            "fake-translator",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not found"));
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_empty_agent_output_errors() {
+    let tmp = TempDir::new().unwrap();
+    let (spec_path, _) = setup_translate_env(&tmp, "#!/bin/sh\nexit 0\n", "# Plan\n\nDo things.\n");
+
+    hence()
+        .current_dir(tmp.path())
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("empty output"));
 }

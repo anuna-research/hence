@@ -17,11 +17,13 @@
 //! 12. Optional cleanup
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use regex::Regex;
 use spindle_core::conclusion::Conclusion;
 use spindle_core::theory::{MetaValue, Theory};
 
+use crate::config::{self, ProvisionMode};
 use crate::container::lifecycle_scripts;
 use crate::container::prompt;
 use crate::container::pty::{self, HenceEnvVars, PtyConfig};
@@ -30,6 +32,7 @@ use crate::context::constructor::{self, ConstructorConfig, MemoryContext, TaskMe
 use crate::context::evaluator::{self, EvaluateCheck, EvaluatorConfig};
 use crate::context::merge::{self, MergeConfig, MergeStatus};
 use crate::error::CliError;
+use crate::events::{EventBuilder, EventSink};
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
 use crate::providers::registry::ProviderDefinition;
@@ -38,18 +41,52 @@ use crate::providers::registry::ProviderDefinition;
 // Public entry point
 // ---------------------------------------------------------------------------
 
+/// Immutable configuration for a spawn invocation.
+pub struct SpawnContext<'a> {
+    pub file: &'a str,
+    pub agent_name: Option<&'a str>,
+    pub task_override: Option<&'a str>,
+    pub cleanup: bool,
+    pub no_merge: bool,
+    pub show_prompt: bool,
+    pub dry_run: bool,
+    pub token_budget: Option<usize>,
+    pub trust_plan_checks: bool,
+    pub json: bool,
+}
+
 /// Run the spawn lifecycle.
-#[allow(clippy::too_many_arguments)]
-pub fn run(
-    file: &str,
-    agent_name: Option<&str>,
-    task_override: Option<&str>,
-    cleanup: bool,
-    no_merge: bool,
-    show_prompt: bool,
-    token_budget: Option<usize>,
-    trust_plan_checks: bool,
-) -> Result<(), CliError> {
+pub fn run(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), CliError> {
+    run_with_events(ctx, sink)
+}
+
+/// Inner spawn lifecycle with event emission.
+///
+/// Wraps the lifecycle so that failures emit `spawn_failed` before returning.
+fn run_with_events(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), CliError> {
+    match run_lifecycle(ctx, sink) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            // Best-effort spawn_failed event — we may not have a builder yet
+            // if the error occurred before task selection, so build a minimal one.
+            let eb = EventBuilder::new(ctx.file, None, None);
+            let _ = sink.emit(&eb.spawn_failed(&e.message));
+            Err(e)
+        }
+    }
+}
+
+/// Core spawn lifecycle with full event instrumentation.
+fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), CliError> {
+    let file = ctx.file;
+    let agent_name = ctx.agent_name;
+    let task_override = ctx.task_override;
+    let cleanup = ctx.cleanup;
+    let no_merge = ctx.no_merge;
+    let show_prompt = ctx.show_prompt;
+    let token_budget = ctx.token_budget;
+    let trust_plan_checks = ctx.trust_plan_checks;
+
     // ── 0. Pre-sync P2P plan ──────────────────────────────────────────────
     let sync_status = crate::p2p::maybe_pre_sync(file)?;
     if let Some(ref status) = sync_status {
@@ -78,9 +115,15 @@ pub fn run(
     };
     eprintln!("Selected task: {task}");
 
-    // ── 4. Claim task ────────────────────────────────────────────────────
+    // ── Event builder (now that we know plan + task + agent) ─────────────
     let agent_short = &agent_id[..8.min(agent_id.len())];
+    let eb = EventBuilder::new(file, Some(task.clone()), Some(agent_short.to_string()));
+
+    // ── spawn_start ─────────────────────────────────────────────────────
     let new_ver = find_max_task_version(&plan_result.conclusions, &task, fmt) + 1;
+    sink.emit(&eb.spawn_start(true, provider.name, new_ver))?;
+
+    // ── 4. Claim task ────────────────────────────────────────────────────
     let timestamp = lifecycle::iso_timestamp();
     let claim_spl =
         generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
@@ -95,6 +138,10 @@ pub fn run(
     }
     eprintln!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
 
+    // ── spawn_claimed ───────────────────────────────────────────────────
+    let claim_id = format!("claim-v{new_ver}-{task}-by-{agent_short}");
+    sink.emit(&eb.spawn_claimed(&claim_id))?;
+
     // ── 5. Determine project root and plan ID ────────────────────────────
     let project_root = find_project_root()?;
     let plan_id = extract_plan_id(file, &plan_result);
@@ -105,6 +152,8 @@ pub fn run(
     // ── 6. Create worktree ───────────────────────────────────────────────
     eprintln!("Creating worktree for task '{task}' v{new_ver}...");
     let preserve_patterns = load_preserve_patterns(&project_root);
+    let cfg = config::load()?;
+    let provision_files = cfg.worktree.provision.files.clone();
     let container_config = ContainerConfig {
         plan_id: plan_id.clone(),
         task_id: task.clone(),
@@ -112,9 +161,16 @@ pub fn run(
         base_ref,
         project_root: project_root.clone(),
         preserve_patterns,
+        provision_files: provision_files.clone(),
     };
     let container = worktree::create_worktree(&container_config)?;
     eprintln!("Worktree created at: {}", container.worktree_path.display());
+
+    // ── worktree_created ────────────────────────────────────────────────
+    sink.emit(&eb.worktree_created(&container.worktree_path.to_string_lossy()))?;
+
+    // ── 6b. Emit provision events ───────────────────────────────────────
+    emit_provision_events(&provision_files, &container.worktree_path, &eb, sink)?;
 
     // ── 7. Read task meta ────────────────────────────────────────────────
     let task_meta = extract_task_meta(&plan_result.theory, &task);
@@ -135,7 +191,7 @@ pub fn run(
     let (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)?;
     constructor::write_manifest(&manifest, &container.worktree_path)?;
 
-    if show_prompt {
+    if show_prompt && !ctx.dry_run {
         eprintln!("--- ASSEMBLED PROMPT ---");
         eprintln!("{prompt_text}");
         eprintln!("--- END PROMPT ---");
@@ -144,6 +200,72 @@ pub fn run(
         "Context assembled: {} tokens used / {} budget",
         manifest.tokens_used, manifest.token_budget
     );
+
+    // ── context_assembled ───────────────────────────────────────────────
+    let layers: Vec<&str> = manifest
+        .elements_selected
+        .iter()
+        .map(|e| match e.priority {
+            constructor::ContextLayer::PlanMeta => "plan_meta",
+            constructor::ContextLayer::AgentMemory => "agent_memory",
+            constructor::ContextLayer::RepoContext => "repo_context",
+            constructor::ContextLayer::LiveEvents => "live_events",
+        })
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    sink.emit(&eb.context_assembled(manifest.tokens_used as u64, &layers))?;
+
+    // ── Dry-run exit point ──────────────────────────────────────────────
+    if ctx.dry_run {
+        // --cleanup is incompatible with --dry-run; warn and ignore.
+        if cleanup {
+            eprintln!("--cleanup ignored: dry-run retains worktree for inspection");
+        }
+
+        // Print summary to stderr
+        eprintln!("--- DRY RUN ---");
+        eprintln!("Task:      {task}");
+        eprintln!("Agent:     {agent_id} (provider: {})", provider.name);
+        eprintln!("Worktree:  {}", container.worktree_path.display());
+        eprintln!(
+            "Tokens:    {} / {}",
+            manifest.tokens_used, manifest.token_budget
+        );
+        eprintln!("Layers:    {}", layers.join(", "));
+        eprintln!("--- END DRY RUN ---");
+
+        // With --show-prompt, print the assembled context prompt to stdout
+        if show_prompt {
+            println!("{prompt_text}");
+        }
+
+        // Emit dry_run_complete event (if --events)
+        sink.emit(&eb.dry_run_complete(
+            manifest.tokens_used as u64,
+            &container.worktree_path.to_string_lossy(),
+        ))?;
+
+        // Defeat the claim so the task returns to ready state.
+        // Appends (given unclaimed-{task}) plus chain-cancellation rules
+        // matching hence unclaim semantics (see src/commands/unclaim.rs).
+        let unclaim_ts = lifecycle::iso_timestamp();
+        let unclaim_spl =
+            generate_dry_run_unclaim_spl(&agent_id, &task, new_ver, agent_short, fmt, &unclaim_ts);
+
+        if plan::is_p2p_locator(file) {
+            lifecycle::append_to_plan(file, &unclaim_spl)?;
+        } else if plan::is_remote_url(file) {
+            append_to_remote(file, &unclaim_spl)?;
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+            lock.append(&unclaim_spl)?;
+        }
+        eprintln!("Defeated claim on '{task}' (dry-run complete)");
+
+        // Worktree is retained for inspection (not cleaned up)
+        return Ok(());
+    }
 
     // ── 9. Run lifecycle setup ───────────────────────────────────────────
     let hence_env = pty::build_hence_env(&HenceEnvVars {
@@ -169,7 +291,8 @@ pub fn run(
     let args = prompt::build_command_args(provider, &delivery);
 
     // ── 11. Spawn agent via PTY ──────────────────────────────────────────
-    eprintln!("Spawning agent: {} {}", provider.cli, args.join(" "));
+    let command_line = format!("{} {}", provider.cli, args.join(" "));
+    eprintln!("Spawning agent: {command_line}");
     let pty_config = PtyConfig {
         command: provider.cli.to_string(),
         args,
@@ -178,8 +301,16 @@ pub fn run(
         ..PtyConfig::default()
     };
 
+    // ── agent_launched ──────────────────────────────────────────────────
+    sink.emit(&eb.agent_launched(0, &command_line))?;
+
+    let agent_start = Instant::now();
     let pty_result = pty::spawn_agent(&pty_config)?;
+    let agent_duration = agent_start.elapsed();
     eprintln!("Agent exited with code: {}", pty_result.exit_code);
+
+    // ── agent_exited ────────────────────────────────────────────────────
+    sink.emit(&eb.agent_exited(Some(pty_result.exit_code), agent_duration.as_secs_f64()))?;
 
     // ── 12. Run lifecycle teardown ───────────────────────────────────────
     if let Some(config) = lifecycle_config.as_ref() {
@@ -206,6 +337,13 @@ pub fn run(
         "Evaluation: status={}, confidence={:.2}",
         eval_result.recommended_status, eval_result.confidence
     );
+
+    // ── evaluation_complete ─────────────────────────────────────────────
+    sink.emit(&eb.evaluation_complete(
+        eval_result.confidence,
+        eval_result.checks_passed,
+        eval_result.checks_failed,
+    ))?;
 
     // ── 14. Write learnings to memory ────────────────────────────────────
     if let Err(e) = write_learnings_to_memory(&agent_id, &task, file, &repo_id, &eval_result) {
@@ -234,6 +372,11 @@ pub fn run(
             "Merge: {:?} - {}",
             merge_result.status, merge_result.message
         );
+
+        // ── merge_complete ──────────────────────────────────────────────
+        if merge_result.status == MergeStatus::Merged {
+            sink.emit(&eb.merge_complete(&container.branch_name, &container.integration_branch))?;
+        }
 
         // Append completion/failure fact to plan log
         let status_spl = generate_completion_spl(
@@ -312,6 +455,26 @@ pub fn run(
             worktree::cleanup_worktree(&container.worktree_path)?;
             eprintln!("Worktree cleaned up.");
         }
+    }
+
+    // ── spawn_complete / spawn exit ─────────────────────────────────────
+    let outcome = &eval_result.recommended_status;
+    sink.emit(&eb.spawn_complete(outcome))?;
+
+    // Output JSON result to stdout if --json
+    if ctx.json {
+        let json_result = serde_json::json!({
+            "task": task,
+            "status": eval_result.recommended_status,
+            "confidence": eval_result.confidence,
+            "exit_code": pty_result.exit_code,
+            "duration_secs": agent_duration.as_secs_f64(),
+            "checks_passed": eval_result.checks_passed,
+            "checks_failed": eval_result.checks_failed,
+            "branch": container.branch_name,
+            "worktree": container.worktree_path.to_string_lossy(),
+        });
+        println!("{}", serde_json::to_string_pretty(&json_result)?);
     }
 
     // Exit code based on agent result
@@ -492,6 +655,45 @@ pub fn generate_agent_claim_spl(
     lines.join("\n") + "\n"
 }
 
+/// Generate SPL to defeat an agent-scoped claim after a dry-run.
+///
+/// Appends `(given unclaimed-{task})` plus chain-cancellation rules that defeat
+/// the claim's state and chain rules via specificity preferences, matching
+/// `hence unclaim` semantics (see `lifecycle::generate_counter_spl`).
+fn generate_dry_run_unclaim_spl(
+    agent_id: &str,
+    task: &str,
+    claim_ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+    let n = claim_ver;
+
+    let mut lines = Vec::new();
+    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    // Trigger fact — matches task description's `(given unclaimed-{task})`
+    lines.push(format!("  (given unclaimed{s}{task})"));
+    // Cancel the claim's intermediate state
+    lines.push(format!(
+        "  (normally r{s}ucl{s}defeat{s}v{n}{s}{task}{s}by{s}{agent_short} unclaimed{s}{task} (not state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short}))"
+    ));
+    lines.push(format!(
+        "  (prefer r{s}ucl{s}defeat{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}cl{s}state{s}v{n}{s}{task}{s}by{s}{agent_short})"
+    ));
+    // Negate the main `claimed-{task}` conclusion
+    lines.push(format!(
+        "  (normally r{s}ucl{s}unchain{s}v{n}{s}{task}{s}by{s}{agent_short} unclaimed{s}{task} (not claimed{s}{task}))"
+    ));
+    lines.push(format!(
+        "  (prefer r{s}ucl{s}unchain{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
 /// Generate SPL to record task completion or failure status.
 fn generate_completion_spl(
     agent_id: &str,
@@ -551,6 +753,34 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
     }
     meta
+}
+
+// ---------------------------------------------------------------------------
+// Config-file provisioning
+// ---------------------------------------------------------------------------
+
+/// Emit provision events for files that were materialized by `worktree::provision_files`.
+fn emit_provision_events(
+    files: &[config::ProvisionFile],
+    _worktree_path: &Path,
+    eb: &EventBuilder,
+    sink: &mut EventSink,
+) -> Result<(), CliError> {
+    for entry in files {
+        let from = Path::new(&entry.from);
+        let mode_str = match entry.mode {
+            ProvisionMode::Symlink => "symlink",
+            ProvisionMode::Copy => "copy",
+        };
+
+        let skipped = !from.exists() && !entry.required;
+        sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, skipped))?;
+
+        if skipped {
+            eprintln!("Provision: skipped {} (source not found)", entry.from);
+        }
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -1080,5 +1310,195 @@ mod tests {
         // Without trust_plan_checks, plan meta checks are ignored
         let checks = build_evaluate_checks(&meta, false, &None);
         assert!(checks.is_empty());
+    }
+
+    #[test]
+    fn test_generate_dry_run_unclaim_spl_basic() {
+        let spl = generate_dry_run_unclaim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+        );
+
+        assert!(spl.contains("claims agent:agent-abc123"));
+        assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
+        // Trigger fact
+        assert!(spl.contains("(given unclaimed-auth)"));
+        // Cancel state rule + preference
+        assert!(spl.contains("(normally r-ucl-defeat-v1-auth-by-agent-ab unclaimed-auth (not state-claimed-v1-auth-by-agent-ab))"));
+        assert!(
+            spl.contains(
+                "(prefer r-ucl-defeat-v1-auth-by-agent-ab r-cl-state-v1-auth-by-agent-ab)"
+            )
+        );
+        // Negate claimed rule + preference
+        assert!(spl.contains(
+            "(normally r-ucl-unchain-v1-auth-by-agent-ab unclaimed-auth (not claimed-auth))"
+        ));
+        assert!(
+            spl.contains(
+                "(prefer r-ucl-unchain-v1-auth-by-agent-ab r-cl-chain-v1-auth-by-agent-ab)"
+            )
+        );
+    }
+
+    #[test]
+    fn test_generate_dry_run_unclaim_spl_version_2() {
+        let spl = generate_dry_run_unclaim_spl(
+            "agent-xyz",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T00:00:00Z",
+        );
+
+        assert!(spl.contains("(given unclaimed-tests)"));
+        assert!(spl.contains("r-ucl-defeat-v2-tests-by-agent-xy"));
+        assert!(spl.contains("r-ucl-unchain-v2-tests-by-agent-xy"));
+        assert!(spl.contains("r-cl-chain-v2-tests-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_claim_then_unclaim_defeats_claim() {
+        // Generate a claim and then a dry-run unclaim, parse both through
+        // spindle reasoning, and verify that `claimed-auth` is defeated.
+        let claim = generate_agent_claim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+        );
+        let unclaim = generate_dry_run_unclaim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:01:00Z",
+        );
+
+        // Build a minimal plan with task definition + claim + unclaim
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{unclaim}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded"
+        );
+        // claimed-auth should NOT be positively concluded (defeated by unclaim)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated"
+        );
+    }
+
+    #[test]
+    fn test_multiple_dry_run_rounds_all_defeat_claims() {
+        // Simulate three consecutive dry-runs: each round claims and then unclaims
+        // the task. After all rounds, the task should remain ready and unclaimed.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let mut plan_text = base_plan.to_string();
+
+        for round in 1..=3u32 {
+            let claim = generate_agent_claim_spl(
+                "agent-abc123",
+                "auth",
+                round,
+                "agent-ab",
+                Format::Spl,
+                &format!("2026-01-15T10:{:02}:00Z", round),
+            );
+            let unclaim = generate_dry_run_unclaim_spl(
+                "agent-abc123",
+                "auth",
+                round,
+                "agent-ab",
+                Format::Spl,
+                &format!("2026-01-15T10:{:02}:30Z", round),
+            );
+            plan_text.push_str(&claim);
+            plan_text.push_str(&unclaim);
+        }
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded after all rounds
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded after 3 dry-run rounds"
+        );
+
+        // claimed-auth should NOT be concluded (all claims defeated)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated after 3 dry-run rounds"
+        );
+
+        // completed-auth should NOT exist (dry-run never completes)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "completed-auth"),
+            "completed-auth should not exist after dry-runs"
+        );
+    }
+
+    #[test]
+    fn test_dry_run_unclaim_no_completed_fact() {
+        // Verify that a dry-run (claim + unclaim) never produces a completed fact
+        let claim = generate_agent_claim_spl(
+            "agent-abc123",
+            "deploy",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-20T10:00:00Z",
+        );
+        let unclaim = generate_dry_run_unclaim_spl(
+            "agent-abc123",
+            "deploy",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-20T10:01:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-deploy)\n(normally r-ready-deploy task-deploy ready-deploy)\n{claim}{unclaim}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // No completed fact should be present
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "completed-deploy"),
+            "dry-run should not produce completed-deploy"
+        );
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "failed-deploy"),
+            "dry-run should not produce failed-deploy"
+        );
+
+        // Task should be ready and unclaimed
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-deploy"),
+            "task should remain ready after dry-run"
+        );
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-deploy"),
+            "task should be unclaimed after dry-run"
+        );
     }
 }

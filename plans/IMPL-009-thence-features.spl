@@ -574,3 +574,122 @@
   (description "Requires Phase 3 tests and Phase 2 validation — sessions end-to-end"))
 (meta r-ready-final-review
   (description "Requires Phase 3 validation — full system end-to-end, integration, regression check"))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T02:29:00Z"
+  (given verified-phase1))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:23Z"
+  (given completed-config-provisioning))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:39Z"
+  (given completed-event-sink))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:40Z"
+  (given completed-headless-invoke))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:41Z"
+  (given completed-spawn-events))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:42Z"
+  (given completed-file-materialization))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:43Z"
+  (given completed-spawn-provision-wiring))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:44Z"
+  (given completed-test-provisioning))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:46Z"
+  (given completed-session-store))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:47Z"
+  (given completed-headless-registry))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:48Z"
+  (given completed-review-command))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:49Z"
+  (given completed-watch-events))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:50Z"
+  (given completed-session-events))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:51Z"
+  (given completed-test-events))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:53Z"
+  (given completed-test-headless))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:54Z"
+  (given completed-dry-run-lifecycle))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:55Z"
+  (given completed-session-commands))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:56Z"
+  (given completed-review-ambiguity-checklist))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:57Z"
+  (given completed-test-review))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:34:59Z"
+  (given completed-test-sessions))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:00Z"
+  (given completed-claim-defeat))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:01Z"
+  (given completed-dry-run-cleanup-override))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:02Z"
+  (given completed-spl-reference-prompt))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:03Z"
+  (given completed-test-dry-run))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:04Z"
+  (given completed-validate-phase1))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:06Z"
+  (given completed-translate-command))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:07Z"
+  (given completed-translate-error-recovery))
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-02-22T03:35:08Z"
+  (given completed-test-translate))
+
+(claims agent:claude
+  :at "2026-02-22T03:37:45Z"
+  (given claim-v1-validate-phase2-by-claude)
+  (normally r-cl-state-v1-validate-phase2-by-claude claim-v1-validate-phase2-by-claude state-claimed-v1-validate-phase2-by-claude)
+  (normally r-cl-chain-v1-validate-phase2-by-claude state-claimed-v1-validate-phase2-by-claude claimed-validate-phase2)
+)

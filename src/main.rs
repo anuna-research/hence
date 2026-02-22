@@ -15,7 +15,10 @@ mod config;
 mod container;
 mod context;
 mod error;
+mod events;
 mod filelock;
+#[allow(dead_code)]
+mod headless;
 mod hooks;
 mod identity;
 mod lifecycle;
@@ -25,6 +28,7 @@ mod p2p;
 mod plan;
 mod plugin;
 mod providers;
+mod session;
 #[allow(dead_code)]
 mod storage;
 #[allow(dead_code)]
@@ -32,6 +36,7 @@ mod swarm;
 #[allow(dead_code)]
 mod sync;
 mod task;
+mod translate;
 mod validators;
 
 use clap::Parser;
@@ -191,6 +196,32 @@ fn main() {
             ref format,
         } => commands::mining::validate_rules::run(traces, against, format.as_deref()),
 
+        // --- Translation ---
+        Commands::Translate {
+            ref spec,
+            agent: ref translate_agent,
+            ref output,
+            ref context,
+        } => {
+            let effective_agent = translate_agent.as_deref().or(agent.as_deref());
+            commands::translate::run(spec, effective_agent, output.as_deref(), context.as_deref())
+        }
+
+        // --- Plan review ---
+        Commands::Review {
+            ref file,
+            agent: ref review_agent,
+            ref context,
+            json,
+        } => {
+            let effective_agent = review_agent.as_deref().or(agent.as_deref());
+            commands::review::run(file, effective_agent, context.as_deref(), json)
+        }
+
+        // --- Session management ---
+        Commands::Session { ref name, json } => commands::session::run_show(name, json),
+        Commands::Sessions { json } => commands::session::run_list(json),
+
         // --- Agent spawn ---
         Commands::Spawn {
             ref file,
@@ -199,22 +230,48 @@ fn main() {
             cleanup,
             no_merge,
             show_prompt,
+            dry_run,
             token_budget,
             trust_plan_checks,
+            ref events,
+            ref session,
+            json,
         } => {
-            // For spawn, --agent flag on the Spawn variant takes precedence,
-            // then the global --agent / HENCE_AGENT.
-            let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
-            commands::spawn::run(
-                file,
-                effective_agent,
-                task.as_deref(),
-                cleanup,
-                no_merge,
-                show_prompt,
-                token_budget,
-                trust_plan_checks,
-            )
+            // Validate: --events - and --json both write to stdout
+            if json && events.as_deref() == Some("-") {
+                Err(error::CliError::new(
+                    "--events - and --json both write to stdout; \
+                     use --events <file> to separate event output from JSON result",
+                ))
+            } else {
+                // For spawn, --agent flag on the Spawn variant takes precedence,
+                // then the global --agent / HENCE_AGENT.
+                let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
+                let spawn_ctx = commands::spawn::SpawnContext {
+                    file,
+                    agent_name: effective_agent,
+                    task_override: task.as_deref(),
+                    cleanup,
+                    no_merge,
+                    show_prompt,
+                    dry_run,
+                    token_budget,
+                    trust_plan_checks,
+                    json,
+                };
+
+                // Create/resume session record if --session is specified.
+                if let Some(session_name) = session {
+                    let store = session::SessionStore::open()
+                        .and_then(|s| s.get_or_create(session_name, file).map(|_| s));
+                    if let Err(e) = store {
+                        eprintln!("warning: failed to open session store: {e}");
+                    }
+                }
+
+                events::EventSink::open(events.as_deref(), session.clone())
+                    .and_then(|mut sink| commands::spawn::run(&spawn_ctx, &mut sink))
+            }
         }
 
         // --- Watch ---
@@ -225,17 +282,57 @@ fn main() {
             max_tasks,
             delay,
             pool,
+            dry_run,
+            ref events,
+            ref session,
             json,
-        } => commands::watch::run(
-            file,
-            spawn,
-            agent.as_deref(),
-            cleanup,
-            max_tasks,
-            delay,
-            pool,
-            json,
-        ),
+        } => {
+            // Validate: --events - and --json both write to stdout
+            if json && events.as_deref() == Some("-") {
+                Err(error::CliError::new(
+                    "--events - and --json both write to stdout; \
+                     use --events <file> to separate event output from JSON result",
+                ))
+            } else {
+                // Create/resume session record if --session is specified.
+                if let Some(session_name) = session {
+                    let store = session::SessionStore::open()
+                        .and_then(|s| s.get_or_create(session_name, file).map(|_| s));
+                    if let Err(e) = store {
+                        eprintln!("warning: failed to open session store: {e}");
+                    }
+                }
+
+                let result = events::EventSink::open(events.as_deref(), session.clone()).and_then(
+                    |mut sink| {
+                        commands::watch::run(
+                            file,
+                            spawn,
+                            agent.as_deref(),
+                            cleanup,
+                            max_tasks,
+                            delay,
+                            pool,
+                            dry_run,
+                            json,
+                            &mut sink,
+                        )
+                    },
+                );
+
+                // When watch completes successfully, mark the session as completed.
+                if result.is_ok()
+                    && let Some(session_name) = session
+                    && let Ok(store) = session::SessionStore::open()
+                    && let Ok(Some(mut sess)) = store.get_by_name(session_name)
+                {
+                    sess.status = session::SessionStatus::Completed;
+                    let _ = store.update(&sess);
+                }
+
+                result
+            }
+        }
 
         // --- Interactive ---
         Commands::Repl { ref file } => commands::repl::run(file.as_deref()),

@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::error::CliError;
+use crate::events::{EventBuilder, EventSink};
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
 
@@ -26,10 +27,19 @@ pub fn run(
     max_tasks: Option<usize>,
     delay: u64,
     _pool: bool,
+    dry_run: bool,
     json: bool,
+    sink: &mut EventSink,
 ) -> Result<(), CliError> {
     let mut tasks_completed = 0usize;
+    let mut cycle: u64 = 0;
     let mut known_states: HashMap<String, String> = HashMap::new();
+
+    let eb = EventBuilder::new(file, None, agent_name.map(|s| s.to_string()));
+
+    // Emit watch_start event
+    let max_tasks_u32 = max_tasks.map(|n| n as u32).unwrap_or(0);
+    sink.emit(&eb.watch_start(delay, max_tasks_u32, spawn_mode))?;
 
     eprintln!("Watching plan: {file}");
     if spawn_mode {
@@ -38,6 +48,9 @@ pub fn run(
     }
 
     loop {
+        cycle += 1;
+        sink.emit(&eb.cycle_start(cycle))?;
+
         // Pre-sync P2P plan before loading
         if let Ok(Some(status)) = crate::p2p::maybe_pre_sync(file) {
             crate::p2p::print_sync_status(&status);
@@ -62,6 +75,10 @@ pub fn run(
             let prev = known_states.get(task).cloned();
 
             if prev.as_deref() != Some(&state) {
+                // Emit state_change event
+                let prev_str = prev.as_deref().unwrap_or("unknown");
+                sink.emit(&eb.state_change(task, prev_str, &state))?;
+
                 if json {
                     let change = serde_json::json!({
                         "task": task,
@@ -96,6 +113,7 @@ pub fn run(
             } else {
                 eprintln!("All tasks complete. Exiting.");
             }
+            sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
             return Ok(());
         }
 
@@ -115,16 +133,20 @@ pub fn run(
                 {
                     eprintln!("Spawning agent for task: {task}");
 
-                    let result = crate::commands::spawn::run(
+                    let mut spawn_sink = crate::events::EventSink::noop();
+                    let spawn_ctx = crate::commands::spawn::SpawnContext {
                         file,
                         agent_name,
-                        Some(task.as_str()),
+                        task_override: Some(task.as_str()),
                         cleanup,
-                        false, // no_merge: let spawn handle merge + completion reporting
-                        false, // show_prompt
-                        None,  // token_budget
-                        false, // trust_plan_checks
-                    );
+                        no_merge: false,
+                        show_prompt: false,
+                        dry_run,
+                        token_budget: None,
+                        trust_plan_checks: false,
+                        json: false,
+                    };
+                    let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
 
                     match result {
                         Ok(()) => {
@@ -142,6 +164,7 @@ pub fn run(
                         && tasks_completed >= max
                     {
                         eprintln!("Reached max tasks limit ({max}). Exiting.");
+                        sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
                         return Ok(());
                     }
 

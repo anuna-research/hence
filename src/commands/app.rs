@@ -353,6 +353,38 @@ pub enum Commands {
         action: String,
     },
 
+    // ── Translation ───────────────────────────────────────────
+    /// Translate a markdown specification into an SPL plan using a headless agent
+    Translate {
+        /// Markdown specification file
+        spec: PathBuf,
+        /// Agent provider for translation (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Output file (defaults to stdout)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Additional context for the translation
+        #[arg(long)]
+        context: Option<String>,
+    },
+
+    // ── Plan review ───────────────────────────────────────────
+    /// Review a plan for issues and ambiguities using a headless agent
+    Review {
+        /// Plan file or hence.run URL
+        file: String,
+        /// Agent provider for review (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Additional context for the review
+        #[arg(long)]
+        context: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     // ── Agent spawn ───────────────────────────────────────────
     /// Spawn an agent to execute a task
     Spawn {
@@ -370,15 +402,27 @@ pub enum Commands {
         /// Skip merge and result reporting (used by watch)
         #[arg(long)]
         no_merge: bool,
-        /// Print assembled prompt to stderr
+        /// Print assembled prompt to stderr (or stdout with --dry-run)
         #[arg(long)]
         show_prompt: bool,
+        /// Dry run: assemble context but skip agent launch and evaluation
+        #[arg(long)]
+        dry_run: bool,
         /// Token budget for context assembly
         #[arg(long)]
         token_budget: Option<usize>,
         /// Trust evaluate-checks from plan meta (remote plans)
         #[arg(long)]
         trust_plan_checks: bool,
+        /// Emit NDJSON events to file or "-" for stdout
+        #[arg(long)]
+        events: Option<String>,
+        /// Session name to tag emitted events (requires --events)
+        #[arg(long)]
+        session: Option<String>,
+        /// Output spawn result as JSON to stdout
+        #[arg(long)]
+        json: bool,
     },
 
     /// Watch a plan for state changes and optionally auto-spawn agents
@@ -400,7 +444,34 @@ pub enum Commands {
         /// Enable worktree pool pre-allocation
         #[arg(long)]
         pool: bool,
+        /// Dry run: pass --dry-run to spawned agents (requires --spawn)
+        #[arg(long)]
+        dry_run: bool,
+        /// Emit NDJSON events to file or "-" for stdout
+        #[arg(long)]
+        events: Option<String>,
+        /// Session name to tag emitted events (requires --events)
+        #[arg(long)]
+        session: Option<String>,
         /// Output state changes as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    // ── Session management ────────────────────────────────────
+    /// Show session details: load plan, reason over it, display task states
+    #[command(name = "session")]
+    Session {
+        /// Session name
+        name: String,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// List all sessions with status, timestamps, and plan path
+    Sessions {
+        /// Output in JSON format
         #[arg(long)]
         json: bool,
     },

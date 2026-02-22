@@ -19,6 +19,15 @@ pub mod complete;
 pub mod unblock;
 pub mod unclaim;
 
+// Review
+pub mod review;
+
+// Translation
+pub mod translate;
+
+// Session management
+pub mod session;
+
 // Spawn
 pub mod spawn;
 pub mod watch;

@@ -1,75 +1,75 @@
 {
-  "task_id": "validate-phase4",
+  "task_id": "test-translate",
   "token_budget": 8000,
-  "tokens_used": 448,
+  "tokens_used": 273,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Full end-to-end validation. Build release binary and measure size increase (must be <= 12MB over baseline). Test WAN discovery: two agents on different networks coordinate via hence://{passphrase}?bootstrap={addr}. Verify Kademlia DHT discovery within 30s. Test offline scenario: disconnect agent, run hence complete {passphrase} task — verify succeeds with offline warning. Reconnect, verify sync propagates. Test concurrent offline claims: two agents claim same task offline, reconnect, verify both claims present and spindle resolves winner. Benchmark: hence next (cached, 1k forms) <= 500ms, LAN sync <= 100ms p95, bloom filter for 10k forms <= 15KB. Run full cargo test suite. Assert any discovered issues. If all passes, assert (given verified-phase4). Plan is complete when verified-phase4 is provable.",
-      "token_cost": 202,
+      "content": "Write tests for REQ-012 per TEST-012.1/2/3. Pipeline: structured list -> valid SPL, prose -> valid SPL, mixed -> valid SPL, -o writes file, no -o prints stdout, --context appended. Validation: SPL parses, >= 1 task, >= 1 ready task, deps resolve, no cycles. Error recovery: invalid SPL retries with error, sanity failure retries, 3 invocations max, clear errors.",
+      "token_cost": 90,
       "priority": "PlanMeta"
     },
     {
-      "source": "memory/episodic/task-form-identity-changes",
-      "content": "Modified 3 files (+284, -0): Cargo.toml, src/main.rs, src/sync.rs",
-      "token_cost": 16,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-sync-protocol-changes",
-      "content": "Modified 1 files (+523, -2): src/sync.rs",
-      "token_cost": 10,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-plan-locator-changes",
-      "content": "Modified 2 files (+922, -0): src/locator.rs, src/main.rs",
-      "token_cost": 14,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-replica-storage-changes",
-      "content": "Modified 4 files (+779, -0): Cargo.toml, src/main.rs, src/storage.rs, src/sync.rs",
-      "token_cost": 20,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-cp-ls-forget-changes",
-      "content": "Modified 9 files (+415, -68): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/mod.rs, src/commands/remote/cp.rs and 4 more",
-      "token_cost": 40,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-passphrase-wiring-changes",
-      "content": "Modified 5 files (+227, -50): .hence/context-manifest.json, src/commands/spawn.rs, src/lifecycle.rs, src/plan.rs, src/storage.rs",
-      "token_cost": 32,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-libp2p-swarm-changes",
-      "content": "Modified 3 files (+596, -0): Cargo.toml, src/main.rs, src/swarm.rs",
-      "token_cost": 16,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-phase1-tests-changes",
-      "content": "Modified 4 files (+1170, -0): src/locator.rs, src/storage.rs, src/sync.rs, tests/phase1.rs",
+      "source": "memory/episodic/task-validate-phase1-changes",
+      "content": "Modified 2 files (+9, -5): .hence/context-manifest.json, plans/IMPL-009-thence-features.spl",
       "token_cost": 22,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-sync-lifecycle-changes",
-      "content": "Modified 17 files (+770, -24): .hence/context-manifest.json, src/commands/assert.rs, src/commands/assign.rs, src/commands/block.rs, src/commands/board/mod.rs and 12 more",
-      "token_cost": 42,
+      "source": "memory/episodic/task-config-provisioning-changes",
+      "content": "Modified 1 files (+384, -0): src/config.rs",
+      "token_cost": 10,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-identity-unification-changes",
-      "content": "Modified 6 files (+65, -19): .hence/context-manifest.json, src/commands/whoami.rs, src/identity.rs, src/lifecycle.rs, src/p2p.rs and 1 more",
-      "token_cost": 34,
+      "source": "memory/episodic/task-event-sink-changes",
+      "content": "Modified 2 files (+522, -0): src/events.rs, src/main.rs",
+      "token_cost": 13,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-headless-invoke-changes",
+      "content": "Modified 2 files (+194, -0): src/headless.rs, src/main.rs",
+      "token_cost": 14,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-spawn-events-changes",
+      "content": "Modified 7 files (+273, -39): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/evaluator.rs and 2 more",
+      "token_cost": 40,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-file-materialization-changes",
+      "content": "Modified 3 files (+291, -59): src/commands/spawn.rs, src/config.rs, src/container/worktree.rs",
+      "token_cost": 23,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-spawn-provision-wiring-changes",
+      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
+      "token_cost": 14,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-test-provisioning-changes",
+      "content": "Modified 1 files (+44, -0): src/container/worktree.rs",
+      "token_cost": 13,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-session-store-changes",
+      "content": "Modified 3 files (+323, -5): .hence/context-manifest.json, src/main.rs, src/session.rs",
+      "token_cost": 21,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-headless-registry-changes",
+      "content": "Modified 1 files (+31, -0): src/providers/registry.rs",
+      "token_cost": 13,
       "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-21T20:42:25Z"
+  "constructed_at": "2026-02-22T02:39:41Z"
 }
