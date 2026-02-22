@@ -243,6 +243,24 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             &container.worktree_path.to_string_lossy(),
         ))?;
 
+        // Defeat the claim so the task returns to ready state.
+        // Appends (given unclaimed-{task}) plus chain-cancellation rules
+        // matching hence unclaim semantics (see src/commands/unclaim.rs).
+        let unclaim_ts = lifecycle::iso_timestamp();
+        let unclaim_spl = generate_dry_run_unclaim_spl(
+            &agent_id, &task, new_ver, agent_short, fmt, &unclaim_ts,
+        );
+
+        if plan::is_p2p_locator(file) {
+            lifecycle::append_to_plan(file, &unclaim_spl)?;
+        } else if plan::is_remote_url(file) {
+            append_to_remote(file, &unclaim_spl)?;
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+            lock.append(&unclaim_spl)?;
+        }
+        eprintln!("Defeated claim on '{task}' (dry-run complete)");
+
         // Worktree is retained for inspection (not cleaned up)
         return Ok(());
     }
@@ -635,6 +653,45 @@ pub fn generate_agent_claim_spl(
     // Chain rule: state-claimed -> claimed-task
     lines.push(format!(
         "  (normally r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short} claimed{s}{task})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL to defeat an agent-scoped claim after a dry-run.
+///
+/// Appends `(given unclaimed-{task})` plus chain-cancellation rules that defeat
+/// the claim's state and chain rules via specificity preferences, matching
+/// `hence unclaim` semantics (see `lifecycle::generate_counter_spl`).
+fn generate_dry_run_unclaim_spl(
+    agent_id: &str,
+    task: &str,
+    claim_ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+    let n = claim_ver;
+
+    let mut lines = Vec::new();
+    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    // Trigger fact — matches task description's `(given unclaimed-{task})`
+    lines.push(format!("  (given unclaimed{s}{task})"));
+    // Cancel the claim's intermediate state
+    lines.push(format!(
+        "  (normally r{s}ucl{s}defeat{s}v{n}{s}{task}{s}by{s}{agent_short} unclaimed{s}{task} (not state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short}))"
+    ));
+    lines.push(format!(
+        "  (prefer r{s}ucl{s}defeat{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}cl{s}state{s}v{n}{s}{task}{s}by{s}{agent_short})"
+    ));
+    // Negate the main `claimed-{task}` conclusion
+    lines.push(format!(
+        "  (normally r{s}ucl{s}unchain{s}v{n}{s}{task}{s}by{s}{agent_short} unclaimed{s}{task} (not claimed{s}{task}))"
+    ));
+    lines.push(format!(
+        "  (prefer r{s}ucl{s}unchain{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short})"
     ));
     lines.push(")".to_string());
 
@@ -1257,5 +1314,88 @@ mod tests {
         // Without trust_plan_checks, plan meta checks are ignored
         let checks = build_evaluate_checks(&meta, false, &None);
         assert!(checks.is_empty());
+    }
+
+    #[test]
+    fn test_generate_dry_run_unclaim_spl_basic() {
+        let spl = generate_dry_run_unclaim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+        );
+
+        assert!(spl.contains("claims agent:agent-abc123"));
+        assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
+        // Trigger fact
+        assert!(spl.contains("(given unclaimed-auth)"));
+        // Cancel state rule + preference
+        assert!(spl.contains("(normally r-ucl-defeat-v1-auth-by-agent-ab unclaimed-auth (not state-claimed-v1-auth-by-agent-ab))"));
+        assert!(spl.contains("(prefer r-ucl-defeat-v1-auth-by-agent-ab r-cl-state-v1-auth-by-agent-ab)"));
+        // Negate claimed rule + preference
+        assert!(spl.contains("(normally r-ucl-unchain-v1-auth-by-agent-ab unclaimed-auth (not claimed-auth))"));
+        assert!(spl.contains("(prefer r-ucl-unchain-v1-auth-by-agent-ab r-cl-chain-v1-auth-by-agent-ab)"));
+    }
+
+    #[test]
+    fn test_generate_dry_run_unclaim_spl_version_2() {
+        let spl = generate_dry_run_unclaim_spl(
+            "agent-xyz",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T00:00:00Z",
+        );
+
+        assert!(spl.contains("(given unclaimed-tests)"));
+        assert!(spl.contains("r-ucl-defeat-v2-tests-by-agent-xy"));
+        assert!(spl.contains("r-ucl-unchain-v2-tests-by-agent-xy"));
+        assert!(spl.contains("r-cl-chain-v2-tests-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_claim_then_unclaim_defeats_claim() {
+        // Generate a claim and then a dry-run unclaim, parse both through
+        // spindle reasoning, and verify that `claimed-auth` is defeated.
+        let claim = generate_agent_claim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+        );
+        let unclaim = generate_dry_run_unclaim_spl(
+            "agent-abc123",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:01:00Z",
+        );
+
+        // Build a minimal plan with task definition + claim + unclaim
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{unclaim}"
+        );
+
+        let theory =
+            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions =
+            spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded"
+        );
+        // claimed-auth should NOT be positively concluded (defeated by unclaim)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated"
+        );
     }
 }
