@@ -3,22 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 5,
-    "deletions": 0,
+    "files_changed": 4,
+    "insertions": 514,
+    "deletions": 5,
     "file_list": [
-      "src/commands/spawn.rs"
+      ".hence/context-manifest.json",
+      "src/main.rs",
+      "src/translate/mod.rs",
+      "src/translate/spl_reference.rs"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-dry-run-cleanup-override-changes",
-      "content": "Modified 1 files (+5, -0): src/commands/spawn.rs",
+      "key": "task-spl-reference-prompt-changes",
+      "content": "Modified 4 files (+514, -5): .hence/context-manifest.json, src/main.rs, src/translate/mod.rs, src/translate/spl_reference.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/dry-run-cleanup-override-v1",
-  "evaluated_at": "2026-02-22T02:06:48Z"
+  "branch_name": "hence/spl-reference-prompt-v1",
+  "evaluated_at": "2026-02-22T02:11:54Z"
 }
