@@ -3,36 +3,27 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 13,
-    "insertions": 270,
-    "deletions": 57,
+    "files_changed": 4,
+    "insertions": 192,
+    "deletions": 5,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/color.rs",
-      "src/commands/board/dag.rs",
-      "src/commands/board/kanban.rs",
-      "src/commands/board/mod.rs",
-      "src/commands/board/tree.rs",
-      "src/commands/explain.rs",
-      "src/commands/trace.rs",
-      "src/commands/why_not.rs",
-      "src/error.rs",
+      "src/commands/spawn.rs",
       "src/main.rs",
-      "src/session.rs",
-      "src/validators.rs"
+      "src/signal.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-color-support-changes",
-      "content": "Modified 13 files (+270, -57): .hence/context-manifest.json, src/color.rs, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs and 8 more",
+      "key": "task-ctrl-c-handling-changes",
+      "content": "Modified 4 files (+192, -5): .hence/context-manifest.json, src/commands/spawn.rs, src/main.rs, src/signal.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/color-support-v1",
-  "evaluated_at": "2026-02-22T14:56:55Z",
+  "branch_name": "hence/ctrl-c-handling-v1",
+  "evaluated_at": "2026-02-22T15:05:01Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
