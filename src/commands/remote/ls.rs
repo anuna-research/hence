@@ -49,7 +49,7 @@ struct PlanRow {
     last_synced: String,
 }
 
-pub fn run(verbose: bool) -> Result<(), CliError> {
+pub fn run(verbose: bool, json: bool) -> Result<(), CliError> {
     let mut rows: Vec<PlanRow> = Vec::new();
 
     // ── Collect P2P plans ────────────────────────────────
@@ -113,6 +113,27 @@ pub fn run(verbose: bool) -> Result<(), CliError> {
                 });
             }
         }
+    }
+
+    if json {
+        let entries: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|row| {
+                serde_json::json!({
+                    "type": row.plan_type,
+                    "locator": row.locator,
+                    "forms": row.forms,
+                    "peers": row.peers,
+                    "last_synced": row.last_synced,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!(entries))
+                .map_err(|e| CliError::new(format!("JSON serialization error: {e}")))?
+        );
+        return Ok(());
     }
 
     if rows.is_empty() {

@@ -295,6 +295,9 @@ pub enum Commands {
         /// Verbose output
         #[arg(short, long)]
         verbose: bool,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
     },
 
     /// Archive a remote plan

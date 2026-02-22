@@ -175,7 +175,7 @@ fn main() {
             ref dst,
             p2p,
         } => commands::remote::cp::run(src, dst.as_deref(), p2p),
-        Commands::Ls { verbose } => commands::remote::ls::run(verbose),
+        Commands::Ls { verbose, json } => commands::remote::ls::run(verbose, json),
         Commands::Rm { ref url } => commands::remote::rm::run(url),
         Commands::Forget { ref passphrase } => commands::forget::run(passphrase),
 

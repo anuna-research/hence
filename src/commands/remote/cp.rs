@@ -115,17 +115,13 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
 fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
     let replica = match src_loc {
         PlanLocator::File { path } => {
-            // Read local SPL file and build replica
+            // Read local SPL file, validate with spindle-parser, then split
+            // into properly-grouped forms (respects multi-line claims blocks).
             let content = std::fs::read_to_string(path)
                 .map_err(|e| CliError::new(format!("Failed to read {path}: {e}")))?;
-            let mut replica = Replica::new();
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if !trimmed.is_empty() {
-                    replica.append(trimmed.to_string());
-                }
-            }
-            replica
+            // Validate SPL before creating replica
+            plan::parse_spl_string(&content)?;
+            storage::parse_forms(&content)
         }
         PlanLocator::P2P { passphrase, .. } => {
             // Pre-sync source before forking
@@ -234,14 +230,16 @@ fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
         Replica::new()
     };
 
-    // Read and append new forms
+    // Read and append new forms (using parse_forms to respect multi-line blocks)
     let content = std::fs::read_to_string(path)
         .map_err(|e| CliError::new(format!("Failed to read {path}: {e}")))?;
+    // Validate SPL before appending
+    plan::parse_spl_string(&content)?;
+    let new_forms = storage::parse_forms(&content);
 
     let mut added = 0;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if !trimmed.is_empty() && replica.append(trimmed.to_string()) {
+    for form in new_forms.forms() {
+        if replica.append(form.to_string()) {
             added += 1;
         }
     }

@@ -93,23 +93,71 @@ pub fn extract_assignments(conclusions: &[Conclusion]) -> Vec<&Conclusion> {
 ///
 /// For multi-segment tasks like `assign-to-core-types-coder`:
 ///   task = all parts except last, agent = last part.
+///
+/// When `known_tasks` is provided, disambiguates hyphenated names by matching
+/// against known task names (longest match first). This handles cases like
+/// `assign-to-baseline-claude-tester` where both task and agent contain hyphens.
+#[allow(dead_code)]
 pub fn parse_assignment(name: &str) -> Option<Assignment> {
+    parse_assignment_with_context(name, &HashSet::new())
+}
+
+/// Parse an assignment with known task names for disambiguation.
+pub fn parse_assignment_with_context(
+    name: &str,
+    known_tasks: &HashSet<String>,
+) -> Option<Assignment> {
     // Order matters: check longer prefixes first
     if let Some(rest) = name.strip_prefix("assignTo_") {
-        // DFL: assignTo_task_agent
+        // DFL: assignTo_task_agent — underscores are unambiguous
         let parts: Vec<&str> = rest.splitn(2, '_').collect();
         split_task_agent(parts, name)
     } else if let Some(rest) = name.strip_prefix("assign-to-") {
         // SPL with "to": assign-to-task-agent
-        let parts: Vec<&str> = rest.rsplitn(2, '-').collect();
-        rsplit_task_agent(parts, name)
+        resolve_kebab_assignment(rest, name, known_tasks)
     } else if let Some(rest) = name.strip_prefix("assign-") {
         // SPL without "to": assign-task-agent
-        let parts: Vec<&str> = rest.rsplitn(2, '-').collect();
-        rsplit_task_agent(parts, name)
+        resolve_kebab_assignment(rest, name, known_tasks)
     } else {
         None
     }
+}
+
+/// Resolve a kebab-case assignment suffix like `baseline-claude-tester` into
+/// (task, agent) using known task names when available, falling back to
+/// rightmost-hyphen split.
+fn resolve_kebab_assignment(
+    rest: &str,
+    original: &str,
+    known_tasks: &HashSet<String>,
+) -> Option<Assignment> {
+    if !known_tasks.is_empty() {
+        // Try known task names, longest match first, to find where task ends
+        let mut candidates: Vec<&String> = known_tasks
+            .iter()
+            .filter(|t| {
+                rest.starts_with(t.as_str())
+                    && rest.len() > t.len()
+                    && rest.as_bytes()[t.len()] == b'-'
+            })
+            .collect();
+        candidates.sort_by(|a, b| b.len().cmp(&a.len()));
+
+        if let Some(task) = candidates.first() {
+            let agent = &rest[task.len() + 1..];
+            if !agent.is_empty() {
+                return Some(Assignment {
+                    task: task.to_string(),
+                    agent: agent.to_string(),
+                    literal_name: original.to_string(),
+                });
+            }
+        }
+    }
+
+    // Fallback: rightmost hyphen split (last segment = agent)
+    let parts: Vec<&str> = rest.rsplitn(2, '-').collect();
+    rsplit_task_agent(parts, original)
 }
 
 /// Split "task_agent" or "task-part_agent" using last separator.
@@ -248,10 +296,14 @@ pub fn extract_blocked(conclusions: &[Conclusion]) -> HashSet<String> {
 }
 
 /// Parse all assignment conclusions into `Assignment` structs.
+///
+/// Uses known task names from conclusions to disambiguate hyphenated
+/// task/agent boundaries in `assign-to-TASK-AGENT` literals.
 pub fn extract_parsed_assignments(conclusions: &[Conclusion]) -> Vec<Assignment> {
+    let known_tasks: HashSet<String> = extract_task_names(conclusions).into_iter().collect();
     extract_assignments(conclusions)
         .into_iter()
-        .filter_map(|c| parse_assignment(c.literal.name()))
+        .filter_map(|c| parse_assignment_with_context(c.literal.name(), &known_tasks))
         .collect()
 }
 
@@ -387,6 +439,35 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_assignment_hyphenated_agent_with_context() {
+        let mut tasks = HashSet::new();
+        tasks.insert("baseline".to_string());
+        tasks.insert("local-baseline".to_string());
+
+        // Hyphenated agent: assign-to-baseline-claude-tester
+        let a =
+            parse_assignment_with_context("assign-to-baseline-claude-tester", &tasks).unwrap();
+        assert_eq!(a.task, "baseline");
+        assert_eq!(a.agent, "claude-tester");
+
+        // Multi-segment task + hyphenated agent
+        let a = parse_assignment_with_context(
+            "assign-to-local-baseline-claude-tester",
+            &tasks,
+        )
+        .unwrap();
+        assert_eq!(a.task, "local-baseline");
+        assert_eq!(a.agent, "claude-tester");
+
+        // Fallback when no known tasks match
+        let empty: HashSet<String> = HashSet::new();
+        let a =
+            parse_assignment_with_context("assign-to-auth-coder", &empty).unwrap();
+        assert_eq!(a.task, "auth");
+        assert_eq!(a.agent, "coder");
+    }
+
+    #[test]
     fn test_parse_assignment_dfl() {
         let a = parse_assignment("assignTo_auth_coder").unwrap();
         assert_eq!(a.task, "auth");
@@ -395,5 +476,30 @@ mod tests {
         let a = parse_assignment("assignTo_core_types_security").unwrap();
         assert_eq!(a.task, "core_types");
         assert_eq!(a.agent, "security");
+    }
+
+    /// End-to-end test: parse an SPL plan with hyphenated agent name and verify
+    /// that build_task_list correctly extracts the task and assignment.
+    #[test]
+    fn test_build_task_list_hyphenated_agent() {
+        let spl = r#"
+            (given agent-claude-tester-available)
+            (given task-baseline)
+            (given no-deps-baseline)
+            (normally r-ready-baseline (and task-baseline no-deps-baseline) ready-baseline)
+            (normally r-assign-baseline (and ready-baseline agent-claude-tester-available) assign-to-baseline-claude-tester)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let tasks = build_task_list(&conclusions);
+        assert_eq!(tasks.len(), 1, "should find 1 task");
+        assert_eq!(tasks[0].name, "baseline");
+        assert_eq!(tasks[0].state, TaskState::Ready);
+        assert_eq!(
+            tasks[0].assigned_to,
+            vec!["claude-tester"],
+            "agent should be claude-tester"
+        );
     }
 }

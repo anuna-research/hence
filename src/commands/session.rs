@@ -8,20 +8,33 @@ use crate::session::{SessionStatus, SessionStore};
 use crate::task;
 
 /// Show a single session: load its plan, reason over it, display task states and session metadata.
+///
+/// Gracefully handles missing plan files by showing session metadata with a
+/// warning instead of crashing.
 pub fn run_show(name: &str, json: bool) -> Result<(), CliError> {
     let store = SessionStore::open()?;
     let session = store
         .get_by_name(name)?
         .ok_or_else(|| CliError::new(format!("session not found: {name}")))?;
 
-    // Load and reason over the stored plan path.
-    let plan_result = plan::load_and_reason(&session.plan_path)?;
-    let tasks = task::build_task_list(&plan_result.conclusions);
-
-    if json {
-        print_show_json(&session, &tasks)
-    } else {
-        print_show_human(&session, &tasks)
+    // Try to load and reason over the stored plan path.
+    // If the plan file is missing (e.g. temp files cleaned up), show metadata only.
+    match plan::load_and_reason(&session.plan_path) {
+        Ok(plan_result) => {
+            let tasks = task::build_task_list(&plan_result.conclusions);
+            if json {
+                print_show_json(&session, &tasks)
+            } else {
+                print_show_human(&session, &tasks)
+            }
+        }
+        Err(_) => {
+            if json {
+                print_show_json(&session, &[])
+            } else {
+                print_show_human_no_plan(&session)
+            }
+        }
     }
 }
 
@@ -69,6 +82,20 @@ fn print_show_human(
         println!("\nProgress: {done}/{total} tasks completed");
     }
 
+    Ok(())
+}
+
+fn print_show_human_no_plan(session: &crate::session::Session) -> Result<(), CliError> {
+    println!("Session: {}", session.name);
+    println!("  Status:   {}", status_str(session.status));
+    println!("  Plan:     {}", session.plan_path);
+    println!("  Hash:     {:.12}…", session.plan_hash);
+    println!("  Created:  {}", session.created_at);
+    println!("  Updated:  {}", session.updated_at);
+    println!(
+        "\n  Warning: plan file not found at {}\n  Task details unavailable.",
+        session.plan_path
+    );
     Ok(())
 }
 

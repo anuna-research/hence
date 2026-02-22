@@ -354,7 +354,7 @@ fn serialize_forms(replica: &Replica) -> String {
 /// Tracks parenthesis depth so that multi-line forms like
 /// `(claims agent:X\n  :at "..."\n  (given completed-Y))` are kept as a
 /// single form rather than being split into line-fragments.
-fn parse_forms(text: &str) -> Replica {
+pub fn parse_forms(text: &str) -> Replica {
     let mut replica = Replica::new();
     let mut current_form = String::new();
     let mut depth: i32 = 0;
