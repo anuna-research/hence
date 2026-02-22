@@ -395,6 +395,7 @@ pub fn get_provider(id: &str) -> Option<&'static ProviderDefinition> {
 }
 
 /// Returns `true` if the provider supports headless (non-TUI) invocation.
+#[allow(dead_code)]
 pub fn supports_headless(provider: &ProviderDefinition) -> bool {
     !provider.use_keystroke_injection
 }

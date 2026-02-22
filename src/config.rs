@@ -93,17 +93,12 @@ pub enum HookSetting {
 }
 
 /// Provision file transfer mode.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProvisionMode {
+    #[default]
     Symlink,
     Copy,
-}
-
-impl Default for ProvisionMode {
-    fn default() -> Self {
-        Self::Symlink
-    }
 }
 
 /// A single file provisioning entry.
@@ -731,9 +726,15 @@ mode = "copy"
 "#;
         let config: Config = toml::from_str(toml_str).unwrap();
         assert_eq!(config.worktree.provision.files.len(), 2);
-        assert_eq!(config.worktree.provision.files[0].from, "/home/user/.gitconfig");
+        assert_eq!(
+            config.worktree.provision.files[0].from,
+            "/home/user/.gitconfig"
+        );
         assert_eq!(config.worktree.provision.files[0].to, ".gitconfig");
-        assert_eq!(config.worktree.provision.files[0].mode, ProvisionMode::Symlink);
+        assert_eq!(
+            config.worktree.provision.files[0].mode,
+            ProvisionMode::Symlink
+        );
         assert_eq!(config.worktree.provision.files[1].from, "/home/user/.env");
         assert_eq!(config.worktree.provision.files[1].to, "config/.env");
         assert_eq!(config.worktree.provision.files[1].mode, ProvisionMode::Copy);
@@ -747,7 +748,10 @@ from = "/home/user/.gitconfig"
 to = ".gitconfig"
 "#;
         let config: Config = toml::from_str(toml_str).unwrap();
-        assert_eq!(config.worktree.provision.files[0].mode, ProvisionMode::Symlink);
+        assert_eq!(
+            config.worktree.provision.files[0].mode,
+            ProvisionMode::Symlink
+        );
     }
 
     #[test]
@@ -1018,6 +1022,9 @@ mode = "symlink"
         assert_eq!(config.providers.len(), 1);
         assert!(config.hooks.post_complete.is_some());
         assert_eq!(config.worktree.provision.files.len(), 1);
-        assert_eq!(config.worktree.provision.files[0].from, "/home/user/.gitconfig");
+        assert_eq!(
+            config.worktree.provision.files[0].from,
+            "/home/user/.gitconfig"
+        );
     }
 }

@@ -5,8 +5,8 @@
 //! Covers TEST-010.1 (Dry Run Lifecycle), TEST-010.2 (Claim Defeat),
 //! and TEST-010.3 (Dry Run Overrides Cleanup).
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -132,10 +132,7 @@ fn test_010_1_dry_run_completes_without_agent() {
     );
 
     // Summary should contain task, agent, worktree, tokens, layers
-    assert!(
-        stderr.contains("Task:"),
-        "dry run summary should show Task"
-    );
+    assert!(stderr.contains("Task:"), "dry run summary should show Task");
     assert!(
         stderr.contains("Agent:"),
         "dry run summary should show Agent"
@@ -200,8 +197,8 @@ fn test_010_1_worktree_created_with_manifest() {
 
     // Manifest should be valid JSON
     let manifest_content = std::fs::read_to_string(&manifest_path).unwrap();
-    let manifest: Value = serde_json::from_str(&manifest_content)
-        .expect("context manifest should be valid JSON");
+    let manifest: Value =
+        serde_json::from_str(&manifest_content).expect("context manifest should be valid JSON");
     assert!(
         manifest.get("task_id").is_some(),
         "manifest should have task_id"
@@ -323,7 +320,10 @@ fn test_010_1_events_emitted_up_to_dry_run_complete() {
 
     let content = std::fs::read_to_string(&events_path).unwrap();
     let events = parse_ndjson(&content);
-    let event_types: Vec<&str> = events.iter().map(|e| e["event"].as_str().unwrap()).collect();
+    let event_types: Vec<&str> = events
+        .iter()
+        .map(|e| e["event"].as_str().unwrap())
+        .collect();
 
     // Should contain lifecycle events up to dry_run_complete
     assert!(
@@ -373,16 +373,40 @@ fn test_010_1_events_emitted_up_to_dry_run_complete() {
     );
 
     // Verify event ordering: spawn_start < spawn_claimed < worktree_created < context_assembled < dry_run_complete
-    let start_idx = event_types.iter().position(|e| *e == "spawn_start").unwrap();
-    let claimed_idx = event_types.iter().position(|e| *e == "spawn_claimed").unwrap();
-    let wt_idx = event_types.iter().position(|e| *e == "worktree_created").unwrap();
-    let ctx_idx = event_types.iter().position(|e| *e == "context_assembled").unwrap();
-    let dry_idx = event_types.iter().position(|e| *e == "dry_run_complete").unwrap();
+    let start_idx = event_types
+        .iter()
+        .position(|e| *e == "spawn_start")
+        .unwrap();
+    let claimed_idx = event_types
+        .iter()
+        .position(|e| *e == "spawn_claimed")
+        .unwrap();
+    let wt_idx = event_types
+        .iter()
+        .position(|e| *e == "worktree_created")
+        .unwrap();
+    let ctx_idx = event_types
+        .iter()
+        .position(|e| *e == "context_assembled")
+        .unwrap();
+    let dry_idx = event_types
+        .iter()
+        .position(|e| *e == "dry_run_complete")
+        .unwrap();
 
     assert!(start_idx < claimed_idx, "spawn_start before spawn_claimed");
-    assert!(claimed_idx < wt_idx, "spawn_claimed before worktree_created");
-    assert!(wt_idx < ctx_idx, "worktree_created before context_assembled");
-    assert!(ctx_idx < dry_idx, "context_assembled before dry_run_complete");
+    assert!(
+        claimed_idx < wt_idx,
+        "spawn_claimed before worktree_created"
+    );
+    assert!(
+        wt_idx < ctx_idx,
+        "worktree_created before context_assembled"
+    );
+    assert!(
+        ctx_idx < dry_idx,
+        "context_assembled before dry_run_complete"
+    );
 
     // dry_run_complete event should have expected data fields
     let dry_run_event = events
@@ -516,8 +540,8 @@ fn test_010_2_board_shows_task_as_ready_after_dry_run() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let board: Value = serde_json::from_str(stdout.trim())
-        .expect("board --json should produce valid JSON");
+    let board: Value =
+        serde_json::from_str(stdout.trim()).expect("board --json should produce valid JSON");
 
     // The board JSON should show auth in the ready column
     let ready = board.get("ready").and_then(|v| v.as_array());
@@ -636,8 +660,7 @@ fn test_010_2_multiple_dry_runs_succeed() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let board: Value = serde_json::from_str(stdout.trim())
-        .expect("board JSON should be valid");
+    let board: Value = serde_json::from_str(stdout.trim()).expect("board JSON should be valid");
     let ready = board.get("ready").and_then(|v| v.as_array());
     assert!(
         ready.is_some(),
@@ -686,8 +709,8 @@ fn test_010_3_dry_run_cleanup_retains_worktree() {
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     // Extract and verify worktree path still exists
-    let worktree_path = extract_worktree_path(&stderr)
-        .expect("should extract worktree path from dry run summary");
+    let worktree_path =
+        extract_worktree_path(&stderr).expect("should extract worktree path from dry run summary");
     assert!(
         std::path::Path::new(&worktree_path).exists(),
         "worktree should be retained despite --cleanup; path: {worktree_path}"
@@ -755,8 +778,8 @@ fn test_010_3_dry_run_without_cleanup_retains_worktree() {
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     // Extract and verify worktree path still exists
-    let worktree_path = extract_worktree_path(&stderr)
-        .expect("should extract worktree path from dry run summary");
+    let worktree_path =
+        extract_worktree_path(&stderr).expect("should extract worktree path from dry run summary");
     assert!(
         std::path::Path::new(&worktree_path).exists(),
         "worktree should be retained (default behavior with --dry-run); path: {worktree_path}"

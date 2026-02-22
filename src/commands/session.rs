@@ -113,7 +113,7 @@ fn print_list_human(sessions: &[crate::session::Session]) -> Result<(), CliError
         return Ok(());
     }
 
-    println!("{:<20} {:<12} {:<24} {}", "NAME", "STATUS", "UPDATED", "PLAN");
+    println!("{:<20} {:<12} {:<24} PLAN", "NAME", "STATUS", "UPDATED");
     for s in sessions {
         println!(
             "{:<20} {:<12} {:<24} {}",
@@ -142,7 +142,10 @@ fn print_list_json(sessions: &[crate::session::Session]) -> Result<(), CliError>
         })
         .collect();
 
-    println!("{}", serde_json::to_string_pretty(&serde_json::json!(entries))?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::json!(entries))?
+    );
     Ok(())
 }
 
@@ -204,10 +207,26 @@ mod tests {
     #[test]
     fn count_done_mixed() {
         let tasks = vec![
-            Task { name: "a".into(), state: TaskState::Done, assigned_to: vec![] },
-            Task { name: "b".into(), state: TaskState::Ready, assigned_to: vec![] },
-            Task { name: "c".into(), state: TaskState::Done, assigned_to: vec![] },
-            Task { name: "d".into(), state: TaskState::InProgress, assigned_to: vec![] },
+            Task {
+                name: "a".into(),
+                state: TaskState::Done,
+                assigned_to: vec![],
+            },
+            Task {
+                name: "b".into(),
+                state: TaskState::Ready,
+                assigned_to: vec![],
+            },
+            Task {
+                name: "c".into(),
+                state: TaskState::Done,
+                assigned_to: vec![],
+            },
+            Task {
+                name: "d".into(),
+                state: TaskState::InProgress,
+                assigned_to: vec![],
+            },
         ];
         assert_eq!(count_done(&tasks), (2, 4));
     }

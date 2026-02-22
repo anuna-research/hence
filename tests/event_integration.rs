@@ -5,8 +5,8 @@
 //! Covers TEST-009.1 (Event Sink I/O), TEST-009.2 (Spawn Event Completeness),
 //! and TEST-009.3 (Watch Event Completeness).
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -153,10 +153,7 @@ fn test_009_1_file_target_writes_ndjson() {
 
     // Each line should be valid JSON
     let events = parse_ndjson(&content);
-    assert!(
-        !events.is_empty(),
-        "should have at least one event line"
-    );
+    assert!(!events.is_empty(), "should have at least one event line");
 
     // Every event should have the required base fields
     for event in &events {
@@ -209,12 +206,7 @@ fn test_009_1_no_events_no_output() {
     let path_env = path_with_dummy_claude(dir.path());
 
     let output = hence()
-        .args([
-            "spawn",
-            plan_path.to_str().unwrap(),
-            "--agent",
-            "claude",
-        ])
+        .args(["spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
         .env("PATH", &path_env)
         .current_dir(dir.path())
         .timeout(std::time::Duration::from_secs(30))
@@ -273,6 +265,13 @@ fn test_009_1_parent_dirs_created() {
 
 #[test]
 fn test_009_1_readonly_path_errors_at_startup() {
+    // Root bypasses filesystem permission checks, so this test is meaningless as root.
+    #[cfg(unix)]
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("Skipping: running as root, permission checks are bypassed");
+        return;
+    }
+
     let dir = TempDir::new().unwrap();
     let plan_path = dir.path().join("plan.spl");
     std::fs::write(
@@ -329,7 +328,8 @@ fn test_009_1_append_mode_preserves_existing() {
     let path_env = path_with_dummy_claude(dir.path());
 
     // Write existing content to the events file
-    let existing_line = r#"{"ts":"2026-01-01T00:00:00.000Z","event":"pre_existing","plan":"old.spl","data":{}}"#;
+    let existing_line =
+        r#"{"ts":"2026-01-01T00:00:00.000Z","event":"pre_existing","plan":"old.spl","data":{}}"#;
     std::fs::write(&events_path, format!("{existing_line}\n")).unwrap();
 
     let _ = hence()
@@ -396,7 +396,10 @@ fn test_009_2_successful_spawn_lifecycle_events() {
 
     let content = std::fs::read_to_string(&events_path).unwrap();
     let events = parse_ndjson(&content);
-    let event_types: Vec<&str> = events.iter().map(|e| e["event"].as_str().unwrap()).collect();
+    let event_types: Vec<&str> = events
+        .iter()
+        .map(|e| e["event"].as_str().unwrap())
+        .collect();
 
     // Verify core lifecycle events are present and in order
     assert!(
@@ -436,16 +439,28 @@ fn test_009_2_successful_spawn_lifecycle_events() {
     );
 
     // Verify ordering: spawn_start must come before spawn_claimed
-    let start_idx = event_types.iter().position(|e| *e == "spawn_start").unwrap();
-    let claimed_idx = event_types.iter().position(|e| *e == "spawn_claimed").unwrap();
+    let start_idx = event_types
+        .iter()
+        .position(|e| *e == "spawn_start")
+        .unwrap();
+    let claimed_idx = event_types
+        .iter()
+        .position(|e| *e == "spawn_claimed")
+        .unwrap();
     assert!(
         start_idx < claimed_idx,
         "spawn_start should come before spawn_claimed"
     );
 
     // Verify ordering: agent_launched before agent_exited
-    let launched_idx = event_types.iter().position(|e| *e == "agent_launched").unwrap();
-    let exited_idx = event_types.iter().position(|e| *e == "agent_exited").unwrap();
+    let launched_idx = event_types
+        .iter()
+        .position(|e| *e == "agent_launched")
+        .unwrap();
+    let exited_idx = event_types
+        .iter()
+        .position(|e| *e == "agent_exited")
+        .unwrap();
     assert!(
         launched_idx < exited_idx,
         "agent_launched should come before agent_exited"
@@ -477,8 +492,10 @@ fn test_009_2_failed_spawn_no_ready_task() {
         let content = std::fs::read_to_string(&events_path).unwrap();
         if !content.trim().is_empty() {
             let events = parse_ndjson(&content);
-            let event_types: Vec<&str> =
-                events.iter().map(|e| e["event"].as_str().unwrap()).collect();
+            let event_types: Vec<&str> = events
+                .iter()
+                .map(|e| e["event"].as_str().unwrap())
+                .collect();
 
             // No ready task means no spawn lifecycle events should fire.
             // The spawn exits before creating any events (before spawn_start even).
@@ -549,8 +566,10 @@ fn test_009_2_failed_spawn_emits_spawn_failed() {
         let content = std::fs::read_to_string(&events_path).unwrap();
         if !content.trim().is_empty() {
             let events = parse_ndjson(&content);
-            let event_types: Vec<&str> =
-                events.iter().map(|e| e["event"].as_str().unwrap()).collect();
+            let event_types: Vec<&str> = events
+                .iter()
+                .map(|e| e["event"].as_str().unwrap())
+                .collect();
             assert!(
                 event_types.contains(&"spawn_failed"),
                 "failed spawn should emit spawn_failed; got: {event_types:?}"
@@ -588,7 +607,10 @@ fn test_009_2_events_have_valid_schema_fields() {
         let ts = event["ts"].as_str().unwrap();
         assert!(ts.ends_with('Z'), "ts should end with Z: {ts}");
         assert!(ts.contains('T'), "ts should contain T separator: {ts}");
-        assert!(ts.contains('.'), "ts should have millisecond precision: {ts}");
+        assert!(
+            ts.contains('.'),
+            "ts should have millisecond precision: {ts}"
+        );
 
         // event: non-empty string
         let event_type = event["event"].as_str().unwrap();
@@ -730,7 +752,10 @@ fn test_009_3_watch_state_changes_emit_events() {
 
     let content = std::fs::read_to_string(&events_path).unwrap();
     let events = parse_ndjson(&content);
-    let event_types: Vec<&str> = events.iter().map(|e| e["event"].as_str().unwrap()).collect();
+    let event_types: Vec<&str> = events
+        .iter()
+        .map(|e| e["event"].as_str().unwrap())
+        .collect();
 
     // watch_start should be first
     assert!(

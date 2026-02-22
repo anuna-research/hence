@@ -98,15 +98,16 @@ impl EventSink {
             None => SinkWriter::Noop,
             Some("-") => SinkWriter::Stdout(io::stdout()),
             Some(path) => {
-                if let Some(parent) = std::path::Path::new(path).parent() {
-                    if !parent.as_os_str().is_empty() && !parent.exists() {
-                        fs::create_dir_all(parent).map_err(|e| {
-                            CliError::new(format!(
-                                "Failed to create parent directories for events file '{}': {e}",
-                                path
-                            ))
-                        })?;
-                    }
+                if let Some(parent) = std::path::Path::new(path).parent()
+                    && !parent.as_os_str().is_empty()
+                    && !parent.exists()
+                {
+                    fs::create_dir_all(parent).map_err(|e| {
+                        CliError::new(format!(
+                            "Failed to create parent directories for events file '{}': {e}",
+                            path
+                        ))
+                    })?;
                 }
                 let file = OpenOptions::new()
                     .create(true)
@@ -179,11 +180,7 @@ pub struct EventBuilder {
 
 impl EventBuilder {
     /// Create a new builder with the given plan path and optional task/agent.
-    pub fn new(
-        plan: impl Into<String>,
-        task: Option<String>,
-        agent: Option<String>,
-    ) -> Self {
+    pub fn new(plan: impl Into<String>, task: Option<String>, agent: Option<String>) -> Self {
         Self {
             plan: plan.into(),
             task,
@@ -221,26 +218,14 @@ impl EventBuilder {
     }
 
     pub fn spawn_claimed(&self, claim_id: &str) -> Event {
-        self.event(
-            "spawn_claimed",
-            serde_json::json!({ "claim_id": claim_id }),
-        )
+        self.event("spawn_claimed", serde_json::json!({ "claim_id": claim_id }))
     }
 
     pub fn worktree_created(&self, path: &str) -> Event {
-        self.event(
-            "worktree_created",
-            serde_json::json!({ "path": path }),
-        )
+        self.event("worktree_created", serde_json::json!({ "path": path }))
     }
 
-    pub fn provision_file(
-        &self,
-        from: &str,
-        to: &str,
-        mode: &str,
-        skipped: bool,
-    ) -> Event {
+    pub fn provision_file(&self, from: &str, to: &str, mode: &str, skipped: bool) -> Event {
         self.event(
             "provision_file",
             serde_json::json!({
@@ -309,17 +294,11 @@ impl EventBuilder {
     }
 
     pub fn spawn_complete(&self, outcome: &str) -> Event {
-        self.event(
-            "spawn_complete",
-            serde_json::json!({ "outcome": outcome }),
-        )
+        self.event("spawn_complete", serde_json::json!({ "outcome": outcome }))
     }
 
     pub fn spawn_failed(&self, error: &str) -> Event {
-        self.event(
-            "spawn_failed",
-            serde_json::json!({ "error": error }),
-        )
+        self.event("spawn_failed", serde_json::json!({ "error": error }))
     }
 
     pub fn dry_run_complete(&self, token_count: u64, worktree_path: &str) -> Event {
@@ -346,10 +325,7 @@ impl EventBuilder {
     }
 
     pub fn cycle_start(&self, cycle: u64) -> Event {
-        self.event_no_task(
-            "cycle_start",
-            serde_json::json!({ "cycle": cycle }),
-        )
+        self.event_no_task("cycle_start", serde_json::json!({ "cycle": cycle }))
     }
 
     pub fn state_change(&self, task: &str, previous: &str, current: &str) -> Event {
@@ -365,6 +341,7 @@ impl EventBuilder {
         )
     }
 
+    #[allow(dead_code)]
     pub fn hook_fired(&self, task: &str, pattern: &str, command: &str) -> Event {
         Event::new(
             "hook_fired",
@@ -390,6 +367,7 @@ impl EventBuilder {
 
     // ── Error events ────────────────────────────────────────
 
+    #[allow(dead_code)]
     pub fn error(&self, message: &str, context: &str) -> Event {
         self.event(
             "error",
@@ -400,6 +378,7 @@ impl EventBuilder {
         )
     }
 
+    #[allow(dead_code)]
     pub fn warning(&self, message: &str, context: &str) -> Event {
         self.event(
             "warning",
@@ -561,11 +540,20 @@ mod tests {
         assert_eq!(b.spawn_start(true, "p", 1).event, "spawn_start");
         assert_eq!(b.spawn_claimed("c").event, "spawn_claimed");
         assert_eq!(b.worktree_created("/tmp/wt").event, "worktree_created");
-        assert_eq!(b.provision_file("/a", "b", "symlink", false).event, "provision_file");
-        assert_eq!(b.context_assembled(1000, &["plan", "memory"]).event, "context_assembled");
+        assert_eq!(
+            b.provision_file("/a", "b", "symlink", false).event,
+            "provision_file"
+        );
+        assert_eq!(
+            b.context_assembled(1000, &["plan", "memory"]).event,
+            "context_assembled"
+        );
         assert_eq!(b.agent_launched(1234, "claude").event, "agent_launched");
         assert_eq!(b.agent_exited(Some(0), 10.5).event, "agent_exited");
-        assert_eq!(b.evaluation_complete(0.95, 3, 1).event, "evaluation_complete");
+        assert_eq!(
+            b.evaluation_complete(0.95, 3, 1).event,
+            "evaluation_complete"
+        );
         assert_eq!(b.merge_complete("main", "abc123").event, "merge_complete");
         assert_eq!(b.spawn_complete("success").event, "spawn_complete");
         assert_eq!(b.spawn_failed("boom").event, "spawn_failed");
@@ -586,8 +574,14 @@ mod tests {
         let b = EventBuilder::new("p.spl", None, None);
         assert_eq!(b.watch_start(5, 4, true).event, "watch_start");
         assert_eq!(b.cycle_start(1).event, "cycle_start");
-        assert_eq!(b.state_change("auth", "ready", "claimed").event, "state_change");
-        assert_eq!(b.hook_fired("auth", "completed(auth)", "notify.sh").event, "hook_fired");
+        assert_eq!(
+            b.state_change("auth", "ready", "claimed").event,
+            "state_change"
+        );
+        assert_eq!(
+            b.hook_fired("auth", "completed(auth)", "notify.sh").event,
+            "hook_fired"
+        );
         assert_eq!(b.watch_complete(10, 3).event, "watch_complete");
     }
 

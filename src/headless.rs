@@ -81,19 +81,17 @@ pub fn invoke_headless(inv: &HeadlessInvocation<'_>) -> Result<HeadlessResult, C
         true
     };
 
-    let mut child = cmd.spawn().map_err(|e| {
-        CliError::new(format!("Failed to spawn '{}': {e}", provider.cli))
-    })?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| CliError::new(format!("Failed to spawn '{}': {e}", provider.cli)))?;
 
     // Deliver prompt via stdin when no CLI flag is available
-    if use_stdin {
-        if let Some(mut stdin) = child.stdin.take() {
-            use std::io::Write;
-            // Best-effort write; ignore errors (process may have exited)
-            let _ = stdin.write_all(inv.prompt.as_bytes());
-            let _ = stdin.write_all(b"\n");
-            // Drop closes the pipe, signalling EOF
-        }
+    if use_stdin && let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write;
+        // Best-effort write; ignore errors (process may have exited)
+        let _ = stdin.write_all(inv.prompt.as_bytes());
+        let _ = stdin.write_all(b"\n");
+        // Drop closes the pipe, signalling EOF
     }
 
     // Wait with timeout
@@ -103,8 +101,7 @@ pub fn invoke_headless(inv: &HeadlessInvocation<'_>) -> Result<HeadlessResult, C
 
 /// Resolve a provider id to its definition, checking custom providers first.
 fn resolve_provider(id: &str) -> Result<&'static ProviderDefinition, CliError> {
-    custom::get_provider(id)
-        .ok_or_else(|| CliError::new(format!("Unknown provider: '{id}'")))
+    custom::get_provider(id).ok_or_else(|| CliError::new(format!("Unknown provider: '{id}'")))
 }
 
 /// Wait for a child process with a timeout. Kills the process if it exceeds the deadline.

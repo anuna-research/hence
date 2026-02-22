@@ -167,9 +167,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     eprintln!("Worktree created at: {}", container.worktree_path.display());
 
     // ── worktree_created ────────────────────────────────────────────────
-    sink.emit(&eb.worktree_created(
-        &container.worktree_path.to_string_lossy(),
-    ))?;
+    sink.emit(&eb.worktree_created(&container.worktree_path.to_string_lossy()))?;
 
     // ── 6b. Emit provision events ───────────────────────────────────────
     emit_provision_events(&provision_files, &container.worktree_path, &eb, sink)?;
@@ -216,10 +214,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         .collect::<std::collections::HashSet<_>>()
         .into_iter()
         .collect();
-    sink.emit(&eb.context_assembled(
-        manifest.tokens_used as u64,
-        &layers,
-    ))?;
+    sink.emit(&eb.context_assembled(manifest.tokens_used as u64, &layers))?;
 
     // ── Dry-run exit point ──────────────────────────────────────────────
     if ctx.dry_run {
@@ -233,7 +228,10 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         eprintln!("Task:      {task}");
         eprintln!("Agent:     {agent_id} (provider: {})", provider.name);
         eprintln!("Worktree:  {}", container.worktree_path.display());
-        eprintln!("Tokens:    {} / {}", manifest.tokens_used, manifest.token_budget);
+        eprintln!(
+            "Tokens:    {} / {}",
+            manifest.tokens_used, manifest.token_budget
+        );
         eprintln!("Layers:    {}", layers.join(", "));
         eprintln!("--- END DRY RUN ---");
 
@@ -252,9 +250,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         // Appends (given unclaimed-{task}) plus chain-cancellation rules
         // matching hence unclaim semantics (see src/commands/unclaim.rs).
         let unclaim_ts = lifecycle::iso_timestamp();
-        let unclaim_spl = generate_dry_run_unclaim_spl(
-            &agent_id, &task, new_ver, agent_short, fmt, &unclaim_ts,
-        );
+        let unclaim_spl =
+            generate_dry_run_unclaim_spl(&agent_id, &task, new_ver, agent_short, fmt, &unclaim_ts);
 
         if plan::is_p2p_locator(file) {
             lifecycle::append_to_plan(file, &unclaim_spl)?;
@@ -313,10 +310,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     eprintln!("Agent exited with code: {}", pty_result.exit_code);
 
     // ── agent_exited ────────────────────────────────────────────────────
-    sink.emit(&eb.agent_exited(
-        Some(pty_result.exit_code),
-        agent_duration.as_secs_f64(),
-    ))?;
+    sink.emit(&eb.agent_exited(Some(pty_result.exit_code), agent_duration.as_secs_f64()))?;
 
     // ── 12. Run lifecycle teardown ───────────────────────────────────────
     if let Some(config) = lifecycle_config.as_ref() {
@@ -381,10 +375,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
         // ── merge_complete ──────────────────────────────────────────────
         if merge_result.status == MergeStatus::Merged {
-            sink.emit(&eb.merge_complete(
-                &container.branch_name,
-                &container.integration_branch,
-            ))?;
+            sink.emit(&eb.merge_complete(&container.branch_name, &container.integration_branch))?;
         }
 
         // Append completion/failure fact to plan log
@@ -1338,10 +1329,20 @@ mod tests {
         assert!(spl.contains("(given unclaimed-auth)"));
         // Cancel state rule + preference
         assert!(spl.contains("(normally r-ucl-defeat-v1-auth-by-agent-ab unclaimed-auth (not state-claimed-v1-auth-by-agent-ab))"));
-        assert!(spl.contains("(prefer r-ucl-defeat-v1-auth-by-agent-ab r-cl-state-v1-auth-by-agent-ab)"));
+        assert!(
+            spl.contains(
+                "(prefer r-ucl-defeat-v1-auth-by-agent-ab r-cl-state-v1-auth-by-agent-ab)"
+            )
+        );
         // Negate claimed rule + preference
-        assert!(spl.contains("(normally r-ucl-unchain-v1-auth-by-agent-ab unclaimed-auth (not claimed-auth))"));
-        assert!(spl.contains("(prefer r-ucl-unchain-v1-auth-by-agent-ab r-cl-chain-v1-auth-by-agent-ab)"));
+        assert!(spl.contains(
+            "(normally r-ucl-unchain-v1-auth-by-agent-ab unclaimed-auth (not claimed-auth))"
+        ));
+        assert!(
+            spl.contains(
+                "(prefer r-ucl-unchain-v1-auth-by-agent-ab r-cl-chain-v1-auth-by-agent-ab)"
+            )
+        );
     }
 
     #[test]
@@ -1387,10 +1388,8 @@ mod tests {
             "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{unclaim}"
         );
 
-        let theory =
-            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
-        let conclusions =
-            spindle_core::reason(&theory).expect("reasoning should succeed");
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
 
         // ready-auth should still be concluded
         assert!(
@@ -1433,10 +1432,8 @@ mod tests {
             plan_text.push_str(&unclaim);
         }
 
-        let theory =
-            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
-        let conclusions =
-            spindle_core::reason(&theory).expect("reasoning should succeed");
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
 
         // ready-auth should still be concluded after all rounds
         assert!(
@@ -1481,10 +1478,8 @@ mod tests {
             "(given task-deploy)\n(normally r-ready-deploy task-deploy ready-deploy)\n{claim}{unclaim}"
         );
 
-        let theory =
-            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
-        let conclusions =
-            spindle_core::reason(&theory).expect("reasoning should succeed");
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
 
         // No completed fact should be present
         assert!(

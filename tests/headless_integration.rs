@@ -189,9 +189,14 @@ fn test_011_1_tui_provider_rejected() {
         .unwrap();
     std::process::Command::new("git")
         .args([
-            "-c", "user.name=Test",
-            "-c", "user.email=test@test.com",
-            "commit", "--allow-empty", "-m", "init",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@test.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "init",
         ])
         .current_dir(dir.path())
         .output()
@@ -212,17 +217,14 @@ fn test_011_1_tui_provider_rejected() {
 
     // Use built-in "amp" provider which has use_keystroke_injection = true
     hence()
-        .args([
-            "review",
-            plan_path.to_str().unwrap(),
-            "--agent",
-            "amp",
-        ])
+        .args(["review", plan_path.to_str().unwrap(), "--agent", "amp"])
         .current_dir(dir.path())
         .timeout(Duration::from_secs(10))
         .assert()
         .failure()
-        .stderr(predicates::prelude::predicate::str::contains("keystroke injection"));
+        .stderr(predicates::prelude::predicate::str::contains(
+            "keystroke injection",
+        ));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -242,9 +244,14 @@ fn test_011_1_unknown_provider_error() {
         .unwrap();
     std::process::Command::new("git")
         .args([
-            "-c", "user.name=Test",
-            "-c", "user.email=test@test.com",
-            "commit", "--allow-empty", "-m", "init",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@test.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "init",
         ])
         .current_dir(dir.path())
         .output()
@@ -274,7 +281,9 @@ fn test_011_1_unknown_provider_error() {
         .timeout(Duration::from_secs(10))
         .assert()
         .failure()
-        .stderr(predicates::prelude::predicate::str::contains("Unknown provider"));
+        .stderr(predicates::prelude::predicate::str::contains(
+            "Unknown provider",
+        ));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -537,9 +546,14 @@ fn test_011_1_review_command_uses_headless_invocation() {
         .unwrap();
     std::process::Command::new("git")
         .args([
-            "-c", "user.name=Test",
-            "-c", "user.email=test@test.com",
-            "commit", "--allow-empty", "-m", "init",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@test.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "init",
         ])
         .current_dir(dir.path())
         .output()
@@ -572,12 +586,7 @@ exit 0
 
     // Run hence review — uses invoke_headless with claude provider
     let output = hence()
-        .args([
-            "review",
-            plan_path.to_str().unwrap(),
-            "--agent",
-            "claude",
-        ])
+        .args(["review", plan_path.to_str().unwrap(), "--agent", "claude"])
         .env("PATH", &path_env)
         .current_dir(dir.path())
         .timeout(Duration::from_secs(30))

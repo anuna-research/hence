@@ -812,7 +812,12 @@ mod tests {
 
         let result = provision_files(dst.path(), &files);
         assert!(result.is_err());
-        assert!(result.unwrap_err().message.contains("Required provision file"));
+        assert!(
+            result
+                .unwrap_err()
+                .message
+                .contains("Required provision file")
+        );
     }
 
     #[test]
@@ -869,7 +874,10 @@ mod tests {
 
         provision_files(dst.path(), &files).unwrap();
 
-        assert_eq!(fs::read_to_string(dst.path().join("cfg")).unwrap(), "new content");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("cfg")).unwrap(),
+            "new content"
+        );
     }
 
     #[test]
@@ -897,9 +905,19 @@ mod tests {
 
         provision_files(dst.path(), &files).unwrap();
 
-        assert!(dst.path().join("a").symlink_metadata().unwrap().file_type().is_symlink());
+        assert!(
+            dst.path()
+                .join("a")
+                .symlink_metadata()
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         assert_eq!(fs::read_to_string(dst.path().join("a")).unwrap(), "alpha");
-        assert_eq!(fs::read_to_string(dst.path().join("sub/b")).unwrap(), "beta");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("sub/b")).unwrap(),
+            "beta"
+        );
     }
 
     #[test]
@@ -917,11 +935,17 @@ mod tests {
         }];
 
         provision_files(dst.path(), &files).unwrap();
-        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "original");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "original"
+        );
 
         // Modify the source file — change should be visible through the symlink.
         fs::write(src.path().join("data"), "modified").unwrap();
-        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "modified");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "modified"
+        );
     }
 
     #[test]
@@ -939,11 +963,17 @@ mod tests {
         }];
 
         provision_files(dst.path(), &files).unwrap();
-        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "original");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "original"
+        );
 
         // Modify the source file — copy should remain unchanged.
         fs::write(src.path().join("data"), "modified").unwrap();
-        assert_eq!(fs::read_to_string(dst.path().join("data")).unwrap(), "original");
+        assert_eq!(
+            fs::read_to_string(dst.path().join("data")).unwrap(),
+            "original"
+        );
     }
 
     #[test]

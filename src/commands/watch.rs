@@ -35,11 +35,7 @@ pub fn run(
     let mut cycle: u64 = 0;
     let mut known_states: HashMap<String, String> = HashMap::new();
 
-    let eb = EventBuilder::new(
-        file,
-        None,
-        agent_name.map(|s| s.to_string()),
-    );
+    let eb = EventBuilder::new(file, None, agent_name.map(|s| s.to_string()));
 
     // Emit watch_start event
     let max_tasks_u32 = max_tasks.map(|n| n as u32).unwrap_or(0);

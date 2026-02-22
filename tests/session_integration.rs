@@ -6,8 +6,8 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -126,10 +126,7 @@ fn test_014_1_first_session_creates_record() {
         .timeout(std::time::Duration::from_secs(10))
         .assert()
         .success()
-        .stdout(
-            predicate::str::contains(&session_name)
-                .and(predicate::str::contains("active")),
-        );
+        .stdout(predicate::str::contains(&session_name).and(predicate::str::contains("active")));
 }
 
 /// TEST-014.1 Scenario 2: Second `--session sprint-14` resumes existing session.
@@ -397,10 +394,7 @@ fn test_014_1_session_shows_details() {
     }
 
     // Progress
-    assert!(
-        json["progress"].is_object(),
-        "should have progress object"
-    );
+    assert!(json["progress"].is_object(), "should have progress object");
     assert!(
         json["progress"]["total"].is_number(),
         "should have total task count"
@@ -471,10 +465,7 @@ fn test_014_1_sessions_lists_all() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let sessions: Vec<Value> = serde_json::from_str(stdout.trim()).unwrap();
 
-    let names: Vec<&str> = sessions
-        .iter()
-        .filter_map(|s| s["name"].as_str())
-        .collect();
+    let names: Vec<&str> = sessions.iter().filter_map(|s| s["name"].as_str()).collect();
     assert!(
         names.contains(&session_alpha.as_str()),
         "should contain {session_alpha}; got: {names:?}"
@@ -503,8 +494,7 @@ fn test_014_1_sessions_lists_all() {
         .assert()
         .success()
         .stdout(
-            predicate::str::contains(&session_alpha)
-                .and(predicate::str::contains(&session_beta)),
+            predicate::str::contains(&session_alpha).and(predicate::str::contains(&session_beta)),
         );
 }
 
@@ -593,10 +583,7 @@ fn test_014_1_concurrent_access_safe() {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let sessions: Vec<Value> = serde_json::from_str(stdout.trim()).unwrap();
-    let names: Vec<&str> = sessions
-        .iter()
-        .filter_map(|s| s["name"].as_str())
-        .collect();
+    let names: Vec<&str> = sessions.iter().filter_map(|s| s["name"].as_str()).collect();
 
     assert!(
         names.contains(&session_1.as_str()),
@@ -640,10 +627,7 @@ fn test_014_2_session_and_events_includes_session_field() {
     let content = std::fs::read_to_string(&events_path).unwrap();
     let events = parse_ndjson(&content);
 
-    assert!(
-        !events.is_empty(),
-        "should have at least one event"
-    );
+    assert!(!events.is_empty(), "should have at least one event");
 
     // Every event should have the session field set to the CLI argument
     for event in &events {
@@ -682,10 +666,7 @@ fn test_014_2_events_without_session_omits_field() {
     let content = std::fs::read_to_string(&events_path).unwrap();
     let events = parse_ndjson(&content);
 
-    assert!(
-        !events.is_empty(),
-        "should have at least one event"
-    );
+    assert!(!events.is_empty(), "should have at least one event");
 
     // No event should have a session field
     for event in &events {
@@ -778,10 +759,7 @@ fn test_014_2_watch_session_events_tagged() {
     let content = std::fs::read_to_string(&events_path).unwrap();
     let events = parse_ndjson(&content);
 
-    assert!(
-        !events.is_empty(),
-        "watch should emit events"
-    );
+    assert!(!events.is_empty(), "watch should emit events");
 
     for event in &events {
         assert_eq!(

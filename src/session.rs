@@ -66,8 +66,9 @@ impl SessionStore {
     pub fn open() -> Result<Self, CliError> {
         let path = db_path()?;
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| CliError::new(format!("failed to create {}: {e}", parent.display())))?;
+            std::fs::create_dir_all(parent).map_err(|e| {
+                CliError::new(format!("failed to create {}: {e}", parent.display()))
+            })?;
         }
         let conn = Connection::open(&path)?;
         conn.execute_batch(
@@ -190,7 +191,8 @@ impl SessionStore {
                 plan_hash: row.get(3)?,
                 created_at: row.get(4)?,
                 updated_at: row.get(5)?,
-                status: SessionStatus::from_str(&row.get::<_, String>(6)?).unwrap_or(SessionStatus::Active),
+                status: SessionStatus::from_str(&row.get::<_, String>(6)?)
+                    .unwrap_or(SessionStatus::Active),
             })
         })?;
         let mut sessions = Vec::new();
@@ -212,8 +214,8 @@ fn db_path() -> Result<PathBuf, CliError> {
 
 /// SHA-256 hex digest of a file's contents.
 fn file_sha256(path: &str) -> Result<String, CliError> {
-    let bytes = std::fs::read(path)
-        .map_err(|e| CliError::new(format!("failed to read {path}: {e}")))?;
+    let bytes =
+        std::fs::read(path).map_err(|e| CliError::new(format!("failed to read {path}: {e}")))?;
     let mut hasher = Sha256::new();
     hasher.update(&bytes);
     let digest: [u8; 32] = hasher.finalize().into();
@@ -222,7 +224,9 @@ fn file_sha256(path: &str) -> Result<String, CliError> {
 
 /// Current UTC time in ISO 8601.
 fn now_iso8601() -> String {
-    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+    chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string()
 }
 
 // ── Tests ────────────────────────────────────────────────

@@ -18,7 +18,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::error::CliError;
-use crate::headless::{invoke_headless, HeadlessInvocation};
+use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
 use crate::providers::custom;
 use crate::task;
@@ -104,11 +104,10 @@ pub fn run(
     };
     let result = invoke_headless(&inv)?;
 
-    if result.exit_code != Some(0) && result.exit_code.is_some() {
-        eprintln!(
-            "Warning: agent exited with code {}",
-            result.exit_code.unwrap()
-        );
+    if let Some(code) = result.exit_code
+        && code != 0
+    {
+        eprintln!("Warning: agent exited with code {code}");
     }
 
     // ── 8. Parse JSON findings from response ─────────────────────────────
@@ -320,19 +319,19 @@ fn parse_review_response(output: &str) -> Result<ReviewResponse, CliError> {
     }
 
     // Try extracting JSON from markdown code fences
-    if let Some(json_str) = extract_json_block(output) {
-        if let Ok(response) = serde_json::from_str::<ReviewResponse>(json_str) {
-            return Ok(response);
-        }
+    if let Some(json_str) = extract_json_block(output)
+        && let Ok(response) = serde_json::from_str::<ReviewResponse>(json_str)
+    {
+        return Ok(response);
     }
 
     // Try finding the first { ... } block
-    if let Some(start) = output.find('{') {
-        if let Some(end) = output.rfind('}') {
-            let candidate = &output[start..=end];
-            if let Ok(response) = serde_json::from_str::<ReviewResponse>(candidate) {
-                return Ok(response);
-            }
+    if let Some(start) = output.find('{')
+        && let Some(end) = output.rfind('}')
+    {
+        let candidate = &output[start..=end];
+        if let Ok(response) = serde_json::from_str::<ReviewResponse>(candidate) {
+            return Ok(response);
         }
     }
 
@@ -581,10 +580,7 @@ mod tests {
     fn prompt_includes_task_summary() {
         let summary = "Tasks (2 total):\n  - auth: ready (assigned: coder)\n  - deploy: blocked";
         let prompt = assemble_prompt("(given task-auth)", summary, &[], None);
-        assert!(
-            prompt.contains(summary),
-            "prompt must include task summary"
-        );
+        assert!(prompt.contains(summary), "prompt must include task summary");
     }
 
     #[test]

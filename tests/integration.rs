@@ -1205,7 +1205,9 @@ fn review_no_agent_errors() {
         .args(["review", &fixture("basic-tasks.spl")])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Review requires an agent provider"));
+        .stderr(predicate::str::contains(
+            "Review requires an agent provider",
+        ));
 }
 
 #[cfg(unix)]
@@ -1492,7 +1494,9 @@ fn review_agent_nonzero_exit_warning() {
         .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .success() // ready:true → exit 0 despite agent exit code
-        .stderr(predicate::str::contains("Warning: agent exited with code 2"));
+        .stderr(predicate::str::contains(
+            "Warning: agent exited with code 2",
+        ));
 }
 
 #[cfg(unix)]
@@ -1509,7 +1513,9 @@ fn review_agent_failure_stderr_warning() {
         .args(["review", plan.to_str().unwrap(), "--agent", "fake-reviewer"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Warning: agent exited with code 1"))
+        .stderr(predicate::str::contains(
+            "Warning: agent exited with code 1",
+        ))
         .stderr(predicate::str::contains("agent returned empty output"));
 }
 
@@ -1519,7 +1525,11 @@ fn review_agent_failure_stderr_warning() {
 /// Creates .hence/config.toml with a custom provider pointing to a script,
 /// and a markdown specification file.
 #[cfg(unix)]
-fn setup_translate_env(tmp: &TempDir, script_content: &str, spec_content: &str) -> (PathBuf, PathBuf) {
+fn setup_translate_env(
+    tmp: &TempDir,
+    script_content: &str,
+    spec_content: &str,
+) -> (PathBuf, PathBuf) {
     let config_dir = tmp.path().join(".hence");
     std::fs::create_dir_all(&config_dir).unwrap();
 
@@ -1580,23 +1590,39 @@ fn translate_structured_list_produces_valid_spl() {
                  1. Setup project scaffolding\n\
                  2. Implement core features (depends on: setup)\n\
                  3. Write tests (depends on: implement)\n";
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, spec);
 
     let output = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(output.status.success(), "translate should succeed; stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "translate should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let stdout = String::from_utf8_lossy(&output.stdout);
     // Validation: SPL parses, has tasks, has ready task
-    assert!(stdout.contains("(given task-setup)"), "output should contain task facts");
-    assert!(stdout.contains("ready-setup"), "output should contain readiness rules");
-    assert!(stdout.contains("(meta plan"), "output should contain plan metadata");
+    assert!(
+        stdout.contains("(given task-setup)"),
+        "output should contain task facts"
+    );
+    assert!(
+        stdout.contains("ready-setup"),
+        "output should contain readiness rules"
+    );
+    assert!(
+        stdout.contains("(meta plan"),
+        "output should contain plan metadata"
+    );
 }
 
 #[cfg(unix)]
@@ -1607,20 +1633,30 @@ fn translate_prose_produces_valid_spl() {
                  Build a JWT-based authentication service. First set up the database models, \
                  then implement the login and registration endpoints, and finally write \
                  integration tests that verify the full auth flow.\n";
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, spec);
 
     let output = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(output.status.success(), "translate prose should succeed; stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "translate prose should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("(given task-"), "output should contain task facts");
+    assert!(
+        stdout.contains("(given task-"),
+        "output should contain task facts"
+    );
     assert!(stdout.contains("normally"), "output should contain rules");
 }
 
@@ -1636,20 +1672,30 @@ fn translate_mixed_spec_produces_valid_spl() {
                  3. Implement checkout flow (depends on: 1, 2)\n\n\
                  ## Notes\n\
                  Use the test API keys during development.\n";
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, spec);
 
     let output = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(output.status.success(), "translate mixed spec should succeed; stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "translate mixed spec should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("(given task-"), "output should contain task facts");
+    assert!(
+        stdout.contains("(given task-"),
+        "output should contain task facts"
+    );
 }
 
 // ── TEST-012.2: Output Handling ──────────────────────────
@@ -1658,31 +1704,38 @@ fn translate_mixed_spec_produces_valid_spl() {
 #[test]
 fn translate_no_output_flag_prints_stdout() {
     let tmp = TempDir::new().unwrap();
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
 
     let output = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     // Without -o, SPL should go to stdout
-    assert!(stdout.contains("(meta plan"), "SPL should be printed to stdout");
-    assert!(stdout.contains("(given task-setup)"), "SPL should contain task facts on stdout");
+    assert!(
+        stdout.contains("(meta plan"),
+        "SPL should be printed to stdout"
+    );
+    assert!(
+        stdout.contains("(given task-setup)"),
+        "SPL should contain task facts on stdout"
+    );
 }
 
 #[cfg(unix)]
 #[test]
 fn translate_output_flag_writes_file() {
     let tmp = TempDir::new().unwrap();
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
     let output_path = tmp.path().join("output.spl");
 
@@ -1691,23 +1744,41 @@ fn translate_output_flag_writes_file() {
         .args([
             "translate",
             spec_path.to_str().unwrap(),
-            "--agent", "fake-translator",
-            "-o", output_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
         ])
         .output()
         .unwrap();
 
-    assert!(result.status.success(), "translate with -o should succeed; stderr: {}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "translate with -o should succeed; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     // stdout should NOT contain SPL when -o is used
     let stdout = String::from_utf8_lossy(&result.stdout);
-    assert!(!stdout.contains("(meta plan"), "SPL should not go to stdout when -o is used");
+    assert!(
+        !stdout.contains("(meta plan"),
+        "SPL should not go to stdout when -o is used"
+    );
     // File should contain the SPL
     let file_content = std::fs::read_to_string(&output_path).unwrap();
-    assert!(file_content.contains("(meta plan"), "output file should contain plan metadata");
-    assert!(file_content.contains("(given task-setup)"), "output file should contain task facts");
+    assert!(
+        file_content.contains("(meta plan"),
+        "output file should contain plan metadata"
+    );
+    assert!(
+        file_content.contains("(given task-setup)"),
+        "output file should contain task facts"
+    );
     // stderr should mention the output file
     let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(stderr.contains("output.spl"), "stderr should mention output file path");
+    assert!(
+        stderr.contains("output.spl"),
+        "stderr should mention output file path"
+    );
 }
 
 #[cfg(unix)]
@@ -1729,17 +1800,29 @@ fn translate_context_flag_appended_to_prompt() {
         .args([
             "translate",
             spec_path.to_str().unwrap(),
-            "--agent", "fake-translator",
-            "--context", "Use Rust and the Axum framework",
+            "--agent",
+            "fake-translator",
+            "--context",
+            "Use Rust and the Axum framework",
         ])
         .output()
         .unwrap();
 
-    assert!(output.status.success(), "translate with --context should succeed; stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "translate with --context should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     // Verify the prompt contained the context
     let captured = std::fs::read_to_string(tmp.path().join("captured-prompt.txt")).unwrap();
-    assert!(captured.contains("Additional Context"), "prompt should include Additional Context section");
-    assert!(captured.contains("Use Rust and the Axum framework"), "prompt should include the --context text");
+    assert!(
+        captured.contains("Additional Context"),
+        "prompt should include Additional Context section"
+    );
+    assert!(
+        captured.contains("Use Rust and the Axum framework"),
+        "prompt should include the --context text"
+    );
 }
 
 // ── TEST-012.2: Validation (SPL structure checks) ────────
@@ -1748,9 +1831,7 @@ fn translate_context_flag_appended_to_prompt() {
 #[test]
 fn translate_output_parses_as_valid_spl() {
     let tmp = TempDir::new().unwrap();
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
     let output_path = tmp.path().join("plan.spl");
 
@@ -1759,8 +1840,10 @@ fn translate_output_parses_as_valid_spl() {
         .args([
             "translate",
             spec_path.to_str().unwrap(),
-            "--agent", "fake-translator",
-            "-o", output_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
         ])
         .assert()
         .success();
@@ -1777,9 +1860,7 @@ fn translate_output_parses_as_valid_spl() {
 #[test]
 fn translate_output_has_tasks_and_ready() {
     let tmp = TempDir::new().unwrap();
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
     let output_path = tmp.path().join("plan.spl");
 
@@ -1788,8 +1869,10 @@ fn translate_output_has_tasks_and_ready() {
         .args([
             "translate",
             spec_path.to_str().unwrap(),
-            "--agent", "fake-translator",
-            "-o", output_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
         ])
         .assert()
         .success();
@@ -1813,9 +1896,7 @@ fn translate_output_has_tasks_and_ready() {
 #[test]
 fn translate_output_deps_resolve_no_cycles() {
     let tmp = TempDir::new().unwrap();
-    let script = format!(
-        "#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'ENDOFSPL'\n{VALID_SPL_OUTPUT}\nENDOFSPL\n");
     let (spec_path, _) = setup_translate_env(&tmp, &script, "# Plan\n\nDo things.\n");
     let output_path = tmp.path().join("plan.spl");
 
@@ -1824,8 +1905,10 @@ fn translate_output_deps_resolve_no_cycles() {
         .args([
             "translate",
             spec_path.to_str().unwrap(),
-            "--agent", "fake-translator",
-            "-o", output_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+            "-o",
+            output_path.to_str().unwrap(),
         ])
         .output()
         .unwrap();
@@ -1833,7 +1916,10 @@ fn translate_output_deps_resolve_no_cycles() {
     assert!(result.status.success());
     let stderr = String::from_utf8_lossy(&result.stderr);
     // No cycle errors or unresolved dep errors in stderr
-    assert!(!stderr.contains("Circular dependency"), "should have no cycles");
+    assert!(
+        !stderr.contains("Circular dependency"),
+        "should have no cycles"
+    );
     assert!(!stderr.contains("ERROR"), "should have no errors");
 }
 
@@ -1863,14 +1949,26 @@ fn translate_retries_on_invalid_spl_extraction() {
 
     let result = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(result.status.success(), "should succeed after retry; stderr: {}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "should succeed after retry; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(stderr.contains("Retry"), "stderr should mention retry");
-    assert!(stderr.contains("Self-correction succeeded"), "should report self-correction success");
+    assert!(
+        stderr.contains("Self-correction succeeded"),
+        "should report self-correction success"
+    );
 }
 
 #[cfg(unix)]
@@ -1896,11 +1994,20 @@ fn translate_retries_on_parse_error() {
 
     let result = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(result.status.success(), "should succeed after retry on parse error; stderr: {}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "should succeed after retry on parse error; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(stderr.contains("Retry"), "stderr should mention retry");
 }
@@ -1932,13 +2039,25 @@ fn translate_retries_on_sanity_failure() {
 
     let result = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(result.status.success(), "should succeed after retry on sanity failure; stderr: {}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "should succeed after retry on sanity failure; stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(stderr.contains("no tasks"), "stderr should report sanity error about missing tasks");
+    assert!(
+        stderr.contains("no tasks"),
+        "stderr should report sanity error about missing tasks"
+    );
     assert!(stderr.contains("Retry"), "stderr should mention retry");
 }
 
@@ -1964,15 +2083,30 @@ fn translate_max_three_invocations_then_fails() {
 
     let result = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
-    assert!(!result.status.success(), "should fail after exhausting all attempts");
+    assert!(
+        !result.status.success(),
+        "should fail after exhausting all attempts"
+    );
     let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(stderr.contains("All 3 translation attempts failed"), "stderr should report all attempts exhausted");
+    assert!(
+        stderr.contains("All 3 translation attempts failed"),
+        "stderr should report all attempts exhausted"
+    );
     // Verify exactly 3 invocations occurred
-    let count: i32 = std::fs::read_to_string(&state_file).unwrap().trim().parse().unwrap();
+    let count: i32 = std::fs::read_to_string(&state_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     assert_eq!(count, 3, "should invoke agent exactly 3 times");
 }
 
@@ -1986,15 +2120,26 @@ fn translate_error_messages_are_clear() {
 
     let result = hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .output()
         .unwrap();
 
     assert!(!result.status.success());
     let stderr = String::from_utf8_lossy(&result.stderr);
     // Should clearly describe what went wrong
-    assert!(stderr.contains("Could not extract SPL"), "error should mention SPL extraction failure");
-    assert!(stderr.contains("```spl"), "error should mention expected format");
+    assert!(
+        stderr.contains("Could not extract SPL"),
+        "error should mention SPL extraction failure"
+    );
+    assert!(
+        stderr.contains("```spl"),
+        "error should mention expected format"
+    );
 }
 
 // ── Translate edge cases ─────────────────────────────────
@@ -2006,7 +2151,9 @@ fn translate_no_agent_errors() {
         .args(["translate", "spec.md"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Translate requires an agent provider"));
+        .stderr(predicate::str::contains(
+            "Translate requires an agent provider",
+        ));
 }
 
 #[cfg(unix)]
@@ -2029,7 +2176,12 @@ fn translate_missing_spec_errors() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["translate", "nonexistent-spec.md", "--agent", "fake-translator"])
+        .args([
+            "translate",
+            "nonexistent-spec.md",
+            "--agent",
+            "fake-translator",
+        ])
         .assert()
         .failure()
         .stderr(predicate::str::contains("not found"));
@@ -2043,7 +2195,12 @@ fn translate_empty_agent_output_errors() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["translate", spec_path.to_str().unwrap(), "--agent", "fake-translator"])
+        .args([
+            "translate",
+            spec_path.to_str().unwrap(),
+            "--agent",
+            "fake-translator",
+        ])
         .assert()
         .failure()
         .stderr(predicate::str::contains("empty output"));

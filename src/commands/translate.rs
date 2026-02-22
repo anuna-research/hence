@@ -21,7 +21,7 @@ use std::time::Duration;
 use spindle_core::reason;
 
 use crate::error::CliError;
-use crate::headless::{invoke_headless, HeadlessInvocation};
+use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
 use crate::providers::custom;
 use crate::task;
@@ -88,7 +88,13 @@ pub fn run(
 
     for attempt in 1..=MAX_ATTEMPTS {
         if attempt > 1 {
-            eprintln!("\nRetry {}/{} (attempt {}/{})...", attempt - 1, MAX_ATTEMPTS - 1, attempt, MAX_ATTEMPTS);
+            eprintln!(
+                "\nRetry {}/{} (attempt {}/{})...",
+                attempt - 1,
+                MAX_ATTEMPTS - 1,
+                attempt,
+                MAX_ATTEMPTS
+            );
         }
 
         // Build prompt: base + any error context from previous attempt
@@ -107,11 +113,10 @@ pub fn run(
         };
         let result = invoke_headless(&inv)?;
 
-        if result.exit_code != Some(0) && result.exit_code.is_some() {
-            eprintln!(
-                "Warning: agent exited with code {}",
-                result.exit_code.unwrap()
-            );
+        if let Some(code) = result.exit_code
+            && code != 0
+        {
+            eprintln!("Warning: agent exited with code {code}");
         }
 
         // ── Extract SPL from response ───────────────────────────────
@@ -204,9 +209,8 @@ fn write_output(
     match output {
         Some(path) => {
             // Write to file, display summary to stderr
-            std::fs::write(path, spl_text).map_err(|e| {
-                CliError::new(format!("Failed to write {}: {e}", path.display()))
-            })?;
+            std::fs::write(path, spl_text)
+                .map_err(|e| CliError::new(format!("Failed to write {}: {e}", path.display())))?;
 
             let task_names = task::extract_task_names(conclusions);
             let ready = task::extract_ready(conclusions);
@@ -587,13 +591,12 @@ fn find_unresolved_deps(
             if let Some(dep_task) = dep_name
                 .strip_prefix("completed-")
                 .or_else(|| dep_name.strip_prefix("completed_"))
+                && !task_set.contains(dep_task)
             {
-                if !task_set.contains(dep_task) {
-                    unresolved.push(UnresolvedDep {
-                        literal: dep_name.to_string(),
-                        rule_label: rule.label.clone(),
-                    });
-                }
+                unresolved.push(UnresolvedDep {
+                    literal: dep_name.to_string(),
+                    rule_label: rule.label.clone(),
+                });
             }
         }
     }
@@ -687,8 +690,11 @@ mod tests {
         let conclusions = reason(&theory).unwrap();
         let checks = run_sanity_checks(&theory, &conclusions);
 
-        assert!(checks.iter().any(|c| c.level == CheckLevel::Error
-            && c.message.contains("no tasks")));
+        assert!(
+            checks
+                .iter()
+                .any(|c| c.level == CheckLevel::Error && c.message.contains("no tasks"))
+        );
     }
 
     #[test]
@@ -704,9 +710,11 @@ mod tests {
         let conclusions = reason(&theory).unwrap();
         let checks = run_sanity_checks(&theory, &conclusions);
 
-        assert!(checks
-            .iter()
-            .any(|c| c.level == CheckLevel::Error && c.message.contains("initially-ready")));
+        assert!(
+            checks
+                .iter()
+                .any(|c| c.level == CheckLevel::Error && c.message.contains("initially-ready"))
+        );
     }
 
     #[test]
@@ -722,9 +730,11 @@ mod tests {
         let conclusions = reason(&theory).unwrap();
         let checks = run_sanity_checks(&theory, &conclusions);
 
-        assert!(checks
-            .iter()
-            .any(|c| c.level == CheckLevel::Error && c.message.contains("Circular dependency")));
+        assert!(
+            checks
+                .iter()
+                .any(|c| c.level == CheckLevel::Error && c.message.contains("Circular dependency"))
+        );
     }
 
     #[test]
@@ -738,8 +748,11 @@ mod tests {
         let conclusions = reason(&theory).unwrap();
         let checks = run_sanity_checks(&theory, &conclusions);
 
-        assert!(checks.iter().any(|c| c.level == CheckLevel::Warning
-            && c.message.contains("nonexistent")));
+        assert!(
+            checks
+                .iter()
+                .any(|c| c.level == CheckLevel::Warning && c.message.contains("nonexistent"))
+        );
     }
 
     // ── Cycle detection tests ───────────────────────────────────────────

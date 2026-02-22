@@ -16,9 +16,9 @@ mod container;
 mod context;
 mod error;
 mod events;
+mod filelock;
 #[allow(dead_code)]
 mod headless;
-mod filelock;
 mod hooks;
 mod identity;
 mod lifecycle;
@@ -204,12 +204,7 @@ fn main() {
             ref context,
         } => {
             let effective_agent = translate_agent.as_deref().or(agent.as_deref());
-            commands::translate::run(
-                spec,
-                effective_agent,
-                output.as_deref(),
-                context.as_deref(),
-            )
+            commands::translate::run(spec, effective_agent, output.as_deref(), context.as_deref())
         }
 
         // --- Plan review ---
@@ -274,9 +269,8 @@ fn main() {
                     }
                 }
 
-                events::EventSink::open(events.as_deref(), session.clone()).and_then(|mut sink| {
-                    commands::spawn::run(&spawn_ctx, &mut sink)
-                })
+                events::EventSink::open(events.as_deref(), session.clone())
+                    .and_then(|mut sink| commands::spawn::run(&spawn_ctx, &mut sink))
             }
         }
 
@@ -309,34 +303,31 @@ fn main() {
                     }
                 }
 
-                let result =
-                    events::EventSink::open(events.as_deref(), session.clone()).and_then(
-                        |mut sink| {
-                            commands::watch::run(
-                                file,
-                                spawn,
-                                agent.as_deref(),
-                                cleanup,
-                                max_tasks,
-                                delay,
-                                pool,
-                                dry_run,
-                                json,
-                                &mut sink,
-                            )
-                        },
-                    );
+                let result = events::EventSink::open(events.as_deref(), session.clone()).and_then(
+                    |mut sink| {
+                        commands::watch::run(
+                            file,
+                            spawn,
+                            agent.as_deref(),
+                            cleanup,
+                            max_tasks,
+                            delay,
+                            pool,
+                            dry_run,
+                            json,
+                            &mut sink,
+                        )
+                    },
+                );
 
                 // When watch completes successfully, mark the session as completed.
-                if result.is_ok() {
-                    if let Some(session_name) = session {
-                        if let Ok(store) = session::SessionStore::open() {
-                            if let Ok(Some(mut sess)) = store.get_by_name(session_name) {
-                                sess.status = session::SessionStatus::Completed;
-                                let _ = store.update(&sess);
-                            }
-                        }
-                    }
+                if result.is_ok()
+                    && let Some(session_name) = session
+                    && let Ok(store) = session::SessionStore::open()
+                    && let Ok(Some(mut sess)) = store.get_by_name(session_name)
+                {
+                    sess.status = session::SessionStatus::Completed;
+                    let _ = store.update(&sess);
                 }
 
                 result
