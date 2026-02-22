@@ -1,12 +1,12 @@
 {
-  "task_id": "ctrl-c-handling",
+  "task_id": "progress-feedback",
   "token_budget": 8000,
-  "tokens_used": 337,
+  "tokens_used": 361,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Install signal handler for SIGINT/SIGTERM with graceful cleanup of worktrees",
-      "token_cost": 19,
+      "content": "Add indicatif spinners for spawn, sync, and translate operations",
+      "token_cost": 16,
       "priority": "PlanMeta"
     },
     {
@@ -62,8 +62,14 @@
       "content": "Modified 13 files (+270, -57): .hence/context-manifest.json, src/color.rs, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs and 8 more",
       "token_cost": 42,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-ctrl-c-handling-changes",
+      "content": "Modified 4 files (+192, -5): .hence/context-manifest.json, src/commands/spawn.rs, src/main.rs, src/signal.rs",
+      "token_cost": 27,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T14:57:00Z"
+  "constructed_at": "2026-02-22T15:05:07Z"
 }

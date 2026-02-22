@@ -68,7 +68,6 @@ pub fn run(
         )));
     }
 
-    eprintln!("Reading specification: {}", spec.display());
     let spec_text = std::fs::read_to_string(spec)
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", spec.display())))?;
 
@@ -104,19 +103,22 @@ pub fn run(
         };
 
         // ── Invoke agent headlessly (REQ-011) ───────────────────────
-        eprintln!("Invoking {provider_id} for translation...");
+        let sp = crate::progress::spinner(&format!("Invoking {provider_id} for translation..."));
         let inv = HeadlessInvocation {
             provider: provider_id,
             prompt: &prompt,
             cwd: &cwd,
             timeout: Duration::from_secs(300),
         };
-        let result = invoke_headless(&inv)?;
+        let result = invoke_headless(&inv)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
 
         if let Some(code) = result.exit_code
             && code != 0
         {
-            eprintln!("Warning: agent exited with code {code}");
+            crate::progress::finish_warn(&sp, &format!("Agent exited with code {code}"));
+        } else {
+            crate::progress::finish(&sp, &format!("Agent {provider_id} completed"));
         }
 
         // ── Extract SPL from response ───────────────────────────────
@@ -140,10 +142,11 @@ pub fn run(
         };
 
         // ── Validate via spindle-parser ─────────────────────────────
-        eprintln!("Validating generated SPL...");
+        let val_sp = crate::progress::spinner("Validating generated SPL...");
         let theory = match plan::parse_spl_string(&spl_text) {
             Ok(t) => t,
             Err(e) => {
+                crate::progress::abandon(&val_sp);
                 eprintln!("Generated SPL:\n{spl_text}");
                 eprintln!("  ERROR: {e}");
                 // Dump raw output to stderr for debugging
@@ -156,7 +159,10 @@ pub fn run(
 
         // ── Sanity checks (CON-012.3) ───────────────────────────────
         let conclusions =
-            reason(&theory).map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
+            reason(&theory).map_err(|e| {
+                crate::progress::abandon(&val_sp);
+                CliError::new(format!("Reasoning error: {e}"))
+            })?;
 
         let checks = run_sanity_checks(&theory, &conclusions);
         let has_errors = checks.iter().any(|c| c.level == CheckLevel::Error);
@@ -170,6 +176,7 @@ pub fn run(
         }
 
         if has_errors {
+            crate::progress::abandon(&val_sp);
             eprintln!("\nGenerated SPL (with errors):\n{spl_text}");
             let error_checks: Vec<&str> = checks
                 .iter()
@@ -182,6 +189,8 @@ pub fn run(
             ));
             continue;
         }
+
+        crate::progress::finish(&val_sp, "SPL validation passed");
 
         // ── Success! Write output ───────────────────────────────────
         if attempt > 1 {

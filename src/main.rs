@@ -29,6 +29,7 @@ mod locator;
 mod p2p;
 mod plan;
 mod plugin;
+mod progress;
 mod providers;
 mod session;
 #[allow(dead_code)]
