@@ -1,12 +1,12 @@
 {
-  "task_id": "test-sessions",
+  "task_id": "claim-defeat",
   "token_budget": 8000,
-  "tokens_used": 289,
+  "tokens_used": 292,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-014 per TEST-014.1/2. Session lifecycle: first --session creates record, second resumes, plan hash change warns, all tasks done -> completed status, hence session shows details, hence sessions lists all, concurrent access safe. Session events: --session + --events includes session field, --events without --session omits field, field value matches CLI arg.",
-      "token_cost": 94,
+      "content": "After dry-run completes, append (given unclaimed-{task}) to the plan file, matching hence unclaim semantics (src/commands/unclaim.rs lines 49-60). This defeats the claim, restoring the task to ready state. Task appears as ready in hence board. Subsequent hence spawn can claim the same task. Plan file grows by two lines per dry-run (claim + unclaim) — acceptable for a development tool.",
+      "token_cost": 97,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T01:33:43Z"
+  "constructed_at": "2026-02-22T01:56:44Z"
 }
