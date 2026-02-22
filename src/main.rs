@@ -36,6 +36,7 @@ mod swarm;
 #[allow(dead_code)]
 mod sync;
 mod task;
+mod translate;
 mod validators;
 
 use clap::Parser;
