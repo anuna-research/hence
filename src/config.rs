@@ -2,8 +2,9 @@
 
 //! Configuration file loading for hence plugins.
 //!
-//! Loads TOML configuration from `~/.hence/config.toml` (global) and
-//! `.hence/config.toml` (local). Local values override global values.
+//! Loads TOML configuration from `$XDG_CONFIG_HOME/hence/config.toml` (global,
+//! default `~/.config/hence/config.toml`) and `.hence/config.toml` (local).
+//! Local values override global values.
 
 use std::path::{Path, PathBuf};
 
@@ -141,12 +142,31 @@ pub struct P2pConfig {
     pub bootstrap_nodes: Vec<String>,
 }
 
-/// Resolve the global config directory: `~/.hence/`.
+/// Resolve the global config directory following XDG Base Directory Specification.
+///
+/// Checks `$XDG_CONFIG_HOME` first, falls back to `~/.config/hence/`.
 pub fn global_config_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".hence"))
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("hence"));
+        }
+    }
+    dirs::home_dir().map(|h| h.join(".config").join("hence"))
 }
 
-/// Resolve the global config file path: `~/.hence/config.toml`.
+/// Resolve the global data directory following XDG Base Directory Specification.
+///
+/// Checks `$XDG_DATA_HOME` first, falls back to `~/.local/share/hence/`.
+pub fn global_data_dir() -> Option<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("hence"));
+        }
+    }
+    dirs::home_dir().map(|h| h.join(".local").join("share").join("hence"))
+}
+
+/// Resolve the global config file path: `$XDG_CONFIG_HOME/hence/config.toml`.
 fn global_config_path() -> Option<PathBuf> {
     global_config_dir().map(|d| d.join("config.toml"))
 }

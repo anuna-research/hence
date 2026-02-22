@@ -2,7 +2,8 @@
 
 //! Ed25519 identity management.
 //!
-//! Keys are stored at `~/.config/hence/identity.json`.
+//! Keys are stored at `$XDG_CONFIG_HOME/hence/identity.json`
+//! (default `~/.config/hence/identity.json`).
 //! Compatible with both Racket and Rust hence formats:
 //! - Racket: `{ "privateKey": "<base64url PKCS#8 DER>", "publicKey": "<base64url raw>" }`
 //! - Rust:   `{ "private_key": "<base64 raw>", "public_key": "<base64 raw>" }`
@@ -23,12 +24,11 @@ const PKCS8_PREFIX: [u8; 16] = [
     0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 ];
 
-/// Get the hence config directory: ~/.config/hence/
-/// Uses ~/.config/ on all platforms for compatibility with Racket hence.
+/// Get the hence config directory: `$XDG_CONFIG_HOME/hence/`
+/// (default `~/.config/hence/`).
 pub fn config_dir() -> Result<PathBuf, CliError> {
-    let home =
-        dirs::home_dir().ok_or_else(|| CliError::new("Could not determine home directory"))?;
-    Ok(home.join(".config").join("hence"))
+    crate::config::global_config_dir()
+        .ok_or_else(|| CliError::new("Could not determine config directory"))
 }
 
 /// Get the identity file path: ~/.config/hence/identity.json
