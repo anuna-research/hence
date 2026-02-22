@@ -1,12 +1,12 @@
 {
-  "task_id": "watch-events",
+  "task_id": "session-events",
   "token_budget": 8000,
-  "tokens_used": 289,
+  "tokens_used": 269,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Thread EventSink through the watch loop in src/commands/watch.rs. Emit events: watch_start (delay_secs, max_tasks, spawn_enabled), cycle_start (cycle number), state_change (previous/current per task), hook_fired (pattern, command), watch_complete (cycles, tasks_spawned). Add --events flag to Watch variant in src/commands/app.rs. Validate --events - and --json stdout conflict.",
-      "token_cost": 94,
+      "content": "Add optional session field to Event struct in src/events.rs. When --session and --events are both specified, tag all emitted events with the session identifier. Omit session field when --session is not specified (backward compatible). Thread session name from CLI through to EventSink construction.",
+      "token_cost": 74,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T00:27:51Z"
+  "constructed_at": "2026-02-22T00:31:09Z"
 }

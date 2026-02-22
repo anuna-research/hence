@@ -24,6 +24,9 @@ pub struct Event {
     pub ts: String,
     /// Event type identifier from the CON-009.2 catalogue.
     pub event: String,
+    /// Session identifier, when `--session` is active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
     /// Task identifier, when the event is task-scoped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
@@ -38,6 +41,9 @@ pub struct Event {
 
 impl Event {
     /// Create a new event with the current UTC timestamp.
+    ///
+    /// The `session` field is left as `None` here; [`EventSink::emit`] injects
+    /// the session name when one is configured.
     fn new(
         event: impl Into<String>,
         plan: impl Into<String>,
@@ -48,6 +54,7 @@ impl Event {
         Self {
             ts: Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
             event: event.into(),
+            session: None,
             plan: plan.into(),
             task,
             agent,
@@ -58,8 +65,8 @@ impl Event {
 
 // ── EventSink ───────────────────────────────────────────────
 
-/// Output target for NDJSON events.
-pub enum EventSink {
+/// Internal writer target.
+enum SinkWriter {
     /// Write to a file in append mode via a buffered writer.
     File(BufWriter<File>),
     /// Write to stdout.
@@ -68,16 +75,28 @@ pub enum EventSink {
     Noop,
 }
 
+/// Output target for NDJSON events.
+///
+/// When a `session` name is configured (via `--session`), every emitted event
+/// is tagged with a `"session"` field. When no session is set, the field is
+/// omitted for backward compatibility.
+pub struct EventSink {
+    writer: SinkWriter,
+    session: Option<String>,
+}
+
 impl EventSink {
     /// Open an event sink based on the `--events` argument.
     ///
     /// - `Some("-")` → stdout
     /// - `Some(path)` → file opened in append mode (parent dirs created)
     /// - `None` → noop (zero overhead)
-    pub fn open(target: Option<&str>) -> Result<Self, CliError> {
-        match target {
-            None => Ok(Self::Noop),
-            Some("-") => Ok(Self::Stdout(io::stdout())),
+    ///
+    /// The optional `session` name is injected into every event at emit time.
+    pub fn open(target: Option<&str>, session: Option<String>) -> Result<Self, CliError> {
+        let writer = match target {
+            None => SinkWriter::Noop,
+            Some("-") => SinkWriter::Stdout(io::stdout()),
             Some(path) => {
                 if let Some(parent) = std::path::Path::new(path).parent() {
                     if !parent.as_os_str().is_empty() && !parent.exists() {
@@ -96,29 +115,56 @@ impl EventSink {
                     .map_err(|e| {
                         CliError::new(format!("Failed to open events file '{path}': {e}"))
                     })?;
-                Ok(Self::File(BufWriter::new(file)))
+                SinkWriter::File(BufWriter::new(file))
             }
+        };
+        Ok(Self { writer, session })
+    }
+
+    /// Create a no-op sink (zero overhead, no session).
+    pub fn noop() -> Self {
+        Self {
+            writer: SinkWriter::Noop,
+            session: None,
         }
     }
 
     /// Emit an event to the sink. Each event is serialized as a single JSON
     /// line terminated by `\n` and flushed immediately.
+    ///
+    /// If a session name is configured on this sink, the event's `session`
+    /// field is set before serialization.
     pub fn emit(&mut self, event: &Event) -> Result<(), CliError> {
-        match self {
-            Self::Noop => Ok(()),
-            Self::File(w) => {
-                serde_json::to_writer(&mut *w, event)?;
-                w.write_all(b"\n")?;
-                w.flush()?;
-                Ok(())
-            }
-            Self::Stdout(w) => {
-                serde_json::to_writer(&mut *w, event)?;
-                w.write_all(b"\n")?;
-                w.flush()?;
-                Ok(())
-            }
+        if matches!(self.writer, SinkWriter::Noop) {
+            return Ok(());
         }
+
+        // Inject session when configured and the event doesn't already have one.
+        let owned;
+        let event = if self.session.is_some() && event.session.is_none() {
+            owned = Event {
+                session: self.session.clone(),
+                ..event.clone()
+            };
+            &owned
+        } else {
+            event
+        };
+
+        match &mut self.writer {
+            SinkWriter::File(w) => {
+                serde_json::to_writer(&mut *w, event)?;
+                w.write_all(b"\n")?;
+                w.flush()?;
+            }
+            SinkWriter::Stdout(w) => {
+                serde_json::to_writer(&mut *w, event)?;
+                w.write_all(b"\n")?;
+                w.flush()?;
+            }
+            SinkWriter::Noop => unreachable!(),
+        }
+        Ok(())
     }
 }
 
@@ -361,10 +407,17 @@ mod tests {
 
     #[test]
     fn noop_sink_emits_nothing() {
-        let mut sink = EventSink::open(None).unwrap();
+        let mut sink = EventSink::open(None, None).unwrap();
         let builder = EventBuilder::new("plan.spl", Some("auth".into()), Some("claude".into()));
         let event = builder.spawn_start(true, "claude-code", 1);
         assert!(sink.emit(&event).is_ok());
+    }
+
+    #[test]
+    fn noop_constructor() {
+        let mut sink = EventSink::noop();
+        let builder = EventBuilder::new("plan.spl", None, None);
+        assert!(sink.emit(&builder.cycle_start(1)).is_ok());
     }
 
     #[test]
@@ -375,6 +428,7 @@ mod tests {
         assert_eq!(event.plan, "plan.spl");
         assert_eq!(event.task.as_deref(), Some("auth"));
         assert_eq!(event.agent.as_deref(), Some("claude"));
+        assert!(event.session.is_none());
         assert!(!event.ts.is_empty());
         assert!(event.data.is_object());
     }
@@ -400,6 +454,45 @@ mod tests {
     }
 
     #[test]
+    fn event_without_session_omits_session_field() {
+        let builder = EventBuilder::new("plan.spl", Some("t".into()), None);
+        let event = builder.spawn_start(true, "test", 1);
+        let json = serde_json::to_string(&event).unwrap();
+        let parsed: Value = serde_json::from_str(&json).unwrap();
+        assert!(parsed.get("session").is_none());
+    }
+
+    #[test]
+    fn sink_injects_session_into_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.ndjson");
+        let mut sink =
+            EventSink::open(Some(path.to_str().unwrap()), Some("my-session".into())).unwrap();
+        let builder = EventBuilder::new("plan.spl", Some("auth".into()), None);
+        sink.emit(&builder.spawn_start(true, "test", 1)).unwrap();
+        drop(sink);
+
+        let contents = std::fs::read_to_string(&path).unwrap();
+        let parsed: Value = serde_json::from_str(contents.trim()).unwrap();
+        assert_eq!(parsed["session"], "my-session");
+        assert_eq!(parsed["event"], "spawn_start");
+    }
+
+    #[test]
+    fn sink_without_session_omits_session_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.ndjson");
+        let mut sink = EventSink::open(Some(path.to_str().unwrap()), None).unwrap();
+        let builder = EventBuilder::new("plan.spl", Some("auth".into()), None);
+        sink.emit(&builder.spawn_start(true, "test", 1)).unwrap();
+        drop(sink);
+
+        let contents = std::fs::read_to_string(&path).unwrap();
+        let parsed: Value = serde_json::from_str(contents.trim()).unwrap();
+        assert!(parsed.get("session").is_none());
+    }
+
+    #[test]
     fn ts_is_iso8601_utc_with_ms() {
         let builder = EventBuilder::new("plan.spl", None, None);
         let event = builder.cycle_start(1);
@@ -417,7 +510,7 @@ mod tests {
     fn file_sink_creates_parent_dirs() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested/deep/events.ndjson");
-        let mut sink = EventSink::open(Some(path.to_str().unwrap())).unwrap();
+        let mut sink = EventSink::open(Some(path.to_str().unwrap()), None).unwrap();
         let builder = EventBuilder::new("plan.spl", None, None);
         sink.emit(&builder.cycle_start(1)).unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
@@ -434,12 +527,12 @@ mod tests {
 
         // Write first event
         {
-            let mut sink = EventSink::open(Some(path.to_str().unwrap())).unwrap();
+            let mut sink = EventSink::open(Some(path.to_str().unwrap()), None).unwrap();
             sink.emit(&builder.spawn_start(false, "test", 1)).unwrap();
         }
         // Write second event (re-open)
         {
-            let mut sink = EventSink::open(Some(path.to_str().unwrap())).unwrap();
+            let mut sink = EventSink::open(Some(path.to_str().unwrap()), None).unwrap();
             sink.emit(&builder.spawn_complete("success")).unwrap();
         }
 
