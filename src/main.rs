@@ -247,6 +247,16 @@ fn main() {
                     trust_plan_checks,
                     json,
                 };
+
+                // Create/resume session record if --session is specified.
+                if let Some(session_name) = session {
+                    let store = session::SessionStore::open()
+                        .and_then(|s| s.get_or_create(session_name, file).map(|_| s));
+                    if let Err(e) = store {
+                        eprintln!("warning: failed to open session store: {e}");
+                    }
+                }
+
                 events::EventSink::open(events.as_deref(), session.clone()).and_then(|mut sink| {
                     commands::spawn::run(&spawn_ctx, &mut sink)
                 })
@@ -273,20 +283,46 @@ fn main() {
                      use --events <file> to separate event output from JSON result",
                 ))
             } else {
-                events::EventSink::open(events.as_deref(), session.clone()).and_then(|mut sink| {
-                    commands::watch::run(
-                        file,
-                        spawn,
-                        agent.as_deref(),
-                        cleanup,
-                        max_tasks,
-                        delay,
-                        pool,
-                        dry_run,
-                        json,
-                        &mut sink,
-                    )
-                })
+                // Create/resume session record if --session is specified.
+                if let Some(session_name) = session {
+                    let store = session::SessionStore::open()
+                        .and_then(|s| s.get_or_create(session_name, file).map(|_| s));
+                    if let Err(e) = store {
+                        eprintln!("warning: failed to open session store: {e}");
+                    }
+                }
+
+                let result =
+                    events::EventSink::open(events.as_deref(), session.clone()).and_then(
+                        |mut sink| {
+                            commands::watch::run(
+                                file,
+                                spawn,
+                                agent.as_deref(),
+                                cleanup,
+                                max_tasks,
+                                delay,
+                                pool,
+                                dry_run,
+                                json,
+                                &mut sink,
+                            )
+                        },
+                    );
+
+                // When watch completes successfully, mark the session as completed.
+                if result.is_ok() {
+                    if let Some(session_name) = session {
+                        if let Ok(store) = session::SessionStore::open() {
+                            if let Ok(Some(mut sess)) = store.get_by_name(session_name) {
+                                sess.status = session::SessionStatus::Completed;
+                                let _ = store.update(&sess);
+                            }
+                        }
+                    }
+                }
+
+                result
             }
         }
 
