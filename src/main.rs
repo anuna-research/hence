@@ -43,9 +43,22 @@ use clap::Parser;
 
 use commands::app::{Cli, Commands};
 
+/// Resolve plan file: positional arg > --file/-f flag > HENCE_PLAN env var.
+fn resolve_file(positional: &Option<String>, global: &Option<String>) -> Result<String, error::CliError> {
+    positional
+        .clone()
+        .or_else(|| global.clone())
+        .ok_or_else(|| {
+            error::CliError::new(
+                "No plan file specified. Provide a positional argument, --file/-f flag, or set HENCE_PLAN",
+            )
+        })
+}
+
 fn main() {
     let cli = Cli::parse();
     let agent = cli.agent();
+    let global_file = cli.file();
 
     let command = match cli.command {
         Some(cmd) => cmd,
@@ -63,15 +76,19 @@ fn main() {
             trust,
             at,
             policy,
-        } => commands::status::run(
-            file,
-            json,
-            trust,
-            at.as_deref(),
-            policy.as_deref(),
-            agent.as_deref(),
-        ),
-        Commands::Next { ref file, json } => commands::next::run(file, json, agent.as_deref()),
+        } => resolve_file(file, &global_file).and_then(|f| {
+            commands::status::run(
+                &f,
+                json,
+                trust,
+                at.as_deref(),
+                policy.as_deref(),
+                agent.as_deref(),
+            )
+        }),
+        Commands::Next { ref file, json } => {
+            resolve_file(file, &global_file).and_then(|f| commands::next::run(&f, json, agent.as_deref()))
+        }
         Commands::Board {
             ref file,
             json,
@@ -80,10 +97,10 @@ fn main() {
             dag,
             agent: ref board_agent,
             ref format,
-        } => {
+        } => resolve_file(file, &global_file).and_then(|f| {
             let effective_agent = board_agent.as_deref().or(agent.as_deref());
             commands::board::run(
-                file,
+                &f,
                 json,
                 verbose,
                 tree,
@@ -91,54 +108,58 @@ fn main() {
                 effective_agent,
                 format.as_deref(),
             )
+        }),
+        Commands::Assign { ref file, json } => {
+            resolve_file(file, &global_file).and_then(|f| commands::assign::run(&f, json, agent.as_deref()))
         }
-        Commands::Assign { ref file, json } => commands::assign::run(file, json, agent.as_deref()),
-        Commands::Summary { ref file, json } => commands::summary::run(file, json),
+        Commands::Summary { ref file, json } => {
+            resolve_file(file, &global_file).and_then(|f| commands::summary::run(&f, json))
+        }
 
         // --- Task lifecycle ---
         Commands::Complete { ref file, ref task } => {
-            commands::complete::run(file, task, agent.as_deref())
+            resolve_file(file, &global_file).and_then(|f| commands::complete::run(&f, task, agent.as_deref()))
         }
         Commands::Claim {
             ref file,
             ref task,
             force,
-        } => commands::claim::run(file, task, agent.as_deref(), force),
+        } => resolve_file(file, &global_file).and_then(|f| commands::claim::run(&f, task, agent.as_deref(), force)),
         Commands::Unclaim { ref file, ref task } => {
-            commands::unclaim::run(file, task, agent.as_deref())
+            resolve_file(file, &global_file).and_then(|f| commands::unclaim::run(&f, task, agent.as_deref()))
         }
         Commands::Block {
             ref file,
             ref task,
             ref reason,
-        } => commands::block::run(file, task, reason, agent.as_deref()),
+        } => resolve_file(file, &global_file).and_then(|f| commands::block::run(&f, task, reason, agent.as_deref())),
         Commands::Unblock { ref file, ref task } => {
-            commands::unblock::run(file, task, agent.as_deref())
+            resolve_file(file, &global_file).and_then(|f| commands::unblock::run(&f, task, agent.as_deref()))
         }
         Commands::Assert {
             ref file,
             ref spl,
             ref task,
-        } => commands::assert::run(file, spl, agent.as_deref(), task.as_deref()),
+        } => resolve_file(file, &global_file).and_then(|f| commands::assert::run(&f, spl, agent.as_deref(), task.as_deref())),
 
         // --- Explanation commands ---
         Commands::Explain {
             ref file,
             ref literal,
             json,
-        } => commands::explain::run(file, literal, json),
+        } => resolve_file(file, &global_file).and_then(|f| commands::explain::run(&f, literal, json)),
         Commands::WhyNot {
             ref file,
             ref literal,
             json,
-        } => commands::why_not::run(file, literal, json),
+        } => resolve_file(file, &global_file).and_then(|f| commands::why_not::run(&f, literal, json)),
         Commands::Require {
             ref file,
             ref literal,
             verbose,
             ref assume,
             json,
-        } => commands::require::run(file, literal, verbose, assume.as_deref(), json),
+        } => resolve_file(file, &global_file).and_then(|f| commands::require::run(&f, literal, verbose, assume.as_deref(), json)),
         Commands::WhatIf {
             ref file,
             ref facts,
@@ -155,9 +176,9 @@ fn main() {
             ref file,
             strict,
             json,
-        } => commands::validate::run(file, strict, json),
-        Commands::Trace { ref file } => commands::trace::run(file),
-        Commands::Info { ref file, json } => commands::info::run(file, json),
+        } => resolve_file(file, &global_file).and_then(|f| commands::validate::run(&f, strict, json)),
+        Commands::Trace { ref file } => resolve_file(file, &global_file).and_then(|f| commands::trace::run(&f)),
+        Commands::Info { ref file, json } => resolve_file(file, &global_file).and_then(|f| commands::info::run(&f, json)),
         Commands::Init { ref file } => commands::init::run(file),
         Commands::Llm { ref format } => commands::llm::run(format.as_deref()),
         Commands::Whoami { json } => commands::whoami::run(json),
@@ -222,10 +243,10 @@ fn main() {
             agent: ref review_agent,
             ref context,
             json,
-        } => {
+        } => resolve_file(file, &global_file).and_then(|f| {
             let effective_agent = review_agent.as_deref().or(agent.as_deref());
-            commands::review::run(file, effective_agent, context.as_deref(), json)
-        }
+            commands::review::run(&f, effective_agent, context.as_deref(), json)
+        }),
 
         // --- Session management ---
         Commands::Session { ref name, json } => commands::session::run_show(name, json),
@@ -253,33 +274,35 @@ fn main() {
                      use --events <file> to separate event output from JSON result",
                 ))
             } else {
-                // For spawn, --agent flag on the Spawn variant takes precedence,
-                // then the global --agent / HENCE_AGENT.
-                let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
-                let spawn_ctx = commands::spawn::SpawnContext {
-                    file,
-                    agent_name: effective_agent,
-                    task_override: task.as_deref(),
-                    cleanup,
-                    no_merge,
-                    show_prompt,
-                    dry_run,
-                    token_budget,
-                    trust_plan_checks,
-                    json,
-                };
+                resolve_file(file, &global_file).and_then(|f| {
+                    // For spawn, --agent flag on the Spawn variant takes precedence,
+                    // then the global --agent / HENCE_AGENT.
+                    let effective_agent = spawn_agent.as_deref().or(agent.as_deref());
+                    let spawn_ctx = commands::spawn::SpawnContext {
+                        file: &f,
+                        agent_name: effective_agent,
+                        task_override: task.as_deref(),
+                        cleanup,
+                        no_merge,
+                        show_prompt,
+                        dry_run,
+                        token_budget,
+                        trust_plan_checks,
+                        json,
+                    };
 
-                // Create/resume session record if --session is specified.
-                if let Some(session_name) = session {
-                    let store = session::SessionStore::open()
-                        .and_then(|s| s.get_or_create(session_name, file).map(|_| s));
-                    if let Err(e) = store {
-                        eprintln!("warning: failed to open session store: {e}");
+                    // Create/resume session record if --session is specified.
+                    if let Some(session_name) = session {
+                        let store = session::SessionStore::open()
+                            .and_then(|s| s.get_or_create(session_name, &f).map(|_| s));
+                        if let Err(e) = store {
+                            eprintln!("warning: failed to open session store: {e}");
+                        }
                     }
-                }
 
-                events::EventSink::open(events.as_deref(), session.clone())
-                    .and_then(|mut sink| commands::spawn::run(&spawn_ctx, &mut sink))
+                    events::EventSink::open(events.as_deref(), session.clone())
+                        .and_then(|mut sink| commands::spawn::run(&spawn_ctx, &mut sink))
+                })
             }
         }
 
@@ -303,48 +326,56 @@ fn main() {
                      use --events <file> to separate event output from JSON result",
                 ))
             } else {
-                // Create/resume session record if --session is specified.
-                if let Some(session_name) = session {
-                    let store = session::SessionStore::open()
-                        .and_then(|s| s.get_or_create(session_name, file).map(|_| s));
-                    if let Err(e) = store {
-                        eprintln!("warning: failed to open session store: {e}");
+                resolve_file(file, &global_file).and_then(|f| {
+                    // Create/resume session record if --session is specified.
+                    if let Some(session_name) = session {
+                        let store = session::SessionStore::open()
+                            .and_then(|s| s.get_or_create(session_name, &f).map(|_| s));
+                        if let Err(e) = store {
+                            eprintln!("warning: failed to open session store: {e}");
+                        }
                     }
-                }
 
-                let result = events::EventSink::open(events.as_deref(), session.clone()).and_then(
-                    |mut sink| {
-                        commands::watch::run(
-                            file,
-                            spawn,
-                            agent.as_deref(),
-                            cleanup,
-                            max_tasks,
-                            delay,
-                            pool,
-                            dry_run,
-                            json,
-                            &mut sink,
-                        )
-                    },
-                );
+                    let result = events::EventSink::open(events.as_deref(), session.clone()).and_then(
+                        |mut sink| {
+                            commands::watch::run(
+                                &f,
+                                spawn,
+                                agent.as_deref(),
+                                cleanup,
+                                max_tasks,
+                                delay,
+                                pool,
+                                dry_run,
+                                json,
+                                &mut sink,
+                            )
+                        },
+                    );
 
-                // When watch completes successfully, mark the session as completed.
-                if result.is_ok()
-                    && let Some(session_name) = session
-                    && let Ok(store) = session::SessionStore::open()
-                    && let Ok(Some(mut sess)) = store.get_by_name(session_name)
-                {
-                    sess.status = session::SessionStatus::Completed;
-                    let _ = store.update(&sess);
-                }
+                    // When watch completes successfully, mark the session as completed.
+                    if result.is_ok()
+                        && let Some(session_name) = session
+                        && let Ok(store) = session::SessionStore::open()
+                        && let Ok(Some(mut sess)) = store.get_by_name(session_name)
+                    {
+                        sess.status = session::SessionStatus::Completed;
+                        let _ = store.update(&sess);
+                    }
 
-                result
+                    result
+                })
             }
         }
 
         // --- Interactive ---
-        Commands::Repl { ref file } => commands::repl::run(file.as_deref()),
+        Commands::Repl { ref file } => {
+            let effective: Option<std::path::PathBuf> = file
+                .clone()
+                .map(|p| Some(p))
+                .unwrap_or_else(|| global_file.as_ref().map(std::path::PathBuf::from));
+            commands::repl::run(effective.as_deref())
+        }
 
         // --- External plugin commands ---
         Commands::External(ref args) => {
@@ -373,6 +404,11 @@ Quick start:
   hence board plan.spl         View task board
   hence next plan.spl          See available tasks
   hence claim plan.spl auth    Claim a task
+
+Set HENCE_PLAN or use -f/--file to avoid repeating the plan path:
+  export HENCE_PLAN=plan.spl
+  hence board                  View task board
+  hence next                   See available tasks
 
 Run 'hence --help' for all commands, or 'hence llm' for the SPL reference.
 Docs: https://hence.run/docs"

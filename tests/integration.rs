@@ -93,7 +93,7 @@ fn assign_shows_assignments() {
 #[test]
 fn explain_shows_derivation() {
     hence()
-        .args(["explain", &fixture("basic-tasks.spl"), "ready-models"])
+        .args(["explain", "ready-models", &fixture("basic-tasks.spl")])
         .assert()
         .success();
 }
@@ -101,7 +101,7 @@ fn explain_shows_derivation() {
 #[test]
 fn why_not_shows_missing() {
     hence()
-        .args(["why-not", &fixture("basic-tasks.spl"), "ready-crud"])
+        .args(["why-not", "ready-crud", &fixture("basic-tasks.spl")])
         .assert()
         .success();
 }
@@ -109,7 +109,7 @@ fn why_not_shows_missing() {
 #[test]
 fn require_shows_needed_facts() {
     hence()
-        .args(["require", &fixture("basic-tasks.spl"), "ready-tests"])
+        .args(["require", "ready-tests", &fixture("basic-tasks.spl")])
         .assert()
         .success();
 }
@@ -247,14 +247,14 @@ fn lifecycle_claim_complete() {
 
     // Claim a task
     hence()
-        .args(["claim", &path, "models", "--agent", "coder"])
+        .args(["claim", "models", &path, "--agent", "coder"])
         .assert()
         .success()
         .stdout(predicate::str::contains("claim"));
 
     // Complete the task
     hence()
-        .args(["complete", &path, "models", "--agent", "coder"])
+        .args(["complete", "models", &path, "--agent", "coder"])
         .assert()
         .success()
         .stdout(predicate::str::contains("completed-models"));
@@ -276,14 +276,14 @@ fn lifecycle_block_unblock() {
 
     // Block a task
     hence()
-        .args(["block", &path, "auth", "needs-api-key", "--agent", "coder"])
+        .args(["block", "auth", "needs-api-key", &path, "--agent", "coder"])
         .assert()
         .success()
         .stdout(predicate::str::contains("blocked"));
 
     // Unblock it
     hence()
-        .args(["unblock", &path, "auth", "--agent", "coder"])
+        .args(["unblock", "auth", &path, "--agent", "coder"])
         .assert()
         .success()
         .stdout(predicate::str::contains("unblocked"));
@@ -300,8 +300,8 @@ fn lifecycle_assert_fact() {
     hence()
         .args([
             "assert",
-            &path,
             "(given discovered-api-deprecated)",
+            &path,
             "--agent",
             "coder",
         ])
@@ -428,7 +428,7 @@ fn claim_non_ready_task_fails() {
 
     // crud depends on completed-models, so it's not ready
     hence()
-        .args(["claim", &path, "crud", "--agent", "coder"])
+        .args(["claim", "crud", &path, "--agent", "coder"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("not ready"));
@@ -442,7 +442,7 @@ fn claim_non_ready_task_force_succeeds() {
     std::fs::write(&path, &content).unwrap();
 
     hence()
-        .args(["claim", &path, "crud", "--agent", "coder", "--force"])
+        .args(["claim", "crud", &path, "--agent", "coder", "--force"])
         .assert()
         .success()
         .stdout(predicate::str::contains("claim"));
@@ -458,17 +458,17 @@ fn unclaim_completed_task_fails() {
 
     // Claim then complete a task
     hence()
-        .args(["claim", &path, "models", "--agent", "coder"])
+        .args(["claim", "models", &path, "--agent", "coder"])
         .assert()
         .success();
     hence()
-        .args(["complete", &path, "models", "--agent", "coder"])
+        .args(["complete", "models", &path, "--agent", "coder"])
         .assert()
         .success();
 
     // Now try to unclaim it — should fail
     hence()
-        .args(["unclaim", &path, "models", "--agent", "coder"])
+        .args(["unclaim", "models", &path, "--agent", "coder"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("already completed"));
@@ -483,16 +483,16 @@ fn block_completed_task_fails() {
     std::fs::write(&path, &content).unwrap();
 
     hence()
-        .args(["claim", &path, "models", "--agent", "coder"])
+        .args(["claim", "models", &path, "--agent", "coder"])
         .assert()
         .success();
     hence()
-        .args(["complete", &path, "models", "--agent", "coder"])
+        .args(["complete", "models", &path, "--agent", "coder"])
         .assert()
         .success();
 
     hence()
-        .args(["block", &path, "models", "test-reason", "--agent", "coder"])
+        .args(["block", "models", "test-reason", &path, "--agent", "coder"])
         .assert()
         .failure()
         .stdout(predicate::str::contains("already completed"));
@@ -508,7 +508,7 @@ fn mutation_without_agent_uses_identity() {
 
     hence()
         .env_remove("HENCE_AGENT")
-        .args(["complete", &path, "models"])
+        .args(["complete", "models", &path])
         .assert()
         .success()
         .stdout(predicate::str::contains("agent:ed25519:"));
@@ -580,7 +580,7 @@ fn hook_post_claim_executes() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "alpha", "--agent", "coder"])
+        .args(["claim", "alpha", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
 
@@ -619,15 +619,15 @@ fn hook_post_complete_executes() {
     // Claim then complete
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "beta", "--agent", "coder"])
+        .args(["claim", "beta", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
     hence()
         .current_dir(tmp.path())
         .args([
             "complete",
-            plan.to_str().unwrap(),
             "beta",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])
@@ -662,9 +662,9 @@ fn hook_post_block_executes() {
         .current_dir(tmp.path())
         .args([
             "block",
-            plan.to_str().unwrap(),
             "delta",
             "some-reason",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])
@@ -700,9 +700,9 @@ fn hook_post_unblock_executes() {
         .current_dir(tmp.path())
         .args([
             "block",
-            plan.to_str().unwrap(),
             "epsilon",
             "reason",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])
@@ -712,8 +712,8 @@ fn hook_post_unblock_executes() {
         .current_dir(tmp.path())
         .args([
             "unblock",
-            plan.to_str().unwrap(),
             "epsilon",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])
@@ -748,8 +748,8 @@ fn hook_post_assert_executes() {
         .current_dir(tmp.path())
         .args([
             "assert",
-            plan.to_str().unwrap(),
             "(given custom-fact)",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])
@@ -777,7 +777,7 @@ fn hook_failure_does_not_affect_exit_code() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "eta", "--agent", "coder"])
+        .args(["claim", "eta", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success()
         .stderr(predicate::str::contains("Warning"));
@@ -811,7 +811,7 @@ fn hook_disabled_via_config() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "theta", "--agent", "coder"])
+        .args(["claim", "theta", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
 
@@ -843,7 +843,7 @@ fn hook_timeout_produces_warning() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "iota", "--agent", "coder"])
+        .args(["claim", "iota", plan.to_str().unwrap(), "--agent", "coder"])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
         .success()
@@ -873,12 +873,12 @@ fn post_plan_complete_fires_when_all_done() {
     for t in &["one", "two"] {
         hence()
             .current_dir(tmp.path())
-            .args(["claim", plan.to_str().unwrap(), t, "--agent", "coder"])
+            .args(["claim", t, plan.to_str().unwrap(), "--agent", "coder"])
             .assert()
             .success();
         hence()
             .current_dir(tmp.path())
-            .args(["complete", plan.to_str().unwrap(), t, "--agent", "coder"])
+            .args(["complete", t, plan.to_str().unwrap(), "--agent", "coder"])
             .assert()
             .success();
     }
@@ -908,15 +908,15 @@ fn post_plan_complete_not_on_partial() {
     // Complete only one task
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "aaa", "--agent", "coder"])
+        .args(["claim", "aaa", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
     hence()
         .current_dir(tmp.path())
         .args([
             "complete",
-            plan.to_str().unwrap(),
             "aaa",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])
@@ -954,15 +954,15 @@ fn post_plan_complete_fires_after_post_complete() {
 
     hence()
         .current_dir(tmp.path())
-        .args(["claim", plan.to_str().unwrap(), "solo", "--agent", "coder"])
+        .args(["claim", "solo", plan.to_str().unwrap(), "--agent", "coder"])
         .assert()
         .success();
     hence()
         .current_dir(tmp.path())
         .args([
             "complete",
-            plan.to_str().unwrap(),
             "solo",
+            plan.to_str().unwrap(),
             "--agent",
             "coder",
         ])

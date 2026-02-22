@@ -16,6 +16,10 @@ pub struct Cli {
     /// Agent name (overrides HENCE_AGENT env var)
     #[arg(long, global = true)]
     agent: Option<String>,
+
+    /// Plan file or hence.run URL (overrides HENCE_PLAN env var)
+    #[arg(short = 'f', long = "file", global = true, id = "plan_file")]
+    plan_file: Option<String>,
 }
 
 impl Cli {
@@ -24,6 +28,13 @@ impl Cli {
         self.agent
             .clone()
             .or_else(|| std::env::var("HENCE_AGENT").ok())
+    }
+
+    /// Resolve plan file: explicit --file/-f flag > HENCE_PLAN env var > None.
+    pub fn file(&self) -> Option<String> {
+        self.plan_file
+            .clone()
+            .or_else(|| std::env::var("HENCE_PLAN").ok())
     }
 }
 
@@ -34,7 +45,7 @@ pub enum Commands {
     /// Show all derived conclusions
     Status {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -52,7 +63,7 @@ pub enum Commands {
     /// Show next available actions for the current agent
     Next {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -61,7 +72,7 @@ pub enum Commands {
     /// Show task board (kanban view)
     Board {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -85,7 +96,7 @@ pub enum Commands {
     /// Show agent-to-task assignments
     Assign {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -94,7 +105,7 @@ pub enum Commands {
     /// Show plan summary with progress
     Summary {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -103,18 +114,18 @@ pub enum Commands {
     // ── Task lifecycle ───────────────────────────────────────
     /// Mark a task as completed
     Complete {
-        /// Plan file or hence.run URL
-        file: String,
         /// Task name (without task- prefix)
         task: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
     },
 
     /// Claim a task (mark as in-progress)
     Claim {
-        /// Plan file or hence.run URL
-        file: String,
         /// Task name
         task: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
         /// Force claim even if task is not ready
         #[arg(long)]
         force: bool,
@@ -122,36 +133,36 @@ pub enum Commands {
 
     /// Release a claimed task
     Unclaim {
-        /// Plan file or hence.run URL
-        file: String,
         /// Task name
         task: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
     },
 
     /// Block a task with a reason
     Block {
-        /// Plan file or hence.run URL
-        file: String,
         /// Task name
         task: String,
         /// Reason for blocking
         reason: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
     },
 
     /// Unblock a previously blocked task
     Unblock {
-        /// Plan file or hence.run URL
-        file: String,
         /// Task name
         task: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
     },
 
     /// Assert new facts or rules into a plan
     Assert {
-        /// Plan file or hence.run URL
-        file: String,
         /// SPL content to assert
         spl: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
         /// Associate with a specific task
         #[arg(long)]
         task: Option<String>,
@@ -160,10 +171,10 @@ pub enum Commands {
     // ── Explanation commands ─────────────────────────────────
     /// Show proof/derivation for a conclusion
     Explain {
-        /// Plan file or hence.run URL
-        file: String,
         /// Literal to explain
         literal: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -171,10 +182,10 @@ pub enum Commands {
 
     /// Debug why something isn't provable
     WhyNot {
-        /// Plan file or hence.run URL
-        file: String,
         /// Literal to check
         literal: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -182,10 +193,10 @@ pub enum Commands {
 
     /// Abduction: what facts are needed to derive a literal
     Require {
-        /// Plan file or hence.run URL
-        file: String,
         /// Goal literal
         literal: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
         /// Verbose output
         #[arg(short, long)]
         verbose: bool,
@@ -223,7 +234,7 @@ pub enum Commands {
     /// Check plan for errors and warnings
     Validate {
         /// Plan file
-        file: String,
+        file: Option<String>,
         /// Strict mode (warnings become errors)
         #[arg(long)]
         strict: bool,
@@ -235,13 +246,13 @@ pub enum Commands {
     /// Show full reasoning trace
     Trace {
         /// Plan file
-        file: String,
+        file: Option<String>,
     },
 
     /// Show plan metadata from (meta plan ...) block
     Info {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Output in JSON format
         #[arg(long)]
         json: bool,
@@ -383,7 +394,7 @@ pub enum Commands {
     /// Review a plan for issues and ambiguities using a headless agent
     Review {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Agent provider for review (e.g. "claude", "codex")
         #[arg(long)]
         agent: Option<String>,
@@ -399,7 +410,7 @@ pub enum Commands {
     /// Spawn an agent to execute a task
     Spawn {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Agent provider (e.g. "claude", "codex")
         #[arg(long)]
         agent: Option<String>,
@@ -438,7 +449,7 @@ pub enum Commands {
     /// Watch a plan for state changes and optionally auto-spawn agents
     Watch {
         /// Plan file or hence.run URL
-        file: String,
+        file: Option<String>,
         /// Auto-spawn agents for ready tasks
         #[arg(long)]
         spawn: bool,

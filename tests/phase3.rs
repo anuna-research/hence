@@ -226,7 +226,7 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
 
     // A: mutate state — complete 'models' task
     let complete = hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
     assert!(
@@ -334,7 +334,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
 
     // A: mutate state so A has forms that B could potentially see
     let complete = hence_with_home(home_a.path())
-        .args(["complete", &passphrase_a, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase_a, "--agent", "coder"])
         .output()
         .unwrap();
     assert!(complete.status.success());
@@ -485,7 +485,7 @@ fn implicit_join_on_first_use() {
 
     // A: complete a task so A has unique content to sync
     let complete = hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args(["complete", "models", &passphrase, "--agent", "coder"])
         .output()
         .unwrap();
     assert!(
