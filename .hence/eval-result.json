@@ -3,46 +3,35 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 23,
-    "insertions": 139,
-    "deletions": 98,
+    "files_changed": 12,
+    "insertions": 215,
+    "deletions": 77,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/assert.rs",
-      "src/commands/block.rs",
-      "src/commands/claim.rs",
-      "src/commands/complete.rs",
-      "src/commands/forget.rs",
-      "src/commands/init.rs",
-      "src/commands/remote/client.rs",
-      "src/commands/remote/cp.rs",
-      "src/commands/remote/rm.rs",
-      "src/commands/review.rs",
-      "src/commands/session.rs",
-      "src/commands/spawn.rs",
-      "src/commands/translate.rs",
-      "src/commands/unclaim.rs",
-      "src/commands/validate.rs",
-      "src/config.rs",
-      "src/error.rs",
-      "src/identity.rs",
-      "src/lifecycle.rs",
-      "src/locator.rs",
+      "Cargo.toml",
+      "src/commands/board/dag.rs",
+      "src/commands/board/kanban.rs",
+      "src/commands/board/tree.rs",
+      "src/commands/describe.rs",
+      "src/commands/require.rs",
+      "src/commands/trace.rs",
+      "src/commands/what_if.rs",
+      "src/commands/why_not.rs",
       "src/main.rs",
-      "src/plan.rs"
+      "src/tty.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-exit-codes-changes",
-      "content": "Modified 23 files (+139, -98): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 18 more",
+      "key": "task-tty-detection-changes",
+      "content": "Modified 12 files (+215, -77): .hence/context-manifest.json, Cargo.toml, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/tree.rs and 7 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/exit-codes-v1",
-  "evaluated_at": "2026-02-22T14:29:07Z",
+  "branch_name": "hence/tty-detection-v1",
+  "evaluated_at": "2026-02-22T14:41:29Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
