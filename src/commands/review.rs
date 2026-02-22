@@ -564,4 +564,116 @@ mod tests {
         assert!(prompt.contains("Contradictions"));
         assert!(prompt.contains("Appropriate evaluate-checks"));
     }
+
+    // ── TEST-013.1: Prompt assembly ──────────────────────────
+
+    #[test]
+    fn prompt_includes_plan_text() {
+        let plan_text = "(given task-auth)\n(normally r-auth task-auth ready-auth)";
+        let prompt = assemble_prompt(plan_text, "Tasks (1 total):", &[], None);
+        assert!(
+            prompt.contains(plan_text),
+            "prompt must include full plan SPL text"
+        );
+    }
+
+    #[test]
+    fn prompt_includes_task_summary() {
+        let summary = "Tasks (2 total):\n  - auth: ready (assigned: coder)\n  - deploy: blocked";
+        let prompt = assemble_prompt("(given task-auth)", summary, &[], None);
+        assert!(
+            prompt.contains(summary),
+            "prompt must include task summary"
+        );
+    }
+
+    #[test]
+    fn prompt_includes_context_when_provided() {
+        let prompt = assemble_prompt("plan", "summary", &[], Some("Rust + Axum web framework"));
+        assert!(prompt.contains("Additional Context"));
+        assert!(prompt.contains("Rust + Axum web framework"));
+    }
+
+    #[test]
+    fn prompt_excludes_context_when_none() {
+        let prompt = assemble_prompt("plan", "summary", &[], None);
+        assert!(
+            !prompt.contains("Additional Context"),
+            "no context section when context is None"
+        );
+    }
+
+    #[test]
+    fn prompt_includes_json_schema() {
+        let prompt = assemble_prompt("plan", "summary", &[], None);
+        assert!(prompt.contains("CON-013.1"));
+        assert!(prompt.contains("\"findings\""));
+        assert!(prompt.contains("\"severity\""));
+        assert!(prompt.contains("\"summary\""));
+        assert!(prompt.contains("\"ready\""));
+    }
+
+    #[test]
+    fn prompt_includes_task_names() {
+        let names = vec![
+            "auth".to_string(),
+            "deploy".to_string(),
+            "tests".to_string(),
+        ];
+        let prompt = assemble_prompt("plan", "summary", &names, None);
+        assert!(prompt.contains("Known Task Names"));
+        assert!(prompt.contains("- auth"));
+        assert!(prompt.contains("- deploy"));
+        assert!(prompt.contains("- tests"));
+    }
+
+    #[test]
+    fn prompt_omits_task_names_when_empty() {
+        let prompt = assemble_prompt("plan", "summary", &[], None);
+        assert!(!prompt.contains("Known Task Names"));
+    }
+
+    // ── TEST-013.2: Finding severity categorization ─────────
+
+    #[test]
+    fn parse_findings_all_severities_and_tasks() {
+        let json = r#"{
+            "findings": [
+                {"severity": "error", "task": "auth", "message": "Circular dependency"},
+                {"severity": "warning", "task": "deploy", "message": "Vague objective"},
+                {"severity": "warning", "message": "Undeclared database dependency"},
+                {"severity": "info", "task": "tests", "message": "Consider integration tests"}
+            ],
+            "summary": "Plan needs work",
+            "ready": false
+        }"#;
+        let response = parse_review_response(json).unwrap();
+        assert!(!response.ready);
+        assert_eq!(response.findings.len(), 4);
+
+        let errors: Vec<_> = response
+            .findings
+            .iter()
+            .filter(|f| f.severity == "error")
+            .collect();
+        let warnings: Vec<_> = response
+            .findings
+            .iter()
+            .filter(|f| f.severity == "warning")
+            .collect();
+        let infos: Vec<_> = response
+            .findings
+            .iter()
+            .filter(|f| f.severity == "info")
+            .collect();
+
+        assert_eq!(errors.len(), 1);
+        assert_eq!(warnings.len(), 2);
+        assert_eq!(infos.len(), 1);
+
+        assert_eq!(errors[0].task.as_deref(), Some("auth"));
+        assert_eq!(warnings[0].task.as_deref(), Some("deploy"));
+        assert!(warnings[1].task.is_none());
+        assert_eq!(infos[0].task.as_deref(), Some("tests"));
+    }
 }
