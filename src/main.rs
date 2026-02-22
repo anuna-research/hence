@@ -14,6 +14,7 @@ mod commands;
 mod config;
 mod container;
 mod context;
+mod debug;
 mod error;
 mod events;
 mod filelock;

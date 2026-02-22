@@ -3,42 +3,28 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 19,
-    "insertions": 137,
-    "deletions": 131,
+    "files_changed": 5,
+    "insertions": 428,
+    "deletions": 66,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/assert.rs",
-      "src/commands/block.rs",
-      "src/commands/claim.rs",
-      "src/commands/complete.rs",
-      "src/commands/forget.rs",
-      "src/commands/info.rs",
-      "src/commands/init.rs",
-      "src/commands/remote/cp.rs",
-      "src/commands/remote/ls.rs",
-      "src/commands/remote/new.rs",
-      "src/commands/remote/rm.rs",
-      "src/commands/repl.rs",
-      "src/commands/skill.rs",
-      "src/commands/unblock.rs",
-      "src/commands/unclaim.rs",
-      "src/lifecycle.rs",
-      "tests/integration.rs",
-      "tests/phase1.rs"
+      "src/commands/spawn.rs",
+      "src/commands/watch.rs",
+      "src/debug.rs",
+      "src/main.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-errors-to-stderr-changes",
-      "content": "Modified 19 files (+137, -131): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 14 more",
+      "key": "task-debug-logging-changes",
+      "content": "Modified 5 files (+428, -66): .hence/context-manifest.json, src/commands/spawn.rs, src/commands/watch.rs, src/debug.rs, src/main.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/errors-to-stderr-v1",
-  "evaluated_at": "2026-02-22T13:44:15Z",
+  "branch_name": "hence/debug-logging-v1",
+  "evaluated_at": "2026-02-22T13:59:44Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

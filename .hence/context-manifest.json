@@ -1,12 +1,12 @@
 {
-  "task_id": "errors-to-stderr",
+  "task_id": "debug-logging",
   "token_budget": 8000,
-  "tokens_used": 111,
+  "tokens_used": 155,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Route all diagnostic and error output through stderr, reserve stdout for data",
-      "token_cost": 19,
+      "content": "Add HENCE_DEBUG=1 structured logging to stderr and OpenTelemetry spans for spawn/watch",
+      "token_cost": 21,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 10 files (+247, -194): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/integration.rs, tests/offline_ops.rs and 5 more",
       "token_cost": 37,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-errors-to-stderr-changes",
+      "content": "Modified 19 files (+137, -131): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 14 more",
+      "token_cost": 42,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T13:26:22Z"
+  "constructed_at": "2026-02-22T13:45:56Z"
 }
