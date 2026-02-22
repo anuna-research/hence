@@ -44,6 +44,21 @@ use clap::Parser;
 
 use commands::app::{Cli, Commands};
 
+/// Read a passphrase from stdin (one line, trimmed).
+fn read_passphrase_stdin() -> Result<String, error::CliError> {
+    use std::io::BufRead;
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    stdin.lock().read_line(&mut line)?;
+    let passphrase = line.trim().to_string();
+    if passphrase.is_empty() {
+        return Err(error::CliError::new(
+            "No passphrase provided on stdin",
+        ));
+    }
+    Ok(passphrase)
+}
+
 /// Resolve plan file: positional arg > --file/-f flag > HENCE_PLAN env var.
 fn resolve_file(positional: &Option<String>, global: &Option<String>) -> Result<String, error::CliError> {
     positional
@@ -204,11 +219,34 @@ fn main() {
             ref src,
             ref dst,
             p2p,
-        } => commands::remote::cp::run(src, dst.as_deref(), p2p),
+        } => {
+            if src == "-" && dst.as_deref() == Some("-") {
+                Err(error::CliError::new(
+                    "Cannot read both src and dst from stdin",
+                ))
+            } else {
+                let resolved_src = if src == "-" {
+                    read_passphrase_stdin()
+                } else {
+                    Ok(src.clone())
+                };
+                let resolved_dst = match dst {
+                    Some(d) if d == "-" => read_passphrase_stdin().map(Some),
+                    other => Ok(other.clone()),
+                };
+                resolved_src.and_then(|s| {
+                    resolved_dst
+                        .and_then(|d| commands::remote::cp::run(&s, d.as_deref(), p2p))
+                })
+            }
+        }
         Commands::Ls { verbose, json } => commands::remote::ls::run(verbose, json),
         Commands::Rm { ref url } => commands::remote::rm::run(url),
         Commands::Serve { ref listen } => commands::serve::run(listen),
-        Commands::Forget { ref passphrase } => commands::forget::run(passphrase),
+        Commands::Forget { ref passphrase } => match passphrase {
+            Some(p) => commands::forget::run(p),
+            None => read_passphrase_stdin().and_then(|p| commands::forget::run(&p)),
+        },
 
         // --- Process mining ---
         Commands::ExtractLog {

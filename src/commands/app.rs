@@ -326,8 +326,8 @@ pub enum Commands {
 
     /// Forget a P2P plan (remove local replica and cached credentials)
     Forget {
-        /// P2P passphrase (4 BIP-39 words, hyphen-separated)
-        passphrase: String,
+        /// P2P passphrase (4 BIP-39 words, hyphen-separated). Reads from stdin if omitted.
+        passphrase: Option<String>,
     },
 
     // ── Process mining ───────────────────────────────────────
