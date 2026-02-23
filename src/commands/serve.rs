@@ -442,7 +442,10 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
     }
 
     status!("serve: stopped.");
-    Ok(())
+    // Exit with 130 (128 + SIGINT) to signal that we were interrupted.
+    Err(crate::error::CliError::silent(
+        crate::error::EXIT_SIGNAL_BASE + 2, // SIGINT = 2
+    ))
 }
 
 // ── Multi-plan request handling ──────────────────────────

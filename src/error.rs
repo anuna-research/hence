@@ -9,6 +9,9 @@ pub const EXIT_PARSE: i32 = 2;
 pub const EXIT_VALIDATION: i32 = 3;
 pub const EXIT_NETWORK: i32 = 4;
 pub const EXIT_PERMISSION: i32 = 5;
+/// Base for signal exit codes: exit code = 128 + signal_number.
+/// SIGINT (2) → 130, SIGTERM (15) → 143.
+pub const EXIT_SIGNAL_BASE: i32 = 128;
 
 #[derive(Debug)]
 pub struct CliError {
