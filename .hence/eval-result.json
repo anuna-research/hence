@@ -3,29 +3,30 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 6,
-    "insertions": 53,
-    "deletions": 15,
+    "files_changed": 7,
+    "insertions": 70,
+    "deletions": 17,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/board/mod.rs",
+      "src/commands/app.rs",
       "src/commands/spawn.rs",
-      "src/commands/status.rs",
       "src/commands/watch.rs",
-      "src/plan.rs"
+      "src/context/constructor.rs",
+      "src/lifecycle.rs",
+      "src/main.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-temporal-filter-changes",
-      "content": "Modified 6 files (+53, -15): .hence/context-manifest.json, src/commands/board/mod.rs, src/commands/spawn.rs, src/commands/status.rs, src/commands/watch.rs and 1 more",
+      "key": "task-idle-timeout-changes",
+      "content": "Modified 7 files (+70, -17): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs and 2 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/temporal-filter-v1",
-  "evaluated_at": "2026-02-23T10:06:54Z",
+  "branch_name": "hence/idle-timeout-v1",
+  "evaluated_at": "2026-02-23T10:17:49Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
