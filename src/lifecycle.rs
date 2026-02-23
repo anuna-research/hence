@@ -6,7 +6,9 @@
 //! - Chain cancellation: versioned facts with state intermediates to avoid the "weak teammate"
 //!   problem in defeasible logic. E.g. claim-v1 → state-claimed-v1 → claimed, then
 //!   unclaim-v2 cancels state-claimed-v1 via superiority.
-//! - Claims wrapping: all mutations are wrapped in `(claims agent:NAME :at TIMESTAMP ...)`
+//! - Claims wrapping: mutations are wrapped in claims blocks with identity attribution:
+//!   - `(claims agent:NAME :at TIMESTAMP ...)` — manual CLI agent claims
+//!   - `(claims supervisor:NAME :at TIMESTAMP ...)` — spawn lifecycle claims (REQ-006.1)
 
 use chrono::Utc;
 use regex::Regex;
@@ -255,6 +257,19 @@ pub fn require_agent(agent: Option<&str>) -> Result<String, crate::error::CliErr
             Ok(format!("ed25519:{short_id}"))
         }
     }
+}
+
+/// Resolve the supervisor identity for lifecycle claims (REQ-006.1).
+///
+/// The supervisor identity uses the `supervisor:{ed25519-pubkey-prefix}` format
+/// to distinguish lifecycle claims (lease, renewal, stale, delegation) from
+/// agent claims (worktree commits). The identity is derived from the spawn
+/// process's Ed25519 keypair at `~/.config/hence/identity.json`.
+pub fn require_supervisor() -> Result<String, crate::error::CliError> {
+    let signing_key = crate::identity::load_or_create_identity()?;
+    let pub_id = crate::identity::public_key_id(&signing_key);
+    let short_id = &pub_id[..pub_id.len().min(8)];
+    Ok(format!("ed25519:{short_id}"))
 }
 
 // ---------------------------------------------------------------------------
