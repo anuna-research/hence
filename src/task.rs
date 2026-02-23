@@ -572,23 +572,26 @@ fn extract_supervision_info(
         if let Some(task) = name
             .strip_prefix("permanently-failed-")
             .or_else(|| name.strip_prefix("permanently_failed_"))
-            && let Some(si) = info.get_mut(task) {
-                si.permanently_failed = true;
-            }
+            && let Some(si) = info.get_mut(task)
+        {
+            si.permanently_failed = true;
+        }
 
         // failed-{task}
         if let Some(task) = strip_prefix_sep(name, "failed")
-            && let Some(si) = info.get_mut(&task) {
-                si.failed = true;
-            }
+            && let Some(si) = info.get_mut(&task)
+        {
+            si.failed = true;
+        }
 
         // needs-review-{task}
         if let Some(task) = name
             .strip_prefix("needs-review-")
             .or_else(|| name.strip_prefix("needs_review_"))
-            && let Some(si) = info.get_mut(task) {
-                si.needs_review = true;
-            }
+            && let Some(si) = info.get_mut(task)
+        {
+            si.needs_review = true;
+        }
     }
 
     // Single pass over conclusions for versioned predicates.
@@ -675,9 +678,10 @@ fn extract_supervision_info(
             && let Some(spindle_core::theory::MetaValue::String(retries)) =
                 meta_block.properties.get("max-retries")
             && let Ok(n) = retries.parse::<u32>()
-            && let Some(si) = info.get_mut(task_name) {
-                si.max_retries = Some(n);
-            }
+            && let Some(si) = info.get_mut(task_name)
+        {
+            si.max_retries = Some(n);
+        }
     }
 
     // For upstream-blocked tasks, find blocking reasons
