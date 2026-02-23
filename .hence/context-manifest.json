@@ -1,12 +1,12 @@
 {
-  "task_id": "role-separation",
+  "task_id": "failure-propagation",
   "token_budget": 8000,
-  "tokens_used": 145,
+  "tokens_used": 188,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Review REQ-006.1 and REQ-006.2 (role separation and delegation) against the supervisor/ module implementation. Check: Does the code match the three-role model? Are trust boundaries enforced or just documented? Is the evaluator role implemented at all?",
-      "token_cost": 62,
+      "content": "Review REQ-006.10 (dependency failure propagation) against claims.rs::generate_propagation_rules(). Check: Does the per-dependency pattern match the spec? Is transitive propagation actually achieved or does each hop need explicit rules? Does spindle support the variable-based universal rule pattern mentioned in the spec?",
+      "token_cost": 80,
       "priority": "PlanMeta"
     },
     {
@@ -29,11 +29,17 @@
     },
     {
       "source": "memory/episodic/task-role-separation-changes",
-      "content": "Modified 2 files (+213, -0): .hence/context-manifest.json, reviews/REQ-006.1-006.2-role-separation.md",
-      "token_cost": 24,
+      "content": "Modified 2 files (+317, -7): .hence/context-manifest.json, reviews/REQ-006.1-006.2-role-separation.md",
+      "token_cost": 25,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-failure-propagation-changes",
+      "content": "Modified 3 files (+285, -11): .hence/context-manifest.json, reviews/REQ-006.10-failure-propagation.md, tests/failure-propagation.spl",
+      "token_cost": 32,
       "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T07:11:11Z"
+  "constructed_at": "2026-02-23T07:16:14Z"
 }
