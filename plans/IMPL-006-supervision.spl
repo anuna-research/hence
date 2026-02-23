@@ -354,3 +354,224 @@
   :at "2026-02-23T00:00:00Z"
   :note "Merge rename completed as part of initial REQ-006 work"
   (given completed-merge-rename))
+
+(claims agent:claude
+  :at "2026-02-23T08:28:28Z"
+  (given claim-v1-supervisor-identity-by-claude)
+  (normally r-cl-state-v1-supervisor-identity-by-claude claim-v1-supervisor-identity-by-claude state-claimed-v1-supervisor-identity-by-claude)
+  (normally r-cl-chain-v1-supervisor-identity-by-claude state-claimed-v1-supervisor-identity-by-claude claimed-supervisor-identity)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:41:41Z"
+  (given completed-supervisor-identity)
+  (given spawn-result-v1-supervisor-identity-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:41:47Z"
+  (given claim-v1-delegation-records-by-claude)
+  (normally r-cl-state-v1-delegation-records-by-claude claim-v1-delegation-records-by-claude state-claimed-v1-delegation-records-by-claude)
+  (normally r-cl-chain-v1-delegation-records-by-claude state-claimed-v1-delegation-records-by-claude claimed-delegation-records)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:46:36Z"
+  (given completed-delegation-records)
+  (given spawn-result-v1-delegation-records-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:46:41Z"
+  (given claim-v1-pty-refactor-by-claude)
+  (normally r-cl-state-v1-pty-refactor-by-claude claim-v1-pty-refactor-by-claude state-claimed-v1-pty-refactor-by-claude)
+  (normally r-cl-chain-v1-pty-refactor-by-claude state-claimed-v1-pty-refactor-by-claude claimed-pty-refactor)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:53:45Z"
+  (given completed-pty-refactor)
+  (given spawn-result-v1-pty-refactor-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:53:51Z"
+  (given claim-v1-evaluator-claims-by-claude)
+  (normally r-cl-state-v1-evaluator-claims-by-claude claim-v1-evaluator-claims-by-claude state-claimed-v1-evaluator-claims-by-claude)
+  (normally r-cl-chain-v1-evaluator-claims-by-claude state-claimed-v1-evaluator-claims-by-claude claimed-evaluator-claims)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:01:17Z"
+  (given completed-evaluator-claims)
+  (given spawn-result-v1-evaluator-claims-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:01:22Z"
+  (given claim-v1-lease-claims-by-claude)
+  (normally r-cl-state-v1-lease-claims-by-claude claim-v1-lease-claims-by-claude state-claimed-v1-lease-claims-by-claude)
+  (normally r-cl-chain-v1-lease-claims-by-claude state-claimed-v1-lease-claims-by-claude claimed-lease-claims)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:15:37Z"
+  (given completed-lease-claims)
+  (given spawn-result-v1-lease-claims-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:15:43Z"
+  (given claim-v1-activity-monitoring-by-claude)
+  (normally r-cl-state-v1-activity-monitoring-by-claude claim-v1-activity-monitoring-by-claude state-claimed-v1-activity-monitoring-by-claude)
+  (normally r-cl-chain-v1-activity-monitoring-by-claude state-claimed-v1-activity-monitoring-by-claude claimed-activity-monitoring)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:25:54Z"
+  (given completed-activity-monitoring)
+  (given spawn-result-v1-activity-monitoring-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:26:00Z"
+  (given claim-v1-supervisor-loop-by-claude)
+  (normally r-cl-state-v1-supervisor-loop-by-claude claim-v1-supervisor-loop-by-claude state-claimed-v1-supervisor-loop-by-claude)
+  (normally r-cl-chain-v1-supervisor-loop-by-claude state-claimed-v1-supervisor-loop-by-claude claimed-supervisor-loop)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:46:24Z"
+  (given completed-supervisor-loop)
+  (given spawn-result-v1-supervisor-loop-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:46:30Z"
+  (given claim-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-state-v1-stale-defeats-claim-by-claude claim-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-chain-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude claimed-stale-defeats-claim)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:52:17Z"
+  (given completed-stale-defeats-claim)
+  (given spawn-result-v1-stale-defeats-claim-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:52:23Z"
+  (given claim-v1-lease-renewal-by-claude)
+  (normally r-cl-state-v1-lease-renewal-by-claude claim-v1-lease-renewal-by-claude state-claimed-v1-lease-renewal-by-claude)
+  (normally r-cl-chain-v1-lease-renewal-by-claude state-claimed-v1-lease-renewal-by-claude claimed-lease-renewal)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:58:16Z"
+  (given completed-lease-renewal)
+  (given spawn-result-v1-lease-renewal-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:58:21Z"
+  (given claim-v1-temporal-filter-by-claude)
+  (normally r-cl-state-v1-temporal-filter-by-claude claim-v1-temporal-filter-by-claude state-claimed-v1-temporal-filter-by-claude)
+  (normally r-cl-chain-v1-temporal-filter-by-claude state-claimed-v1-temporal-filter-by-claude claimed-temporal-filter)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:06:54Z"
+  (given completed-temporal-filter)
+  (given spawn-result-v1-temporal-filter-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:07:00Z"
+  (given claim-v1-idle-timeout-by-claude)
+  (normally r-cl-state-v1-idle-timeout-by-claude claim-v1-idle-timeout-by-claude state-claimed-v1-idle-timeout-by-claude)
+  (normally r-cl-chain-v1-idle-timeout-by-claude state-claimed-v1-idle-timeout-by-claude claimed-idle-timeout)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:17:49Z"
+  (given completed-idle-timeout)
+  (given spawn-result-v1-idle-timeout-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:17:55Z"
+  (given claim-v1-wall-clock-timeout-by-claude)
+  (normally r-cl-state-v1-wall-clock-timeout-by-claude claim-v1-wall-clock-timeout-by-claude state-claimed-v1-wall-clock-timeout-by-claude)
+  (normally r-cl-chain-v1-wall-clock-timeout-by-claude state-claimed-v1-wall-clock-timeout-by-claude claimed-wall-clock-timeout)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:28:00Z"
+  (given completed-wall-clock-timeout)
+  (given spawn-result-v1-wall-clock-timeout-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:28:06Z"
+  (given claim-v1-retry-preferences-by-claude)
+  (normally r-cl-state-v1-retry-preferences-by-claude claim-v1-retry-preferences-by-claude state-claimed-v1-retry-preferences-by-claude)
+  (normally r-cl-chain-v1-retry-preferences-by-claude state-claimed-v1-retry-preferences-by-claude claimed-retry-preferences)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:36:38Z"
+  (given completed-retry-preferences)
+  (given spawn-result-v1-retry-preferences-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:36:43Z"
+  (given claim-v1-propagation-rules-by-claude)
+  (normally r-cl-state-v1-propagation-rules-by-claude claim-v1-propagation-rules-by-claude state-claimed-v1-propagation-rules-by-claude)
+  (normally r-cl-chain-v1-propagation-rules-by-claude state-claimed-v1-propagation-rules-by-claude claimed-propagation-rules)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:53:08Z"
+  (given completed-propagation-rules)
+  (given spawn-result-v1-propagation-rules-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:53:13Z"
+  (given claim-v1-transitive-propagation-by-claude)
+  (normally r-cl-state-v1-transitive-propagation-by-claude claim-v1-transitive-propagation-by-claude state-claimed-v1-transitive-propagation-by-claude)
+  (normally r-cl-chain-v1-transitive-propagation-by-claude state-claimed-v1-transitive-propagation-by-claude claimed-transitive-propagation)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:01:22Z"
+  (given completed-transitive-propagation)
+  (given spawn-result-v1-transitive-propagation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:01:28Z"
+  (given claim-v1-retry-policy-by-claude)
+  (normally r-cl-state-v1-retry-policy-by-claude claim-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude)
+  (normally r-cl-chain-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude claimed-retry-policy)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:14:38Z"
+  (given completed-retry-policy)
+  (given spawn-result-v1-retry-policy-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:14:44Z"
+  (given claim-v1-status-integration-by-claude)
+  (normally r-cl-state-v1-status-integration-by-claude claim-v1-status-integration-by-claude state-claimed-v1-status-integration-by-claude)
+  (normally r-cl-chain-v1-status-integration-by-claude state-claimed-v1-status-integration-by-claude claimed-status-integration)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:43:22Z"
+  (given completed-status-integration)
+  (given spawn-result-v1-status-integration-by-claude)
+)
