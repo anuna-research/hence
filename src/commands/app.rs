@@ -354,8 +354,8 @@ pub enum Commands {
     /// Forget a P2P plan (remove local replica and cached credentials)
     #[command(long_about = "Forget a P2P plan (remove local replica and cached credentials)\n\nDocs: https://hence.run/docs/remote")]
     Forget {
-        /// P2P passphrase (4 BIP-39 words, hyphen-separated)
-        passphrase: String,
+        /// P2P passphrase (4 BIP-39 words, hyphen-separated). If omitted, read from stdin.
+        passphrase: Option<String>,
         /// Print what would happen without performing it
         #[arg(long)]
         dry_run: bool,
