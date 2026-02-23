@@ -25,6 +25,8 @@ use spindle_core::theory::{MetaValue, Theory};
 
 use crate::config::{self, ProvisionMode};
 use crate::container::lifecycle_scripts;
+#[allow(unused_imports)]
+use crate::status;
 use crate::container::prompt;
 use crate::container::pty::{self, HenceEnvVars, PtyConfig};
 use crate::container::worktree::{self, ContainerConfig};
@@ -94,14 +96,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     }
 
     // ── 1. Load plan ─────────────────────────────────────────────────────
-    eprintln!("Loading plan: {file}");
+    status!("Loading plan: {file}");
     let plan_result = plan::load_and_reason(file)?;
     let fmt = plan_result.format;
 
     // ── 2. Detect agent ──────────────────────────────────────────────────
     let agent_id = lifecycle::require_agent(agent_name)?;
     let provider = resolve_provider(agent_name)?;
-    eprintln!("Agent: {} (provider: {})", agent_id, provider.name);
+    status!("Agent: {} (provider: {})", agent_id, provider.name);
 
     // ── 3. Select task ───────────────────────────────────────────────────
     let tasks = lifecycle::available_tasks(&plan_result.conclusions, fmt);
@@ -109,11 +111,11 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let task = match selected {
         Some(t) => t,
         None => {
-            eprintln!("No ready tasks found in plan.");
+            status!("No ready tasks found in plan.");
             return Ok(());
         }
     };
-    eprintln!("Selected task: {task}");
+    status!("Selected task: {task}");
 
     // ── Event builder (now that we know plan + task + agent) ─────────────
     let agent_short = &agent_id[..8.min(agent_id.len())];
@@ -136,7 +138,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
         lock.append(&claim_spl)?;
     }
-    eprintln!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
+    status!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
 
     // ── spawn_claimed ───────────────────────────────────────────────────
     let claim_id = format!("claim-v{new_ver}-{task}-by-{agent_short}");
@@ -150,7 +152,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let repo_id = detect_repo_identity(&project_root);
 
     // ── 6. Create worktree ───────────────────────────────────────────────
-    eprintln!("Creating worktree for task '{task}' v{new_ver}...");
+    status!("Creating worktree for task '{task}' v{new_ver}...");
     let preserve_patterns = load_preserve_patterns(&project_root);
     let cfg = config::load()?;
     let provision_files = cfg.worktree.provision.files.clone();
@@ -164,7 +166,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         provision_files: provision_files.clone(),
     };
     let container = worktree::create_worktree(&container_config)?;
-    eprintln!("Worktree created at: {}", container.worktree_path.display());
+    status!("Worktree created at: {}", container.worktree_path.display());
 
     // ── worktree_created ────────────────────────────────────────────────
     sink.emit(&eb.worktree_created(&container.worktree_path.to_string_lossy()))?;
@@ -196,7 +198,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         eprintln!("{prompt_text}");
         eprintln!("--- END PROMPT ---");
     }
-    eprintln!(
+    status!(
         "Context assembled: {} tokens used / {} budget",
         manifest.tokens_used, manifest.token_budget
     );
@@ -220,7 +222,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     if ctx.dry_run {
         // --cleanup is incompatible with --dry-run; warn and ignore.
         if cleanup {
-            eprintln!("--cleanup ignored: dry-run retains worktree for inspection");
+            status!("--cleanup ignored: dry-run retains worktree for inspection");
         }
 
         // Print summary to stderr
@@ -261,7 +263,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
             lock.append(&unclaim_spl)?;
         }
-        eprintln!("Defeated claim on '{task}' (dry-run complete)");
+        status!("Defeated claim on '{task}' (dry-run complete)");
 
         // Worktree is retained for inspection (not cleaned up)
         return Ok(());
@@ -278,7 +280,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     let lifecycle_config = lifecycle_scripts::load_config(&container.worktree_path)?;
     if let Some(config) = lifecycle_config.as_ref() {
-        eprintln!("Running lifecycle setup...");
+        status!("Running lifecycle setup...");
         let setup_code =
             lifecycle_scripts::run_setup(config, &container.worktree_path, &hence_env)?;
         if setup_code != 0 {
@@ -292,7 +294,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     // ── 11. Spawn agent via PTY ──────────────────────────────────────────
     let command_line = format!("{} {}", provider.cli, args.join(" "));
-    eprintln!("Spawning agent: {command_line}");
+    status!("Spawning agent: {command_line}");
     let pty_config = PtyConfig {
         command: provider.cli.to_string(),
         args,
@@ -307,7 +309,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let agent_start = Instant::now();
     let pty_result = pty::spawn_agent(&pty_config)?;
     let agent_duration = agent_start.elapsed();
-    eprintln!("Agent exited with code: {}", pty_result.exit_code);
+    status!("Agent exited with code: {}", pty_result.exit_code);
 
     // ── agent_exited ────────────────────────────────────────────────────
     sink.emit(&eb.agent_exited(Some(pty_result.exit_code), agent_duration.as_secs_f64()))?;
@@ -333,7 +335,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let eval_result = evaluator::evaluate(&eval_config)?;
     evaluator::write_eval_result(&eval_result, &container.worktree_path)?;
 
-    eprintln!(
+    status!(
         "Evaluation: status={}, confidence={:.2}",
         eval_result.recommended_status, eval_result.confidence
     );
@@ -368,7 +370,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         };
 
         let merge_result = merge::merge_task_branch(&merge_config)?;
-        eprintln!(
+        status!(
             "Merge: {:?} - {}",
             merge_result.status, merge_result.message
         );
@@ -405,16 +407,16 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         match merge_result.status {
             MergeStatus::Merged | MergeStatus::AlreadyMerged => {
                 if merge_result.status == MergeStatus::Merged {
-                    eprintln!(
+                    status!(
                         "Task '{task}' completed and merged into '{}'",
                         container.integration_branch
                     );
                 } else {
-                    eprintln!("Task '{task}' branch was already merged");
+                    status!("Task '{task}' branch was already merged");
                 }
 
                 // Clean up worktree and branch after successful merge
-                eprintln!("Cleaning up worktree and branch...");
+                status!("Cleaning up worktree and branch...");
                 worktree::cleanup_worktree(&container.worktree_path)?;
                 if let Err(e) = worktree::delete_branch(&project_root, &container.branch_name) {
                     eprintln!(
@@ -422,22 +424,22 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                         container.branch_name
                     );
                 }
-                eprintln!("Worktree and branch cleaned up.");
+                status!("Worktree and branch cleaned up.");
             }
             MergeStatus::Skipped => {
-                eprintln!(
+                status!(
                     "Task '{task}' result: {} (merge skipped)",
                     eval_result.recommended_status
                 );
             }
             MergeStatus::Conflict => {
-                eprintln!(
+                status!(
                     "Task '{task}' completed but merge has conflicts (manual resolution needed)"
                 );
             }
         }
     } else {
-        eprintln!("--no-merge: skipping merge and result reporting");
+        status!("--no-merge: skipping merge and result reporting");
     }
 
     // ── 17. Post-sync P2P plan ──────────────────────────────────────────
@@ -451,9 +453,9 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         // Only clean up if the worktree still exists (it may have been
         // removed already by the post-merge cleanup above).
         if container.worktree_path.exists() {
-            eprintln!("Cleaning up worktree...");
+            status!("Cleaning up worktree...");
             worktree::cleanup_worktree(&container.worktree_path)?;
-            eprintln!("Worktree cleaned up.");
+            status!("Worktree cleaned up.");
         }
     }
 
@@ -516,7 +518,7 @@ fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinit
         for provider in custom::all_providers() {
             let result = crate::providers::detect::detect_provider(provider);
             if result.installed {
-                eprintln!(
+                status!(
                     "Auto-detected provider: {} ({})",
                     provider.name, provider.cli
                 );
@@ -777,7 +779,7 @@ fn emit_provision_events(
         sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, skipped))?;
 
         if skipped {
-            eprintln!("Provision: skipped {} (source not found)", entry.from);
+            status!("Provision: skipped {} (source not found)", entry.from);
         }
     }
     Ok(())
@@ -802,7 +804,7 @@ fn ensure_initial_commit(project_root: &Path) -> Result<(), CliError> {
         return Ok(());
     }
 
-    eprintln!("Empty repository detected — creating initial commit...");
+    status!("Empty repository detected — creating initial commit...");
 
     let sig = repo
         .signature()
@@ -1104,7 +1106,7 @@ fn auto_commit_worktree(worktree_path: &Path, task_id: &str) -> Result<(), CliEr
         return Ok(());
     }
 
-    eprintln!("Auto-committing uncommitted work in worktree...");
+    status!("Auto-committing uncommitted work in worktree...");
 
     Command::new("git")
         .args(["add", "-A"])

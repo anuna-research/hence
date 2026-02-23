@@ -25,6 +25,10 @@ pub struct Cli {
     /// Disable colored output (overrides NO_COLOR env var and TTY detection)
     #[arg(long, global = true)]
     pub no_color: bool,
+
+    /// Suppress non-essential stderr diagnostics (spinners, status messages)
+    #[arg(short = 'q', long, global = true)]
+    pub quiet: bool,
 }
 
 impl Cli {

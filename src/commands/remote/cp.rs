@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::error::CliError;
+#[allow(unused_imports)]
+use crate::status;
 use crate::locator::{PlanLocator, generate_passphrase};
 use crate::plan;
 use crate::storage;
@@ -161,7 +163,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
     storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, &replica)?;
 
     println!("{passphrase}");
-    eprintln!("Created P2P plan with {} forms", replica.len());
+    status!("Created P2P plan with {} forms", replica.len());
     Ok(())
 }
 

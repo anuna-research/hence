@@ -25,6 +25,8 @@ use libp2p::{Multiaddr, PeerId, identify, kad};
 
 use crate::auth;
 use crate::error::CliError;
+#[allow(unused_imports)]
+use crate::status;
 use crate::storage;
 use crate::swarm::{
     self, ChangeNotification, HenceBehaviourEvent, SyncWireRequest, SyncWireResponse,
@@ -221,7 +223,7 @@ pub fn format_sync_status(status: &SyncStatus) -> String {
 
 /// Print sync status to stderr (appended to every P2P command output).
 pub fn print_sync_status(status: &SyncStatus) {
-    eprintln!("{}", format_sync_status(status));
+    status!("{}", format_sync_status(status));
 }
 
 // ── Private helpers ──────────────────────────────────────

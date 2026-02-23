@@ -15,6 +15,8 @@ use libp2p::PeerId;
 use libp2p::identity::Keypair;
 
 use crate::error::CliError;
+#[allow(unused_imports)]
+use crate::status;
 
 const IDENTITY_FILE: &str = "identity.json";
 
@@ -130,7 +132,7 @@ fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
     std::fs::write(path, serde_json::to_string_pretty(&json)?)
         .map_err(|e| CliError::new(format!("Failed to write identity: {e}")))?;
 
-    eprintln!("Created new identity at {}", path.display());
+    status!("Created new identity at {}", path.display());
     Ok(signing_key)
 }
 
