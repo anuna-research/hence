@@ -46,10 +46,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                 let color = crate::color::use_color();
                 println!(
                     "{}",
-                    crate::color::bold(
-                        &format!("=== Explanation for: {literal_str} ==="),
-                        color
-                    )
+                    crate::color::bold(&format!("=== Explanation for: {literal_str} ==="), color)
                 );
                 println!();
                 println!("Literal is provable but no derivation tree available.");
@@ -69,10 +66,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             let color = crate::color::use_color();
             println!(
                 "{}",
-                crate::color::bold(
-                    &format!("=== Explanation for: {literal_str} ==="),
-                    color
-                )
+                crate::color::bold(&format!("=== Explanation for: {literal_str} ==="), color)
             );
             println!();
             println!(
@@ -175,7 +169,7 @@ fn print_derivation_tree(node: &ProofNode, depth: usize, color: bool) {
         .proof_step
         .as_ref()
         .map_or("unknown", |s| &s.rule_label);
-    let lit_name = crate::color::cyan(&node.literal.name(), color);
+    let lit_name = crate::color::cyan(node.literal.name(), color);
     let rule_info = crate::color::dim(
         &format!("[via {rule_label}, from unknown:anonymous]"),
         color,

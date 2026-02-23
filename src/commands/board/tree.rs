@@ -124,15 +124,15 @@ impl Glyphs {
     fn new(tty: bool) -> Self {
         if tty {
             Self {
-                done: "\u{2713}",        // ✓
-                ready: "\u{25cf}",       // ●
-                in_progress: "\u{25b6}", // ▶
-                blocked: "\u{2717}",     // ✗
-                backlog: "\u{25cb}",     // ○
+                done: "\u{2713}",                         // ✓
+                ready: "\u{25cf}",                        // ●
+                in_progress: "\u{25b6}",                  // ▶
+                blocked: "\u{2717}",                      // ✗
+                backlog: "\u{25cb}",                      // ○
                 mid_branch: "\u{251c}\u{2500}\u{2500} ",  // ├──
                 last_branch: "\u{2514}\u{2500}\u{2500} ", // └──
-                tree_cont: "\u{2502}   ",                  // │
-                see_above: "\u{2192} see above",           // → see above
+                tree_cont: "\u{2502}   ",                 // │
+                see_above: "\u{2192} see above",          // → see above
             }
         } else {
             Self {
@@ -172,6 +172,7 @@ fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs, color: bool) -> St
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn print_subtree<'a>(
     task: &'a str,
     prefix: &str,

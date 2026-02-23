@@ -146,10 +146,10 @@ pub struct P2pConfig {
 ///
 /// Checks `$XDG_CONFIG_HOME` first, falls back to `~/.config/hence/`.
 pub fn global_config_dir() -> Option<PathBuf> {
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-        if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("hence"));
-        }
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("hence"));
     }
     dirs::home_dir().map(|h| h.join(".config").join("hence"))
 }
@@ -158,10 +158,10 @@ pub fn global_config_dir() -> Option<PathBuf> {
 ///
 /// Checks `$XDG_DATA_HOME` first, falls back to `~/.local/share/hence/`.
 pub fn global_data_dir() -> Option<PathBuf> {
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-        if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("hence"));
-        }
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("hence"));
     }
     dirs::home_dir().map(|h| h.join(".local").join("share").join("hence"))
 }
@@ -183,8 +183,8 @@ fn load_file(path: &Path) -> Result<Option<Config>, CliError> {
     }
     let content = std::fs::read_to_string(path)
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", path.display())))?;
-    let config: Config =
-        toml::from_str(&content).map_err(|e| CliError::parse(format!("{}: {e}", path.display())))?;
+    let config: Config = toml::from_str(&content)
+        .map_err(|e| CliError::parse(format!("{}: {e}", path.display())))?;
     validate_provision(&config, path)?;
     Ok(Some(config))
 }

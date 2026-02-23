@@ -11,7 +11,11 @@ pub fn run(file: &str) -> Result<(), CliError> {
     let result = plan::load_and_reason(file)?;
 
     let color = crate::color::use_color();
-    let sep = if crate::tty::is_stdout_tty() { "\u{2550}" } else { "=" };
+    let sep = if crate::tty::is_stdout_tty() {
+        "\u{2550}"
+    } else {
+        "="
+    };
     println!("{}", sep.repeat(63));
     println!("{}", crate::color::bold("Full Reasoning Trace", color));
     println!("{}", sep.repeat(63));

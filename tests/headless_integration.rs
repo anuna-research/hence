@@ -217,7 +217,13 @@ fn test_011_1_tui_provider_rejected() {
 
     // Use built-in "amp" provider which has use_keystroke_injection = true
     hence()
-        .args(["plan", "review", plan_path.to_str().unwrap(), "--agent", "amp"])
+        .args([
+            "plan",
+            "review",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "amp",
+        ])
         .current_dir(dir.path())
         .timeout(Duration::from_secs(10))
         .assert()
@@ -587,7 +593,13 @@ exit 0
 
     // Run hence review — uses invoke_headless with claude provider
     let output = hence()
-        .args(["plan", "review", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args([
+            "plan",
+            "review",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+        ])
         .env("PATH", &path_env)
         .current_dir(dir.path())
         .timeout(Duration::from_secs(30))

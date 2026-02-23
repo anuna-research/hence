@@ -169,7 +169,9 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
 fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
     // Export requires an existing plan (no implicit join for exports)
     if storage::lookup_plan(passphrase)?.is_none() {
-        return Err(CliError::validation(format!("P2P plan not found: {passphrase}")));
+        return Err(CliError::validation(format!(
+            "P2P plan not found: {passphrase}"
+        )));
     }
 
     // Pre-sync to get latest state before exporting

@@ -221,7 +221,14 @@ fn lan_peer_discovery_and_sync() {
 
     // A: complete a task (offline — no peers yet, but form persists locally)
     let complete = hence_with_home(home_a.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
     assert!(
@@ -293,7 +300,14 @@ fn offline_write_with_sync_on_reconnection() {
     // ── Phase 1: offline write succeeds with warning ──
 
     let complete = hence_with_home(home_a.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
 

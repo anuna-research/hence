@@ -208,7 +208,13 @@ fn test_009_1_no_events_no_output() {
     let path_env = path_with_dummy_claude(dir.path());
 
     let output = hence()
-        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args([
+            "agent",
+            "spawn",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+        ])
         .env("PATH", &path_env)
         .current_dir(dir.path())
         .timeout(std::time::Duration::from_secs(30))

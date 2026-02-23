@@ -110,8 +110,7 @@ pub fn run(
             cwd: &cwd,
             timeout: Duration::from_secs(300),
         };
-        let result = invoke_headless(&inv)
-            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        let result = invoke_headless(&inv).inspect_err(|_| crate::progress::abandon(&sp))?;
 
         if let Some(code) = result.exit_code
             && code != 0
@@ -152,17 +151,18 @@ pub fn run(
                 // Dump raw output to stderr for debugging
                 eprintln!("Raw agent output:\n{raw_output}");
                 error_context = Some(build_parse_error_context(&e.to_string(), &raw_output));
-                last_error = Some(CliError::parse(format!("Generated SPL failed to parse: {e}")));
+                last_error = Some(CliError::parse(format!(
+                    "Generated SPL failed to parse: {e}"
+                )));
                 continue;
             }
         };
 
         // ── Sanity checks (CON-012.3) ───────────────────────────────
-        let conclusions =
-            reason(&theory).map_err(|e| {
-                crate::progress::abandon(&val_sp);
-                CliError::new(format!("Reasoning error: {e}"))
-            })?;
+        let conclusions = reason(&theory).map_err(|e| {
+            crate::progress::abandon(&val_sp);
+            CliError::new(format!("Reasoning error: {e}"))
+        })?;
 
         let checks = run_sanity_checks(&theory, &conclusions);
         let has_errors = checks.iter().any(|c| c.level == CheckLevel::Error);

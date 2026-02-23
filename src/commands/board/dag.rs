@@ -112,7 +112,10 @@ pub fn print(
                 draw.set(&mut node_line, start + i, c);
             }
         }
-        println!("{}", crate::color::colorize_status_icons(&draw.rtrim(&node_line), color));
+        println!(
+            "{}",
+            crate::color::colorize_status_icons(&draw.rtrim(&node_line), color)
+        );
 
         // Draw edges to next layer (if not last)
         if layer_idx < max_layer {
@@ -467,7 +470,9 @@ fn draw_routing_bar(
         let is_left = pos == min_pos;
         let is_right = pos == max_pos;
 
-        let ch = junction_char(is_source, is_target, is_pass, in_bar, is_left, is_right, draw.tty);
+        let ch = junction_char(
+            is_source, is_target, is_pass, in_bar, is_left, is_right, draw.tty,
+        );
         draw.set(&mut line2, pos, ch);
     }
     println!("{}", draw.rtrim(&line2));
@@ -497,7 +502,11 @@ fn junction_char(
     if !tty {
         // ASCII mode: use simple characters for all junctions
         if is_pass && !is_source && !is_target {
-            if !in_bar || (is_left && is_right) { '|' } else { '+' }
+            if !in_bar || (is_left && is_right) {
+                '|'
+            } else {
+                '+'
+            }
         } else if (is_source || is_target || is_pass) && !(is_left && is_right) {
             '+'
         } else if is_left && is_right {

@@ -447,7 +447,7 @@ fn test_014_1_sessions_lists_all() {
         let _ = hence()
             .args([
                 "agent",
-            "spawn",
+                "spawn",
                 plan_path.to_str().unwrap(),
                 "--agent",
                 "claude",

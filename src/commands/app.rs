@@ -480,7 +480,6 @@ pub enum LearnCommands {
 #[command(allow_external_subcommands = true)]
 pub enum Commands {
     // ── Namespace subcommands (preferred) ─────────────────────
-
     /// Plan management: init, validate, info, status, board, summary, translate, review
     #[command(subcommand)]
     Plan(PlanCommands),
@@ -506,7 +505,6 @@ pub enum Commands {
     Learn(LearnCommands),
 
     // ── Top-level commands (no namespace) ─────────────────────
-
     /// Output LLM reference for SPL/DFL format
     Llm {
         /// Format: "spl" or "dfl"

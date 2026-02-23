@@ -30,8 +30,14 @@ static WORKTREES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 #[cfg(unix)]
 pub fn install_handlers() {
     unsafe {
-        libc::signal(libc::SIGINT, signal_handler as *const () as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, signal_handler as *const () as libc::sighandler_t);
+        libc::signal(
+            libc::SIGINT,
+            signal_handler as *const () as libc::sighandler_t,
+        );
+        libc::signal(
+            libc::SIGTERM,
+            signal_handler as *const () as libc::sighandler_t,
+        );
     }
 }
 
@@ -90,22 +96,22 @@ extern "C" fn signal_handler(sig: libc::c_int) {
 
     // Best-effort cleanup. Uses try_lock to avoid deadlock if the signal
     // arrived while the mutex was held during register/deregister.
-    if let Ok(wts) = WORKTREES.try_lock() {
-        if !wts.is_empty() {
-            // Raw write(2) is async-signal-safe, unlike eprintln!.
-            let msg = b"\nhence: interrupted, cleaning up worktrees...\n";
-            unsafe {
-                libc::write(2, msg.as_ptr() as *const libc::c_void, msg.len());
-            }
+    if let Ok(wts) = WORKTREES.try_lock()
+        && !wts.is_empty()
+    {
+        // Raw write(2) is async-signal-safe, unlike eprintln!.
+        let msg = b"\nhence: interrupted, cleaning up worktrees...\n";
+        unsafe {
+            libc::write(2, msg.as_ptr() as *const libc::c_void, msg.len());
+        }
 
-            for path in wts.iter() {
-                let _ = std::fs::remove_dir_all(path);
-            }
+        for path in wts.iter() {
+            let _ = std::fs::remove_dir_all(path);
+        }
 
-            let done = b"hence: cleanup complete\n";
-            unsafe {
-                libc::write(2, done.as_ptr() as *const libc::c_void, done.len());
-            }
+        let done = b"hence: cleanup complete\n";
+        unsafe {
+            libc::write(2, done.as_ptr() as *const libc::c_void, done.len());
         }
     }
 

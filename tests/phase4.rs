@@ -233,7 +233,14 @@ fn test_007_5_offline_edit_and_reconnection() {
     // A completes "models" offline (short sync timeout to avoid P2P interference)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["task", "complete", "models", &passphrase, "--agent", "alice"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "alice",
+        ])
         .assert()
         .success();
 

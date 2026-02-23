@@ -135,10 +135,13 @@ pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
             if status.is_offline {
                 crate::progress::finish_warn(&sp, "P2P pre-sync: offline (using cache)");
             } else {
-                crate::progress::finish(&sp, &format!(
-                    "P2P pre-sync: {} peer(s), {} forms received",
-                    status.peer_count, status.forms_received
-                ));
+                crate::progress::finish(
+                    &sp,
+                    &format!(
+                        "P2P pre-sync: {} peer(s), {} forms received",
+                        status.peer_count, status.forms_received
+                    ),
+                );
             }
 
             Ok(Some(status))
@@ -164,12 +167,18 @@ pub fn maybe_post_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
                 .inspect_err(|_| crate::progress::abandon(&sp))?;
 
             if status.is_offline {
-                crate::progress::finish_warn(&sp, "P2P post-sync: offline — changes are local only");
+                crate::progress::finish_warn(
+                    &sp,
+                    "P2P post-sync: offline — changes are local only",
+                );
             } else {
-                crate::progress::finish(&sp, &format!(
-                    "P2P post-sync: {} peer(s), {} forms sent",
-                    status.peer_count, status.forms_sent
-                ));
+                crate::progress::finish(
+                    &sp,
+                    &format!(
+                        "P2P post-sync: {} peer(s), {} forms sent",
+                        status.peer_count, status.forms_sent
+                    ),
+                );
             }
 
             Ok(Some(status))

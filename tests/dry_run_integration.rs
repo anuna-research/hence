@@ -630,7 +630,7 @@ fn test_010_2_multiple_dry_runs_succeed() {
         let output = hence()
             .args([
                 "agent",
-            "spawn",
+                "spawn",
                 plan_path.to_str().unwrap(),
                 "--agent",
                 "claude",

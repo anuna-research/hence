@@ -76,11 +76,7 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
         let replica = p2p::load_local_replica(passphrase)?;
         let initial_len = replica.len();
 
-        eprintln!(
-            "  {} ({} forms)",
-            mask_passphrase(passphrase),
-            initial_len,
-        );
+        eprintln!("  {} ({} forms)", mask_passphrase(passphrase), initial_len,);
 
         let topic = swarm::plan_topic(&discovery_id);
         topic_to_passphrase.insert(topic.hash(), passphrase.clone());

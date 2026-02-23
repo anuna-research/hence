@@ -99,7 +99,13 @@ fn spawn_outside_git_repo_errors() {
     .unwrap();
 
     hence()
-        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args([
+            "agent",
+            "spawn",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+        ])
         .current_dir(dir.path())
         .assert()
         .failure()
@@ -117,7 +123,13 @@ fn spawn_empty_plan_no_ready_tasks() {
     std::fs::write(&plan_path, "(meta plan (title \"Empty Plan\"))").unwrap();
 
     hence()
-        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args([
+            "agent",
+            "spawn",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+        ])
         .assert()
         .success()
         .stderr(predicate::str::contains("No ready tasks"));
@@ -162,7 +174,13 @@ fn spawn_plan_no_ready_tasks_in_git_repo() {
     .unwrap();
 
     hence()
-        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args([
+            "agent",
+            "spawn",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+        ])
         .current_dir(dir.path())
         .assert()
         .success()
@@ -330,7 +348,12 @@ fn what_if_completing_task_unlocks_dependent() {
 
     // Completing models should make crud ready
     hence()
-        .args(["query", "what-if", plan_path.to_str().unwrap(), "completed-models"])
+        .args([
+            "query",
+            "what-if",
+            plan_path.to_str().unwrap(),
+            "completed-models",
+        ])
         .assert()
         .success()
         .stdout(predicate::str::contains("ready-crud"));
@@ -423,7 +446,13 @@ fn spawn_claims_task_in_plan_file() {
     // Spawn claims the task, creates a worktree, then launches the dummy
     // "claude" which exits immediately. The claim should be in the plan file.
     let _ = hence()
-        .args(["agent", "spawn", plan_path.to_str().unwrap(), "--agent", "claude"])
+        .args([
+            "agent",
+            "spawn",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+        ])
         .env("PATH", &new_path)
         .current_dir(dir.path())
         .timeout(std::time::Duration::from_secs(30))
@@ -454,7 +483,12 @@ fn explain_ready_task_in_spawn_plan() {
     .unwrap();
 
     hence()
-        .args(["query", "explain", "ready-auth", plan_path.to_str().unwrap()])
+        .args([
+            "query",
+            "explain",
+            "ready-auth",
+            plan_path.to_str().unwrap(),
+        ])
         .assert()
         .success();
 }
@@ -477,7 +511,12 @@ fn why_not_blocked_task_in_spawn_plan() {
 
     // crud is not ready because auth is not completed
     hence()
-        .args(["query", "why-not", "ready-crud", plan_path.to_str().unwrap()])
+        .args([
+            "query",
+            "why-not",
+            "ready-crud",
+            plan_path.to_str().unwrap(),
+        ])
         .assert()
         .success();
 }

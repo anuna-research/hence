@@ -126,7 +126,13 @@ fn equivalence_next_local_vs_p2p() {
 
     // Local next
     let local = hence()
-        .args(["task", "next", plan_path.to_str().unwrap(), "--agent", "coder"])
+        .args([
+            "task",
+            "next",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
     assert!(local.status.success());
@@ -270,7 +276,12 @@ fn equivalence_explain_local_vs_p2p() {
 
     // Local explain
     let local = hence()
-        .args(["query", "explain", "ready-models", plan_path.to_str().unwrap()])
+        .args([
+            "query",
+            "explain",
+            "ready-models",
+            plan_path.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(local.status.success());

@@ -68,7 +68,10 @@ fn read_passphrase_stdin() -> Result<String, error::CliError> {
 }
 
 /// Resolve plan file: positional arg > --file/-f flag > HENCE_PLAN env var.
-fn resolve_file(positional: &Option<String>, global: &Option<String>) -> Result<String, error::CliError> {
+fn resolve_file(
+    positional: &Option<String>,
+    global: &Option<String>,
+) -> Result<String, error::CliError> {
     positional
         .clone()
         .or_else(|| global.clone())
@@ -102,7 +105,8 @@ fn main() {
                 ref file,
                 strict,
                 json,
-            } => resolve_file(file, &global_file).and_then(|f| commands::validate::run(&f, strict, json)),
+            } => resolve_file(file, &global_file)
+                .and_then(|f| commands::validate::run(&f, strict, json)),
             PlanCommands::Info { ref file, json } => {
                 resolve_file(file, &global_file).and_then(|f| commands::info::run(&f, json))
             }
@@ -113,7 +117,14 @@ fn main() {
                 ref at,
                 ref policy,
             } => resolve_file(file, &global_file).and_then(|f| {
-                commands::status::run(&f, json, trust, at.as_deref(), policy.as_deref(), agent.as_deref())
+                commands::status::run(
+                    &f,
+                    json,
+                    trust,
+                    at.as_deref(),
+                    policy.as_deref(),
+                    agent.as_deref(),
+                )
             }),
             PlanCommands::Board {
                 ref file,
@@ -125,7 +136,15 @@ fn main() {
                 ref format,
             } => resolve_file(file, &global_file).and_then(|f| {
                 let effective_agent = board_agent.as_deref().or(agent.as_deref());
-                commands::board::run(&f, json, verbose, tree, dag, effective_agent, format.as_deref())
+                commands::board::run(
+                    &f,
+                    json,
+                    verbose,
+                    tree,
+                    dag,
+                    effective_agent,
+                    format.as_deref(),
+                )
             }),
             PlanCommands::Summary { ref file, json } => {
                 resolve_file(file, &global_file).and_then(|f| commands::summary::run(&f, json))
@@ -137,7 +156,12 @@ fn main() {
                 ref context,
             } => {
                 let effective_agent = translate_agent.as_deref().or(agent.as_deref());
-                commands::translate::run(spec, effective_agent, output.as_deref(), context.as_deref())
+                commands::translate::run(
+                    spec,
+                    effective_agent,
+                    output.as_deref(),
+                    context.as_deref(),
+                )
             }
             PlanCommands::Review {
                 ref file,
@@ -152,36 +176,34 @@ fn main() {
 
         // ── Namespace: task ──────────────────────────────────
         Commands::Task(sub) => match sub {
-            TaskCommands::Next { ref file, json } => {
-                resolve_file(file, &global_file).and_then(|f| commands::next::run(&f, json, agent.as_deref()))
-            }
-            TaskCommands::Assign { ref file, json } => {
-                resolve_file(file, &global_file).and_then(|f| commands::assign::run(&f, json, agent.as_deref()))
-            }
-            TaskCommands::Complete { ref file, ref task } => {
-                resolve_file(file, &global_file).and_then(|f| commands::complete::run(&f, task, agent.as_deref()))
-            }
+            TaskCommands::Next { ref file, json } => resolve_file(file, &global_file)
+                .and_then(|f| commands::next::run(&f, json, agent.as_deref())),
+            TaskCommands::Assign { ref file, json } => resolve_file(file, &global_file)
+                .and_then(|f| commands::assign::run(&f, json, agent.as_deref())),
+            TaskCommands::Complete { ref file, ref task } => resolve_file(file, &global_file)
+                .and_then(|f| commands::complete::run(&f, task, agent.as_deref())),
             TaskCommands::Claim {
                 ref file,
                 ref task,
                 force,
-            } => resolve_file(file, &global_file).and_then(|f| commands::claim::run(&f, task, agent.as_deref(), force)),
-            TaskCommands::Unclaim { ref file, ref task } => {
-                resolve_file(file, &global_file).and_then(|f| commands::unclaim::run(&f, task, agent.as_deref()))
-            }
+            } => resolve_file(file, &global_file)
+                .and_then(|f| commands::claim::run(&f, task, agent.as_deref(), force)),
+            TaskCommands::Unclaim { ref file, ref task } => resolve_file(file, &global_file)
+                .and_then(|f| commands::unclaim::run(&f, task, agent.as_deref())),
             TaskCommands::Block {
                 ref file,
                 ref task,
                 ref reason,
-            } => resolve_file(file, &global_file).and_then(|f| commands::block::run(&f, task, reason, agent.as_deref())),
-            TaskCommands::Unblock { ref file, ref task } => {
-                resolve_file(file, &global_file).and_then(|f| commands::unblock::run(&f, task, agent.as_deref()))
-            }
+            } => resolve_file(file, &global_file)
+                .and_then(|f| commands::block::run(&f, task, reason, agent.as_deref())),
+            TaskCommands::Unblock { ref file, ref task } => resolve_file(file, &global_file)
+                .and_then(|f| commands::unblock::run(&f, task, agent.as_deref())),
             TaskCommands::Assert {
                 ref file,
                 ref spl,
                 ref task,
-            } => resolve_file(file, &global_file).and_then(|f| commands::assert::run(&f, spl, agent.as_deref(), task.as_deref())),
+            } => resolve_file(file, &global_file)
+                .and_then(|f| commands::assert::run(&f, spl, agent.as_deref(), task.as_deref())),
         },
 
         // ── Namespace: agent ─────────────────────────────────
@@ -263,14 +285,21 @@ fn main() {
                             }
                         }
 
-                        let result = events::EventSink::open(events.as_deref(), session.clone()).and_then(
-                            |mut sink| {
+                        let result = events::EventSink::open(events.as_deref(), session.clone())
+                            .and_then(|mut sink| {
                                 commands::watch::run(
-                                    &f, spawn, agent.as_deref(), cleanup, max_tasks, delay, pool,
-                                    dry_run, json, &mut sink,
+                                    &f,
+                                    spawn,
+                                    agent.as_deref(),
+                                    cleanup,
+                                    max_tasks,
+                                    delay,
+                                    pool,
+                                    dry_run,
+                                    json,
+                                    &mut sink,
                                 )
-                            },
-                        );
+                            });
 
                         if result.is_ok()
                             && let Some(session_name) = session
@@ -311,8 +340,7 @@ fn main() {
                         other => Ok(other.clone()),
                     };
                     resolved_src.and_then(|s| {
-                        resolved_dst
-                            .and_then(|d| commands::remote::cp::run(&s, d.as_deref(), p2p))
+                        resolved_dst.and_then(|d| commands::remote::cp::run(&s, d.as_deref(), p2p))
                     })
                 }
             }
@@ -331,19 +359,23 @@ fn main() {
                 ref file,
                 ref literal,
                 json,
-            } => resolve_file(file, &global_file).and_then(|f| commands::explain::run(&f, literal, json)),
+            } => resolve_file(file, &global_file)
+                .and_then(|f| commands::explain::run(&f, literal, json)),
             QueryCommands::WhyNot {
                 ref file,
                 ref literal,
                 json,
-            } => resolve_file(file, &global_file).and_then(|f| commands::why_not::run(&f, literal, json)),
+            } => resolve_file(file, &global_file)
+                .and_then(|f| commands::why_not::run(&f, literal, json)),
             QueryCommands::Require {
                 ref file,
                 ref literal,
                 verbose,
                 ref assume,
                 json,
-            } => resolve_file(file, &global_file).and_then(|f| commands::require::run(&f, literal, verbose, assume.as_deref(), json)),
+            } => resolve_file(file, &global_file).and_then(|f| {
+                commands::require::run(&f, literal, verbose, assume.as_deref(), json)
+            }),
             QueryCommands::WhatIf {
                 ref file,
                 ref facts,
@@ -370,7 +402,9 @@ fn main() {
                 ref format,
                 min_support,
                 min_confidence,
-            } => commands::mining::learn::run(files, format.as_deref(), min_support, min_confidence),
+            } => {
+                commands::mining::learn::run(files, format.as_deref(), min_support, min_confidence)
+            }
             LearnCommands::ValidateRules {
                 ref traces,
                 ref against,
@@ -395,7 +429,7 @@ fn main() {
         Commands::Repl { ref file } => {
             let effective: Option<std::path::PathBuf> = file
                 .clone()
-                .map(|p| Some(p))
+                .map(Some)
                 .unwrap_or_else(|| global_file.as_ref().map(std::path::PathBuf::from));
             commands::repl::run(effective.as_deref())
         }

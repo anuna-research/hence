@@ -34,7 +34,10 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             let color = crate::color::use_color();
             let sep = if tty { "\u{2550}" } else { "=" };
             println!("{}", sep.repeat(63));
-            println!("{}", crate::color::bold(&format!("Why not: {literal_str}"), color));
+            println!(
+                "{}",
+                crate::color::bold(&format!("Why not: {literal_str}"), color)
+            );
             println!("{}", sep.repeat(63));
             println!();
             println!(
@@ -172,10 +175,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
         let color = crate::color::use_color();
         let sep = if tty { "\u{2550}" } else { "=" };
         let (pass, fail) = if color {
-            (
-                "\x1b[32m\u{2713}\x1b[0m",
-                "\x1b[31m\u{2717}\x1b[0m",
-            )
+            ("\x1b[32m\u{2713}\x1b[0m", "\x1b[31m\u{2717}\x1b[0m")
         } else if tty {
             ("\u{2713}", "\u{2717}")
         } else {
@@ -185,7 +185,10 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
         let bullet = if tty { "\u{2022}" } else { "*" };
 
         println!("{}", sep.repeat(63));
-        println!("{}", crate::color::bold(&format!("Why not: {literal_str}"), color));
+        println!(
+            "{}",
+            crate::color::bold(&format!("Why not: {literal_str}"), color)
+        );
         println!("{}", sep.repeat(63));
         println!();
 

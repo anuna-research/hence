@@ -475,7 +475,14 @@ fn offline_write_complete() {
     // Use short sync timeout to ensure mDNS doesn't discover unrelated peers
     let output = hence_with_home(home.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
 
@@ -629,7 +636,14 @@ fn offline_write_accumulates() {
 
     // Complete models
     hence_with_home(home.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .assert()
         .success();
 
@@ -697,7 +711,14 @@ fn sync_accumulated_offline_writes() {
         .assert()
         .success();
     hence_with_home(home_a.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .assert()
         .success();
 
@@ -748,7 +769,14 @@ fn concurrent_offline_edits_merge_without_data_loss() {
 
     // A claims and completes models (offline)
     hence_with_home(home_a.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder-a"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder-a",
+        ])
         .assert()
         .success();
 
@@ -823,7 +851,14 @@ fn reasoning_consistent_after_merge() {
 
     // A: complete models (unlocks ready-crud via r-crud rule)
     hence_with_home(home_a.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder-a"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder-a",
+        ])
         .assert()
         .success();
 
@@ -996,7 +1031,14 @@ fn offline_completion_unlocks_dependencies() {
 
     // Complete models
     hence_with_home(home.path())
-        .args(["task", "complete", "models", &passphrase, "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .assert()
         .success();
 
@@ -1138,10 +1180,7 @@ fn cp_reads_src_passphrase_from_stdin() {
         output.status.success(),
         "cp with stdin src should succeed.\nstderr: {stderr}"
     );
-    assert!(
-        export_path.exists(),
-        "Exported file should exist"
-    );
+    assert!(export_path.exists(), "Exported file should exist");
 }
 
 /// `hence cp` reads passphrase from stdin when dst is `-`.

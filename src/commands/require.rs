@@ -78,7 +78,11 @@ pub fn run(
         });
         println!("{}", serde_json::to_string_pretty(&output)?);
     } else {
-        let sep = if crate::tty::is_stdout_tty() { "\u{2550}" } else { "=" };
+        let sep = if crate::tty::is_stdout_tty() {
+            "\u{2550}"
+        } else {
+            "="
+        };
         println!("{}", sep.repeat(63));
         println!("Requirements for: {literal_str}");
         println!("{}", sep.repeat(63));
