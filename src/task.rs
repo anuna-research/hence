@@ -596,81 +596,78 @@ fn extract_supervision_info(
         }
     }
 
-    // For versioned predicates, scan per task using regex
-    for task_name in task_names {
-        let escaped = regex::escape(task_name);
+    // Single pass over conclusions for versioned predicates.
+    // Generic regexes compiled once, task name extracted from capture groups.
+    let claim_re = Regex::new(r"^claim[-_]v(\d+)[-_](.+?)[-_]by[-_](.+)$").unwrap();
+    let stale_re = Regex::new(r"^stale[-_]v(\d+)[-_](.+)$").unwrap();
+    let timeout_re = Regex::new(r"^timeout[-_]v(\d+)[-_](.+)$").unwrap();
+    let leased_re = Regex::new(r"^leased[-_]v(\d+)[-_](.+)$").unwrap();
+    let deleg_re = Regex::new(r"^delegated[-_]v(\d+)[-_](.+?)[-_]to[-_]agent:(.+)$").unwrap();
+    let conf_re = Regex::new(r"^eval[-_]confidence[-_]v(\d+)[-_](.+?)[-_](\d+(?:\.\d+)?)$").unwrap();
 
-        let claim_re =
-            Regex::new(&format!(r"^claim[-_]v(\d+)[-_]{escaped}[-_]by[-_](.+)$")).unwrap();
-        let stale_re = Regex::new(&format!(r"^stale[-_]v(\d+)[-_]{escaped}$")).unwrap();
-        let timeout_re = Regex::new(&format!(r"^timeout[-_]v(\d+)[-_]{escaped}$")).unwrap();
-        let leased_re = Regex::new(&format!(r"^leased[-_]v(\d+)[-_]{escaped}$")).unwrap();
-        let deleg_re = Regex::new(&format!(
-            r"^delegated[-_]v(\d+)[-_]{escaped}[-_]to[-_]agent:(.+)$"
-        ))
-        .unwrap();
-        let conf_re = Regex::new(&format!(
-            r"^eval[-_]confidence[-_]v(\d+)[-_]{escaped}[-_](.+)$"
-        ))
-        .unwrap();
+    // Track max versions per task (task_name -> (max_claim, max_deleg, max_conf))
+    let mut max_vers: HashMap<String, (u32, u32, u32)> = HashMap::new();
 
-        let si = info.get_mut(task_name).unwrap();
-        let mut max_claim_ver: u32 = 0;
-        let mut max_deleg_ver: u32 = 0;
-        let mut max_conf_ver: u32 = 0;
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let cname = c.literal.name();
 
-        for c in conclusions {
-            if !c.is_positive() || c.literal.negation {
-                continue;
-            }
-            let cname = c.literal.name();
-
-            if let Some(caps) = claim_re.captures(cname) {
-                if let Ok(v) = caps[1].parse::<u32>() {
-                    if v > max_claim_ver {
-                        max_claim_ver = v;
-                    }
+        if let Some(caps) = claim_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                let entry = max_vers.entry(task.to_string()).or_default();
+                if v > entry.0 {
+                    entry.0 = v;
                 }
+                let _ = si; // just validating task exists
             }
-
-            if let Some(caps) = stale_re.captures(cname) {
-                if let Ok(v) = caps[1].parse::<u32>() {
-                    si.stale_versions.push(v);
-                }
+        } else if let Some(caps) = stale_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                si.stale_versions.push(v);
             }
-
-            if let Some(caps) = timeout_re.captures(cname) {
-                if let Ok(v) = caps[1].parse::<u32>() {
-                    si.timeout_versions.push(v);
-                }
+        } else if let Some(caps) = timeout_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                si.timeout_versions.push(v);
             }
-
-            if leased_re.is_match(cname) {
+        } else if let Some(caps) = leased_re.captures(cname) {
+            let task = &caps[2];
+            if let Some(si) = info.get_mut(task) {
                 si.lease_active = true;
             }
-
-            if let Some(caps) = deleg_re.captures(cname) {
-                if let Ok(v) = caps[1].parse::<u32>() {
-                    if v > max_deleg_ver {
-                        max_deleg_ver = v;
-                        si.delegated_to = Some(caps[2].to_string());
-                    }
+        } else if let Some(caps) = deleg_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                let entry = max_vers.entry(task.to_string()).or_default();
+                if v > entry.1 {
+                    entry.1 = v;
+                    si.delegated_to = Some(caps[3].to_string());
                 }
             }
-
-            if let Some(caps) = conf_re.captures(cname) {
-                if let Ok(v) = caps[1].parse::<u32>() {
-                    if v > max_conf_ver {
-                        max_conf_ver = v;
-                        if let Ok(score) = caps[2].parse::<f64>() {
-                            si.confidence = Some(score);
-                        }
+        } else if let Some(caps) = conf_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                let entry = max_vers.entry(task.to_string()).or_default();
+                if v > entry.2 {
+                    entry.2 = v;
+                    if let Ok(score) = caps[3].parse::<f64>() {
+                        si.confidence = Some(score);
                     }
                 }
             }
         }
+    }
 
-        si.attempt_count = max_claim_ver;
+    // Apply max claim versions and sort stale/timeout lists
+    for (task_name, (max_claim, _, _)) in &max_vers {
+        if let Some(si) = info.get_mut(task_name.as_str()) {
+            si.attempt_count = *max_claim;
+        }
+    }
+    for si in info.values_mut() {
         si.stale_versions.sort();
         si.timeout_versions.sort();
     }
