@@ -580,9 +580,13 @@ use tempfile::TempDir;
 /// Create an executable script in a directory.
 #[cfg(unix)]
 fn create_script(dir: &Path, name: &str, content: &str) {
+    use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     let path = dir.join(name);
-    std::fs::write(&path, content).unwrap();
+    let mut file = std::fs::File::create(&path).unwrap();
+    file.write_all(content.as_bytes()).unwrap();
+    file.sync_all().unwrap();
+    drop(file);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
