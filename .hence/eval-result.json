@@ -3,24 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 11,
+    "files_changed": 2,
+    "insertions": 119,
     "deletions": 5,
     "file_list": [
-      ".hence/context-manifest.json"
+      ".hence/context-manifest.json",
+      "tests/help_version.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-term-dumb-changes",
-      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
+      "key": "task-help-version-tests-changes",
+      "content": "Modified 2 files (+119, -5): .hence/context-manifest.json, tests/help_version.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/term-dumb-v1",
-  "evaluated_at": "2026-02-23T03:27:18Z",
+  "branch_name": "hence/help-version-tests-v1",
+  "evaluated_at": "2026-02-23T03:31:05Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
