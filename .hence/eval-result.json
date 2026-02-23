@@ -3,25 +3,26 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 317,
+    "files_changed": 3,
+    "insertions": 478,
     "deletions": 7,
     "file_list": [
       ".hence/context-manifest.json",
-      "reviews/REQ-006.1-006.2-role-separation.md"
+      "reviews/REQ-006.10-failure-propagation.md",
+      "tests/failure-propagation.spl"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-role-separation-changes",
-      "content": "Modified 2 files (+317, -7): .hence/context-manifest.json, reviews/REQ-006.1-006.2-role-separation.md",
+      "key": "task-failure-propagation-changes",
+      "content": "Modified 3 files (+478, -7): .hence/context-manifest.json, reviews/REQ-006.10-failure-propagation.md, tests/failure-propagation.spl",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/role-separation-v1",
-  "evaluated_at": "2026-02-23T07:16:08Z",
+  "branch_name": "hence/failure-propagation-v1",
+  "evaluated_at": "2026-02-23T07:25:25Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
