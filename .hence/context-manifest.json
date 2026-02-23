@@ -1,12 +1,12 @@
 {
-  "task_id": "stale-defeats-claim",
+  "task_id": "role-separation",
   "token_budget": 8000,
-  "tokens_used": 135,
+  "tokens_used": 145,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Review REQ-006.9 (stale defeats active claim) by testing the defeasible logic pattern with spindle. Write a minimal SPL that exercises: claim-v1 → stale-v1 → claim-v2 → stale-v2 chain. Verify the preference rules work as specified. Check if the rule naming convention (r-stale-{task}-v{N}) is consistent between spec and claims.rs.",
-      "token_cost": 84,
+      "content": "Review REQ-006.1 and REQ-006.2 (role separation and delegation) against the supervisor/ module implementation. Check: Does the code match the three-role model? Are trust boundaries enforced or just documented? Is the evaluator role implemented at all?",
+      "token_cost": 62,
       "priority": "PlanMeta"
     },
     {
@@ -23,11 +23,17 @@
     },
     {
       "source": "memory/episodic/task-stale-defeats-claim-changes",
-      "content": "Modified 3 files (+225, -0): .hence/context-manifest.json, reviews/REQ-006.9-stale-defeats-claim.md, tests/stale-defeats-claim.spl",
-      "token_cost": 27,
+      "content": "Modified 3 files (+367, -9): .hence/context-manifest.json, reviews/REQ-006.9-stale-defeats-claim.md, tests/stale-defeats-claim.spl",
+      "token_cost": 32,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-role-separation-changes",
+      "content": "Modified 2 files (+213, -0): .hence/context-manifest.json, reviews/REQ-006.1-006.2-role-separation.md",
+      "token_cost": 24,
       "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T07:05:18Z"
+  "constructed_at": "2026-02-23T07:11:11Z"
 }
