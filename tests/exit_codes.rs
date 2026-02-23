@@ -173,6 +173,12 @@ fn remote_rm_not_found_exits_4() {
 fn unreadable_file_exits_5() {
     use std::os::unix::fs::PermissionsExt;
 
+    // Root ignores file permissions, so this test is meaningless as root.
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipping unreadable_file_exits_5: running as root");
+        return;
+    }
+
     let tmp = NamedTempFile::new().unwrap();
     let path = tmp.path().to_str().unwrap().to_string();
     std::fs::write(&path, "(given bird)").unwrap();
@@ -192,6 +198,12 @@ fn unreadable_file_exits_5() {
 #[test]
 fn readonly_plan_claim_exits_5() {
     use std::os::unix::fs::PermissionsExt;
+
+    // Root ignores file permissions, so this test is meaningless as root.
+    if unsafe { libc::geteuid() } == 0 {
+        eprintln!("skipping readonly_plan_claim_exits_5: running as root");
+        return;
+    }
 
     // A valid plan with a ready task, made read-only.
     let content = std::fs::read_to_string(fixture("basic-tasks.spl")).unwrap();
