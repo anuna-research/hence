@@ -295,6 +295,9 @@ pub enum AgentCommands {
         /// Idle timeout as ISO 8601 duration (e.g. "PT5M", "PT10M"); overridden by plan metadata idle-timeout
         #[arg(long)]
         idle_timeout: Option<String>,
+        /// Wall-clock timeout as ISO 8601 duration (e.g. "PT60M", "PT2H"); overridden by plan metadata timeout
+        #[arg(long)]
+        timeout: Option<String>,
         /// Emit NDJSON events to file or "-" for stdout
         #[arg(long)]
         events: Option<String>,

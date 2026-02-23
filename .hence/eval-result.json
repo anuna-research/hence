@@ -4,8 +4,8 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 7,
-    "insertions": 70,
-    "deletions": 17,
+    "insertions": 66,
+    "deletions": 12,
     "file_list": [
       ".hence/context-manifest.json",
       "src/commands/app.rs",
@@ -19,14 +19,14 @@
   },
   "learnings": [
     {
-      "key": "task-idle-timeout-changes",
-      "content": "Modified 7 files (+70, -17): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs and 2 more",
+      "key": "task-wall-clock-timeout-changes",
+      "content": "Modified 7 files (+66, -12): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs and 2 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/idle-timeout-v1",
-  "evaluated_at": "2026-02-23T10:17:49Z",
+  "branch_name": "hence/wall-clock-timeout-v1",
+  "evaluated_at": "2026-02-23T10:28:00Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

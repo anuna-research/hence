@@ -216,6 +216,7 @@ pub fn run(
                         trust_plan_checks: false,
                         lease_ttl: None,
                         idle_timeout: None,
+                        timeout: None,
                         json: false,
                     };
 

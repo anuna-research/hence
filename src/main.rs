@@ -224,6 +224,7 @@ fn main() {
                 trust_plan_checks,
                 ref lease_ttl,
                 ref idle_timeout,
+                ref timeout,
                 ref events,
                 ref session,
                 json,
@@ -248,6 +249,7 @@ fn main() {
                             trust_plan_checks,
                             lease_ttl: lease_ttl.as_deref(),
                             idle_timeout: idle_timeout.as_deref(),
+                            timeout: timeout.as_deref(),
                             json,
                         };
 
