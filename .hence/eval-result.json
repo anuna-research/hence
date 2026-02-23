@@ -4,23 +4,23 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 1,
-    "insertions": 47,
-    "deletions": 0,
+    "insertions": 11,
+    "deletions": 5,
     "file_list": [
-      "README.md"
+      ".hence/context-manifest.json"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-env-var-docs-changes",
-      "content": "Modified 1 files (+47, -0): README.md",
+      "key": "task-term-dumb-changes",
+      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/env-var-docs-v1",
-  "evaluated_at": "2026-02-23T03:25:23Z",
+  "branch_name": "hence/term-dumb-v1",
+  "evaluated_at": "2026-02-23T03:27:18Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
