@@ -53,6 +53,9 @@ pub struct SupervisorConfig {
     pub wall_clock_timeout: Duration,
     /// Lease TTL as a duration — renewal fires at [`LEASE_RENEWAL_FRACTION`] of this.
     pub lease_ttl: Duration,
+    /// Optional explicit renewal interval. When `None`, defaults to
+    /// `lease_ttl * LEASE_RENEWAL_FRACTION` (50% of TTL).
+    pub renewal_interval: Option<Duration>,
 }
 
 impl Default for SupervisorConfig {
@@ -62,6 +65,7 @@ impl Default for SupervisorConfig {
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             wall_clock_timeout: DEFAULT_WALL_CLOCK_TIMEOUT,
             lease_ttl: Duration::from_secs(1800), // PT30M
+            renewal_interval: None,
         }
     }
 }
@@ -170,11 +174,13 @@ pub fn run_supervisor_loop(
     });
 
     // ── Timer state ──────────────────────────────────────────────────────
-    let renewal_interval = Duration::from_secs_f64(
-        config.lease_ttl.as_secs_f64() * LEASE_RENEWAL_FRACTION,
-    );
+    let renewal_interval = config.renewal_interval.unwrap_or_else(|| {
+        Duration::from_secs_f64(config.lease_ttl.as_secs_f64() * LEASE_RENEWAL_FRACTION)
+    });
     let mut last_renewal = Instant::now();
     let mut lease_renewals: u32 = 0;
+    // Track activity at last renewal to gate future renewals on observed activity.
+    let mut last_renewal_activity_ms = monitor.last_activity_epoch_ms();
 
     // ── Poll loop ────────────────────────────────────────────────────────
     let (exit_status, exit_reason) = loop {
@@ -258,13 +264,20 @@ pub fn run_supervisor_loop(
             });
         }
 
-        // (5) Lease renewal check.
+        // (5) Lease renewal check — only renew if activity observed since last renewal.
         if last_renewal.elapsed() >= renewal_interval {
-            lease_renewals += 1;
-            if let Err(e) = on_lease_renew(lease_renewals) {
-                eprintln!("Warning: lease renewal #{lease_renewals} failed: {e}");
+            let current_activity_ms = monitor.last_activity_epoch_ms();
+            if current_activity_ms > last_renewal_activity_ms {
+                lease_renewals += 1;
+                if let Err(e) = on_lease_renew(lease_renewals) {
+                    eprintln!("Warning: lease renewal #{lease_renewals} failed: {e}");
+                }
+                last_renewal_activity_ms = current_activity_ms;
+                last_renewal = Instant::now();
             }
-            last_renewal = Instant::now();
+            // If no activity since last renewal, don't reset the timer —
+            // we'll check again on the next tick so renewal fires as soon
+            // as activity resumes.
         }
     };
 
@@ -344,15 +357,28 @@ mod tests {
         assert_eq!(cfg.idle_timeout, Duration::from_secs(300));
         assert_eq!(cfg.wall_clock_timeout, Duration::from_secs(7200));
         assert_eq!(cfg.lease_ttl, Duration::from_secs(1800));
+        assert!(cfg.renewal_interval.is_none());
     }
 
     #[test]
     fn lease_renewal_interval_is_half_ttl() {
         let cfg = SupervisorConfig::default();
-        let interval = Duration::from_secs_f64(
-            cfg.lease_ttl.as_secs_f64() * LEASE_RENEWAL_FRACTION,
-        );
+        let interval = cfg.renewal_interval.unwrap_or_else(|| {
+            Duration::from_secs_f64(cfg.lease_ttl.as_secs_f64() * LEASE_RENEWAL_FRACTION)
+        });
         assert_eq!(interval, Duration::from_secs(900)); // 15 minutes
+    }
+
+    #[test]
+    fn custom_renewal_interval_overrides_default() {
+        let cfg = SupervisorConfig {
+            renewal_interval: Some(Duration::from_secs(120)),
+            ..SupervisorConfig::default()
+        };
+        let interval = cfg.renewal_interval.unwrap_or_else(|| {
+            Duration::from_secs_f64(cfg.lease_ttl.as_secs_f64() * LEASE_RENEWAL_FRACTION)
+        });
+        assert_eq!(interval, Duration::from_secs(120));
     }
 
     #[test]
@@ -408,6 +434,55 @@ mod tests {
 
         assert!(spl.contains("leased_v1_auth"));
         assert!(spl.contains("lease_renewal_v1_auth_by_agent_ab_r2"));
+    }
+
+    #[test]
+    fn generate_lease_renewal_spl_consecutive_renewals_are_distinct() {
+        let r1 = generate_lease_renewal_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            1,
+            "2026-01-15T10:15:00Z",
+            "2026-01-15T10:45:00Z",
+        );
+        let r2 = generate_lease_renewal_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            2,
+            "2026-01-15T10:30:00Z",
+            "2026-01-15T11:00:00Z",
+        );
+
+        // Each renewal produces a unique trigger fact via the renewal index.
+        assert!(r1.contains("lease-renewal-v1-auth-by-agent-ab-r1"));
+        assert!(r2.contains("lease-renewal-v1-auth-by-agent-ab-r2"));
+
+        // The most recent (during ...) fact determines the active lease window.
+        assert!(r1.contains("(moment \"2026-01-15T10:45:00Z\")"));
+        assert!(r2.contains("(moment \"2026-01-15T11:00:00Z\")"));
+    }
+
+    #[test]
+    fn lease_renewal_fraction_is_fifty_percent() {
+        assert!((LEASE_RENEWAL_FRACTION - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn renewal_interval_scales_with_custom_ttl() {
+        let cfg = SupervisorConfig {
+            lease_ttl: Duration::from_secs(600), // 10 minutes
+            ..SupervisorConfig::default()
+        };
+        let interval = cfg.renewal_interval.unwrap_or_else(|| {
+            Duration::from_secs_f64(cfg.lease_ttl.as_secs_f64() * LEASE_RENEWAL_FRACTION)
+        });
+        assert_eq!(interval, Duration::from_secs(300)); // 5 minutes
     }
 
     #[test]

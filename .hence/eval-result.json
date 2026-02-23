@@ -4,24 +4,24 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 384,
-    "deletions": 14,
+    "insertions": 98,
+    "deletions": 17,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/spawn.rs"
+      "src/container/supervisor.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-stale-defeats-claim-changes",
-      "content": "Modified 2 files (+384, -14): .hence/context-manifest.json, src/commands/spawn.rs",
+      "key": "task-lease-renewal-changes",
+      "content": "Modified 2 files (+98, -17): .hence/context-manifest.json, src/container/supervisor.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/stale-defeats-claim-v1",
-  "evaluated_at": "2026-02-23T09:52:17Z",
+  "branch_name": "hence/lease-renewal-v1",
+  "evaluated_at": "2026-02-23T09:58:16Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

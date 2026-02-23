@@ -1,13 +1,19 @@
 {
-  "task_id": "stale-defeats-claim",
+  "task_id": "lease-renewal",
   "token_budget": 8000,
-  "tokens_used": 6212,
+  "tokens_used": 6191,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement the defeasible logic pattern where a stale assertion defeats the active claim. Each stale assertion includes: (given stale-v{N}-{task}), (normally r-stale-v{N}-{task} stale-v{N}-{task} (not claimed-{task})), and (prefer r-stale-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short}). After reasoning, claimed-{task} must not be concluded. The stale assertion is append-only — it does not modify or delete the original claim. Same pattern applies to timeout assertions with timeout-v{N}-{task}. Implement the SPL generation functions for stale and timeout assertions.",
-      "token_cost": 144,
+      "content": "Implement lease renewal within the supervisor loop. When remaining TTL drops below 50% and activity has been observed since the last renewal, append a new (during (leased-v{N}-{task}) (moment new-start) (moment new-end)) claim with extended temporal bounds. Renewal is signed by the supervisor's Ed25519 key. Renewal interval is configurable. The most recent (during ...) fact determines the active lease window.",
+      "token_cost": 103,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-stale-defeats-claim-changes",
+      "content": "Modified 2 files (+384, -14): .hence/context-manifest.json, src/commands/spawn.rs",
+      "token_cost": 20,
+      "priority": "AgentMemory"
     },
     {
       "source": "memory/episodic/task-supervisor-identity-changes",
@@ -62,8 +68,8 @@
     {
       "source": "context-file/src/commands/spawn.rs",
       "reason": "token budget exceeded",
-      "token_cost": 20442
+      "token_cost": 23675
     }
   ],
-  "constructed_at": "2026-02-23T09:46:30Z"
+  "constructed_at": "2026-02-23T09:52:23Z"
 }
