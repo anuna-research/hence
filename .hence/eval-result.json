@@ -4,26 +4,26 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 4,
-    "insertions": 479,
-    "deletions": 23,
+    "insertions": 514,
+    "deletions": 86,
     "file_list": [
       ".hence/context-manifest.json",
       "src/commands/spawn.rs",
-      "src/container/activity.rs",
-      "src/container/mod.rs"
+      "src/container/mod.rs",
+      "src/container/supervisor.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-activity-monitoring-changes",
-      "content": "Modified 4 files (+479, -23): .hence/context-manifest.json, src/commands/spawn.rs, src/container/activity.rs, src/container/mod.rs",
+      "key": "task-supervisor-loop-changes",
+      "content": "Modified 4 files (+514, -86): .hence/context-manifest.json, src/commands/spawn.rs, src/container/mod.rs, src/container/supervisor.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/activity-monitoring-v1",
-  "evaluated_at": "2026-02-23T09:25:54Z",
+  "branch_name": "hence/supervisor-loop-v1",
+  "evaluated_at": "2026-02-23T09:46:24Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
