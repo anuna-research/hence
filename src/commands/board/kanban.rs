@@ -126,6 +126,29 @@ pub fn print(
                 }
             }
         }
+
+        // Supervision state for tasks with supervision info
+        let supervised: Vec<&Task> = tasks
+            .iter()
+            .filter(|t| t.supervision.has_info() || t.state == TaskState::UpstreamBlocked)
+            .collect();
+        if !supervised.is_empty() {
+            let arrow = if tty { "\u{2192}" } else { "->" };
+            println!();
+            println!("SUPERVISION:");
+            for t in &supervised {
+                let detail = t.supervision.detail_string();
+                if !detail.is_empty() {
+                    println!("  {} {arrow} {detail}", t.name);
+                }
+                for b in &t.supervision.blocking_reasons {
+                    println!(
+                        "  {} {arrow} blocked by {} ({})",
+                        t.name, b.dependency, b.reason
+                    );
+                }
+            }
+        }
     }
 
     Ok(())

@@ -1,18 +1,24 @@
 {
-  "task_id": "retry-policy",
+  "task_id": "status-integration",
   "token_budget": 8000,
-  "tokens_used": 449,
+  "tokens_used": 1015,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement per-task retry policies controlling re-attempt count before permanent failure. Default max-retries=2 (3 total attempts: v1, v2, v3). Overridable by plan metadata (meta task (id \"{task}\") (max-retries 2)). Retry count derived from claim version number (no separate counter). Add max_retries field to TaskMeta, parse from plan metadata in extract_task_meta(). Before writing claim-v{N}, check N > max_retries + 1. If exceeded, append (given permanently-failed-{task}) instead. Permanently-failed tasks trigger failure propagation to dependents.",
-      "token_cost": 138,
+      "content": "Integrate supervision state into hence status and hence plan board displays. Show upstream-blocked tasks with the reason (which dependency failed). Display retry count and remaining attempts for failed tasks. Show active lease state, time remaining, and last activity. Display stale/timeout/permanently-failed status. Respect temporal filtering so expired leases show correct state.",
+      "token_cost": 95,
       "priority": "PlanMeta"
     },
     {
       "source": "memory/episodic/task-stale-defeats-claim-changes",
       "content": "Modified 2 files (+384, -14): .hence/context-manifest.json, src/commands/spawn.rs",
       "token_cost": 20,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-retry-policy-changes",
+      "content": "Modified 4 files (+81, -10): .hence/context-manifest.json, src/commands/spawn.rs, src/context/constructor.rs, src/lifecycle.rs",
+      "token_cost": 31,
       "priority": "AgentMemory"
     },
     {
@@ -64,23 +70,18 @@
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-temporal-filter-changes",
-      "content": "Modified 6 files (+53, -15): .hence/context-manifest.json, src/commands/board/mod.rs, src/commands/spawn.rs, src/commands/status.rs, src/commands/watch.rs and 1 more",
-      "token_cost": 41,
-      "priority": "AgentMemory"
+      "source": "context-file/src/commands/status.rs",
+      "content": "// SPDX-License-Identifier: AGPL-3.0-or-later\n\nuse std::path::Path;\n\nuse crate::error::CliError;\nuse crate::plan;\n\npub fn run(\n    file: &str,\n    json: bool,\n    _trust: bool,\n    _at: Option<&str>,\n    _policy: Option<&Path>,\n    _agent: Option<&str>,\n) -> Result<(), CliError> {\n    let sync_status = crate::p2p::maybe_pre_sync(file)?;\n\n    let result = plan::load_and_reason_with_options(file, plan::now_options())?;\n\n    let res = if json {\n        print_json(&result.conclusions)\n    } else {\n        print_human(&result.conclusions)\n    };\n\n    if let Some(status) = sync_status {\n        crate::p2p::print_sync_status(&status);\n    }\n\n    res\n}\n\n/// Format a literal name including negation prefix.\nfn format_literal(c: &spindle_core::conclusion::Conclusion) -> String {\n    let name = c.literal.name();\n    if c.literal.negation {\n        format!(\"~{name}\")\n    } else {\n        name.to_string()\n    }\n}\n\nfn print_human(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<(), CliError> {\n    use spindle_core::conclusion::ConclusionType;\n\n    let mut definite = Vec::new();\n    let mut defeasible = Vec::new();\n\n    for c in conclusions {\n        if !c.is_positive() {\n            continue;\n        }\n        match c.conclusion_type {\n            ConclusionType::DefinitelyProvable => definite.push(c),\n            ConclusionType::DefeasiblyProvable => defeasible.push(c),\n            _ => {}\n        }\n    }\n\n    if !definite.is_empty() {\n        println!(\"Definite conclusions:\");\n        for c in &definite {\n            println!(\"  {} {}\", c.conclusion_type.symbol(), format_literal(c));\n        }\n        println!();\n    }\n    if !defeasible.is_empty() {\n        println!(\"Defeasible conclusions:\");\n        for c in &defeasible {\n            println!(\"  {} {}\", c.conclusion_type.symbol(), format_literal(c));\n        }\n    }\n\n    Ok(())\n}\n\nfn print_json(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<(), CliError> {\n    let definite: Vec<String> = conclusions\n        .iter()\n        .filter(|c| c.is_positive() && c.is_definite())\n        .map(format_literal)\n        .collect();\n\n    let defeasible: Vec<String> = conclusions\n        .iter()\n        .filter(|c| c.is_positive() && !c.is_definite())\n        .map(format_literal)\n        .collect();\n\n    let output = serde_json::json!({\n        \"definite\": definite,\n        \"defeasible\": defeasible\n    });\n\n    println!(\"{}\", serde_json::to_string_pretty(&output)?);\n    Ok(())\n}\n",
+      "token_cost": 619,
+      "priority": "RepoContext"
     }
   ],
   "elements_excluded": [
     {
-      "source": "context-file/src/commands/spawn.rs",
-      "reason": "token budget exceeded",
-      "token_cost": 27889
-    },
-    {
-      "source": "context-file/src/lifecycle.rs",
-      "reason": "token budget exceeded",
-      "token_cost": 11871
+      "source": "context-file/src/commands/board.rs",
+      "reason": "file not found",
+      "token_cost": 0
     }
   ],
-  "constructed_at": "2026-02-23T11:01:28Z"
+  "constructed_at": "2026-02-23T11:14:44Z"
 }

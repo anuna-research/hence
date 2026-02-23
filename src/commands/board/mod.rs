@@ -25,7 +25,7 @@ pub fn run(
     let sync_status = crate::p2p::maybe_pre_sync(file)?;
 
     let result = plan::load_and_reason_with_options(file, plan::now_options())?;
-    let mut tasks = task::build_task_list(&result.conclusions);
+    let mut tasks = task::build_task_list_with_supervision(&result.conclusions, &result.theory);
 
     // Filter by agent if specified
     if let Some(name) = agent {
