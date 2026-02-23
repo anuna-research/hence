@@ -1,0 +1,79 @@
+;; =============================================================================
+;; TEST-006.9: Stale Defeats Claim — Defeasible Logic Verification
+;; =============================================================================
+;; Exercises the full claim-v1 → stale-v1 → claim-v2 → stale-v2 chain from
+;; REQ-006.9 and ADR-006.4. Verifies preference rules resolve conflicts
+;; correctly at each stage.
+;;
+;; Expected conclusions per stage:
+;;   After claim-v1 only:  claimed-auth IS concluded
+;;   After stale-v1:       claimed-auth is NOT concluded (stale defeats claim)
+;;   After claim-v2:       claimed-auth IS concluded (v2 beats v1 stale)
+;;   After stale-v2:       claimed-auth is NOT concluded (stale defeats claim again)
+
+;; -----------------------------------------------------------------------------
+;; Stage 1: Original claim (v1) by agent-ab
+;; -----------------------------------------------------------------------------
+;; Follows lifecycle.rs generate_action_spl pattern:
+;;   given claim-v1-{task}
+;;   normally r-cl-state-v1-{task}  claim-v1-{task}  state-claimed-v1-{task}
+;;   normally r-cl-chain-v1-{task}  state-claimed-v1-{task}  claimed-{task}
+;;
+;; Spec pattern (REQ-006.9) uses agent-scoped names:
+;;   claim-v1-auth-by-agent-ab
+;;   r-cl-state-v1-auth-by-agent-ab
+;;   r-cl-chain-v1-auth-by-agent-ab
+;; -----------------------------------------------------------------------------
+(claims supervisor:a1b2c3d4
+  :at "2026-02-19T10:00:00Z"
+  (given claim-v1-auth-by-agent-ab)
+  (normally r-cl-state-v1-auth-by-agent-ab claim-v1-auth-by-agent-ab state-claimed-v1-auth-by-agent-ab)
+  (normally r-cl-chain-v1-auth-by-agent-ab state-claimed-v1-auth-by-agent-ab claimed-auth))
+
+;; -----------------------------------------------------------------------------
+;; Stage 2: Stale assertion (defeats v1 claim)
+;; -----------------------------------------------------------------------------
+;; Spec pattern (REQ-006.9):
+;;   given stale-auth-v1
+;;   normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth)
+;;   prefer r-stale-auth-v1 r-cl-chain-v1-auth-by-agent-ab
+;;
+;; NOTE: Spec uses r-stale-{task}-v{N} naming (task before version),
+;;       but lifecycle.rs uses r-{p}xxx-v{N}-{task} (version before task).
+;;       This is a naming convention inconsistency. See review notes.
+;; -----------------------------------------------------------------------------
+(claims supervisor:a1b2c3d4
+  :at "2026-02-19T10:35:00Z"
+  (given stale-auth-v1)
+  (normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth))
+  (prefer r-stale-auth-v1 r-cl-chain-v1-auth-by-agent-ab))
+
+;; -----------------------------------------------------------------------------
+;; Stage 3: Retry claim (v2) — MUST include preference over stale-v1
+;; -----------------------------------------------------------------------------
+;; Without (prefer r-cl-chain-v2-... r-stale-auth-v1), the reasoner sees:
+;;   r-stale-auth-v1      concludes (not claimed-auth)
+;;   r-cl-chain-v2-...    concludes claimed-auth
+;; These conflict with no preference → ambiguity → neither concluded.
+;;
+;; ADR-006.4 mandates: each retry v{N+1} includes preference over prior stale.
+;; -----------------------------------------------------------------------------
+(claims supervisor:a1b2c3d4
+  :at "2026-02-19T11:00:00Z"
+  (given claim-v2-auth-by-agent-cd)
+  (normally r-cl-state-v2-auth-by-agent-cd claim-v2-auth-by-agent-cd state-claimed-v2-auth-by-agent-cd)
+  (normally r-cl-chain-v2-auth-by-agent-cd state-claimed-v2-auth-by-agent-cd claimed-auth)
+  ;; v2 chain must defeat v1 stale, otherwise both conflict on claimed-auth
+  (prefer r-cl-chain-v2-auth-by-agent-cd r-stale-auth-v1))
+
+;; -----------------------------------------------------------------------------
+;; Stage 4: Stale assertion v2 (defeats v2 claim)
+;; -----------------------------------------------------------------------------
+;; Same pattern as stale-v1 but targeting v2 chain rule.
+;; After this, claimed-auth should NOT be concluded.
+;; -----------------------------------------------------------------------------
+(claims supervisor:a1b2c3d4
+  :at "2026-02-19T11:35:00Z"
+  (given stale-auth-v2)
+  (normally r-stale-auth-v2 stale-auth-v2 (not claimed-auth))
+  (prefer r-stale-auth-v2 r-cl-chain-v2-auth-by-agent-cd))

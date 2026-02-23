@@ -1,69 +1,57 @@
 {
-  "task_id": "signal-tests",
+  "task_id": "spec-refinements",
   "token_budget": 8000,
-  "tokens_used": 263,
+  "tokens_used": 250,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add integration tests verifying SIGINT cleanup of worktrees and graceful shutdown; verify exit code 128+N",
-      "token_cost": 26,
+      "content": "Synthesize all findings into concrete spec refinements. Produce a list of: (1) spec text that should change, (2) spec sections that are over-specified vs what the code actually needs, (3) missing spec coverage for things the code does, (4) ADRs that need updating.",
+      "token_cost": 66,
       "priority": "PlanMeta"
     },
     {
-      "source": "memory/episodic/task-no-color-flag-changes",
-      "content": "Modified 4 files (+81, -65): .hence/context-manifest.json, src/color.rs, src/commands/app.rs, src/main.rs",
-      "token_cost": 26,
+      "source": "memory/episodic/task-lease-model-changes",
+      "content": "Modified 2 files (+246, -60): .hence/context-manifest.json, reviews/REQ-006.3-006.4-lease-model.md",
+      "token_cost": 24,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-dry-run-remote-changes",
-      "content": "Modified 5 files (+64, -20): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/remote/rm.rs, src/main.rs",
-      "token_cost": 35,
+      "source": "memory/episodic/task-liveness-timeouts-changes",
+      "content": "Modified 2 files (+470, -6): .hence/context-manifest.json, reviews/REQ-006.5-006.6-006.7-liveness-timeouts.md",
+      "token_cost": 27,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-web-doc-links-changes",
-      "content": "Modified 2 files (+49, -6): .hence/context-manifest.json, src/commands/app.rs",
-      "token_cost": 19,
+      "source": "memory/episodic/task-stale-defeats-claim-changes",
+      "content": "Modified 3 files (+367, -9): .hence/context-manifest.json, reviews/REQ-006.9-stale-defeats-claim.md, tests/stale-defeats-claim.spl",
+      "token_cost": 32,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-passphrase-tty-prompt-changes",
-      "content": "Modified 5 files (+196, -8): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, src/passphrase.rs, tests/passphrase_prompt.rs",
-      "token_cost": 34,
+      "source": "memory/episodic/task-role-separation-changes",
+      "content": "Modified 2 files (+317, -7): .hence/context-manifest.json, reviews/REQ-006.1-006.2-role-separation.md",
+      "token_cost": 25,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-quiet-flag-changes",
-      "content": "Modified 13 files (+159, -66): .hence/context-manifest.json, src/commands/app.rs, src/commands/remote/cp.rs, src/commands/review.rs, src/commands/serve.rs and 8 more",
-      "token_cost": 41,
+      "source": "memory/episodic/task-failure-propagation-changes",
+      "content": "Modified 3 files (+478, -7): .hence/context-manifest.json, reviews/REQ-006.10-failure-propagation.md, tests/failure-propagation.spl",
+      "token_cost": 32,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-env-var-docs-changes",
-      "content": "Modified 1 files (+47, -0): README.md",
-      "token_cost": 9,
+      "source": "memory/episodic/task-retry-policy-changes",
+      "content": "Modified 2 files (+337, -7): .hence/context-manifest.json, reviews/REQ-006.11-retry-policy.md",
+      "token_cost": 23,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-term-dumb-changes",
-      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
-      "token_cost": 14,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-help-version-tests-changes",
-      "content": "Modified 2 files (+119, -5): .hence/context-manifest.json, tests/help_version.rs",
-      "token_cost": 20,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-exit-code-tests-changes",
-      "content": "Modified 8 files (+292, -18): .hence/context-manifest.json, src/commands/remote/client.rs, src/commands/validate.rs, src/error.rs, src/lifecycle.rs and 3 more",
-      "token_cost": 39,
+      "source": "memory/episodic/task-spindle-compat-changes",
+      "content": "Modified 2 files (+509, -5): .hence/context-manifest.json, reviews/spindle-compat.md",
+      "token_cost": 21,
       "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T03:44:33Z"
+  "constructed_at": "2026-02-23T07:40:19Z"
 }
