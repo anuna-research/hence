@@ -833,6 +833,10 @@ pub fn generate_agent_claim_spl(
     lines.push(format!(
         "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
     ));
+    // Delegation fact: links supervisor identity, agent identity, task, and version (REQ-006.2)
+    lines.push(format!(
+        "  (given delegated{s}v{n}{s}{task}{s}to{s}agent:{agent_short})"
+    ));
     // Trigger fact
     lines.push(format!(
         "  (given claim{s}v{n}{s}{task}{s}by{s}{agent_short})"
@@ -1362,6 +1366,8 @@ mod tests {
         // REQ-006.1: lifecycle claims use supervisor: prefix
         assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
+        // REQ-006.2: delegation fact links supervisor, agent, task, and version
+        assert!(spl.contains("(given delegated-v1-auth-to-agent:agent-ab)"));
         assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
         assert!(spl.contains("(normally r-cl-state-v1-auth-by-agent-ab"));
         assert!(spl.contains("state-claimed-v1-auth-by-agent-ab"));
@@ -1381,6 +1387,8 @@ mod tests {
 
         // REQ-006.1: lifecycle claims use supervisor: prefix
         assert!(spl.contains("claims supervisor:ed25519:xyz12345"));
+        // REQ-006.2: delegation fact for version 2
+        assert!(spl.contains("(given delegated-v2-tests-to-agent:agent-xy)"));
         assert!(spl.contains("claim-v2-tests-by-agent-xy"));
         assert!(spl.contains("state-claimed-v2-tests-by-agent-xy"));
     }
@@ -1720,6 +1728,106 @@ mod tests {
         assert!(
             !crate::lifecycle::is_concluded(&conclusions, "claimed-deploy"),
             "task should be unclaimed after dry-run"
+        );
+    }
+
+    #[test]
+    fn test_delegation_fact_atomic_with_claim() {
+        // REQ-006.2: delegation fact is appended atomically with the task claim
+        // in the same (claims supervisor:...) block.
+        let spl = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+        );
+
+        // Both delegation and claim facts must be in the same output
+        assert!(spl.contains("(given delegated-v1-auth-to-agent:agent-ab)"));
+        assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
+
+        // Delegation fact appears before the claim trigger (ordering)
+        let deleg_pos = spl.find("delegated-v1-auth-to-agent:agent-ab").unwrap();
+        let claim_pos = spl.find("claim-v1-auth-by-agent-ab").unwrap();
+        assert!(
+            deleg_pos < claim_pos,
+            "delegation fact should precede claim trigger"
+        );
+    }
+
+    #[test]
+    fn test_delegation_fact_concluded_after_reasoning() {
+        // REQ-006.2: delegation fact is a (given ...) and should be positively
+        // concluded by the spindle reasoner.
+        let claim = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}"
+        );
+
+        let theory =
+            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // Delegation fact should be positively concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "delegated-v1-auth-to-agent:agent-ab"),
+            "delegation fact should be concluded"
+        );
+        // Claim should also be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded"
+        );
+    }
+
+    #[test]
+    fn test_delegation_fact_survives_unclaim() {
+        // Delegation fact records the historical assignment even after unclaim.
+        // The delegation (given ...) is never defeated — only the claim chain is.
+        let claim = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+        );
+        let unclaim = generate_dry_run_unclaim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:01:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{unclaim}"
+        );
+
+        let theory =
+            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // Delegation record persists (it's a given fact, not defeasible)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "delegated-v1-auth-to-agent:agent-ab"),
+            "delegation fact should survive unclaim"
+        );
+        // But claimed-auth is defeated
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated by unclaim"
         );
     }
 }
