@@ -108,6 +108,18 @@ This is analogous to BEAM's process linking: linked processes receive exit signa
 
 ---
 
+### Configuration Precedence
+
+All configurable parameters (lease TTL, idle timeout, wall-clock timeout, max retries) follow a consistent precedence hierarchy (highest priority first):
+
+1. **Plan metadata** on the specific task: `(meta task (id "{task}") (param "value"))`
+2. **CLI flag** on the `hence spawn` invocation: `--lease-ttl`, `--idle-timeout`, etc.
+3. **Built-in default** specified in each requirement
+
+Plan metadata takes precedence over CLI flags because the plan author has more context about individual task requirements than the operator running `hence spawn`.
+
+---
+
 ## Functional Requirements
 
 ### 1. Role Separation and Identity
@@ -170,8 +182,8 @@ The system SHALL write task claims as time-bounded leases using `(during ...)` t
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T10:00:00Z"
   (given (during (leased-auth-v1)
-    "2026-02-19T10:00:00Z"
-    "2026-02-19T10:30:00Z"))
+    (moment "2026-02-19T10:00:00Z")
+    (moment "2026-02-19T10:30:00Z")))
   (given delegated-auth-v1-to-agent:e5f6g7h8)
   (given claim-v1-auth-by-e5f6g7h8)
   (normally r-cl-state-v1-auth-by-e5f6g7h8 claim-v1-auth-by-e5f6g7h8 state-claimed-v1-auth-by-e5f6g7h8)
@@ -207,8 +219,8 @@ The system SHALL renew active leases by appending a new `(during ...)` fact with
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T10:08:00Z"
   (given (during (leased-auth-v1)
-    "2026-02-19T10:08:00Z"
-    "2026-02-19T10:38:00Z")))
+    (moment "2026-02-19T10:08:00Z")
+    (moment "2026-02-19T10:38:00Z"))))
 ```
 
 **Acceptance Criteria:**
@@ -256,13 +268,13 @@ The system SHALL assert a `stale-{task}` fact in the plan when the supervisor ob
 ;; Supervisor observes inactivity and asserts stale
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T10:35:00Z"
-  (given stale-auth-v1)
-  (normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth))
-  (prefer r-stale-auth-v1 r-cl-chain-v1-auth-by-{agent_short}))
+  (given stale-v1-auth)
+  (normally r-stale-v1-auth stale-v1-auth (not claimed-auth))
+  (prefer r-stale-v1-auth r-cl-chain-v1-auth-by-{agent_short}))
 ```
 
 **Acceptance Criteria:**
-- [ ] Supervisor asserts `stale-{task}-v{N}` after idle timeout with no observed activity
+- [ ] Supervisor asserts `stale-v{N}-{task}` after idle timeout with no observed activity
 - [ ] Default idle timeout is 5 minutes (ISO 8601 duration `PT5M`)
 - [ ] Plan metadata `idle-timeout` on the task overrides the default
 - [ ] `--idle-timeout` flag overrides the default (plan metadata takes precedence)
@@ -290,9 +302,9 @@ The system SHALL kill the agent and assert `timeout-{task}` when the total elaps
 ;; Timeout assertion (defeats claim, same pattern as stale)
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T11:00:00Z"
-  (given timeout-auth-v1)
-  (normally r-timeout-auth-v1 timeout-auth-v1 (not claimed-auth))
-  (prefer r-timeout-auth-v1 r-cl-chain-v1-auth-by-{agent_short}))
+  (given timeout-v1-auth)
+  (normally r-timeout-v1-auth timeout-v1-auth (not claimed-auth))
+  (prefer r-timeout-v1-auth r-cl-chain-v1-auth-by-{agent_short}))
 ```
 
 **Acceptance Criteria:**
@@ -377,9 +389,9 @@ The system SHALL include a defeasible rule with each stale assertion such that t
 ;; Stale assertion (defeats v1 claim)
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T10:35:00Z"
-  (given stale-auth-v1)
-  (normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth))
-  (prefer r-stale-auth-v1 r-cl-chain-v1-auth-by-agent-ab))
+  (given stale-v1-auth)
+  (normally r-stale-v1-auth stale-v1-auth (not claimed-auth))
+  (prefer r-stale-v1-auth r-cl-chain-v1-auth-by-agent-ab))
 
 ;; Retry claim (v2) — MUST include preference over stale-v1
 (claims supervisor:a1b2c3d4
@@ -388,20 +400,21 @@ The system SHALL include a defeasible rule with each stale assertion such that t
   (normally r-cl-state-v2-auth-by-agent-cd claim-v2-auth-by-agent-cd state-claimed-v2-auth-by-agent-cd)
   (normally r-cl-chain-v2-auth-by-agent-cd state-claimed-v2-auth-by-agent-cd claimed-auth)
   ;; v2 chain must defeat v1 stale, otherwise both conflict on claimed-auth
-  (prefer r-cl-chain-v2-auth-by-agent-cd r-stale-auth-v1))
+  (prefer r-cl-chain-v2-auth-by-agent-cd r-stale-v1-auth))
 ```
 
 **After stale-v1 only:** `claimed-auth` is NOT concluded. The task is available for a new claim (v2).
 
 **After claim-v2:** `claimed-auth` IS concluded — v2 chain beats v1 stale via preference rule.
 
-**Critical invariant:** Each retry claim v{N+1} MUST include `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` for all prior stale assertions. Without this preference, the prior stale rule `(not claimed-{task})` conflicts with the new chain rule `claimed-{task}`, and the reasoner concludes neither — the task becomes permanently ambiguous.
+**Critical invariant:** Each retry claim v{N+1} MUST include `(prefer r-cl-chain-v{N+1}-... r-stale-v{N}-{task})` for all prior stale assertions, and `(prefer r-cl-chain-v{N+1}-... r-timeout-v{N}-{task})` if the prior failure was a timeout. Without this preference, the prior stale/timeout rule `(not claimed-{task})` conflicts with the new chain rule `claimed-{task}`, and the reasoner concludes neither — the task becomes permanently ambiguous.
 
 **Acceptance Criteria:**
-- [ ] Stale assertion includes `(normally r-stale-{task}-v{N} stale-{task}-v{N} (not claimed-{task}))`
-- [ ] Stale assertion includes `(prefer r-stale-{task}-v{N} r-cl-chain-v{N}-{task}-by-{agent_short})`
+- [ ] Stale assertion includes `(normally r-stale-v{N}-{task} stale-v{N}-{task} (not claimed-{task}))`
+- [ ] Stale assertion includes `(prefer r-stale-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short})`
 - [ ] After reasoning, `claimed-{task}` is not concluded when stale has been asserted
-- [ ] A new claim (v{N+1}) includes `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` to defeat prior stale
+- [ ] A new claim (v{N+1}) includes `(prefer r-cl-chain-v{N+1}-... r-stale-v{N}-{task})` to defeat prior stale
+- [ ] A new claim (v{N+1}) includes `(prefer r-cl-chain-v{N+1}-... r-timeout-v{N}-{task})` if prior failure was a timeout
 - [ ] After retry claim, `claimed-{task}` IS concluded (new chain beats old stale)
 - [ ] The stale assertion is append-only — it does not modify or delete the original claim
 
@@ -426,8 +439,18 @@ The system SHALL propagate task failure through the dependency graph by concludi
   upstream-blocked-impl)
 
 ;; Stale propagation (versioned — one rule per stale assertion):
-(normally r-propagate-stale-impl-from-auth-v1
-  stale-auth-v1
+(normally r-propagate-stale-v1-impl-from-auth
+  stale-v1-auth
+  upstream-blocked-impl)
+
+;; Timeout propagation (versioned — one rule per timeout assertion):
+(normally r-propagate-timeout-v1-impl-from-auth
+  timeout-v1-auth
+  upstream-blocked-impl)
+
+;; Permanently-failed propagation:
+(normally r-propagate-permfail-impl-from-auth
+  permanently-failed-auth
   upstream-blocked-impl)
 
 ;; Transitive propagation: upstream-blocked also propagates downstream.
@@ -438,25 +461,36 @@ The system SHALL propagate task failure through the dependency graph by concludi
   upstream-blocked-api)
 ```
 
-**Note on transitivity:** Per-dependency rules that only trigger on `failed-{task}` or `stale-{task}-v{N}` do NOT achieve transitive propagation. If A fails, B is upstream-blocked, but C (which depends on B) is not — because the C rule checks for `failed-B`, not `upstream-blocked-B`. Transitive propagation requires additional rules that trigger on `upstream-blocked-{dependency}` for each downstream task.
+**Note on transitivity:** Per-dependency rules that only trigger on `failed-{task}` or `stale-v{N}-{task}` do NOT achieve transitive propagation. If A fails, B is upstream-blocked, but C (which depends on B) is not — because the C rule checks for `failed-B`, not `upstream-blocked-B`. Transitive propagation requires additional rules that trigger on `upstream-blocked-{dependency}` for each downstream task.
 
-**SPL Pattern (plan-level default — spindle-rust supports variable matching):**
+**SPL Pattern (plan-level default — ASPIRATIONAL, see compatibility note):**
 
 ```lisp
-;; Universal failure propagation rule (confirmed working in spindle-rust)
+;; Universal failure propagation rule (aspirational — not currently viable)
 (normally r-propagate-failure
   (and (failed ?task) (blocked-by ?dependent ?task))
   (upstream-blocked ?dependent))
 ```
 
+**Compatibility note:** This pattern requires multi-arity predicates (`(failed ?task)`) but the current plan convention uses flat kebab-case atoms (`failed-auth`). These are fundamentally incompatible — `failed-auth` (arity 0) can never unify with `(failed ?task)` (arity 1). Until the plan convention is changed to use structured predicates or spindle adds atom-pattern matching, use per-dependency ground rules instead (see pattern above). See ADR-006.5.
+
 **Acceptance Criteria:**
-- [ ] Tasks with a failed, stale, or timed-out dependency are concluded as `upstream-blocked-{task}`
+- [ ] Tasks with a failed, stale, timed-out, or permanently-failed dependency are concluded as `upstream-blocked-{task}`
 - [ ] Propagation is transitive: if A blocks B blocks C, and A fails, both B and C are upstream-blocked
 - [ ] Transitive propagation requires rules that trigger on `upstream-blocked-{dep}` (not only `failed-{dep}`)
 - [ ] Upstream-blocked tasks are excluded from task selection (not available for spawning)
 - [ ] Propagation rules are generated by the spawn subsystem when writing the initial plan claim
 - [ ] Propagation does not modify existing facts — it adds new conclusions via defeasible rules
 - [ ] `hence status` displays upstream-blocked tasks with the reason (which dependency failed)
+- [ ] Propagation rules trigger on all failure types: `failed-{dep}`, `stale-v{N}-{dep}`, `timeout-v{N}-{dep}`, and `permanently-failed-{dep}`
+
+**Dependency graph extraction:** The propagation rule generator must obtain the dependency graph. Two approaches:
+
+1. **Parse readiness rules:** Scan existing `(normally r-ready-{task} ...)` rules for `completed-{dep}` conditions. Extract `dep → task` edges from the rule bodies.
+
+2. **Explicit dependency facts:** Require plan metadata or task definitions to include explicit `(depends-on {task} {dep})` facts.
+
+Approach 1 is preferred because it requires no plan format changes and works with existing plans. The generator scans all `normally` rules matching the pattern `r-ready-{task}` and extracts antecedent atoms of the form `completed-{dep}`.
 
 **Trace:**
 - TEST-006.10
@@ -469,11 +503,25 @@ The system SHALL support per-task retry policies that control how many times a f
 
 **Rationale:** Transient failures (API outages, agent confusion) should be retried. Persistent failures (impossible task, missing dependency) should not be retried indefinitely. The retry count is tracked by the version number already present in claims (`v1`, `v2`, `v3`). When the version exceeds `max-retries + 1`, the task is permanently failed and failure propagates to dependents.
 
+**Enforcement mechanism:** The spawn command checks `current_version > max_retries + 1` before writing a claim. If exceeded, it appends a `permanently-failed` fact instead of a new claim. See ADR-006.6.
+
+**SPL Form:**
+
+```lisp
+;; Runtime guard: spawn refuses to write claim-v4 when max-retries=2
+;; Instead, appends permanently-failed fact
+(claims supervisor:a1b2c3d4
+  :at "2026-02-19T12:00:00Z"
+  (given permanently-failed-auth))
+```
+
+`permanently-failed-{task}` is a terminal state. It does not interact with the claim/stale preference chain — once concluded, no further claims should be written. Failure propagation rules (REQ-006.10) trigger on `permanently-failed-{dep}` in addition to `failed-`, `stale-`, and `timeout-` triggers.
+
 **Acceptance Criteria:**
 - [ ] Default max retries is 2 (3 total attempts: v1, v2, v3)
 - [ ] Plan metadata `max-retries` on the task overrides the default
 - [ ] Retry count is derived from the claim version number (no separate counter)
-- [ ] When version exceeds max-retries + 1, the task is concluded as `permanently-failed-{task}`
+- [ ] When version exceeds max-retries + 1, the spawn command refuses to claim and appends `permanently-failed-{task}`
 - [ ] Permanently failed tasks trigger failure propagation to dependents
 - [ ] `hence status` displays retry count and remaining attempts for failed tasks
 
@@ -519,7 +567,7 @@ Lease renewal (plan append) SHALL complete in ≤ 500 ms UNDER normal conditions
 
 The supervisor SHALL detect agent inactivity within 2 poll intervals (default: 2 seconds) of the last observed activity WITH 99th percentile.
 
-**Implementation note:** Worktree mtime scanning performs a full recursive directory walk (skipping `.git` and dotfiles) on each poll cycle. For worktrees with very large file counts (100k+ files), the scan may exceed the poll interval. The implementation is correct for typical worktrees; if performance becomes an issue, a filesystem event API (inotify/FSEvents) could replace polling without changing the supervision contract.
+**Implementation note:** Worktree mtime scanning performs a full recursive directory walk (skipping `.git` and dotfiles) on each poll cycle. For worktrees with very large file counts (100k+ files), the scan may exceed the poll interval. The implementation is correct for typical worktrees; if performance becomes an issue, a filesystem event API (inotify/FSEvents) could replace polling without changing the supervision contract. Initial implementation may use depth-limited scanning (e.g., top 3 levels) and cache the file list between polls. On macOS (HFS+), mtime has 1-second resolution; the idle timeout (default 5 minutes) provides sufficient margin.
 
 **Trace:**
 - TEST-006.14
@@ -545,11 +593,11 @@ Claim Category: supervisor:{ed25519-pubkey-8char-prefix}
 Signature: Ed25519 over canonicalized JSON payload (same as REQ-004)
 
 Lifecycle claim types:
-  - Lease:      (given (during (leased-{task}-v{N}) "{start}" "{end}"))
-  - Delegation: (given delegated-{task}-v{N}-to-agent:{pubkey-prefix})
-  - Renewal:    (given (during (leased-{task}-v{N}) "{new-start}" "{new-end}"))
-  - Stale:      (given stale-{task}-v{N})
-  - Timeout:    (given timeout-{task}-v{N})
+  - Lease:      (given (during (leased-v{N}-{task}) (moment "{start}") (moment "{end}")))
+  - Delegation: (given delegated-v{N}-{task}-to-agent:{pubkey-prefix})
+  - Renewal:    (given (during (leased-v{N}-{task}) (moment "{new-start}") (moment "{new-end}")))
+  - Stale:      (given stale-v{N}-{task})
+  - Timeout:    (given timeout-v{N}-{task})
 
 All lifecycle claims are signed by the supervisor's Ed25519 key.
 Agent claims (work output) are signed by the agent's Ed25519 key.
@@ -571,18 +619,22 @@ Evaluator claims (results) are signed by the evaluator's Ed25519 key.
 
 ```
 Lease temporal bounds:
-  start: ISO 8601 timestamp (claim time)
-  end:   start + TTL (ISO 8601 duration, default PT30M)
+  start: ISO 8601 timestamp (claim time), expressed as (moment "RFC3339")
+  end:   start + TTL (ISO 8601 duration, default PT30M), expressed as (moment "RFC3339")
 
 Renewal:
-  new start: renewal timestamp
-  new end:   new start + TTL
+  new start: renewal timestamp, expressed as (moment "RFC3339")
+  new end:   new start + TTL, expressed as (moment "RFC3339")
 
 Active lease:  reference_time >= start AND reference_time <= end
 Expired lease: reference_time > end (filtered by TemporalFilter)
 
 Spindle pipeline: TemporalFilter evaluates (during ...) bounds at reference_time
                   before reasoning. Expired leases are removed from the theory.
+                  Hence must pass reference_time: now in PrepareOptions when
+                  invoking plan::load_and_reason() for status, task selection,
+                  and hence watch — otherwise TemporalFilter is never invoked
+                  and expired leases remain active indefinitely.
 ```
 
 **Implements:**
@@ -684,11 +736,11 @@ Loop events:
 
 ---
 
-### ADR-006.4: Retry Claim Must Defeat Prior Stale Assertions
+### ADR-006.4: Retry Claim Must Defeat Prior Stale/Timeout Assertions
 
-**Context:** When a task goes stale (stale-v1 asserted) and is retried (claim-v2 written), both `r-stale-auth-v1` (concluding `(not claimed-auth)`) and `r-cl-chain-v2-...` (concluding `claimed-auth`) are applicable. Without a preference between them, the reasoner has an unresolved conflict and concludes neither `claimed-auth` nor `(not claimed-auth)` — the task becomes permanently ambiguous.
+**Context:** When a task goes stale (stale-v1 asserted) and is retried (claim-v2 written), both `r-stale-v1-auth` (concluding `(not claimed-auth)`) and `r-cl-chain-v2-...` (concluding `claimed-auth`) are applicable. Without a preference between them, the reasoner has an unresolved conflict and concludes neither `claimed-auth` nor `(not claimed-auth)` — the task becomes permanently ambiguous.
 
-**Decision:** Each retry claim v{N+1} MUST include `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` — and also `(prefer ... r-timeout-{task}-v{N})` if the prior failure was a timeout — to ensure the new claim defeats all prior stale/timeout assertions.
+**Decision:** Each retry claim v{N+1} MUST include `(prefer r-cl-chain-v{N+1}-... r-stale-v{N}-{task})` — and also `(prefer ... r-timeout-v{N}-{task})` if the prior failure was a timeout — to ensure the new claim defeats all prior stale/timeout assertions.
 
 **Rationale:** Defeasible logic requires explicit superiority declarations to resolve conflicts. The stale rule for v{N} concludes `(not claimed-{task})` globally, not just for v{N}. A new claim must explicitly declare superiority over the prior stale rule to recover the `claimed-{task}` conclusion. This was verified empirically: without the preference, spindle-rust correctly leaves both conclusions ambiguous.
 
@@ -696,6 +748,41 @@ Loop events:
 - **Positive:** Retry semantics are sound — a new claim always wins over prior stale/timeout assertions.
 - **Positive:** The preference chain is auditable — each retry declares which prior failure it supersedes.
 - **Negative:** The claim generation code must track prior stale/timeout rule labels to reference them in preferences. This requires scanning the plan for prior assertions when writing a retry claim.
+
+**Extension — permanent failure:**
+
+`permanently-failed-{task}` is a terminal state enforced at runtime (the spawn command refuses to write further claims). It does NOT participate in the defeasible preference chain — it is a guard that prevents the chain from being extended. See ADR-006.6.
+
+---
+
+### ADR-006.5: Flat Atoms for Plan Facts
+
+**Context:** Plan facts embed the task identifier in the atom name (`failed-auth`, `completed-impl`). This is simple and requires no schema, but prevents variable-based pattern matching across tasks (`(failed ?task)` cannot match `failed-auth`).
+
+**Decision:** Retain flat atoms. Per-dependency ground rules are O(D) where D is the number of dependency edges, which is acceptable for plans with ≤1,000 entries (NFR-006.3). The simplicity of flat atoms outweighs the verbosity cost.
+
+**Consequences:**
+- **Positive:** No plan format migration required. Existing REQ-005 plans remain valid.
+- **Positive:** Rules are explicit and auditable — each propagation edge is a named rule.
+- **Negative:** Failure propagation rules scale linearly with dependency count.
+- **Negative:** Universal rules (e.g., "all failures propagate") cannot be expressed in a single rule and require code generation per dependency edge.
+
+**Alternative rejected:** Migrating to structured predicates (`(failed auth)` instead of `failed-auth`) would enable variable matching but requires changes throughout the plan generation pipeline, plan parsing, and `hence status` display logic.
+
+---
+
+### ADR-006.6: Runtime Guard for Retry Limit Enforcement
+
+**Context:** When a task exceeds its maximum retry count, it should be concluded as `permanently-failed-{task}`. Two enforcement mechanisms are possible: (A) A defeasible rule that counts versions and concludes permanent failure. (B) A runtime guard in the spawn command that refuses to write the claim.
+
+**Decision:** Runtime guard (B).
+
+**Rationale:** Spindle's defeasible logic does not support counting or arithmetic over versioned facts. A defeasible rule would need to enumerate all version combinations (`if v1-stale AND v2-stale AND v3-stale then permanently-failed`), which is fragile and version-limit-dependent. A runtime guard is simpler: before writing claim-v{N}, check `N > max_retries + 1`. If exceeded, append `permanently-failed-{task}` instead.
+
+**Consequences:**
+- **Positive:** Simple, correct, no spindle feature dependency.
+- **Positive:** `permanently-failed` is a plain fact, compatible with existing propagation rule patterns.
+- **Negative:** Enforcement is in the CLI, not in the plan's logic. A different client could bypass the guard. Acceptable because the threat model (ADR-006.3) is attribution, not access control.
 
 ---
 
@@ -821,7 +908,7 @@ Verify failure propagates through dependency graph, including transitive chains.
 **Scenarios:**
 1. Task A fails, Task B depends on A → reason → `upstream-blocked-B` concluded
 2. Task A fails, B depends on A, C depends on B → A fails → verify both B and C upstream-blocked (transitive) — requires rules that propagate from `upstream-blocked-B` to `upstream-blocked-C`, not only from `failed-A`
-3. Task A stale (versioned `stale-A-v1`), B depends on A → `upstream-blocked-B` concluded
+3. Task A stale (versioned `stale-v1-A`), B depends on A → `upstream-blocked-B` concluded
 4. Task A timeout, B depends on A → `upstream-blocked-B` concluded
 5. Task A fails, B and C both depend on A → both upstream-blocked
 6. Verify propagation rules include `upstream-blocked-{dep} → upstream-blocked-{downstream}` for each transitive dependency
@@ -855,29 +942,33 @@ Verify all references to "merge coordinator" are updated.
 
 ## Implementation Phasing
 
-### Phase 1: Role Separation and Naming ✓
+### Phase 0: PTY Architecture (prerequisite)
+0. [ ] Refactor `pty::spawn_agent()` to return PTY handle and child PID to caller, enabling non-blocking monitoring from the supervisor loop (CON-006.3)
+
+### Phase 1: Role Separation and Naming
 1. [x] Rename merge coordinator to merge step (REQ-006.12)
-2. [x] Introduce `supervisor:{id}` claim category (REQ-006.1)
-3. [x] Write delegation records in spawn (REQ-006.2)
+2. [ ] Introduce `supervisor:{id}` claim category (REQ-006.1)
+3. [ ] Write delegation records in spawn (REQ-006.2)
 
-### Phase 2: Lease and Liveness ✓
-4. [x] Add temporal bounds to task claims (REQ-006.3)
-5. [x] Implement supervisor event loop (REQ-006.8)
-6. [x] Passive activity monitoring (REQ-006.5)
-7. [x] Lease renewal from supervisor loop (REQ-006.4)
+### Phase 2: Lease and Liveness
+4. [ ] Add temporal bounds to task claims (REQ-006.3)
+5. [ ] Configure `PrepareOptions` with `reference_time: now` so that spindle's `TemporalFilter` filters expired `(during ...)` facts before reasoning
+6. [ ] Implement supervisor event loop (REQ-006.8)
+7. [ ] Passive activity monitoring (REQ-006.5)
+8. [ ] Lease renewal from supervisor loop (REQ-006.4)
 
-### Phase 3: Timeout and Staleness ✓
-8. [x] Idle timeout detection and stale assertion (REQ-006.6)
-9. [x] Wall-clock timeout (REQ-006.7)
-10. [x] Stale defeats claim via defeasible logic (REQ-006.9)
+### Phase 3: Timeout and Staleness
+9. [ ] Idle timeout detection and stale assertion (REQ-006.6)
+10. [ ] Wall-clock timeout (REQ-006.7)
+11. [ ] Stale defeats claim via defeasible logic (REQ-006.9)
 
-### Phase 4: Failure Propagation and Retry (remaining work)
-11. [ ] Retry claim must include preference over prior stale/timeout (ADR-006.4) — `generate_lease_claim()` must emit `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` for retry claims
-12. [ ] Activate failure propagation rules — `generate_propagation_rules()` exists but is dead code; must be called during claim writing with task dependency graph
-13. [ ] Add transitive propagation rules — current rules only trigger on `failed-{task}`, not `upstream-blocked-{task}`; need additional rules for transitivity
-14. [ ] Retry policy enforcement (REQ-006.11) — `TaskMeta.max_retries` is parsed but never checked; add version validation before claim and `permanently-failed-{task}` generation
-15. [ ] Evaluator result claims — evaluator computes results but never appends signed `(claims evaluator:{id} ...)` to plan
-16. [ ] `hence status` integration — display upstream-blocked, retry count, and supervision state
+### Phase 4: Failure Propagation and Retry
+12. [ ] Retry claim must include preference over prior stale/timeout (ADR-006.4) — claim generation must emit `(prefer r-cl-chain-v{N+1}-... r-stale-v{N}-{task})` for retry claims
+13. [ ] Implement `generate_propagation_rules()` — function does not exist and must be written; must be called during claim writing with task dependency graph
+14. [ ] Add transitive propagation rules — rules must trigger on both `failed-{task}` and `upstream-blocked-{task}` for transitivity
+15. [ ] Retry policy enforcement (REQ-006.11) — add `max_retries` field to `TaskMeta`, parse from plan metadata in `extract_task_meta()`, add version validation before claim, and `permanently-failed-{task}` generation
+16. [ ] Evaluator result claims — evaluator computes results but never appends signed `(claims evaluator:{id} ...)` to plan
+17. [ ] `hence status` integration — display upstream-blocked, retry count, and supervision state
 
 ---
 
