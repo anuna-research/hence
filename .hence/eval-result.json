@@ -3,28 +3,36 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 5,
-    "insertions": 196,
-    "deletions": 8,
+    "files_changed": 13,
+    "insertions": 159,
+    "deletions": 66,
     "file_list": [
       ".hence/context-manifest.json",
       "src/commands/app.rs",
+      "src/commands/remote/cp.rs",
+      "src/commands/review.rs",
+      "src/commands/serve.rs",
+      "src/commands/spawn.rs",
+      "src/commands/translate.rs",
+      "src/commands/watch.rs",
+      "src/container/worktree.rs",
+      "src/identity.rs",
       "src/main.rs",
-      "src/passphrase.rs",
-      "tests/passphrase_prompt.rs"
+      "src/p2p.rs",
+      "src/quiet.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-passphrase-tty-prompt-changes",
-      "content": "Modified 5 files (+196, -8): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, src/passphrase.rs, tests/passphrase_prompt.rs",
+      "key": "task-quiet-flag-changes",
+      "content": "Modified 13 files (+159, -66): .hence/context-manifest.json, src/commands/app.rs, src/commands/remote/cp.rs, src/commands/review.rs, src/commands/serve.rs and 8 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/passphrase-tty-prompt-v1",
-  "evaluated_at": "2026-02-23T03:09:44Z",
+  "branch_name": "hence/quiet-flag-v1",
+  "evaluated_at": "2026-02-23T03:23:18Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
