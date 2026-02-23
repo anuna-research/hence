@@ -50,6 +50,9 @@ pub const DEFAULT_IDLE_TIMEOUT: &str = "PT5M";
 /// Default wall-clock timeout (60 minutes) as an ISO 8601 duration string.
 pub const DEFAULT_WALL_CLOCK_TIMEOUT: &str = "PT60M";
 
+/// Default maximum retries per task (2 retries = 3 total attempts: v1, v2, v3).
+pub const DEFAULT_MAX_RETRIES: u32 = 2;
+
 /// Parse a simple ISO 8601 duration string into a [`chrono::Duration`].
 ///
 /// Supports a subset of ISO 8601 durations: `PT{N}H`, `PT{N}M`, `PT{N}S`,
