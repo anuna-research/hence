@@ -80,6 +80,7 @@ pub struct TaskMeta {
     pub evaluate_threshold: Option<f64>,
     pub lease_ttl: Option<String>,
     pub idle_timeout: Option<String>,
+    pub timeout: Option<String>,
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -397,6 +398,7 @@ mod tests {
                 evaluate_threshold: None,
                 lease_ttl: None,
                 idle_timeout: None,
+                timeout: None,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -466,6 +468,7 @@ mod tests {
                 evaluate_threshold: None,
                 lease_ttl: None,
                 idle_timeout: None,
+                timeout: None,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

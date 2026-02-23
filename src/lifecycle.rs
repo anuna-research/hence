@@ -43,6 +43,9 @@ pub const DEFAULT_LEASE_TTL: &str = "PT30M";
 /// Default idle timeout (5 minutes) as an ISO 8601 duration string.
 pub const DEFAULT_IDLE_TIMEOUT: &str = "PT5M";
 
+/// Default wall-clock timeout (60 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_WALL_CLOCK_TIMEOUT: &str = "PT60M";
+
 /// Parse a simple ISO 8601 duration string into a [`chrono::Duration`].
 ///
 /// Supports a subset of ISO 8601 durations: `PT{N}H`, `PT{N}M`, `PT{N}S`,
@@ -136,6 +139,17 @@ pub fn resolve_idle_timeout<'a>(
     meta_idle
         .or(flag_idle)
         .unwrap_or(DEFAULT_IDLE_TIMEOUT)
+}
+
+/// Resolve the effective wall-clock timeout from the precedence chain:
+/// plan metadata timeout > CLI --timeout flag > default (PT60M).
+pub fn resolve_wall_clock_timeout<'a>(
+    meta_timeout: Option<&'a str>,
+    flag_timeout: Option<&'a str>,
+) -> &'a str {
+    meta_timeout
+        .or(flag_timeout)
+        .unwrap_or(DEFAULT_WALL_CLOCK_TIMEOUT)
 }
 
 /// Format separator for the detected format.
@@ -687,5 +701,25 @@ mod tests {
     #[test]
     fn test_resolve_idle_timeout_meta_overrides_default() {
         assert_eq!(resolve_idle_timeout(Some("PT15M"), None), "PT15M");
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_default() {
+        assert_eq!(resolve_wall_clock_timeout(None, None), DEFAULT_WALL_CLOCK_TIMEOUT);
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_flag_overrides_default() {
+        assert_eq!(resolve_wall_clock_timeout(None, Some("PT2H")), "PT2H");
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_meta_overrides_flag() {
+        assert_eq!(resolve_wall_clock_timeout(Some("PT45M"), Some("PT2H")), "PT45M");
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_meta_overrides_default() {
+        assert_eq!(resolve_wall_clock_timeout(Some("PT90M"), None), "PT90M");
     }
 }
