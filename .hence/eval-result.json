@@ -4,24 +4,24 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 337,
-    "deletions": 7,
+    "insertions": 509,
+    "deletions": 5,
     "file_list": [
       ".hence/context-manifest.json",
-      "reviews/REQ-006.11-retry-policy.md"
+      "reviews/spindle-compat.md"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-retry-policy-changes",
-      "content": "Modified 2 files (+337, -7): .hence/context-manifest.json, reviews/REQ-006.11-retry-policy.md",
+      "key": "task-spindle-compat-changes",
+      "content": "Modified 2 files (+509, -5): .hence/context-manifest.json, reviews/spindle-compat.md",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/retry-policy-v1",
-  "evaluated_at": "2026-02-23T07:30:22Z",
+  "branch_name": "hence/spindle-compat-v1",
+  "evaluated_at": "2026-02-23T07:40:13Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
