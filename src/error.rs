@@ -4,6 +4,12 @@
 
 use std::fmt;
 
+/// Exit codes for structured error reporting.
+pub const EXIT_PARSE: i32 = 2;
+pub const EXIT_VALIDATION: i32 = 3;
+pub const EXIT_NETWORK: i32 = 4;
+pub const EXIT_PERMISSION: i32 = 5;
+
 #[derive(Debug)]
 pub struct CliError {
     pub message: String,
@@ -23,6 +29,34 @@ impl CliError {
         Self {
             message: String::new(),
             code,
+        }
+    }
+
+    pub fn parse(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: EXIT_PARSE,
+        }
+    }
+
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: EXIT_VALIDATION,
+        }
+    }
+
+    pub fn network(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: EXIT_NETWORK,
+        }
+    }
+
+    pub fn permission(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: EXIT_PERMISSION,
         }
     }
 
@@ -50,7 +84,11 @@ impl From<spindle_core::error::SpindleError> for CliError {
 
 impl From<std::io::Error> for CliError {
     fn from(e: std::io::Error) -> Self {
-        Self::new(e.to_string())
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            Self::permission(e.to_string())
+        } else {
+            Self::new(e.to_string())
+        }
     }
 }
 
