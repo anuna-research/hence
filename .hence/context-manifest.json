@@ -1,75 +1,15 @@
 {
-  "task_id": "test-translate",
+  "task_id": "no-color-flag",
   "token_budget": 8000,
-  "tokens_used": 273,
+  "tokens_used": 38,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write tests for REQ-012 per TEST-012.1/2/3. Pipeline: structured list -> valid SPL, prose -> valid SPL, mixed -> valid SPL, -o writes file, no -o prints stdout, --context appended. Validation: SPL parses, >= 1 task, >= 1 ready task, deps resolve, no cycles. Error recovery: invalid SPL retries with error, sanity failure retries, 3 invocations max, clear errors.",
-      "token_cost": 90,
+      "content": "Add --no-color global flag to Cli struct in app.rs; propagate to color module via thread-local or static; must interact with NO_COLOR env and TTY detection",
+      "token_cost": 38,
       "priority": "PlanMeta"
-    },
-    {
-      "source": "memory/episodic/task-validate-phase1-changes",
-      "content": "Modified 2 files (+9, -5): .hence/context-manifest.json, plans/IMPL-009-thence-features.spl",
-      "token_cost": 22,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-config-provisioning-changes",
-      "content": "Modified 1 files (+384, -0): src/config.rs",
-      "token_cost": 10,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-event-sink-changes",
-      "content": "Modified 2 files (+522, -0): src/events.rs, src/main.rs",
-      "token_cost": 13,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-headless-invoke-changes",
-      "content": "Modified 2 files (+194, -0): src/headless.rs, src/main.rs",
-      "token_cost": 14,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-spawn-events-changes",
-      "content": "Modified 7 files (+273, -39): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/evaluator.rs and 2 more",
-      "token_cost": 40,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-file-materialization-changes",
-      "content": "Modified 3 files (+291, -59): src/commands/spawn.rs, src/config.rs, src/container/worktree.rs",
-      "token_cost": 23,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-spawn-provision-wiring-changes",
-      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
-      "token_cost": 14,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-test-provisioning-changes",
-      "content": "Modified 1 files (+44, -0): src/container/worktree.rs",
-      "token_cost": 13,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-session-store-changes",
-      "content": "Modified 3 files (+323, -5): .hence/context-manifest.json, src/main.rs, src/session.rs",
-      "token_cost": 21,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-headless-registry-changes",
-      "content": "Modified 1 files (+31, -0): src/providers/registry.rs",
-      "token_cost": 13,
-      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T02:39:41Z"
+  "constructed_at": "2026-02-23T02:46:18Z"
 }
