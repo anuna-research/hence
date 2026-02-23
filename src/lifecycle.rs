@@ -259,6 +259,19 @@ pub fn require_agent(agent: Option<&str>) -> Result<String, crate::error::CliErr
     }
 }
 
+/// Resolve the evaluator identity for result assessment claims (REQ-006).
+///
+/// The evaluator identity uses the `evaluator:{ed25519-pubkey-prefix}` format
+/// with its own Ed25519 keypair (distinct from both supervisor and agent).
+/// This ensures that only the evaluator can sign assessment claims — the agent
+/// cannot claim its own work is complete.
+pub fn require_evaluator() -> Result<String, crate::error::CliError> {
+    let signing_key = crate::identity::load_or_create_evaluator_identity()?;
+    let pub_id = crate::identity::public_key_id(&signing_key);
+    let short_id = &pub_id[..pub_id.len().min(8)];
+    Ok(format!("ed25519:{short_id}"))
+}
+
 /// Resolve the supervisor identity for lifecycle claims (REQ-006.1).
 ///
 /// The supervisor identity uses the `supervisor:{ed25519-pubkey-prefix}` format

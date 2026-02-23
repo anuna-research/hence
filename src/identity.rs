@@ -20,6 +20,7 @@ use crate::error::CliError;
 use crate::status;
 
 const IDENTITY_FILE: &str = "identity.json";
+const EVALUATOR_IDENTITY_FILE: &str = "evaluator-identity.json";
 
 /// PKCS#8 DER header for Ed25519 private keys (16 bytes).
 const PKCS8_PREFIX: [u8; 16] = [
@@ -38,9 +39,30 @@ fn identity_path() -> Result<PathBuf, CliError> {
     Ok(config_dir()?.join(IDENTITY_FILE))
 }
 
+/// Get the evaluator identity file path: ~/.config/hence/evaluator-identity.json
+fn evaluator_identity_path() -> Result<PathBuf, CliError> {
+    Ok(config_dir()?.join(EVALUATOR_IDENTITY_FILE))
+}
+
 /// Load or create an Ed25519 signing key.
 pub fn load_or_create_identity() -> Result<SigningKey, CliError> {
     let path = identity_path()?;
+
+    if path.exists() {
+        load_identity(&path)
+    } else {
+        create_identity(&path)
+    }
+}
+
+/// Load or create a separate Ed25519 signing key for the evaluator role.
+///
+/// The evaluator key is stored at `~/.config/hence/evaluator-identity.json`,
+/// distinct from the supervisor/agent identity. This ensures the evaluator's
+/// assessment claims (`(claims evaluator:{id} ...)`) cannot be forged by the
+/// agent or confused with supervisor lifecycle claims.
+pub fn load_or_create_evaluator_identity() -> Result<SigningKey, CliError> {
+    let path = evaluator_identity_path()?;
 
     if path.exists() {
         load_identity(&path)

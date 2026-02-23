@@ -125,12 +125,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         crate::progress::finish(&sp, &format!("Plan loaded: {file}"));
     }
 
-    // ── 2. Detect agent and supervisor identity ────────────────────────
+    // ── 2. Detect agent, supervisor, and evaluator identity ─────────────
     let agent_id = lifecycle::require_agent(agent_name)?;
     let supervisor_id = lifecycle::require_supervisor()?;
+    let evaluator_id = lifecycle::require_evaluator()?;
     let provider = resolve_provider(agent_name)?;
     status!("Agent: {} (provider: {})", agent_id, provider.name);
     status!("Supervisor: supervisor:{supervisor_id}");
+    status!("Evaluator: evaluator:{evaluator_id}");
     debug::log(
         "spawn",
         "Agent resolved",
@@ -138,6 +140,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         &[
             ("agent_id", &agent_id),
             ("supervisor_id", &supervisor_id),
+            ("evaluator_id", &evaluator_id),
             ("provider", provider.name),
             ("cli", provider.cli),
         ],
@@ -603,14 +606,16 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             sink.emit(&eb.merge_complete(&container.branch_name, &container.integration_branch))?;
         }
 
-        // Append completion/failure fact to plan log
-        let status_spl = generate_completion_spl(
-            &supervisor_id,
+        // Append evaluator result claim to plan log (REQ-006: evaluator claims)
+        // The evaluator — not the supervisor or agent — decides task completion.
+        let status_spl = generate_evaluator_claim_spl(
+            &evaluator_id,
             &task,
             new_ver,
             agent_short,
             fmt,
             &eval_result.recommended_status,
+            eval_result.confidence,
         );
 
         if plan::is_p2p_locator(file) {
@@ -939,6 +944,10 @@ fn generate_dry_run_unclaim_spl(
 ///
 /// Completion claims are supervisor lifecycle operations — the supervisor
 /// observes the agent's result and records it in the plan.
+///
+/// Retained for backwards compatibility and test coverage. Production code
+/// now uses [`generate_evaluator_claim_spl`] for result claims.
+#[cfg(test)]
 fn generate_completion_spl(
     supervisor_id: &str,
     task: &str,
@@ -959,6 +968,53 @@ fn generate_completion_spl(
     format!(
         "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
     )
+}
+
+/// Generate SPL to record evaluator assessment result (REQ-006: evaluator claims).
+///
+/// The evaluator — distinct from both supervisor and agent — assesses agent output
+/// and signs the result claim with its own Ed25519 key. The agent cannot claim its
+/// own work is complete; only the evaluator decides.
+///
+/// The claim records:
+/// - Assessment result (recommended status: completed, failed, needs-review)
+/// - Confidence score (0.0–1.0)
+/// - Status conclusion fact (e.g., `completed-{task}`)
+pub fn generate_evaluator_claim_spl(
+    evaluator_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    status: &str,
+    confidence: f64,
+) -> String {
+    let s = lifecycle::sep(fmt);
+    let timestamp = lifecycle::iso_timestamp();
+
+    let status_literal = match status {
+        "completed" => format!("completed{s}{task}"),
+        "failed" => format!("failed{s}{task}"),
+        _ => format!("needs{s}review{s}{task}"),
+    };
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims evaluator:{evaluator_id}\n  :at \"{timestamp}\""
+    ));
+    // Status conclusion fact
+    lines.push(format!("  (given {status_literal})"));
+    // Versioned evaluation result record linking evaluator, agent, task
+    lines.push(format!(
+        "  (given eval{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})"
+    ));
+    // Confidence score as a meta-annotated fact
+    lines.push(format!(
+        "  (given eval{s}confidence{s}v{ver}{s}{task}{s}{confidence:.2})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
 }
 
 // ---------------------------------------------------------------------------
@@ -1869,5 +1925,160 @@ mod tests {
             !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
             "claimed-auth should be defeated by unclaim"
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // Evaluator claims (REQ-006: evaluator result claims)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_generate_evaluator_claim_spl_completed() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+            0.95,
+        );
+
+        // Uses evaluator: identity prefix — NOT supervisor: or agent:
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains(":at \""));
+        // Status conclusion
+        assert!(spl.contains("(given completed-auth)"));
+        // Versioned evaluation result record
+        assert!(spl.contains("(given eval-result-v1-auth-by-agent-ab)"));
+        // Confidence score fact
+        assert!(spl.contains("(given eval-confidence-v1-auth-0.95)"));
+    }
+
+    #[test]
+    fn test_generate_evaluator_claim_spl_failed() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "failed",
+            0.0,
+        );
+
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains("(given failed-tests)"));
+        assert!(spl.contains("(given eval-result-v2-tests-by-agent-xy)"));
+        assert!(spl.contains("(given eval-confidence-v2-tests-0.00)"));
+    }
+
+    #[test]
+    fn test_generate_evaluator_claim_spl_needs_review() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "api",
+            3,
+            "agent-ab",
+            Format::Spl,
+            "needs-review",
+            0.45,
+        );
+
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains("(given needs-review-api)"));
+        assert!(spl.contains("(given eval-result-v3-api-by-agent-ab)"));
+        assert!(spl.contains("(given eval-confidence-v3-api-0.45)"));
+    }
+
+    #[test]
+    fn test_evaluator_claim_uses_different_identity_prefix() {
+        // Verify the evaluator claim uses evaluator: not supervisor:
+        let evaluator_spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+            0.9,
+        );
+        let supervisor_spl = generate_completion_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+        );
+
+        // Evaluator claim uses evaluator: prefix
+        assert!(evaluator_spl.contains("claims evaluator:"));
+        assert!(!evaluator_spl.contains("claims supervisor:"));
+
+        // Supervisor completion uses supervisor: prefix
+        assert!(supervisor_spl.contains("claims supervisor:"));
+        assert!(!supervisor_spl.contains("claims evaluator:"));
+    }
+
+    #[test]
+    fn test_evaluator_claim_concluded_after_reasoning() {
+        // Evaluator claims should be positively concluded by spindle reasoning.
+        let claim = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+        );
+        let eval_claim = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+            0.95,
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{eval_claim}"
+        );
+
+        let theory =
+            crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // Evaluator facts should be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "completed-auth"),
+            "completed-auth should be concluded from evaluator claim"
+        );
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "eval-result-v1-auth-by-agent-ab"),
+            "eval-result fact should be concluded"
+        );
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "eval-confidence-v1-auth-0.95"),
+            "eval-confidence fact should be concluded"
+        );
+    }
+
+    #[test]
+    fn test_evaluator_claim_dfl_format() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "completed",
+            0.85,
+        );
+
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains("(given completed_auth)"));
+        assert!(spl.contains("(given eval_result_v1_auth_by_agent_ab)"));
+        assert!(spl.contains("(given eval_confidence_v1_auth_0.85)"));
     }
 }
