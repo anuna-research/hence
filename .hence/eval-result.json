@@ -3,37 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 14,
-    "insertions": 452,
-    "deletions": 18,
+    "files_changed": 2,
+    "insertions": 180,
+    "deletions": 25,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/color.rs",
-      "src/commands/board/dag.rs",
-      "src/commands/board/json.rs",
-      "src/commands/board/kanban.rs",
-      "src/commands/board/mod.rs",
-      "src/commands/board/tree.rs",
-      "src/commands/claim.rs",
-      "src/commands/review.rs",
-      "src/commands/session.rs",
-      "src/commands/spawn.rs",
-      "src/commands/summary.rs",
-      "src/lifecycle.rs",
-      "src/task.rs"
+      "src/lifecycle.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-propagation-rules-changes",
-      "content": "Modified 14 files (+452, -18): .hence/context-manifest.json, src/color.rs, src/commands/board/dag.rs, src/commands/board/json.rs, src/commands/board/kanban.rs and 9 more",
+      "key": "task-transitive-propagation-changes",
+      "content": "Modified 2 files (+180, -25): .hence/context-manifest.json, src/lifecycle.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/propagation-rules-v1",
-  "evaluated_at": "2026-02-23T10:53:08Z",
+  "branch_name": "hence/transitive-propagation-v1",
+  "evaluated_at": "2026-02-23T11:01:22Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
