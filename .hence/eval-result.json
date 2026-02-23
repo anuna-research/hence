@@ -3,25 +3,26 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 122,
-    "deletions": 18,
+    "files_changed": 3,
+    "insertions": 98,
+    "deletions": 48,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/spawn.rs"
+      "src/commands/spawn.rs",
+      "src/container/pty.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-delegation-records-changes",
-      "content": "Modified 2 files (+122, -18): .hence/context-manifest.json, src/commands/spawn.rs",
+      "key": "task-pty-refactor-changes",
+      "content": "Modified 3 files (+98, -48): .hence/context-manifest.json, src/commands/spawn.rs, src/container/pty.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/delegation-records-v1",
-  "evaluated_at": "2026-02-23T08:46:36Z",
+  "branch_name": "hence/pty-refactor-v1",
+  "evaluated_at": "2026-02-23T08:53:45Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
