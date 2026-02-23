@@ -1,12 +1,12 @@
 {
-  "task_id": "quiet-flag",
+  "task_id": "env-var-docs",
   "token_budget": 8000,
-  "tokens_used": 144,
+  "tokens_used": 197,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add -q/--quiet global flag to suppress non-essential stderr diagnostics (spinners, status messages); errors still printed",
-      "token_cost": 30,
+      "content": "Add Environment Variables section to README.md documenting HENCE_PLAN, HENCE_AGENT, HENCE_DEBUG, NO_COLOR, XDG_CONFIG_HOME, XDG_DATA_HOME with descriptions and examples",
+      "token_cost": 42,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 5 files (+196, -8): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, src/passphrase.rs, tests/passphrase_prompt.rs",
       "token_cost": 34,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-quiet-flag-changes",
+      "content": "Modified 13 files (+159, -66): .hence/context-manifest.json, src/commands/app.rs, src/commands/remote/cp.rs, src/commands/review.rs, src/commands/serve.rs and 8 more",
+      "token_cost": 41,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T03:09:49Z"
+  "constructed_at": "2026-02-23T03:23:24Z"
 }
