@@ -17,7 +17,7 @@
 //! 12. Optional cleanup
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::Duration;
 
 use regex::Regex;
 use spindle_core::conclusion::Conclusion;
@@ -28,6 +28,7 @@ use crate::container::activity;
 use crate::container::lifecycle_scripts;
 use crate::container::prompt;
 use crate::container::pty::{self, HenceEnvVars, PtyConfig};
+use crate::container::supervisor::{self, ExitReason, SupervisorConfig};
 use crate::container::worktree::{self, ContainerConfig};
 use crate::context::constructor::{self, ConstructorConfig, MemoryContext, TaskMeta};
 use crate::context::evaluator::{self, EvaluateCheck, EvaluatorConfig};
@@ -177,22 +178,22 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     sink.emit(&eb.spawn_start(true, provider.name, new_ver))?;
 
     // ── 4. Claim task ────────────────────────────────────────────────────
+    // Resolve lease TTL: plan metadata > CLI flag > default PT30M
+    // (task_meta is extracted later, so we peek at it early for TTL)
+    let ttl_meta = {
+        let meta = extract_task_meta(&plan_result.theory, &task);
+        meta.lease_ttl
+    };
+    let effective_ttl = lifecycle::resolve_lease_ttl(
+        ttl_meta.as_deref(),
+        ctx.lease_ttl,
+    );
     {
         let _span = DebugSpan::begin("spawn", "claim_task", &trace_id)
             .field("task", &task)
             .field("version", &new_ver.to_string());
         let timestamp = lifecycle::iso_timestamp();
 
-        // Resolve lease TTL: plan metadata > CLI flag > default PT30M
-        // (task_meta is extracted later, so we peek at it early for TTL)
-        let ttl_meta = {
-            let meta = extract_task_meta(&plan_result.theory, &task);
-            meta.lease_ttl
-        };
-        let effective_ttl = lifecycle::resolve_lease_ttl(
-            ttl_meta.as_deref(),
-            ctx.lease_ttl,
-        );
         let duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
         let lease_end = lifecycle::compute_lease_end(&timestamp, duration)?;
 
@@ -437,95 +438,89 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // ── agent_launched ──────────────────────────────────────────────────
     sink.emit(&eb.agent_launched(0, &command_line))?;
 
-    let pty_result;
-    let agent_duration;
-    let idle_secs;
+    let supervisor_result;
     {
         let sp = crate::progress::spinner(&format!("Running agent: {command_line}"));
         let _span =
             DebugSpan::begin("spawn", "agent_execution", &trace_id).field("command", &command_line);
-        let agent_start = Instant::now();
         let handle =
             pty::spawn_agent(&pty_config).inspect_err(|_| crate::progress::abandon(&sp))?;
 
         // Set up passive activity monitoring (REQ-006.4).
-        let mut monitor = activity::ActivityMonitor::new(container.worktree_path.clone());
-        let pty_ts = monitor.pty_timestamp_handle();
+        let monitor = activity::ActivityMonitor::new(container.worktree_path.clone());
 
-        // Stream PTY output to stdout in a background thread while we wait
-        // for the child to exit.  The TimestampedReader updates the monitor's
-        // PTY activity timestamp on every successful read.
-        let mut reader = activity::TimestampedReader::new(handle.reader, pty_ts);
-        let output_thread = std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            let stdout = std::io::stdout();
-            loop {
-                match std::io::Read::read(&mut reader, &mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        let mut out = stdout.lock();
-                        let _ = std::io::Write::write_all(&mut out, &buf[..n]);
-                        let _ = std::io::Write::flush(&mut out);
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(_) => break,
-                }
-            }
-        });
-
-        // Wait for child exit in a background thread so the main thread can
-        // poll the activity monitor at 1-second intervals (REQ-006.4).
-        let mut child = handle.child;
-        let (wait_tx, wait_rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let result = child.wait();
-            let _ = wait_tx.send(result);
-        });
-
-        let status = loop {
-            match wait_rx.recv_timeout(std::time::Duration::from_secs(1)) {
-                Ok(result) => {
-                    break result.map_err(|e| {
-                        crate::progress::abandon(&sp);
-                        CliError::new(format!("Failed to wait on agent process: {e}"))
-                    })?
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    monitor.poll();
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    crate::progress::abandon(&sp);
-                    return Err(CliError::new(
-                        "Agent process monitor terminated unexpectedly",
-                    ));
-                }
-            }
+        // Configure the supervisor loop timers.
+        let lease_duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
+        let supervisor_config = SupervisorConfig {
+            lease_ttl: Duration::from_secs(lease_duration.num_seconds().max(0) as u64),
+            ..SupervisorConfig::default()
         };
 
-        // Final poll to capture any late worktree changes.
-        monitor.poll();
-        idle_secs = monitor.idle_seconds();
+        // Build the lease renewal callback (REQ-006.3).
+        // Captures plan file, supervisor identity, task, version, agent, and format
+        // to append renewed lease claims at 50% TTL intervals.
+        let renewal_file = file.to_string();
+        let renewal_sup_id = supervisor_id.clone();
+        let renewal_task = task.clone();
+        let renewal_agent = agent_short.to_string();
+        let renewal_fmt = fmt;
+        let renewal_ver = new_ver;
+        let renewal_ttl_str = effective_ttl.to_string();
+        let on_lease_renew: supervisor::LeaseRenewFn<'_> = Box::new(move |renewal_index| {
+            let ts = lifecycle::iso_timestamp();
+            let dur = lifecycle::parse_iso8601_duration(&renewal_ttl_str)?;
+            let end = lifecycle::compute_lease_end(&ts, dur)?;
+            let spl = supervisor::generate_lease_renewal_spl(
+                &renewal_sup_id,
+                &renewal_task,
+                renewal_ver,
+                &renewal_agent,
+                renewal_fmt,
+                renewal_index,
+                &ts,
+                &end,
+            );
 
-        // Wait for the output thread to finish flushing.
-        let _ = output_thread.join();
+            if plan::is_p2p_locator(&renewal_file) {
+                lifecycle::append_to_plan(&renewal_file, &spl)?;
+            } else if plan::is_remote_url(&renewal_file) {
+                append_to_remote(&renewal_file, &spl)?;
+            } else {
+                let lock = crate::filelock::PlanFileLock::acquire(Path::new(&renewal_file))?;
+                lock.append(&spl)?;
+            }
+            Ok(())
+        });
 
-        // The master is kept alive until here so the PTY stays open.
-        drop(handle.master);
+        // Run the event-driven supervisor loop (REQ-006).
+        supervisor_result = supervisor::run_supervisor_loop(
+            handle,
+            monitor,
+            &supervisor_config,
+            on_lease_renew,
+        )
+        .inspect_err(|_| crate::progress::abandon(&sp))?;
 
-        pty_result = pty::PtyResult {
-            exit_code: status.exit_code() as i32,
-            signal: None,
+        let exit_suffix = match supervisor_result.exit_reason {
+            ExitReason::ProcessExited => String::new(),
+            ExitReason::IdleTimeout => " (idle timeout)".to_string(),
+            ExitReason::WallClockTimeout => " (wall-clock timeout)".to_string(),
         };
-        agent_duration = agent_start.elapsed();
         crate::progress::finish(
             &sp,
             &format!(
-                "Agent exited with code: {} ({:.1}s)",
-                pty_result.exit_code,
-                agent_duration.as_secs_f64()
+                "Agent exited with code: {} ({:.1}s){}",
+                supervisor_result.pty_result.exit_code,
+                supervisor_result.duration.as_secs_f64(),
+                exit_suffix,
             ),
         );
     }
+
+    let pty_result = &supervisor_result.pty_result;
+    let agent_duration = supervisor_result.duration;
+    let idle_secs = supervisor_result.idle_secs;
+
     debug::log(
         "spawn",
         "Agent exited",
@@ -537,6 +532,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                 &format!("{:.2}", agent_duration.as_secs_f64()),
             ),
             ("idle_secs", &format!("{:.1}", idle_secs)),
+            ("exit_reason", &format!("{:?}", supervisor_result.exit_reason)),
+            ("lease_renewals", &supervisor_result.lease_renewals.to_string()),
         ],
     );
 
