@@ -154,7 +154,7 @@ impl Glyphs {
             Some(TaskState::Done) => self.done,
             Some(TaskState::Ready) => self.ready,
             Some(TaskState::InProgress) => self.in_progress,
-            Some(TaskState::Blocked) => self.blocked,
+            Some(TaskState::Blocked) | Some(TaskState::UpstreamBlocked) => self.blocked,
             Some(TaskState::Backlog) | None => self.backlog,
         }
     }

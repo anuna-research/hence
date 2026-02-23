@@ -30,7 +30,7 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
                     in_progress.push(serde_json::json!({"task": t.name}));
                 }
             }
-            TaskState::Blocked => blocked.push(serde_json::json!(t.name)),
+            TaskState::Blocked | TaskState::UpstreamBlocked => blocked.push(serde_json::json!(t.name)),
             TaskState::Done => done.push(serde_json::json!(t.name)),
         }
     }
