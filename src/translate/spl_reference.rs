@@ -43,7 +43,7 @@ A strict rule **cannot be defeated**. If the body holds, the head must hold.
 ```
 
 The label is optional but **strongly recommended** — it enables `prefer`,
-`meta`, and debugging via `hence explain`.
+`meta`, and debugging via `hence query explain`.
 
 ### 1.3 Defeasible Rules (`normally`)
 

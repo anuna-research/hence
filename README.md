@@ -47,15 +47,15 @@ Plans can be local files or hosted on [hence.run](https://hence.run) for multi-a
            ┌────────────┴────────────┐
            │                         │
            ▼                         ▼
-  ┌─────────────────┐     ┌──────────────────┐
-  │   hence CLI     │     │  hence spawn     │
-  │ next | complete │     │ (PTY + worktree) │
-  │ claim | assert  │     └────────┬─────────┘
+  ┌─────────────────┐     ┌───────────────────┐
+  │   hence CLI     │     │ hence agent spawn │
+  │ task next/done  │     │ (PTY + worktree)  │
+  │ task claim/assert│    └────────┬──────────┘
   └────────┬────────┘              │
-           │              ┌────────┴─────────┐
-           │              │  hence watch     │
-           │              │ (auto-spawn loop)│
-           │              └────────┬─────────┘
+           │              ┌────────┴──────────┐
+           │              │ hence agent watch  │
+           │              │ (auto-spawn loop)  │
+           │              └────────┬───────────┘
            │                       │
            ├───────────────────────┘
            │
@@ -119,90 +119,90 @@ make install-dist PREFIX=~/.local
 
 ```bash
 # What should happen next?
-hence next plan.spl
+hence task next plan.spl
 
 # Filter by agent (show only their assignments)
-hence next plan.spl --agent coder
+hence task next plan.spl --agent coder
 
 # JSON output for programmatic use
-hence next plan.spl --json
+hence task next plan.spl --json
 
 # Who should handle what?
-hence assign plan.spl
+hence task assign plan.spl
 
 # Mark task complete (adds fact, re-reasons)
-hence complete plan.spl models
+hence task complete models plan.spl
 
 # Claim a task (mark in-progress, prevents other agents from taking it)
-hence claim plan.spl auth
+hence task claim auth plan.spl
 
 # Block a task (adds defeater rule to prevent assignment)
-hence block plan.spl auth "waiting for API keys"
+hence task block auth "waiting for API keys" plan.spl
 
 # Unblock a task (removes block fact and defeater rule)
-hence unblock plan.spl auth
+hence task unblock auth plan.spl
 
 # Assert a discovery (fact, rule, defeater, or superiority)
-hence assert plan.spl '(given discovered-issue)' --agent coder
-hence assert plan.spl '(normally r1 found-bug needs-fix)' --agent coder
+hence task assert '(given discovered-issue)' plan.spl --agent coder
+hence task assert '(normally r1 found-bug needs-fix)' plan.spl --agent coder
 
 # Spawn an agent to work a task (auto-selects ready task)
-hence spawn plan.spl --agent claude
+hence agent spawn plan.spl --agent claude
 
 # Spawn a specific task
-hence spawn plan.spl --agent codex --task auth
+hence agent spawn plan.spl --agent codex --task auth
 
 # Watch plan and auto-spawn agents for ready tasks
-hence watch plan.spl --spawn --agent claude
+hence agent watch plan.spl --spawn --agent claude
 
 # Watch with a task limit
-hence watch plan.spl --spawn --agent claude --max-tasks 5
+hence agent watch plan.spl --spawn --agent claude --max-tasks 5
 
 # Why was this concluded?
-hence explain plan.spl ready-crud
+hence query explain ready-crud plan.spl
 
 # Why was this NOT concluded?
-hence why-not plan.spl ready-tests
+hence query why-not ready-tests plan.spl
 
 # Inspect a rule, fact, or literal (show definition and meta)
-hence describe plan.spl r-ready-auth
-hence describe plan.spl r-ready-auth task-models --json
+hence query describe plan.spl r-ready-auth
+hence query describe plan.spl r-ready-auth task-models --json
 
 # What facts are needed? (abductive reasoning)
-hence require plan.spl ready-tests
+hence query require ready-tests plan.spl
 
 # Show defeaters and rule annotations
-hence require plan.spl ready-tests -v
+hence query require ready-tests plan.spl -v
 
 # Assume facts when reasoning backwards (abductive)
-hence require plan.spl ready-tests --assume completed-auth
+hence query require ready-tests plan.spl --assume completed-auth
 
 # JSON output for LLM consumption
-hence require plan.spl ready-tests --format json
+hence query require ready-tests plan.spl --format json
 
 # Show all conclusions
-hence status plan.spl
+hence plan status plan.spl
 
 # Kanban board view
-hence board plan.spl
+hence plan board plan.spl
 
 # Verbose board with dependencies and block reasons
-hence board plan.spl --verbose
+hence plan board plan.spl --verbose
 
 # Dry-run spawn (assemble context without launching agent)
-hence spawn plan.spl --agent claude --dry-run
+hence agent spawn plan.spl --agent claude --dry-run
 
 # Stream NDJSON events to a file
-hence spawn plan.spl --agent claude --events events.ndjson
+hence agent spawn plan.spl --agent claude --events events.ndjson
 
 # Watch with session tracking and events
-hence watch plan.spl --spawn --agent claude --session my-run --events events.ndjson
+hence agent watch plan.spl --spawn --agent claude --session my-run --events events.ndjson
 
 # Translate a markdown spec into an SPL plan
-hence translate spec.md --agent claude -o plan.spl
+hence plan translate spec.md --agent claude -o plan.spl
 
 # Review a plan for issues and ambiguities
-hence review plan.spl --agent claude
+hence plan review plan.spl --agent claude
 
 # List all sessions
 hence sessions
@@ -219,33 +219,41 @@ hence llm dfl
 
 ## Commands
 
-### Core
+### `hence plan` -- Plan Management
 
 | Command | Description |
 |---------|-------------|
-| `hence next <file> [--agent NAME] [--json]` | Show next actions based on current state |
-| `hence status <file> [--json]` | Show all conclusions |
-| `hence assign <file> [--agent NAME] [--json]` | Show agent assignments |
-| `hence board <file> [--agent NAME] [-v] [--json] [--format FMT]` | Kanban board view of task states |
-| `hence complete <file> <task>` | Add completion fact, re-reason (validates task exists) |
-| `hence claim <file> <task>` | Mark task in-progress (prevents other agents from taking it) |
-| `hence block <file> <task> <reason>` | Block task with annotated defeater rule |
-| `hence unblock <file> <task>` | Remove block fact and defeater rule |
-| `hence assert <file> <dfl> [--agent NAME] [--task NAME]` | Assert discovery with full DSL power |
-| `hence validate <file>` | Check plan syntax |
+| `hence plan init` | Initialize a new plan |
+| `hence plan validate <file>` | Check plan syntax |
+| `hence plan info <file>` | Show plan metadata |
+| `hence plan status <file> [--json]` | Show all conclusions |
+| `hence plan board <file> [--agent NAME] [-v] [--json] [--format FMT]` | Kanban board view of task states |
+| `hence plan summary <file>` | Show plan summary |
+| `hence plan translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate a markdown specification into an SPL plan via headless agent |
+| `hence plan review <file> [--agent NAME] [--context CTX] [--json]` | Review a plan for issues and ambiguities via headless agent |
 
-### Agent Spawn
+### `hence task` -- Task Operations
 
 | Command | Description |
 |---------|-------------|
-| `hence spawn <file> --agent <name>` | Spawn an agent to execute a ready task in an isolated worktree |
-| `hence watch <file> [--spawn --agent <name>]` | Watch plan for state changes, optionally auto-spawning agents |
-| `hence translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate a markdown specification into an SPL plan via headless agent |
-| `hence review <file> [--agent NAME] [--context CTX] [--json]` | Review a plan for issues and ambiguities via headless agent |
-| `hence sessions [--json]` | List all sessions with status and timestamps |
-| `hence session <name> [--json]` | Show session details and task states |
+| `hence task next <file> [--agent NAME] [--json]` | Show next actions based on current state |
+| `hence task assign <file> [--agent NAME] [--json]` | Show agent assignments |
+| `hence task complete <task> [file]` | Add completion fact, re-reason (validates task exists) |
+| `hence task claim <task> [file]` | Mark task in-progress (prevents other agents from taking it) |
+| `hence task unclaim <task> [file]` | Release a claimed task |
+| `hence task block <task> <reason> [file]` | Block task with annotated defeater rule |
+| `hence task unblock <task> [file]` | Remove block fact and defeater rule |
+| `hence task assert <spl> [file] [--agent NAME] [--task NAME]` | Assert discovery with full DSL power |
 
-`spawn` handles the full lifecycle: claim task, create git worktree, assemble context prompt, launch agent via PTY, evaluate results, merge back. Supports 21 built-in agent CLIs (claude, codex, qwen, gemini, cursor, copilot, amp, and more) plus custom providers via `config.toml`.
+### `hence agent` -- Agent Spawn & Watch
+
+| Command | Description |
+|---------|-------------|
+| `hence agent spawn <file> --agent <name>` | Spawn an agent to execute a ready task in an isolated worktree |
+| `hence agent watch <file> [--spawn --agent <name>]` | Watch plan for state changes, optionally auto-spawning agents |
+| `hence agent whoami` | Show the current agent identity |
+
+`hence agent spawn` handles the full lifecycle: claim task, create git worktree, assemble context prompt, launch agent via PTY, evaluate results, merge back. Supports 21 built-in agent CLIs (claude, codex, qwen, gemini, cursor, copilot, amp, and more) plus custom providers via `config.toml`.
 
 | Flag | Command | Description |
 |------|---------|-------------|
@@ -263,20 +271,45 @@ hence llm dfl
 | `--trust-plan-checks` | spawn | Trust evaluate-checks from plan meta (remote plans) |
 | `--json` | watch | Output state changes as JSON |
 
-### Explanation
+### `hence remote` -- Hence.run (Remote Plans)
 
 | Command | Description |
 |---------|-------------|
-| `hence explain <file> <literal>` | Show derivation chain with semantic annotations |
-| `hence why-not <file> <literal>` | Explain why not concluded (DL(∂) proof condition analysis) |
-| `hence describe <file> <labels...> [--json]` | Inspect rules/facts/literals - show definitions and meta |
-| `hence require <file> <literal> [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
-| `hence what-if <file> <facts...> [--json]` | Hypothetical reasoning - show new conclusions if facts were added |
-| `hence trace <file>` | Full reasoning trace with all derivations |
+| `hence remote new [file.spl]` | Create hosted plan on hence.run (optionally from local file) |
+| `hence remote cp <src> [dst]` | Copy between local and remote |
+| `hence remote ls` | List your hosted plans |
+| `hence remote rm <url>` | Archive a hosted plan |
+
+All commands work with URLs:
+
+```bash
+# Create hosted plan
+hence remote new plan.spl
+# → https://hence.run/p/abc123
+
+# Use remote plan (same commands as local)
+hence task next https://hence.run/p/abc123
+hence task complete design https://hence.run/p/abc123
+hence plan board https://hence.run/p/abc123
+
+# Download remote plan
+hence remote cp https://hence.run/p/abc123 local.spl
+```
+
+### `hence query` -- Explanation & Reasoning
+
+| Command | Description |
+|---------|-------------|
+| `hence query explain <literal> [file]` | Show derivation chain with semantic annotations |
+| `hence query why-not <literal> [file]` | Explain why not concluded (DL(d) proof condition analysis) |
+| `hence query describe <file> <labels...> [--json]` | Inspect rules/facts/literals - show definitions and meta |
+| `hence query require <literal> [file] [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
+| `hence query what-if <file> <facts...> [--json]` | Hypothetical reasoning - show new conclusions if facts were added |
+| `hence query trace <file>` | Full reasoning trace with all derivations |
 
 #### Describe Command Details
 
-The `describe` command inspects rules, facts, and literals in a plan:
+The `hence query describe` command inspects rules, facts, and literals in a plan:
 
 - **Rules**: Shows the full rule definition and all meta annotations
 - **Facts**: Shows the fact declaration
@@ -284,13 +317,13 @@ The `describe` command inspects rules, facts, and literals in a plan:
 
 ```bash
 # Inspect a single rule with its meta
-hence describe plan.spl r-ready-auth
+hence query describe plan.spl r-ready-auth
 
 # Inspect multiple items at once
-hence describe plan.spl r-ready-auth task-models ready-api
+hence query describe plan.spl r-ready-auth task-models ready-api
 
 # JSON output for programmatic use
-hence describe plan.spl r-ready-auth --json
+hence query describe plan.spl r-ready-auth --json
 ```
 
 **Example output:**
@@ -327,7 +360,7 @@ Meta:
 
 #### Abductive Planning Details
 
-The `require` command performs abductive reasoning to find what facts would make a goal provable:
+The `hence query require` command performs abductive reasoning to find what facts would make a goal provable:
 
 - **Multiple paths**: When multiple rule chains can derive the goal, all paths are shown
 - **Defeater analysis**: Shows what defeaters could block each path (e.g., `¬ready` blocks `r1`)
@@ -360,17 +393,17 @@ The `require` command performs abductive reasoning to find what facts would make
 
 #### Hypothetical Reasoning (What-If)
 
-The `what-if` command performs hypothetical reasoning - showing what new conclusions would become derivable if specified facts were added:
+The `hence query what-if` command performs hypothetical reasoning - showing what new conclusions would become derivable if specified facts were added:
 
 ```bash
 # What if we completed models?
-hence what-if plan.spl completed-models
+hence query what-if plan.spl completed-models
 
 # What if we completed multiple tasks?
-hence what-if plan.spl completed-models completed-auth
+hence query what-if plan.spl completed-models completed-auth
 
 # JSON output for programmatic use
-hence what-if plan.spl completed-models --json
+hence query what-if plan.spl completed-models --json
 ```
 
 **Example output:**
@@ -391,46 +424,26 @@ NEW conclusions (would become derivable):
 Summary: 8 original conclusions → 10 total conclusions (2 new)
 ```
 
-### Process Mining
+### `hence learn` -- Process Mining
 
 | Command | Description |
 |---------|-------------|
-| `hence extract-log <files...> [--format json\|summary]` | Extract event log from completed plan traces |
-| `hence learn <files...> [--format dfl\|json\|summary]` | Mine rules from plan execution history |
-| `hence validate-rules <traces...> --against <file>` | Compare learned rules against existing plan |
+| `hence learn extract-log <files...> [--format json\|summary]` | Extract event log from completed plan traces |
+| `hence learn rules <files...> [--format dfl\|json\|summary]` | Mine rules from plan execution history |
+| `hence learn validate-rules <traces...> --against <file>` | Compare learned rules against existing plan |
 
-### Hence.run (Remote Plans)
-
-| Command | Description |
-|---------|-------------|
-| `hence new [file.spl]` | Create hosted plan on hence.run (optionally from local file) |
-| `hence cp <src> [dst]` | Copy between local and remote |
-| `hence ls` | List your hosted plans |
-| `hence rm <url>` | Archive a hosted plan |
-
-All commands work with URLs:
-
-```bash
-# Create hosted plan
-hence new plan.spl
-# → https://hence.run/p/abc123
-
-# Use remote plan (same commands as local)
-hence next https://hence.run/p/abc123
-hence complete https://hence.run/p/abc123 design
-hence board https://hence.run/p/abc123
-
-# Download remote plan
-hence cp https://hence.run/p/abc123 local.spl
-```
-
-### Reference
+### Top-Level Commands
 
 | Command | Description |
 |---------|-------------|
 | `hence llm` | Spindle Lisp format reference for LLMs (default) |
 | `hence llm spl` | Spindle Lisp format reference |
 | `hence llm dfl` | DFL format reference |
+| `hence sessions [--json]` | List all sessions with status and timestamps |
+| `hence session <name> [--json]` | Show session details and task states |
+| `hence skill init` | Install Claude Code skill (`.claude/skills/hence/SKILL.md`) |
+| `hence repl` | Interactive REPL |
+| `hence completions` | Shell completions |
 
 ## Plan Format (Spindle Lisp)
 
@@ -514,7 +527,7 @@ Annotate rules for explainability:
 (normally r20 (and ready-auth security-sensitive agent-security) assign-auth-security)
 ```
 
-Metadata appears in `hence explain` output.
+Metadata appears in `hence query explain` output.
 
 ## Modular Plans
 
@@ -529,17 +542,17 @@ This allows splitting plans into reusable modules (e.g., agent definitions, comm
 
 ## Discoveries
 
-Agents can assert discoveries during execution using `hence assert`. Discoveries support full SPL power: facts, rules, defeaters, and superiority relations.
+Agents can assert discoveries during execution using `hence task assert`. Discoveries support full SPL power: facts, rules, defeaters, and superiority relations.
 
 ```bash
 # Assert a fact
-hence assert plan.spl '(given discovered-api-deprecated)' --agent coder
+hence task assert '(given discovered-api-deprecated)' plan.spl --agent coder
 
 # Assert a rule that reacts to discoveries
-hence assert plan.spl '(normally r1 discovered-issue needs-review)' --agent coder
+hence task assert '(normally r1 discovered-issue needs-review)' plan.spl --agent coder
 
 # Assert a defeater to block a task
-hence assert plan.spl '(except d1 found-vulnerability (not ready-deploy))' --agent security
+hence task assert '(except d1 found-vulnerability (not ready-deploy))' plan.spl --agent security
 ```
 
 ### Naming Conventions
@@ -570,7 +583,7 @@ This preserves the discovery as an audit trail while allowing its effect to be d
 
 ### Timestamps
 
-All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automatically add ISO8601 timestamps via claims blocks. This enables:
+All mutation commands (`hence task complete`, `hence task claim`, `hence task block`, `hence task unblock`, `hence task assert`) automatically add ISO8601 timestamps via claims blocks. This enables:
 
 - **Process mining**: Extract temporal patterns from execution history
 - **Audit trails**: Track when each discovery was made
@@ -584,14 +597,14 @@ All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automa
 
 ### Concurrency Safety
 
-All mutations (`complete`, `claim`, `block`, `unblock`, `assert`) are append-only. This enables safe concurrent writes from multiple agents without locks or coordination.
+All mutations (`hence task complete`, `hence task claim`, `hence task block`, `hence task unblock`, `hence task assert`) are append-only. This enables safe concurrent writes from multiple agents without locks or coordination.
 
 POSIX guarantees atomic writes up to 4096 bytes when appending to a file. Hence discoveries are designed to stay well under this limit, so simultaneous writes from different agents will not interleave or corrupt each other.
 
 ```
-Agent A: hence complete plan.dfl auth    ─┐
-Agent B: hence assert plan.dfl '...'     ─┼─► All appends preserved
-Agent C: hence claim plan.dfl deploy     ─┘
+Agent A: hence task complete auth plan.dfl    ─┐
+Agent B: hence task assert '...' plan.dfl    ─┼─► All appends preserved
+Agent C: hence task claim deploy plan.dfl    ─┘
 ```
 
 The plan file serves as a simple append-only log. Each command re-reads and re-reasons from the full file, so agents always see a consistent view of accumulated facts.
@@ -602,7 +615,7 @@ The ordering of facts and rules in the file does not matter—the defeasible log
 
 Learn plan patterns from execution history. Process mining extracts event logs from completed plans and discovers rules that explain observed behavior.
 
-**Note**: Process mining requires timestamped facts. All mutation commands (`complete`, `claim`, `block`, `unblock`, `assert`) automatically add timestamps. For initial plan facts without timestamps, the earliest timestamp in the file is used as fallback.
+**Note**: Process mining requires timestamped facts. All mutation commands (`hence task complete`, `hence task claim`, `hence task block`, `hence task unblock`, `hence task assert`) automatically add timestamps. For initial plan facts without timestamps, the earliest timestamp in the file is used as fallback.
 
 ### Extract Event Log
 
@@ -610,10 +623,10 @@ Convert completed plans into a structured event log:
 
 ```bash
 # Extract events from multiple plan files
-hence extract-log plans/*.spl --format json > events.json
+hence learn extract-log plans/*.spl --format json > events.json
 
 # View summary
-hence extract-log plans/*.spl --format summary
+hence learn extract-log plans/*.spl --format summary
 # Event Log Summary
 # =================
 # Cases: 3
@@ -631,14 +644,14 @@ Mine defeasible rules from execution traces:
 
 ```bash
 # Output learned rules as DFL
-hence learn plans/*.spl --format dfl
+hence learn rules plans/*.spl --format dfl
 # ---
 # description: "Learned from 3 traces (support: 3, confidence: 1.00)"
 # ---
 # r_learned_1: completed_models => ready_crud
 
 # View mining summary
-hence learn plans/*.spl --format summary
+hence learn rules plans/*.spl --format summary
 # Mining Results
 # ==============
 # Traces: 3
@@ -652,7 +665,7 @@ hence learn plans/*.spl --format summary
 Compare learned patterns against your plan template:
 
 ```bash
-hence validate-rules plans/*.spl --against template.spl
+hence learn validate-rules plans/*.spl --against template.spl
 # Validation Report
 # =================
 # Traces analyzed: 3
@@ -684,7 +697,7 @@ This helps identify:
 ## Example Session
 
 ```bash
-$ hence board examples/api-project.spl -v
+$ hence plan board examples/api-project.spl -v
 ┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐
 │  BACKLOG     │   READY      │ IN PROGRESS  │  BLOCKED     │    DONE      │
 ├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤
@@ -704,26 +717,26 @@ ASSIGNMENTS:
   models → coder
   auth → security
 
-$ hence next examples/api-project.spl
+$ hence task next examples/api-project.spl
 Next actions:
   1. assign-models-coder
   2. assign-auth-security
 
-$ hence complete examples/api-project.spl models
+$ hence task complete models examples/api-project.spl
 Added: (given completed-models)
 
 Next actions:
   1. assign-crud-coder
   2. assign-auth-security
 
-$ hence block examples/api-project.spl crud "waiting for DB schema"
+$ hence task block crud "waiting for DB schema" examples/api-project.spl
 Added: (given blocked-crud)
 Added: (except d-blocked-crud blocked-crud (not ready-crud))  ; reason: waiting for DB schema
 
 Next actions:
   1. assign-auth-security
 
-$ hence describe examples/api-project.spl r42
+$ hence query describe examples/api-project.spl r42
 Label: r42
 Rule:
   (normally r42
@@ -732,7 +745,7 @@ Rule:
 Meta:
   description: CRUD task ready after models complete
 
-$ hence why-not examples/api-project.spl ready-crud
+$ hence query why-not ready-crud examples/api-project.spl
 ═══════════════════════════════════════════════════════════════
 Why not: ready-crud
 ═══════════════════════════════════════════════════════════════
@@ -767,7 +780,7 @@ A defeater is blocking this conclusion.
   1. Add superiority: r42 > d-blocked-crud
   2. Defeat the competing rule's prerequisites
 
-$ hence unblock examples/api-project.spl crud
+$ hence task unblock crud examples/api-project.spl
 Removed: (given blocked-crud)
 Removed: (except d-blocked-crud blocked-crud (not ready-crud))
 
@@ -775,7 +788,7 @@ Next actions:
   1. assign-crud-coder
   2. assign-auth-security
 
-$ hence require examples/api-project.spl ready-tests
+$ hence query require ready-tests examples/api-project.spl
 ═══════════════════════════════════════════════════════════════
 Requirements for: ready-tests
 ═══════════════════════════════════════════════════════════════
@@ -787,7 +800,7 @@ To make ready-tests provable:
        (given completed-auth)
      Via rules: r43
 
-$ hence require examples/api-project.spl ready-tests --assume completed-auth
+$ hence query require ready-tests examples/api-project.spl --assume completed-auth
 ═══════════════════════════════════════════════════════════════
 Requirements for: ready-tests
 Assuming (already true): completed-auth
@@ -799,7 +812,7 @@ To make ready-tests provable:
        (given completed-crud)
      Via rules: r43
 
-$ hence extract-log plans/sprint-*.spl --format summary
+$ hence learn extract-log plans/sprint-*.spl --format summary
 Event Log Summary
 =================
 Cases: 3
@@ -811,7 +824,7 @@ Case: sprint-1.spl (8 events)
   2026-01-15T14:00:00Z: completed {task: crud}
   ...
 
-$ hence learn plans/sprint-*.spl --format summary
+$ hence learn rules plans/sprint-*.spl --format summary
 Mining Results
 ==============
 Traces: 3
@@ -844,29 +857,29 @@ When working on a plan manually:
 hence llm | claude -p
 
 # Create a hosted plan for multi-agent coordination
-hence new plan.spl
+hence remote new plan.spl
 # → https://hence.run/p/abc123
 ```
 
-1. Query `hence next <plan> --agent <name> --json` to see available work
-2. Claim work with `hence claim <plan> <task>` (prevents other agents from taking it)
-3. Assert discoveries as you work: `hence assert <plan> '<spl>' --agent <name>`
-4. Complete work and run `hence complete <plan> <task>`
-5. If blocked, run `hence block <plan> <task> <reason>`
-6. To unblock, run `hence unblock <plan> <task>`
+1. Query `hence task next <plan> --agent <name> --json` to see available work
+2. Claim work with `hence task claim <task> <plan>` (prevents other agents from taking it)
+3. Assert discoveries as you work: `hence task assert '<spl>' <plan> --agent <name>`
+4. Complete work and run `hence task complete <task> <plan>`
+5. If blocked, run `hence task block <task> <reason> <plan>`
+6. To unblock, run `hence task unblock <task> <plan>`
 7. Re-query to see what's next
 
-Or use `hence spawn` to automate the full lifecycle:
+Or use `hence agent spawn` to automate the full lifecycle:
 
 ```bash
 # Spawn one agent to work the next ready task
-hence spawn plan.spl --agent claude
+hence agent spawn plan.spl --agent claude
 
 # Watch and auto-spawn agents as tasks become ready
-hence watch plan.spl --spawn --agent claude
+hence agent watch plan.spl --spawn --agent claude
 ```
 
-Spawn handles claiming, worktree isolation, context assembly, agent launch, evaluation, and merging — no manual coordination needed.
+`hence agent spawn` handles claiming, worktree isolation, context assembly, agent launch, evaluation, and merging -- no manual coordination needed.
 
 Where `<plan>` is either a local file (`plan.spl`) or a hence.run URL (`https://hence.run/p/...`).
 
@@ -881,7 +894,7 @@ Track plan execution across spawn/watch runs with sessions and structured event 
 Sessions record plan execution state in a local SQLite store (`~/.hence/sessions.db`):
 
     # Start a session when spawning
-    hence watch plan.spl --spawn --agent claude --session sprint-1 --events events.ndjson
+    hence agent watch plan.spl --spawn --agent claude --session sprint-1 --events events.ndjson
 
     # List all sessions
     hence sessions
@@ -893,8 +906,8 @@ Sessions record plan execution state in a local SQLite store (`~/.hence/sessions
 
 Stream structured events during spawn/watch for observability and tooling integration:
 
-    hence spawn plan.spl --agent claude --events events.ndjson
-    hence spawn plan.spl --agent claude --events -  # stdout
+    hence agent spawn plan.spl --agent claude --events events.ndjson
+    hence agent spawn plan.spl --agent claude --events -  # stdout
 
 Events include: `spawn_start`, `worktree_created`, `context_assembled`, `agent_started`, `agent_exited`, `evaluation_complete`, `spawn_complete`, `watch_start`, `cycle_start`, `state_change`, `watch_complete`, and more.
 
@@ -939,7 +952,7 @@ initial_prompt_flag = "-p"
 auto_approve_flag = "--yes"
 ```
 
-Custom providers are available to `hence spawn` and `hence watch` via `(meta task-X (provider "myagent"))` in plan files.
+Custom providers are available to `hence agent spawn` and `hence agent watch` via `(meta task-X (provider "myagent"))` in plan files.
 
 ```toml
 # Worktree file provisioning (symlink or copy files into agent worktrees)
@@ -956,11 +969,11 @@ Executable scripts in `~/.hence/hooks/` or `.hence/hooks/` run after lifecycle e
 
 | Hook | Triggered after |
 |------|----------------|
-| `post-claim` | `hence claim` |
-| `post-complete` | `hence complete` |
-| `post-block` | `hence block` |
-| `post-unblock` | `hence unblock` |
-| `post-assert` | `hence assert` |
+| `post-claim` | `hence task claim` |
+| `post-complete` | `hence task complete` |
+| `post-block` | `hence task block` |
+| `post-unblock` | `hence task unblock` |
+| `post-assert` | `hence task assert` |
 | `post-plan-complete` | All tasks in plan completed |
 
 Hooks receive `<plan-file> <task> <agent>` as arguments and environment variables `HENCE_HOOK`, `HENCE_PLAN`, `HENCE_TASK`, `HENCE_AGENT`, `HENCE_EVENT`. Hook failures produce warnings but never affect the primary operation.
@@ -977,7 +990,7 @@ chmod +x .hence/hooks/post-complete
 
 ### Custom Validators
 
-Executable scripts in `~/.hence/validators/` or `.hence/validators/` run during `hence validate`. They receive the plan file path as `$1` and output JSON diagnostics to stdout:
+Executable scripts in `~/.hence/validators/` or `.hence/validators/` run during `hence plan validate`. They receive the plan file path as `$1` and output JSON diagnostics to stdout:
 
 ```json
 [
@@ -990,15 +1003,62 @@ In `--strict` mode, custom validator warnings become errors.
 
 ### Board Formatter Plugins
 
-Custom output formats for `hence board` via the `--format` flag:
+Custom output formats for `hence plan board` via the `--format` flag:
 
 ```bash
 # Built-in formats: json, kanban, tree, dag
-hence board plan.spl --format json
+hence plan board plan.spl --format json
 
 # External formatter: hence-board-{format} receives board JSON on stdin
-hence board plan.spl --format html  # invokes hence-board-html
+hence plan board plan.spl --format html  # invokes hence-board-html
 ```
+
+## Environment Variables
+
+### User-facing
+
+| Variable | Description |
+|----------|-------------|
+| `HENCE_AGENT` | Default agent name. Used as fallback when `--agent` is not passed. Equivalent to adding `--agent <name>` to every command. |
+| `NO_COLOR` | Disable colored output when set to any non-empty value. Follows the [no-color.org](https://no-color.org/) convention. Equivalent to `--no-color`. |
+| `HENCE_DEBUG` | Enable verbose debug logging to stderr when set to `1`. |
+
+```bash
+# Set once, used by all commands
+export HENCE_AGENT=coder
+hence next plan.spl          # same as: hence next plan.spl --agent coder
+
+# Disable color in CI or piped output
+export NO_COLOR=1
+hence board plan.spl
+
+# Debug logging
+HENCE_DEBUG=1 hence spawn plan.spl --agent claude
+```
+
+### Hook and validator environment
+
+These variables are set by hence when executing [lifecycle hooks](#lifecycle-hooks) and [custom validators](#custom-validators):
+
+| Variable | Description |
+|----------|-------------|
+| `HENCE_PLAN` | Absolute path to the plan file |
+| `HENCE_TASK` | Task name (hooks only) |
+| `HENCE_AGENT` | Agent name (hooks only) |
+| `HENCE_HOOK` | Hook name, e.g. `post-complete` (hooks only) |
+| `HENCE_EVENT` | Event type (hooks only) |
+| `HENCE_STRICT` | `"true"` or `"false"` (validators only) |
+
+### Directories
+
+Hence follows [XDG Base Directory](https://specifications.freedesktop.org/basedir-spec/latest/) defaults:
+
+| Variable | Default | Used for |
+|----------|---------|----------|
+| `XDG_CONFIG_HOME` | `~/.config` | Identity and remote plan metadata (`$XDG_CONFIG_HOME/hence/`) |
+| `XDG_DATA_HOME` | `~/.local/share` | Plan replicas (`$XDG_DATA_HOME/hence/`) |
+
+Hooks, validators, and `config.toml` use a separate directory at `~/.hence/` (global) and `.hence/` (project-local).
 
 ## License
 

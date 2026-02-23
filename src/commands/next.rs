@@ -44,12 +44,12 @@ fn print_human(
     } else {
         for (i, a) in actions.iter().enumerate() {
             println!(
-                "  {}. {} @{} \u{2014} hence claim {} {} --agent {}",
+                "  {}. {} @{} \u{2014} hence task claim {} {} --agent {}",
                 i + 1,
                 a.task,
                 a.agent,
-                file,
                 a.task,
+                file,
                 a.agent
             );
         }
@@ -70,7 +70,7 @@ fn print_json(
                 "task": a.task,
                 "agent": a.agent,
                 "literal": a.literal_name,
-                "command": format!("hence claim {} {} --agent {}", file, a.task, a.agent)
+                "command": format!("hence task claim {} {} --agent {}", a.task, file, a.agent)
             })
         })
         .collect();

@@ -79,7 +79,7 @@ fn create_p2p_plan(home: &Path, plan_text: &str) -> (String, TempDir) {
     std::fs::write(&plan_path, plan_text).unwrap();
 
     let output = hence_with_home(home)
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -163,7 +163,7 @@ fn run_concurrent_sync(
             std::process::Command::new(hence_bin())
                 .env("HOME", path_a.to_str().unwrap())
                 .env("HENCE_SYNC_TIMEOUT", "10")
-                .args(["status", &pp_a])
+                .args(["plan", "status", &pp_a])
                 .output()
                 .unwrap()
         });
@@ -174,7 +174,7 @@ fn run_concurrent_sync(
             std::process::Command::new(hence_bin())
                 .env("HOME", path_b.to_str().unwrap())
                 .env("HENCE_SYNC_TIMEOUT", "10")
-                .args(["status", &pp_b])
+                .args(["plan", "status", &pp_b])
                 .output()
                 .unwrap()
         });
@@ -233,20 +233,27 @@ fn test_007_5_offline_edit_and_reconnection() {
     // A completes "models" offline (short sync timeout to avoid P2P interference)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["complete", &passphrase, "models", "--agent", "alice"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "alice",
+        ])
         .assert()
         .success();
 
     // B completes "auth" offline (short sync timeout)
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["complete", &passphrase, "auth", "--agent", "bob"])
+        .args(["task", "complete", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
     // Verify independent state before sync
     let a_status = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let a_stdout = String::from_utf8_lossy(&a_status.stdout);
@@ -260,7 +267,7 @@ fn test_007_5_offline_edit_and_reconnection() {
     );
 
     let b_status = hence_with_home(home_b.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let b_stdout = String::from_utf8_lossy(&b_status.stdout);
@@ -373,20 +380,20 @@ fn test_007_6_concurrent_claims_different_tasks() {
     // A claims "models" offline (short sync timeout to avoid P2P interference)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "models", "--agent", "alice"])
+        .args(["task", "claim", "models", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
     // B claims "auth" offline (short sync timeout)
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "auth", "--agent", "bob"])
+        .args(["task", "claim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
     // Verify independent state before sync
     let a_local = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let a_stdout = String::from_utf8_lossy(&a_local.stdout);
@@ -400,7 +407,7 @@ fn test_007_6_concurrent_claims_different_tasks() {
     );
 
     let b_local = hence_with_home(home_b.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let b_stdout = String::from_utf8_lossy(&b_local.stdout);
@@ -497,25 +504,25 @@ fn test_007_6_concurrent_claim_unclaim_superiority() {
     // A claims "models" offline (short sync timeout)
     hence_with_home(home_a.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "models", "--agent", "alice"])
+        .args(["task", "claim", "models", &passphrase, "--agent", "alice"])
         .assert()
         .success();
 
     // B claims "auth" offline, then unclaims it (short sync timeout)
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["claim", &passphrase, "auth", "--agent", "bob"])
+        .args(["task", "claim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
     hence_with_home(home_b.path())
         .env("HENCE_SYNC_TIMEOUT", "1")
-        .args(["unclaim", &passphrase, "auth", "--agent", "bob"])
+        .args(["task", "unclaim", "auth", &passphrase, "--agent", "bob"])
         .assert()
         .success();
 
     // Verify B sees ~claimed-auth locally (unclaim defeats claim)
     let b_local = hence_with_home(home_b.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let b_stdout = String::from_utf8_lossy(&b_local.stdout);
@@ -526,7 +533,7 @@ fn test_007_6_concurrent_claim_unclaim_superiority() {
 
     // A still sees claimed-models only
     let a_local = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     let a_stdout = String::from_utf8_lossy(&a_local.stdout);
@@ -636,7 +643,7 @@ fn nfr_sync_latency_750_forms() {
     // Measure status command on 750-form plan (local reasoning, no sync)
     let start = Instant::now();
     hence()
-        .args(["status", plan_a_path.to_str().unwrap()])
+        .args(["plan", "status", plan_a_path.to_str().unwrap()])
         .assert()
         .success();
     let elapsed = start.elapsed();
@@ -698,7 +705,7 @@ fn nfr_plan_size_5k_forms() {
 
     let start = Instant::now();
     hence()
-        .args(["status", tmpfile.path().to_str().unwrap()])
+        .args(["plan", "status", tmpfile.path().to_str().unwrap()])
         .assert()
         .success();
     let elapsed = start.elapsed();
@@ -752,15 +759,15 @@ fn nfr_peer_scalability_3_peers() {
     let start = Instant::now();
 
     hence()
-        .args(["status", path_a.to_str().unwrap()])
+        .args(["plan", "status", path_a.to_str().unwrap()])
         .assert()
         .success();
     hence()
-        .args(["status", path_b.to_str().unwrap()])
+        .args(["plan", "status", path_b.to_str().unwrap()])
         .assert()
         .success();
     hence()
-        .args(["status", path_c.to_str().unwrap()])
+        .args(["plan", "status", path_c.to_str().unwrap()])
         .assert()
         .success();
 
@@ -782,7 +789,7 @@ fn nfr_peer_scalability_3_peers() {
 
     // Also verify each peer sees only its own forms + shared
     let a_out = hence()
-        .args(["status", path_a.to_str().unwrap()])
+        .args(["plan", "status", path_a.to_str().unwrap()])
         .output()
         .unwrap();
     let a_stdout = String::from_utf8_lossy(&a_out.stdout);
@@ -877,11 +884,11 @@ fn nfr_sync_protocol_latency_end_to_end() {
     // Measure concurrent status commands (approximates sync latency at CLI level)
     let start = Instant::now();
     hence()
-        .args(["status", plan_a.to_str().unwrap()])
+        .args(["plan", "status", plan_a.to_str().unwrap()])
         .assert()
         .success();
     hence()
-        .args(["status", plan_b.to_str().unwrap()])
+        .args(["plan", "status", plan_b.to_str().unwrap()])
         .assert()
         .success();
     let elapsed = start.elapsed();

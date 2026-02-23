@@ -15,7 +15,7 @@ pub fn run_show(name: &str, json: bool) -> Result<(), CliError> {
     let store = SessionStore::open()?;
     let session = store
         .get_by_name(name)?
-        .ok_or_else(|| CliError::new(format!("session not found: {name}")))?;
+        .ok_or_else(|| CliError::validation(format!("session not found: {name}")))?;
 
     // Try to load and reason over the stored plan path.
     // If the plan file is missing (e.g. temp files cleaned up), show metadata only.

@@ -31,11 +31,14 @@ use crate::container::worktree::{self, ContainerConfig};
 use crate::context::constructor::{self, ConstructorConfig, MemoryContext, TaskMeta};
 use crate::context::evaluator::{self, EvaluateCheck, EvaluatorConfig};
 use crate::context::merge::{self, MergeConfig, MergeStatus};
+use crate::debug::{self, DebugSpan};
 use crate::error::CliError;
 use crate::events::{EventBuilder, EventSink};
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
 use crate::providers::registry::ProviderDefinition;
+#[allow(unused_imports)]
+use crate::status;
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -87,33 +90,75 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let token_budget = ctx.token_budget;
     let trust_plan_checks = ctx.trust_plan_checks;
 
+    let trace_id = debug::new_trace_id();
+    let _spawn_span = DebugSpan::begin("spawn", "lifecycle", &trace_id).field("plan", file);
+
     // ── 0. Pre-sync P2P plan ──────────────────────────────────────────────
-    let sync_status = crate::p2p::maybe_pre_sync(file)?;
-    if let Some(ref status) = sync_status {
-        crate::p2p::print_sync_status(status);
+    {
+        let _span = DebugSpan::begin("spawn", "pre_sync", &trace_id);
+        let sync_status = crate::p2p::maybe_pre_sync(file)?;
+        if let Some(ref status) = sync_status {
+            debug::log(
+                "spawn",
+                "P2P pre-sync completed",
+                &trace_id,
+                &[("peers", &status.peer_count.to_string())],
+            );
+            crate::p2p::print_sync_status(status);
+        }
     }
 
     // ── 1. Load plan ─────────────────────────────────────────────────────
-    eprintln!("Loading plan: {file}");
-    let plan_result = plan::load_and_reason(file)?;
-    let fmt = plan_result.format;
+    let plan_result;
+    let fmt;
+    {
+        let sp = crate::progress::spinner(&format!("Loading plan: {file}"));
+        let _span = DebugSpan::begin("spawn", "load_plan", &trace_id).field("plan", file);
+        plan_result = plan::load_and_reason(file).inspect_err(|_| crate::progress::abandon(&sp))?;
+        fmt = plan_result.format;
+        debug::log(
+            "spawn",
+            "Plan loaded and reasoned",
+            &trace_id,
+            &[("conclusions", &plan_result.conclusions.len().to_string())],
+        );
+        crate::progress::finish(&sp, &format!("Plan loaded: {file}"));
+    }
 
     // ── 2. Detect agent ──────────────────────────────────────────────────
     let agent_id = lifecycle::require_agent(agent_name)?;
     let provider = resolve_provider(agent_name)?;
-    eprintln!("Agent: {} (provider: {})", agent_id, provider.name);
+    status!("Agent: {} (provider: {})", agent_id, provider.name);
+    debug::log(
+        "spawn",
+        "Agent resolved",
+        &trace_id,
+        &[
+            ("agent_id", &agent_id),
+            ("provider", provider.name),
+            ("cli", provider.cli),
+        ],
+    );
 
     // ── 3. Select task ───────────────────────────────────────────────────
     let tasks = lifecycle::available_tasks(&plan_result.conclusions, fmt);
+    debug::log(
+        "spawn",
+        "Available tasks enumerated",
+        &trace_id,
+        &[("count", &tasks.len().to_string())],
+    );
     let selected = select_task(&plan_result.conclusions, &tasks, task_override, fmt)?;
     let task = match selected {
         Some(t) => t,
         None => {
-            eprintln!("No ready tasks found in plan.");
+            status!("No ready tasks found in plan.");
+            debug::log("spawn", "No ready tasks found, exiting", &trace_id, &[]);
             return Ok(());
         }
     };
-    eprintln!("Selected task: {task}");
+    status!("Selected task: {task}");
+    debug::log("spawn", "Task selected", &trace_id, &[("task", &task)]);
 
     // ── Event builder (now that we know plan + task + agent) ─────────────
     let agent_short = &agent_id[..8.min(agent_id.len())];
@@ -124,19 +169,24 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     sink.emit(&eb.spawn_start(true, provider.name, new_ver))?;
 
     // ── 4. Claim task ────────────────────────────────────────────────────
-    let timestamp = lifecycle::iso_timestamp();
-    let claim_spl =
-        generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
+    {
+        let _span = DebugSpan::begin("spawn", "claim_task", &trace_id)
+            .field("task", &task)
+            .field("version", &new_ver.to_string());
+        let timestamp = lifecycle::iso_timestamp();
+        let claim_spl =
+            generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
 
-    if plan::is_p2p_locator(file) {
-        lifecycle::append_to_plan(file, &claim_spl)?;
-    } else if plan::is_remote_url(file) {
-        append_to_remote(file, &claim_spl)?;
-    } else {
-        let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
-        lock.append(&claim_spl)?;
+        if plan::is_p2p_locator(file) {
+            lifecycle::append_to_plan(file, &claim_spl)?;
+        } else if plan::is_remote_url(file) {
+            append_to_remote(file, &claim_spl)?;
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+            lock.append(&claim_spl)?;
+        }
     }
-    eprintln!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
+    status!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
 
     // ── spawn_claimed ───────────────────────────────────────────────────
     let claim_id = format!("claim-v{new_ver}-{task}-by-{agent_short}");
@@ -150,21 +200,47 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let repo_id = detect_repo_identity(&project_root);
 
     // ── 6. Create worktree ───────────────────────────────────────────────
-    eprintln!("Creating worktree for task '{task}' v{new_ver}...");
-    let preserve_patterns = load_preserve_patterns(&project_root);
-    let cfg = config::load()?;
-    let provision_files = cfg.worktree.provision.files.clone();
-    let container_config = ContainerConfig {
-        plan_id: plan_id.clone(),
-        task_id: task.clone(),
-        version: new_ver,
-        base_ref,
-        project_root: project_root.clone(),
-        preserve_patterns,
-        provision_files: provision_files.clone(),
-    };
-    let container = worktree::create_worktree(&container_config)?;
-    eprintln!("Worktree created at: {}", container.worktree_path.display());
+    let container;
+    let provision_files;
+    {
+        let sp = crate::progress::spinner(&format!(
+            "Creating worktree for task '{task}' v{new_ver}..."
+        ));
+        let _span = DebugSpan::begin("spawn", "create_worktree", &trace_id)
+            .field("task", &task)
+            .field("version", &new_ver.to_string());
+        let preserve_patterns = load_preserve_patterns(&project_root);
+        let cfg = config::load().inspect_err(|_| crate::progress::abandon(&sp))?;
+        provision_files = cfg.worktree.provision.files.clone();
+        let container_config = ContainerConfig {
+            plan_id: plan_id.clone(),
+            task_id: task.clone(),
+            version: new_ver,
+            base_ref,
+            project_root: project_root.clone(),
+            preserve_patterns,
+            provision_files: provision_files.clone(),
+        };
+        container = worktree::create_worktree(&container_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(
+            &sp,
+            &format!("Worktree created at: {}", container.worktree_path.display()),
+        );
+    }
+    // Register worktree for signal-based cleanup. The guard deregisters on
+    // drop (normal return), while the signal handler removes the directory
+    // if SIGINT/SIGTERM arrives mid-lifecycle.
+    let _signal_guard = crate::signal::WorktreeGuard::new(container.worktree_path.clone());
+    debug::log(
+        "spawn",
+        "Worktree created",
+        &trace_id,
+        &[
+            ("path", &container.worktree_path.to_string_lossy()),
+            ("branch", &container.branch_name),
+        ],
+    );
 
     // ── worktree_created ────────────────────────────────────────────────
     sink.emit(&eb.worktree_created(&container.worktree_path.to_string_lossy()))?;
@@ -176,30 +252,55 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     let task_meta = extract_task_meta(&plan_result.theory, &task);
 
     // ── 8. Assemble context ──────────────────────────────────────────────
-    let memory_entries = load_memory_entries(&agent_id, file, &repo_id);
-    let effective_budget = token_budget.or(task_meta.token_budget);
+    let prompt_text;
+    let manifest;
+    {
+        let sp = crate::progress::spinner("Assembling context...");
+        let _span = DebugSpan::begin("spawn", "assemble_context", &trace_id).field("task", &task);
+        let memory_entries = load_memory_entries(&agent_id, file, &repo_id);
+        let effective_budget = token_budget.or(task_meta.token_budget);
+        debug::log(
+            "spawn",
+            "Context config ready",
+            &trace_id,
+            &[
+                ("memory_entries", &memory_entries.len().to_string()),
+                (
+                    "token_budget",
+                    &effective_budget
+                        .map(|b| b.to_string())
+                        .unwrap_or("default".to_string()),
+                ),
+            ],
+        );
 
-    let constructor_config = ConstructorConfig {
-        task_id: task.clone(),
-        worktree_path: container.worktree_path.clone(),
-        agent_fingerprint: agent_id.clone(),
-        token_budget: effective_budget,
-        task_meta: task_meta.clone(),
-        memory_entries,
-        plan_ref: file.to_string(),
-    };
-    let (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)?;
-    constructor::write_manifest(&manifest, &container.worktree_path)?;
+        let constructor_config = ConstructorConfig {
+            task_id: task.clone(),
+            worktree_path: container.worktree_path.clone(),
+            agent_fingerprint: agent_id.clone(),
+            token_budget: effective_budget,
+            task_meta: task_meta.clone(),
+            memory_entries,
+            plan_ref: file.to_string(),
+        };
+        (prompt_text, manifest) = constructor::assemble_prompt(&constructor_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        constructor::write_manifest(&manifest, &container.worktree_path)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(
+            &sp,
+            &format!(
+                "Context assembled: {} tokens used / {} budget",
+                manifest.tokens_used, manifest.token_budget
+            ),
+        );
+    }
 
     if show_prompt && !ctx.dry_run {
         eprintln!("--- ASSEMBLED PROMPT ---");
         eprintln!("{prompt_text}");
         eprintln!("--- END PROMPT ---");
     }
-    eprintln!(
-        "Context assembled: {} tokens used / {} budget",
-        manifest.tokens_used, manifest.token_budget
-    );
 
     // ── context_assembled ───────────────────────────────────────────────
     let layers: Vec<&str> = manifest
@@ -220,7 +321,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     if ctx.dry_run {
         // --cleanup is incompatible with --dry-run; warn and ignore.
         if cleanup {
-            eprintln!("--cleanup ignored: dry-run retains worktree for inspection");
+            status!("--cleanup ignored: dry-run retains worktree for inspection");
         }
 
         // Print summary to stderr
@@ -261,7 +362,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
             lock.append(&unclaim_spl)?;
         }
-        eprintln!("Defeated claim on '{task}' (dry-run complete)");
+        status!("Defeated claim on '{task}' (dry-run complete)");
 
         // Worktree is retained for inspection (not cleaned up)
         return Ok(());
@@ -278,7 +379,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     let lifecycle_config = lifecycle_scripts::load_config(&container.worktree_path)?;
     if let Some(config) = lifecycle_config.as_ref() {
-        eprintln!("Running lifecycle setup...");
+        status!("Running lifecycle setup...");
         let setup_code =
             lifecycle_scripts::run_setup(config, &container.worktree_path, &hence_env)?;
         if setup_code != 0 {
@@ -292,7 +393,16 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     // ── 11. Spawn agent via PTY ──────────────────────────────────────────
     let command_line = format!("{} {}", provider.cli, args.join(" "));
-    eprintln!("Spawning agent: {command_line}");
+    status!("Spawning agent: {command_line}");
+    debug::log(
+        "spawn",
+        "Spawning agent via PTY",
+        &trace_id,
+        &[
+            ("command", &command_line),
+            ("working_dir", &container.worktree_path.to_string_lossy()),
+        ],
+    );
     let pty_config = PtyConfig {
         command: provider.cli.to_string(),
         args,
@@ -304,10 +414,37 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // ── agent_launched ──────────────────────────────────────────────────
     sink.emit(&eb.agent_launched(0, &command_line))?;
 
-    let agent_start = Instant::now();
-    let pty_result = pty::spawn_agent(&pty_config)?;
-    let agent_duration = agent_start.elapsed();
-    eprintln!("Agent exited with code: {}", pty_result.exit_code);
+    let pty_result;
+    let agent_duration;
+    {
+        let sp = crate::progress::spinner(&format!("Running agent: {command_line}"));
+        let _span =
+            DebugSpan::begin("spawn", "agent_execution", &trace_id).field("command", &command_line);
+        let agent_start = Instant::now();
+        pty_result =
+            pty::spawn_agent(&pty_config).inspect_err(|_| crate::progress::abandon(&sp))?;
+        agent_duration = agent_start.elapsed();
+        crate::progress::finish(
+            &sp,
+            &format!(
+                "Agent exited with code: {} ({:.1}s)",
+                pty_result.exit_code,
+                agent_duration.as_secs_f64()
+            ),
+        );
+    }
+    debug::log(
+        "spawn",
+        "Agent exited",
+        &trace_id,
+        &[
+            ("exit_code", &pty_result.exit_code.to_string()),
+            (
+                "duration_secs",
+                &format!("{:.2}", agent_duration.as_secs_f64()),
+            ),
+        ],
+    );
 
     // ── agent_exited ────────────────────────────────────────────────────
     sink.emit(&eb.agent_exited(Some(pty_result.exit_code), agent_duration.as_secs_f64()))?;
@@ -318,24 +455,54 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     }
 
     // ── 13. Evaluate results ─────────────────────────────────────────────
-    let evaluate_checks = build_evaluate_checks(&task_meta, trust_plan_checks, &lifecycle_config);
     let evaluate_threshold = task_meta.evaluate_threshold.unwrap_or(0.7);
+    let eval_result;
+    {
+        let sp = crate::progress::spinner("Evaluating results...");
+        let _span = DebugSpan::begin("spawn", "evaluate", &trace_id).field("task", &task);
+        let evaluate_checks =
+            build_evaluate_checks(&task_meta, trust_plan_checks, &lifecycle_config);
+        debug::log(
+            "spawn",
+            "Running evaluation",
+            &trace_id,
+            &[
+                ("checks_count", &evaluate_checks.len().to_string()),
+                ("threshold", &format!("{evaluate_threshold:.2}")),
+            ],
+        );
 
-    let eval_config = EvaluatorConfig {
-        worktree_path: container.worktree_path.clone(),
-        branch_name: container.branch_name.clone(),
-        integration_branch: container.integration_branch.clone(),
-        exit_code: pty_result.exit_code,
-        task_id: task.clone(),
-        evaluate_checks,
-        evaluate_threshold,
-    };
-    let eval_result = evaluator::evaluate(&eval_config)?;
-    evaluator::write_eval_result(&eval_result, &container.worktree_path)?;
-
-    eprintln!(
-        "Evaluation: status={}, confidence={:.2}",
-        eval_result.recommended_status, eval_result.confidence
+        let eval_config = EvaluatorConfig {
+            worktree_path: container.worktree_path.clone(),
+            branch_name: container.branch_name.clone(),
+            integration_branch: container.integration_branch.clone(),
+            exit_code: pty_result.exit_code,
+            task_id: task.clone(),
+            evaluate_checks,
+            evaluate_threshold,
+        };
+        eval_result =
+            evaluator::evaluate(&eval_config).inspect_err(|_| crate::progress::abandon(&sp))?;
+        evaluator::write_eval_result(&eval_result, &container.worktree_path)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(
+            &sp,
+            &format!(
+                "Evaluation: status={}, confidence={:.2}",
+                eval_result.recommended_status, eval_result.confidence
+            ),
+        );
+    }
+    debug::log(
+        "spawn",
+        "Evaluation complete",
+        &trace_id,
+        &[
+            ("status", &eval_result.recommended_status),
+            ("confidence", &format!("{:.2}", eval_result.confidence)),
+            ("passed", &eval_result.checks_passed.to_string()),
+            ("failed", &eval_result.checks_failed.to_string()),
+        ],
     );
 
     // ── evaluation_complete ─────────────────────────────────────────────
@@ -355,6 +522,10 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     // ── 16. Merge and report (unless --no-merge) ─────────────────────────
     if !no_merge {
+        let _span = DebugSpan::begin("spawn", "merge", &trace_id)
+            .field("task", &task)
+            .field("branch", &container.branch_name);
+
         // Acquire merge lock
         let _merge_lock = merge::acquire_merge_lock(&project_root)?;
 
@@ -367,10 +538,21 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             threshold: evaluate_threshold,
         };
 
-        let merge_result = merge::merge_task_branch(&merge_config)?;
-        eprintln!(
-            "Merge: {:?} - {}",
-            merge_result.status, merge_result.message
+        let sp = crate::progress::spinner("Merging task branch...");
+        let merge_result = merge::merge_task_branch(&merge_config)
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
+        crate::progress::finish(
+            &sp,
+            &format!(
+                "Merge: {:?} - {}",
+                merge_result.status, merge_result.message
+            ),
+        );
+        debug::log(
+            "spawn",
+            "Merge completed",
+            &trace_id,
+            &[("status", &format!("{:?}", merge_result.status))],
         );
 
         // ── merge_complete ──────────────────────────────────────────────
@@ -405,16 +587,16 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         match merge_result.status {
             MergeStatus::Merged | MergeStatus::AlreadyMerged => {
                 if merge_result.status == MergeStatus::Merged {
-                    eprintln!(
+                    status!(
                         "Task '{task}' completed and merged into '{}'",
                         container.integration_branch
                     );
                 } else {
-                    eprintln!("Task '{task}' branch was already merged");
+                    status!("Task '{task}' branch was already merged");
                 }
 
                 // Clean up worktree and branch after successful merge
-                eprintln!("Cleaning up worktree and branch...");
+                status!("Cleaning up worktree and branch...");
                 worktree::cleanup_worktree(&container.worktree_path)?;
                 if let Err(e) = worktree::delete_branch(&project_root, &container.branch_name) {
                     eprintln!(
@@ -422,28 +604,37 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                         container.branch_name
                     );
                 }
-                eprintln!("Worktree and branch cleaned up.");
+                status!("Worktree and branch cleaned up.");
             }
             MergeStatus::Skipped => {
-                eprintln!(
+                status!(
                     "Task '{task}' result: {} (merge skipped)",
                     eval_result.recommended_status
                 );
             }
             MergeStatus::Conflict => {
-                eprintln!(
+                status!(
                     "Task '{task}' completed but merge has conflicts (manual resolution needed)"
                 );
             }
         }
     } else {
-        eprintln!("--no-merge: skipping merge and result reporting");
+        status!("--no-merge: skipping merge and result reporting");
     }
 
     // ── 17. Post-sync P2P plan ──────────────────────────────────────────
-    let post_status = crate::p2p::maybe_post_sync(file)?;
-    if let Some(ref status) = post_status {
-        crate::p2p::print_sync_status(status);
+    {
+        let _span = DebugSpan::begin("spawn", "post_sync", &trace_id);
+        let post_status = crate::p2p::maybe_post_sync(file)?;
+        if let Some(ref status) = post_status {
+            debug::log(
+                "spawn",
+                "P2P post-sync completed",
+                &trace_id,
+                &[("peers", &status.peer_count.to_string())],
+            );
+            crate::p2p::print_sync_status(status);
+        }
     }
 
     // ── 18. Optional cleanup (non-merge cases) ──────────────────────────
@@ -451,9 +642,9 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         // Only clean up if the worktree still exists (it may have been
         // removed already by the post-merge cleanup above).
         if container.worktree_path.exists() {
-            eprintln!("Cleaning up worktree...");
+            status!("Cleaning up worktree...");
             worktree::cleanup_worktree(&container.worktree_path)?;
-            eprintln!("Worktree cleaned up.");
+            status!("Worktree cleaned up.");
         }
     }
 
@@ -503,32 +694,27 @@ fn resolve_provider(agent_name: Option<&str>) -> Result<&'static ProviderDefinit
     if let Some(name) = agent_name {
         custom::get_provider(name).ok_or_else(|| {
             let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
-            CliError {
-                message: format!(
-                    "Unknown provider: '{name}'. Available: {}",
-                    available.join(", ")
-                ),
-                code: 2,
-            }
+            CliError::validation(format!(
+                "Unknown provider: '{name}'. Available: {}",
+                available.join(", ")
+            ))
         })
     } else {
         // Auto-detect: try each provider in priority order (custom first, then built-in)
         for provider in custom::all_providers() {
             let result = crate::providers::detect::detect_provider(provider);
             if result.installed {
-                eprintln!(
+                status!(
                     "Auto-detected provider: {} ({})",
-                    provider.name, provider.cli
+                    provider.name,
+                    provider.cli
                 );
                 return Ok(provider);
             }
         }
-        Err(CliError {
-            message:
-                "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>."
-                    .to_string(),
-            code: 2,
-        })
+        Err(CliError::validation(
+            "No agent provider detected. Install one (e.g. 'claude') or use --agent <provider>.",
+        ))
     }
 }
 
@@ -777,7 +963,7 @@ fn emit_provision_events(
         sink.emit(&eb.provision_file(&entry.from, &entry.to, mode_str, skipped))?;
 
         if skipped {
-            eprintln!("Provision: skipped {} (source not found)", entry.from);
+            status!("Provision: skipped {} (source not found)", entry.from);
         }
     }
     Ok(())
@@ -802,7 +988,7 @@ fn ensure_initial_commit(project_root: &Path) -> Result<(), CliError> {
         return Ok(());
     }
 
-    eprintln!("Empty repository detected — creating initial commit...");
+    status!("Empty repository detected — creating initial commit...");
 
     let sig = repo
         .signature()
@@ -1104,7 +1290,7 @@ fn auto_commit_worktree(worktree_path: &Path, task_id: &str) -> Result<(), CliEr
         return Ok(());
     }
 
-    eprintln!("Auto-committing uncommitted work in worktree...");
+    status!("Auto-committing uncommitted work in worktree...");
 
     Command::new("git")
         .args(["add", "-A"])

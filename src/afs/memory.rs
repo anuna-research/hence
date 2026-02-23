@@ -5,7 +5,7 @@
 //! SQLite-backed persistent memory store for agent facts, episodic memories,
 //! and procedural knowledge. Each agent is identified by its Ed25519
 //! fingerprint and maintains an independent namespace within the shared
-//! `~/.hence/memory.db` database.
+//! `$XDG_DATA_HOME/hence/memory.db` database.
 //!
 //! Memory entries are typed (`fact`, `episodic`, `procedural`), keyed uniquely
 //! per agent, and scored by confidence. The store supports bounded eviction so
@@ -151,15 +151,14 @@ pub struct MemoryStore {
 impl MemoryStore {
     // -- constructors -------------------------------------------------------
 
-    /// Open (or create) the default memory database at `~/.hence/memory.db`.
+    /// Open (or create) the default memory database at `$XDG_DATA_HOME/hence/memory.db`.
     ///
-    /// Creates the `~/.hence/` directory if it does not already exist.
+    /// Creates the data directory if it does not already exist.
     pub fn open() -> Result<Self, CliError> {
-        let home =
-            dirs::home_dir().ok_or_else(|| CliError::new("could not determine home directory"))?;
-        let hence_dir = home.join(".hence");
-        std::fs::create_dir_all(&hence_dir)?;
-        let db_path = hence_dir.join("memory.db");
+        let data_dir = crate::config::global_data_dir()
+            .ok_or_else(|| CliError::new("could not determine data directory"))?;
+        std::fs::create_dir_all(&data_dir)?;
+        let db_path = data_dir.join("memory.db");
         Self::open_at(&db_path)
     }
 

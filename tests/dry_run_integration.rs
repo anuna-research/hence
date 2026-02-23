@@ -100,6 +100,7 @@ fn test_010_1_dry_run_completes_without_agent() {
     // Run spawn with --dry-run
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -163,6 +164,7 @@ fn test_010_1_worktree_created_with_manifest() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -219,6 +221,7 @@ fn test_010_1_context_assembled_with_show_prompt() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -265,6 +268,7 @@ fn test_010_1_no_completed_fact_in_plan() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -298,6 +302,7 @@ fn test_010_1_events_emitted_up_to_dry_run_complete() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -431,6 +436,7 @@ fn test_010_1_dry_run_with_watch_spawn() {
     // Run watch --spawn --dry-run --max-tasks 1 so it spawns one dry-run then exits
     let output = hence()
         .args([
+            "agent",
             "watch",
             plan_path.to_str().unwrap(),
             "--spawn",
@@ -487,6 +493,7 @@ fn test_010_2_plan_contains_unclaimed_fact() {
 
     hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -521,6 +528,7 @@ fn test_010_2_board_shows_task_as_ready_after_dry_run() {
     // Perform dry-run
     hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -535,7 +543,7 @@ fn test_010_2_board_shows_task_as_ready_after_dry_run() {
 
     // Board should show task as ready (not claimed, not in-progress)
     let output = hence()
-        .args(["board", plan_path.to_str().unwrap(), "--json"])
+        .args(["plan", "board", plan_path.to_str().unwrap(), "--json"])
         .output()
         .unwrap();
 
@@ -567,6 +575,7 @@ fn test_010_2_subsequent_spawn_can_claim_same_task() {
     // First dry-run
     hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -582,6 +591,7 @@ fn test_010_2_subsequent_spawn_can_claim_same_task() {
     // Second dry-run should also succeed (task returned to ready state)
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -619,6 +629,7 @@ fn test_010_2_multiple_dry_runs_succeed() {
     for i in 1..=3 {
         let output = hence()
             .args([
+                "agent",
                 "spawn",
                 plan_path.to_str().unwrap(),
                 "--agent",
@@ -655,7 +666,7 @@ fn test_010_2_multiple_dry_runs_succeed() {
 
     // After all three dry-runs, the task should still be ready
     let output = hence()
-        .args(["board", plan_path.to_str().unwrap(), "--json"])
+        .args(["plan", "board", plan_path.to_str().unwrap(), "--json"])
         .output()
         .unwrap();
 
@@ -687,6 +698,7 @@ fn test_010_3_dry_run_cleanup_retains_worktree() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -723,6 +735,7 @@ fn test_010_3_cleanup_warning_on_stderr() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",
@@ -757,6 +770,7 @@ fn test_010_3_dry_run_without_cleanup_retains_worktree() {
 
     let output = hence()
         .args([
+            "agent",
             "spawn",
             plan_path.to_str().unwrap(),
             "--agent",

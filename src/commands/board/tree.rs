@@ -15,8 +15,17 @@ pub fn print(
     theory: &spindle_core::theory::Theory,
     tasks: &[Task],
 ) -> Result<(), CliError> {
+    let tty = crate::tty::is_stdout_tty();
+    let color = crate::color::use_color();
+    let g = Glyphs::new(tty);
+
     println!(
-        "Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog"
+        "Legend: {} done  {} ready  {} in-progress  {} blocked  {} backlog",
+        crate::color::state(g.done, TaskState::Done, color),
+        crate::color::state(g.ready, TaskState::Ready, color),
+        crate::color::state(g.in_progress, TaskState::InProgress, color),
+        crate::color::state(g.blocked, TaskState::Blocked, color),
+        crate::color::state(g.backlog, TaskState::Backlog, color),
     );
     println!();
 
@@ -67,12 +76,12 @@ pub fn print(
 
     for (i, &task) in root_tasks.iter().enumerate() {
         let is_last = i == root_count - 1;
-        let branch = if is_last { "└── " } else { "├── " };
-        let status = format_status_with_agent(status_map.get(task));
+        let branch = if is_last { g.last_branch } else { g.mid_branch };
+        let status = format_status_with_agent(status_map.get(task), &g, color);
         println!("{branch}{status} {task}");
         printed.insert(task);
 
-        let child_prefix = if is_last { "    " } else { "│   " };
+        let child_prefix = if is_last { "    " } else { g.tree_cont };
         if let Some(children) = dependents.get(task) {
             let child_count = children.len();
             for (j, &child) in children.iter().enumerate() {
@@ -85,37 +94,85 @@ pub fn print(
                     &status_map,
                     &dependents,
                     &mut printed,
+                    &g,
+                    color,
                 );
             }
         }
     }
 
     println!();
-    println!("{}", summary(tasks));
+    println!("{}", summary(tasks, color));
 
     Ok(())
 }
 
-fn format_status_icon(task: Option<&&Task>) -> &'static str {
-    match task.map(|t| t.state) {
-        Some(TaskState::Done) => "\u{2713}",
-        Some(TaskState::Ready) => "\u{25cf}",
-        Some(TaskState::InProgress) => "\u{25b6}",
-        Some(TaskState::Blocked) => "\u{2717}",
-        Some(TaskState::Backlog) | None => "\u{25cb}",
+/// Glyph set that switches between Unicode (TTY) and ASCII (pipe/redirect).
+struct Glyphs {
+    done: &'static str,
+    ready: &'static str,
+    in_progress: &'static str,
+    blocked: &'static str,
+    backlog: &'static str,
+    mid_branch: &'static str,
+    last_branch: &'static str,
+    tree_cont: &'static str,
+    see_above: &'static str,
+}
+
+impl Glyphs {
+    fn new(tty: bool) -> Self {
+        if tty {
+            Self {
+                done: "\u{2713}",                         // ✓
+                ready: "\u{25cf}",                        // ●
+                in_progress: "\u{25b6}",                  // ▶
+                blocked: "\u{2717}",                      // ✗
+                backlog: "\u{25cb}",                      // ○
+                mid_branch: "\u{251c}\u{2500}\u{2500} ",  // ├──
+                last_branch: "\u{2514}\u{2500}\u{2500} ", // └──
+                tree_cont: "\u{2502}   ",                 // │
+                see_above: "\u{2192} see above",          // → see above
+            }
+        } else {
+            Self {
+                done: "*",
+                ready: "o",
+                in_progress: ">",
+                blocked: "x",
+                backlog: "-",
+                mid_branch: "|-- ",
+                last_branch: "+-- ",
+                tree_cont: "|   ",
+                see_above: "-> see above",
+            }
+        }
+    }
+
+    fn status_icon(&self, task: Option<&&Task>) -> &'static str {
+        match task.map(|t| t.state) {
+            Some(TaskState::Done) => self.done,
+            Some(TaskState::Ready) => self.ready,
+            Some(TaskState::InProgress) => self.in_progress,
+            Some(TaskState::Blocked) => self.blocked,
+            Some(TaskState::Backlog) | None => self.backlog,
+        }
     }
 }
 
-fn format_status_with_agent(task: Option<&&Task>) -> String {
-    let icon = format_status_icon(task);
+fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs, color: bool) -> String {
+    let icon = g.status_icon(task);
+    let task_state = task.map(|t| t.state).unwrap_or(TaskState::Backlog);
+    let colored_icon = crate::color::state(icon, task_state, color);
     match task {
         Some(t) if !t.assigned_to.is_empty() && t.state != TaskState::Done => {
-            format!("{icon} @{}", t.assigned_to[0])
+            format!("{colored_icon} @{}", t.assigned_to[0])
         }
-        _ => icon.to_string(),
+        _ => colored_icon,
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn print_subtree<'a>(
     task: &'a str,
     prefix: &str,
@@ -124,13 +181,20 @@ fn print_subtree<'a>(
     status_map: &HashMap<&str, &Task>,
     dependents: &HashMap<&'a str, Vec<&'a str>>,
     printed: &mut HashSet<&'a str>,
+    g: &Glyphs,
+    color: bool,
 ) {
-    let branch = if is_last { "└── " } else { "├── " };
-    let status = format_status_with_agent(status_map.get(task));
+    let branch = if is_last { g.last_branch } else { g.mid_branch };
+    let status = format_status_with_agent(status_map.get(task), g, color);
 
     if printed.contains(task) {
-        let icon = format_status_icon(status_map.get(task));
-        println!("{prefix}{branch}{icon} {task} (\u{2192} see above)");
+        let icon = g.status_icon(status_map.get(task));
+        let task_state = status_map
+            .get(task)
+            .map(|t| t.state)
+            .unwrap_or(TaskState::Backlog);
+        let colored_icon = crate::color::state(icon, task_state, color);
+        println!("{prefix}{branch}{colored_icon} {task} ({})", g.see_above);
         return;
     }
 
@@ -142,7 +206,7 @@ fn print_subtree<'a>(
     printed.insert(task);
     println!("{prefix}{branch}{status} {task}");
 
-    let child_prefix = format!("{prefix}{}", if is_last { "    " } else { "│   " });
+    let child_prefix = format!("{prefix}{}", if is_last { "    " } else { g.tree_cont });
     if let Some(children) = dependents.get(task) {
         let child_count = children.len();
         for (j, &child) in children.iter().enumerate() {
@@ -155,6 +219,8 @@ fn print_subtree<'a>(
                 status_map,
                 dependents,
                 printed,
+                g,
+                color,
             );
         }
     }

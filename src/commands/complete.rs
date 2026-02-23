@@ -15,20 +15,20 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     // Check if task exists
     if !lifecycle::task_exists(&result.conclusions, &task, fmt) {
-        println!("Error: Task '{task}' not found in plan.");
-        println!("Expected fact: {task_literal}");
-        println!();
-        println!("Available tasks:");
+        eprintln!("Error: Task '{task}' not found in plan.");
+        eprintln!("Expected fact: {task_literal}");
+        eprintln!();
+        eprintln!("Available tasks:");
         for t in lifecycle::available_tasks(&result.conclusions, fmt) {
-            println!("  task{}{t}", lifecycle::sep(fmt));
+            eprintln!("  task{}{t}", lifecycle::sep(fmt));
         }
-        return Err(CliError::new(format!("Task '{task}' not found")));
+        return Err(CliError::validation(format!("Task '{task}' not found")));
     }
 
     // Check if already completed (idempotent)
     if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
-        println!("Task '{task}' is already completed.");
-        println!();
+        eprintln!("Task '{task}' is already completed.");
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
@@ -38,7 +38,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
         format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given completed-{task}))\n");
 
     lifecycle::append_to_plan(file, &content)?;
-    println!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
+    eprintln!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
 
     crate::hooks::run_hooks(
         crate::hooks::HookEvent::PostComplete,
@@ -54,7 +54,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     let all_tasks = crate::task::extract_task_names(&updated.conclusions);
     let completed_tasks = crate::task::extract_completed(&updated.conclusions);
     if !all_tasks.is_empty() && all_tasks.iter().all(|t| completed_tasks.contains(t)) {
-        println!("All tasks completed — plan is done!");
+        eprintln!("All tasks completed — plan is done!");
         crate::hooks::run_hooks(
             crate::hooks::HookEvent::PostPlanComplete,
             &crate::hooks::HookContext {
@@ -67,7 +67,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     let sync_status = crate::p2p::maybe_post_sync(file)?;
 
-    println!();
+    eprintln!();
     let res = lifecycle::show_next(file, Some(&agent));
 
     if let Some(status) = sync_status {

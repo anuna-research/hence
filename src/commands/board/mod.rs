@@ -118,7 +118,7 @@ fn run_external_formatter(
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-fn summary(tasks: &[Task]) -> String {
+fn summary(tasks: &[Task], color: bool) -> String {
     let mut counts = [0usize; 5];
     for t in tasks {
         match t.state {
@@ -131,7 +131,11 @@ fn summary(tasks: &[Task]) -> String {
     }
     format!(
         "Tasks: {} backlog, {} ready, {} in-progress, {} blocked, {} done",
-        counts[0], counts[1], counts[2], counts[3], counts[4]
+        crate::color::state(&counts[0].to_string(), TaskState::Backlog, color),
+        crate::color::state(&counts[1].to_string(), TaskState::Ready, color),
+        crate::color::state(&counts[2].to_string(), TaskState::InProgress, color),
+        crate::color::state(&counts[3].to_string(), TaskState::Blocked, color),
+        crate::color::state(&counts[4].to_string(), TaskState::Done, color),
     )
 }
 

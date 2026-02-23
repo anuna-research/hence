@@ -12,10 +12,13 @@ use std::collections::HashMap;
 use std::thread;
 use std::time::Duration;
 
+use crate::debug::{self, DebugSpan};
 use crate::error::CliError;
 use crate::events::{EventBuilder, EventSink};
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
+#[allow(unused_imports)]
+use crate::status;
 
 /// Run the watch loop.
 #[allow(clippy::too_many_arguments)]
@@ -35,21 +38,45 @@ pub fn run(
     let mut cycle: u64 = 0;
     let mut known_states: HashMap<String, String> = HashMap::new();
 
+    let trace_id = debug::new_trace_id();
+    let _watch_span = DebugSpan::begin("watch", "loop", &trace_id)
+        .field("plan", file)
+        .field("spawn_mode", if spawn_mode { "true" } else { "false" });
+
     let eb = EventBuilder::new(file, None, agent_name.map(|s| s.to_string()));
 
     // Emit watch_start event
     let max_tasks_u32 = max_tasks.map(|n| n as u32).unwrap_or(0);
     sink.emit(&eb.watch_start(delay, max_tasks_u32, spawn_mode))?;
 
-    eprintln!("Watching plan: {file}");
+    status!("Watching plan: {file}");
     if spawn_mode {
         let agent_display = agent_name.unwrap_or("auto-detect");
-        eprintln!("Auto-spawn mode: agent={agent_display}, cleanup={cleanup}");
+        status!("Auto-spawn mode: agent={agent_display}, cleanup={cleanup}");
     }
+    debug::log(
+        "watch",
+        "Watch started",
+        &trace_id,
+        &[
+            ("plan", file),
+            ("spawn_mode", if spawn_mode { "true" } else { "false" }),
+            ("delay_secs", &delay.to_string()),
+            (
+                "max_tasks",
+                &max_tasks
+                    .map(|n| n.to_string())
+                    .unwrap_or("unlimited".to_string()),
+            ),
+        ],
+    );
 
     loop {
         cycle += 1;
         sink.emit(&eb.cycle_start(cycle))?;
+
+        let _cycle_span =
+            DebugSpan::begin("watch", "cycle", &trace_id).field("cycle", &cycle.to_string());
 
         // Pre-sync P2P plan before loading
         if let Ok(Some(status)) = crate::p2p::maybe_pre_sync(file) {
@@ -61,6 +88,12 @@ pub fn run(
             Ok(pr) => pr,
             Err(e) => {
                 eprintln!("Warning: failed to load plan: {e}");
+                debug::log(
+                    "watch",
+                    "Failed to load plan",
+                    &trace_id,
+                    &[("error", &e.to_string()), ("cycle", &cycle.to_string())],
+                );
                 thread::sleep(Duration::from_secs(delay));
                 continue;
             }
@@ -68,6 +101,16 @@ pub fn run(
 
         let fmt = plan_result.format;
         let tasks = lifecycle::available_tasks(&plan_result.conclusions, fmt);
+        debug::log(
+            "watch",
+            "Cycle loaded plan",
+            &trace_id,
+            &[
+                ("cycle", &cycle.to_string()),
+                ("tasks", &tasks.len().to_string()),
+                ("conclusions", &plan_result.conclusions.len().to_string()),
+            ],
+        );
 
         // Detect state changes
         for task in &tasks {
@@ -79,6 +122,18 @@ pub fn run(
                 let prev_str = prev.as_deref().unwrap_or("unknown");
                 sink.emit(&eb.state_change(task, prev_str, &state))?;
 
+                debug::log(
+                    "watch",
+                    "Task state changed",
+                    &trace_id,
+                    &[
+                        ("task", task),
+                        ("from", prev_str),
+                        ("to", &state),
+                        ("cycle", &cycle.to_string()),
+                    ],
+                );
+
                 if json {
                     let change = serde_json::json!({
                         "task": task,
@@ -89,8 +144,8 @@ pub fn run(
                     println!("{change}");
                 } else {
                     match prev {
-                        Some(ref prev_state) => eprintln!("  {task}: {prev_state} -> {state}"),
-                        None => eprintln!("  {task}: {state}"),
+                        Some(ref prev_state) => status!("  {task}: {prev_state} -> {state}"),
+                        None => status!("  {task}: {state}"),
                     }
                 }
                 known_states.insert(task.clone(), state.clone());
@@ -111,8 +166,17 @@ pub fn run(
                 });
                 println!("{msg}");
             } else {
-                eprintln!("All tasks complete. Exiting.");
+                status!("All tasks complete. Exiting.");
             }
+            debug::log(
+                "watch",
+                "All tasks terminal, exiting",
+                &trace_id,
+                &[
+                    ("cycles", &cycle.to_string()),
+                    ("tasks_completed", &tasks_completed.to_string()),
+                ],
+            );
             sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
             return Ok(());
         }
@@ -131,7 +195,13 @@ pub fn run(
                     && !lifecycle::is_concluded(&plan_result.conclusions, &completed_lit)
                     && !lifecycle::is_concluded(&plan_result.conclusions, &failed_lit)
                 {
-                    eprintln!("Spawning agent for task: {task}");
+                    status!("Spawning agent for task: {task}");
+                    debug::log(
+                        "watch",
+                        "Auto-spawning agent",
+                        &trace_id,
+                        &[("task", task), ("cycle", &cycle.to_string())],
+                    );
 
                     let mut spawn_sink = crate::events::EventSink::noop();
                     let spawn_ctx = crate::commands::spawn::SpawnContext {
@@ -146,15 +216,30 @@ pub fn run(
                         trust_plan_checks: false,
                         json: false,
                     };
+
+                    let _spawn_span =
+                        DebugSpan::begin("watch", "auto_spawn", &trace_id).field("task", task);
                     let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
 
                     match result {
                         Ok(()) => {
-                            eprintln!("Task '{task}' spawn completed successfully");
+                            status!("Task '{task}' spawn completed successfully");
+                            debug::log(
+                                "watch",
+                                "Auto-spawn succeeded",
+                                &trace_id,
+                                &[("task", task)],
+                            );
                             tasks_completed += 1;
                         }
                         Err(e) => {
                             eprintln!("Task '{task}' spawn failed: {e}");
+                            debug::log(
+                                "watch",
+                                "Auto-spawn failed",
+                                &trace_id,
+                                &[("task", task), ("error", &e.to_string())],
+                            );
                             tasks_completed += 1;
                         }
                     }
@@ -163,7 +248,16 @@ pub fn run(
                     if let Some(max) = max_tasks
                         && tasks_completed >= max
                     {
-                        eprintln!("Reached max tasks limit ({max}). Exiting.");
+                        status!("Reached max tasks limit ({max}). Exiting.");
+                        debug::log(
+                            "watch",
+                            "Max tasks limit reached",
+                            &trace_id,
+                            &[
+                                ("max", &max.to_string()),
+                                ("completed", &tasks_completed.to_string()),
+                            ],
+                        );
                         sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
                         return Ok(());
                     }

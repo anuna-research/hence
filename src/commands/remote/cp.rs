@@ -3,6 +3,8 @@
 use crate::error::CliError;
 use crate::locator::{PlanLocator, generate_passphrase};
 use crate::plan;
+#[allow(unused_imports)]
+use crate::status;
 use crate::storage;
 use crate::sync::Replica;
 
@@ -37,34 +39,34 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         // Remote → Local
         (PlanLocator::Remote { url }, Some(PlanLocator::File { path })) => {
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
             let forms = client::fetch_log(&token)?;
 
             std::fs::write(path, forms.join("\n") + "\n")
                 .map_err(|e| CliError::new(format!("Failed to write {path}: {e}")))?;
 
-            println!("Copied {} claims to {path}", forms.len());
+            eprintln!("Copied {} claims to {path}", forms.len());
             Ok(())
         }
 
         // Remote → None: export to {token}.spl
         (PlanLocator::Remote { url }, None) => {
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
             let forms = client::fetch_log(&token)?;
             let output = format!("{token}.spl");
 
             std::fs::write(&output, forms.join("\n") + "\n")
                 .map_err(|e| CliError::new(format!("Failed to write {output}: {e}")))?;
 
-            println!("Copied {} claims to {output}", forms.len());
+            eprintln!("Copied {} claims to {output}", forms.len());
             Ok(())
         }
 
         // Local → Remote
         (PlanLocator::File { path }, Some(PlanLocator::Remote { url })) => {
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
 
             let (theory, _fmt) = plan::parse_file(path)?;
             let mut forms: Vec<String> = Vec::new();
@@ -76,7 +78,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
             }
 
             client::append_forms(&token, &forms)?;
-            println!("Appended {} claims", forms.len());
+            eprintln!("Appended {} claims", forms.len());
             Ok(())
         }
 
@@ -84,7 +86,7 @@ pub fn run(src: &str, dst: Option<&str>, p2p: bool) -> Result<(), CliError> {
         (PlanLocator::File { path: src_path }, Some(PlanLocator::File { path: dst_path })) => {
             std::fs::copy(src_path, dst_path)
                 .map_err(|e| CliError::new(format!("Failed to copy: {e}")))?;
-            println!("Copied {src_path} to {dst_path}");
+            eprintln!("Copied {src_path} to {dst_path}");
             Ok(())
         }
 
@@ -128,7 +130,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
             crate::p2p::maybe_pre_sync(passphrase)?;
             // Fork existing P2P plan
             let entry = storage::lookup_plan(passphrase)?
-                .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
+                .ok_or_else(|| CliError::validation(format!("P2P plan not found: {passphrase}")))?;
             let enc_key = storage::derive_encryption_key(passphrase);
             let replica_path = std::path::Path::new(&entry.replica_path);
             if storage::is_encrypted(replica_path)? {
@@ -141,7 +143,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
         PlanLocator::Remote { url } => {
             // Fetch remote plan and create P2P copy
             let token = client::extract_token(url)
-                .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+                .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
             let forms = client::fetch_log(&token)?;
             let mut replica = Replica::new();
             for form in forms {
@@ -161,7 +163,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
     storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, &replica)?;
 
     println!("{passphrase}");
-    eprintln!("Created P2P plan with {} forms", replica.len());
+    status!("Created P2P plan with {} forms", replica.len());
     Ok(())
 }
 
@@ -169,14 +171,16 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
 fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
     // Export requires an existing plan (no implicit join for exports)
     if storage::lookup_plan(passphrase)?.is_none() {
-        return Err(CliError::new(format!("P2P plan not found: {passphrase}")));
+        return Err(CliError::validation(format!(
+            "P2P plan not found: {passphrase}"
+        )));
     }
 
     // Pre-sync to get latest state before exporting
     let sync_status = crate::p2p::maybe_pre_sync(passphrase)?;
 
     let entry = storage::lookup_plan(passphrase)?
-        .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
+        .ok_or_else(|| CliError::validation(format!("P2P plan not found: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let replica_path = std::path::Path::new(&entry.replica_path);
@@ -199,7 +203,7 @@ fn export_p2p_to_file(passphrase: &str, output: &str) -> Result<(), CliError> {
     std::fs::write(output, &content)
         .map_err(|e| CliError::new(format!("Failed to write {output}: {e}")))?;
 
-    println!("Exported {} forms to {output}", replica.len());
+    eprintln!("Exported {} forms to {output}", replica.len());
 
     if let Some(status) = sync_status {
         crate::p2p::print_sync_status(&status);
@@ -214,7 +218,7 @@ fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
     crate::p2p::maybe_pre_sync(passphrase)?;
 
     let entry = storage::lookup_plan(passphrase)?
-        .ok_or_else(|| CliError::new(format!("P2P plan not found: {passphrase}")))?;
+        .ok_or_else(|| CliError::validation(format!("P2P plan not found: {passphrase}")))?;
 
     let enc_key = storage::derive_encryption_key(passphrase);
     let discovery_id = storage::derive_discovery_id(passphrase);
@@ -248,7 +252,7 @@ fn append_file_to_p2p(path: &str, passphrase: &str) -> Result<(), CliError> {
     let disc_hex = hex_encode(&discovery_id);
     storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, &replica)?;
 
-    println!("Appended {added} new forms ({} total)", replica.len());
+    eprintln!("Appended {added} new forms ({} total)", replica.len());
 
     // Post-sync to propagate new forms
     let sync_status = crate::p2p::maybe_post_sync(passphrase)?;

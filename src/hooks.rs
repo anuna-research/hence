@@ -2,9 +2,10 @@
 
 //! Lifecycle hook execution for hence plugins.
 //!
-//! Hooks are scripts in `~/.hence/hooks/` (global) and `.hence/hooks/` (local)
-//! that run after lifecycle events (claim, complete, block, unblock, assert).
-//! Hook failures produce warnings but never affect the primary operation.
+//! Hooks are scripts in `$XDG_CONFIG_HOME/hence/hooks/` (global, default
+//! `~/.config/hence/hooks/`) and `.hence/hooks/` (local) that run after
+//! lifecycle events (claim, complete, block, unblock, assert). Hook failures
+//! produce warnings but never affect the primary operation.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

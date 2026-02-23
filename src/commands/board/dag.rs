@@ -15,8 +15,22 @@ pub fn print(
     theory: &spindle_core::theory::Theory,
     tasks: &[Task],
 ) -> Result<(), CliError> {
+    let tty = crate::tty::is_stdout_tty();
+    let color = crate::color::use_color();
+
+    let (icon_done, icon_ready, icon_ip, icon_blocked, icon_backlog) = if tty {
+        ("\u{2713}", "\u{25cf}", "\u{25b6}", "\u{2717}", "\u{25cb}")
+    } else {
+        ("*", "o", ">", "x", "-")
+    };
+
     println!(
-        "Legend: \u{2713} done  \u{25cf} ready  \u{25b6} in-progress  \u{2717} blocked  \u{25cb} backlog"
+        "Legend: {} done  {} ready  {} in-progress  {} blocked  {} backlog",
+        crate::color::state(icon_done, TaskState::Done, color),
+        crate::color::state(icon_ready, TaskState::Ready, color),
+        crate::color::state(icon_ip, TaskState::InProgress, color),
+        crate::color::state(icon_blocked, TaskState::Blocked, color),
+        crate::color::state(icon_backlog, TaskState::Backlog, color),
     );
     println!();
 
@@ -60,7 +74,7 @@ pub fn print(
     // Calculate layout dimensions (use char count, not byte length, for Unicode)
     let max_node_width = all_task_names
         .iter()
-        .map(|t| format_node(t, &status_map).chars().count())
+        .map(|t| format_node(t, &status_map, tty).chars().count())
         .max()
         .unwrap_or(8)
         .max(8);
@@ -82,7 +96,7 @@ pub fn print(
         slot * slot_width + slot_width / 2
     };
 
-    let draw = DrawCtx { total_width };
+    let draw = DrawCtx { total_width, tty };
 
     // Draw each layer
     for layer_idx in 0..=max_layer {
@@ -91,14 +105,17 @@ pub fn print(
         // Draw the node row
         let mut node_line = draw.make_line();
         for &task in layer_tasks {
-            let node_str = format_node(task, &status_map);
+            let node_str = format_node(task, &status_map, tty);
             let center = task_center(task);
             let start = center.saturating_sub(node_str.chars().count() / 2);
             for (i, c) in node_str.chars().enumerate() {
                 draw.set(&mut node_line, start + i, c);
             }
         }
-        println!("{}", draw.rtrim(&node_line));
+        println!(
+            "{}",
+            crate::color::colorize_status_icons(&draw.rtrim(&node_line), color)
+        );
 
         // Draw edges to next layer (if not last)
         if layer_idx < max_layer {
@@ -114,7 +131,7 @@ pub fn print(
     }
 
     println!();
-    println!("{}", summary(tasks));
+    println!("{}", summary(tasks, color));
 
     Ok(())
 }
@@ -248,18 +265,28 @@ fn slot_position(task: &str, layer_tasks: &[&str]) -> Option<f64> {
 // Node formatting
 // ---------------------------------------------------------------------------
 
-fn format_node(task: &str, status_map: &HashMap<&str, &Task>) -> String {
-    let icon = status_icon(status_map.get(task));
+fn format_node(task: &str, status_map: &HashMap<&str, &Task>, tty: bool) -> String {
+    let icon = status_icon(status_map.get(task), tty);
     format!("[{icon} {task}]")
 }
 
-fn status_icon(task: Option<&&Task>) -> &'static str {
-    match task.map(|t| t.state) {
-        Some(TaskState::Done) => "\u{2713}",
-        Some(TaskState::Ready) => "\u{25cf}",
-        Some(TaskState::InProgress) => "\u{25b6}",
-        Some(TaskState::Blocked) => "\u{2717}",
-        Some(TaskState::Backlog) | None => "\u{25cb}",
+fn status_icon(task: Option<&&Task>, tty: bool) -> &'static str {
+    if tty {
+        match task.map(|t| t.state) {
+            Some(TaskState::Done) => "\u{2713}",
+            Some(TaskState::Ready) => "\u{25cf}",
+            Some(TaskState::InProgress) => "\u{25b6}",
+            Some(TaskState::Blocked) => "\u{2717}",
+            Some(TaskState::Backlog) | None => "\u{25cb}",
+        }
+    } else {
+        match task.map(|t| t.state) {
+            Some(TaskState::Done) => "*",
+            Some(TaskState::Ready) => "o",
+            Some(TaskState::InProgress) => ">",
+            Some(TaskState::Blocked) => "x",
+            Some(TaskState::Backlog) | None => "-",
+        }
     }
 }
 
@@ -270,6 +297,7 @@ fn status_icon(task: Option<&&Task>) -> &'static str {
 /// Drawing context for DAG rendering (char buffer operations).
 struct DrawCtx {
     total_width: usize,
+    tty: bool,
 }
 
 impl DrawCtx {
@@ -369,12 +397,15 @@ fn draw_edges(
     let all_to: HashSet<usize> = edges.iter().map(|e| e.1).collect();
     let all_straight = skip_from.is_empty() && edges.iter().all(|e| e.0 == e.1);
 
+    let vert = if draw.tty { '\u{2502}' } else { '|' };
+    let down = if draw.tty { '\u{2193}' } else { 'v' };
+
     if all_straight && pass_through.is_empty() {
         let mut line1 = draw.make_line();
         let mut line2 = draw.make_line();
         for &from in &direct_from {
-            draw.set(&mut line1, from, '\u{2502}');
-            draw.set(&mut line2, from, '\u{2193}');
+            draw.set(&mut line1, from, vert);
+            draw.set(&mut line2, from, down);
         }
         println!("{}", draw.rtrim(&line1));
         println!("{}", draw.rtrim(&line2));
@@ -382,12 +413,12 @@ fn draw_edges(
         let mut line1 = draw.make_line();
         let mut line2 = draw.make_line();
         for &pos in &pass_through {
-            draw.set(&mut line1, pos, '\u{2502}');
-            draw.set(&mut line2, pos, '\u{2502}');
+            draw.set(&mut line1, pos, vert);
+            draw.set(&mut line2, pos, vert);
         }
         for &from in &direct_from {
-            draw.set(&mut line1, from, '\u{2502}');
-            draw.set(&mut line2, from, '\u{2193}');
+            draw.set(&mut line1, from, vert);
+            draw.set(&mut line2, from, down);
         }
         println!("{}", draw.rtrim(&line1));
         println!("{}", draw.rtrim(&line2));
@@ -402,6 +433,10 @@ fn draw_routing_bar(
     pass_through: &[usize],
     draw: &DrawCtx,
 ) {
+    let vert = if draw.tty { '\u{2502}' } else { '|' };
+    let horiz = if draw.tty { '\u{2500}' } else { '-' };
+    let down = if draw.tty { '\u{2193}' } else { 'v' };
+
     let bar_positions: HashSet<usize> = all_from.union(all_to).copied().collect();
     let min_pos = bar_positions.iter().copied().min().unwrap_or(0);
     let max_pos = bar_positions.iter().copied().max().unwrap_or(0);
@@ -412,10 +447,10 @@ fn draw_routing_bar(
     // Line 1: vertical drops from sources + pass-through
     let mut line1 = draw.make_line();
     for &pos in all_from {
-        draw.set(&mut line1, pos, '\u{2502}');
+        draw.set(&mut line1, pos, vert);
     }
     for &pos in pass_through {
-        draw.set(&mut line1, pos, '\u{2502}');
+        draw.set(&mut line1, pos, vert);
     }
     println!("{}", draw.rtrim(&line1));
 
@@ -423,7 +458,7 @@ fn draw_routing_bar(
     let mut line2 = draw.make_line();
     if min_pos != max_pos {
         for pos in min_pos..=max_pos {
-            draw.set(&mut line2, pos, '\u{2500}');
+            draw.set(&mut line2, pos, horiz);
         }
     }
 
@@ -435,7 +470,9 @@ fn draw_routing_bar(
         let is_left = pos == min_pos;
         let is_right = pos == max_pos;
 
-        let ch = junction_char(is_source, is_target, is_pass, in_bar, is_left, is_right);
+        let ch = junction_char(
+            is_source, is_target, is_pass, in_bar, is_left, is_right, draw.tty,
+        );
         draw.set(&mut line2, pos, ch);
     }
     println!("{}", draw.rtrim(&line2));
@@ -443,11 +480,11 @@ fn draw_routing_bar(
     // Line 3: arrows to targets + pass-through continues
     let mut line3 = draw.make_line();
     for &to in all_to {
-        draw.set(&mut line3, to, '\u{2193}');
+        draw.set(&mut line3, to, down);
     }
     for &pos in pass_through {
         if !all_to.contains(&pos) {
-            draw.set(&mut line3, pos, '\u{2502}');
+            draw.set(&mut line3, pos, vert);
         }
     }
     println!("{}", draw.rtrim(&line3));
@@ -460,8 +497,24 @@ fn junction_char(
     in_bar: bool,
     is_left: bool,
     is_right: bool,
+    tty: bool,
 ) -> char {
-    if is_pass && !is_source && !is_target {
+    if !tty {
+        // ASCII mode: use simple characters for all junctions
+        if is_pass && !is_source && !is_target {
+            if !in_bar || (is_left && is_right) {
+                '|'
+            } else {
+                '+'
+            }
+        } else if (is_source || is_target || is_pass) && !(is_left && is_right) {
+            '+'
+        } else if is_left && is_right {
+            '|'
+        } else {
+            '-'
+        }
+    } else if is_pass && !is_source && !is_target {
         if !in_bar || (is_left && is_right) {
             '\u{2502}' // │
         } else {

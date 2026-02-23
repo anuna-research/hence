@@ -91,7 +91,7 @@ fn nfr_007_5_hence_next_cached_1k_forms() {
     let start = std::time::Instant::now();
 
     hence()
-        .args(["next", tmpfile.path().to_str().unwrap()])
+        .args(["task", "next", tmpfile.path().to_str().unwrap()])
         .assert()
         .success();
 

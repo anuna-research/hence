@@ -2,9 +2,10 @@
 
 //! Custom validator plugin discovery and execution.
 //!
-//! Validator scripts in `~/.hence/validators/` and `.hence/validators/` are
-//! executed during `hence validate`. They receive the plan file path as $1
-//! and output JSON diagnostics to stdout.
+//! Validator scripts in `$XDG_CONFIG_HOME/hence/validators/` (default
+//! `~/.config/hence/validators/`) and `.hence/validators/` are executed during
+//! `hence plan validate`. They receive the plan file path as $1 and output JSON
+//! diagnostics to stdout.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,6 +99,8 @@ fn run_single_validator(
     strict: bool,
     timeout: Duration,
 ) -> Option<ValidatorResult> {
+    let warn = crate::color::warn_prefix(crate::color::use_color_stderr());
+
     let output = Command::new(path)
         .arg(plan_abs)
         .env("HENCE_PLAN", plan_abs)
@@ -110,7 +113,7 @@ fn run_single_validator(
     let mut child = match output {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("Warning: validator '{name}' failed to execute: {e}");
+            eprintln!("{warn} validator '{name}' failed to execute: {e}");
             return None;
         }
     };
@@ -136,7 +139,7 @@ fn run_single_validator(
 
                     if stdout.is_empty() {
                         eprintln!(
-                            "Warning: validator '{name}' failed (exit {})",
+                            "{warn} validator '{name}' failed (exit {})",
                             status.code().unwrap_or(-1)
                         );
                         return None;
@@ -162,7 +165,7 @@ fn run_single_validator(
                     let _ = child.kill();
                     let _ = child.wait();
                     eprintln!(
-                        "Warning: validator '{name}' timed out after {}s",
+                        "{warn} validator '{name}' timed out after {}s",
                         timeout.as_secs()
                     );
                     return None;
@@ -170,7 +173,7 @@ fn run_single_validator(
                 std::thread::sleep(poll_interval);
             }
             Err(e) => {
-                eprintln!("Warning: validator '{name}' wait failed: {e}");
+                eprintln!("{warn} validator '{name}' wait failed: {e}");
                 return None;
             }
         }
@@ -192,7 +195,8 @@ fn parse_validator_output(name: &str, stdout: &str) -> Option<ValidatorResult> {
             diagnostics,
         }),
         Err(_) => {
-            eprintln!("Warning: validator '{name}' output invalid JSON, skipping");
+            let warn = crate::color::warn_prefix(crate::color::use_color_stderr());
+            eprintln!("{warn} validator '{name}' output invalid JSON, skipping");
             None
         }
     }

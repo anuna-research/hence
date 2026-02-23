@@ -24,6 +24,8 @@ use crate::error::CliError;
 use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
 use crate::providers::custom;
+#[allow(unused_imports)]
+use crate::status;
 use crate::task;
 use crate::translate::spl_reference::SPL_REFERENCE;
 
@@ -43,7 +45,7 @@ pub fn run(
 ) -> Result<(), CliError> {
     // ── 1. Require agent ────────────────────────────────────────────────
     let provider_id = agent.ok_or_else(|| {
-        CliError::new(
+        CliError::validation(
             "Translate requires an agent provider. Use --agent <provider> or set HENCE_AGENT.",
         )
     })?;
@@ -54,7 +56,7 @@ pub fn run(
     // Validate provider exists before doing any work
     custom::get_provider(provider_id).ok_or_else(|| {
         let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
-        CliError::new(format!(
+        CliError::validation(format!(
             "Unknown provider: '{provider_id}'. Available: {}",
             available.join(", ")
         ))
@@ -68,12 +70,12 @@ pub fn run(
         )));
     }
 
-    eprintln!("Reading specification: {}", spec.display());
+    status!("Reading specification: {}", spec.display());
     let spec_text = std::fs::read_to_string(spec)
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", spec.display())))?;
 
     if spec_text.trim().is_empty() {
-        return Err(CliError::new("Specification file is empty"));
+        return Err(CliError::parse("Specification file is empty"));
     }
 
     // ── 3. Assemble translation prompt ──────────────────────────────────
@@ -88,7 +90,7 @@ pub fn run(
 
     for attempt in 1..=MAX_ATTEMPTS {
         if attempt > 1 {
-            eprintln!(
+            status!(
                 "\nRetry {}/{} (attempt {}/{})...",
                 attempt - 1,
                 MAX_ATTEMPTS - 1,
@@ -104,26 +106,28 @@ pub fn run(
         };
 
         // ── Invoke agent headlessly (REQ-011) ───────────────────────
-        eprintln!("Invoking {provider_id} for translation...");
+        let sp = crate::progress::spinner(&format!("Invoking {provider_id} for translation..."));
         let inv = HeadlessInvocation {
             provider: provider_id,
             prompt: &prompt,
             cwd: &cwd,
             timeout: Duration::from_secs(300),
         };
-        let result = invoke_headless(&inv)?;
+        let result = invoke_headless(&inv).inspect_err(|_| crate::progress::abandon(&sp))?;
 
         if let Some(code) = result.exit_code
             && code != 0
         {
-            eprintln!("Warning: agent exited with code {code}");
+            crate::progress::finish_warn(&sp, &format!("Agent exited with code {code}"));
+        } else {
+            crate::progress::finish(&sp, &format!("Agent {provider_id} completed"));
         }
 
         // ── Extract SPL from response ───────────────────────────────
         let raw_output = result.output.trim().to_string();
         if raw_output.is_empty() {
             // Empty output is not retryable — agent fundamentally failed
-            return Err(CliError::new("Agent returned empty output"));
+            return Err(CliError::parse("Agent returned empty output"));
         }
 
         let spl_text = match extract_spl(&raw_output) {
@@ -134,29 +138,34 @@ pub fn run(
                      Expected SPL in a ```spl or ```lisp code fence, or raw SPL starting with '('.";
                 eprintln!("  ERROR: {err_msg}");
                 error_context = Some(build_extraction_error_context(&raw_output));
-                last_error = Some(CliError::new(err_msg));
+                last_error = Some(CliError::parse(err_msg));
                 continue;
             }
         };
 
         // ── Validate via spindle-parser ─────────────────────────────
-        eprintln!("Validating generated SPL...");
+        let val_sp = crate::progress::spinner("Validating generated SPL...");
         let theory = match plan::parse_spl_string(&spl_text) {
             Ok(t) => t,
             Err(e) => {
+                crate::progress::abandon(&val_sp);
                 eprintln!("Generated SPL:\n{spl_text}");
                 eprintln!("  ERROR: {e}");
                 // Dump raw output to stderr for debugging
                 eprintln!("Raw agent output:\n{raw_output}");
                 error_context = Some(build_parse_error_context(&e.to_string(), &raw_output));
-                last_error = Some(CliError::new(format!("Generated SPL failed to parse: {e}")));
+                last_error = Some(CliError::parse(format!(
+                    "Generated SPL failed to parse: {e}"
+                )));
                 continue;
             }
         };
 
         // ── Sanity checks (CON-012.3) ───────────────────────────────
-        let conclusions =
-            reason(&theory).map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
+        let conclusions = reason(&theory).map_err(|e| {
+            crate::progress::abandon(&val_sp);
+            CliError::new(format!("Reasoning error: {e}"))
+        })?;
 
         let checks = run_sanity_checks(&theory, &conclusions);
         let has_errors = checks.iter().any(|c| c.level == CheckLevel::Error);
@@ -166,10 +175,11 @@ pub fn run(
                 CheckLevel::Error => "ERROR",
                 CheckLevel::Warning => "WARNING",
             };
-            eprintln!("  {prefix}: {}", check.message);
+            status!("  {prefix}: {}", check.message);
         }
 
         if has_errors {
+            crate::progress::abandon(&val_sp);
             eprintln!("\nGenerated SPL (with errors):\n{spl_text}");
             let error_checks: Vec<&str> = checks
                 .iter()
@@ -177,15 +187,17 @@ pub fn run(
                 .map(|c| c.message.as_str())
                 .collect();
             error_context = Some(build_sanity_error_context(&error_checks, &spl_text));
-            last_error = Some(CliError::new(
+            last_error = Some(CliError::validation(
                 "Generated plan failed sanity checks (CON-012.3). See errors above.",
             ));
             continue;
         }
 
+        crate::progress::finish(&val_sp, "SPL validation passed");
+
         // ── Success! Write output ───────────────────────────────────
         if attempt > 1 {
-            eprintln!("Self-correction succeeded on attempt {attempt}.");
+            status!("Self-correction succeeded on attempt {attempt}.");
         }
 
         return write_output(output, &spl_text, &conclusions, &checks);
@@ -215,14 +227,14 @@ fn write_output(
             let task_names = task::extract_task_names(conclusions);
             let ready = task::extract_ready(conclusions);
 
-            eprintln!("\nTranslated plan written to: {}", path.display());
-            eprintln!(
+            status!("\nTranslated plan written to: {}", path.display());
+            status!(
                 "  Tasks: {} ({} initially ready)",
                 task_names.len(),
                 ready.len()
             );
             if !checks.is_empty() {
-                eprintln!(
+                status!(
                     "  Warnings: {}",
                     checks
                         .iter()

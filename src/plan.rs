@@ -53,7 +53,7 @@ pub fn normalize_file_arg(s: &str) -> String {
 
 /// Parse an SPL string into a Theory.
 pub fn parse_spl_string(input: &str) -> Result<Theory, CliError> {
-    parse_spl(input).map_err(|e| CliError::new(format!("SPL parse error: {e}")))
+    parse_spl(input).map_err(|e| CliError::parse(format!("SPL parse error: {e}")))
 }
 
 /// Read a local file and parse it into a Theory.
@@ -63,8 +63,13 @@ pub fn parse_file(path: &str) -> Result<(Theory, Format), CliError> {
         return Err(CliError::new(format!("File not found: {path}")));
     }
 
-    let content = std::fs::read_to_string(p)
-        .map_err(|e| CliError::new(format!("Failed to read {path}: {e}")))?;
+    let content = std::fs::read_to_string(p).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            CliError::permission(format!("Failed to read {path}: {e}"))
+        } else {
+            CliError::new(format!("Failed to read {path}: {e}"))
+        }
+    })?;
 
     let fmt = detect_format(path);
     match fmt {
@@ -75,7 +80,7 @@ pub fn parse_file(path: &str) -> Result<(Theory, Format), CliError> {
         Format::Dfl => {
             // DFL parsing not yet supported in spindle-rust; try SPL parser
             // since many .dfl files are actually compatible
-            Err(CliError::new(
+            Err(CliError::parse(
                 "DFL format not yet supported. Use .spl files with spindle-rust.",
             ))
         }
@@ -132,7 +137,7 @@ fn load_p2p(passphrase: &str) -> Result<(Theory, Format), CliError> {
     use crate::storage;
 
     let entry = storage::lookup_plan(passphrase)?.ok_or_else(|| {
-        CliError::new(format!(
+        CliError::validation(format!(
             "Unknown P2P plan: {passphrase}\n\
              Use 'hence cp <source> --p2p' to create a new P2P plan, or\n\
              'hence cp <source> {passphrase}' to import into an existing one."
@@ -168,7 +173,7 @@ fn load_remote(url: &str) -> Result<(Theory, Format), CliError> {
     use crate::commands::remote::client;
 
     let token = client::extract_token(url)
-        .ok_or_else(|| CliError::new(format!("Invalid hence.run URL: {url}")))?;
+        .ok_or_else(|| CliError::validation(format!("Invalid hence.run URL: {url}")))?;
 
     let forms = client::fetch_log(&token)?;
     let combined = forms.join("\n");

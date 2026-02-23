@@ -13,8 +13,8 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
     // Prevent blocking a completed task
     let completed_literal = lifecycle::format_literal("completed", &task, fmt);
     if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
-        println!("Error: Task '{task}' is already completed. Cannot block.");
-        return Err(CliError::new(format!(
+        eprintln!("Error: Task '{task}' is already completed. Cannot block.");
+        return Err(CliError::validation(format!(
             "Task '{task}' is completed, cannot block"
         )));
     }
@@ -25,8 +25,8 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
 
     // Already blocked?
     if versions.last_action == Some(ActionKind::Action) {
-        println!("Task '{task}' is already blocked (v{}).", versions.max_ver);
-        println!();
+        eprintln!("Task '{task}' is already blocked (v{}).", versions.max_ver);
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
@@ -70,7 +70,7 @@ pub fn run(file: &str, task_raw: &str, _reason: &str, agent: Option<&str>) -> Re
 
     let sync_status = crate::p2p::maybe_post_sync(file)?;
 
-    println!();
+    eprintln!();
     let res = lifecycle::show_next(file, Some(&agent));
 
     if let Some(status) = sync_status {

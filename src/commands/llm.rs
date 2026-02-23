@@ -68,9 +68,9 @@ A complete annotated plan. Every plan follows this structure:
 **Tip:** Set `HENCE_AGENT` to avoid repeating `--agent`:
 ```bash
 export HENCE_AGENT=coder
-hence next plan.spl              # find my tasks
-hence claim plan.spl auth        # claim
-hence complete plan.spl auth     # done
+hence task next plan.spl          # find my tasks
+hence task claim auth plan.spl   # claim
+hence task complete auth plan.spl # done
 ```
 
 ## Annotating with Metadata
@@ -150,7 +150,7 @@ variable     ::= ?name | _
 | `decided-` | Decisions made | `decided-use-redis` |
 | `verified-` | Validations | `verified-auth-works` |
 
-Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence next`.
+Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence task next`.
 "##;
 
 pub fn run(format: Option<&str>) -> Result<(), CliError> {

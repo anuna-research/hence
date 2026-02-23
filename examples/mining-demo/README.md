@@ -18,7 +18,7 @@ A software development team has 5 completed feature implementations captured as 
 Extract and view the event log from all traces:
 
 ```bash
-hence extract-log traces/*.dfl --format summary
+hence learn extract-log traces/*.dfl --format summary
 ```
 
 Output:
@@ -43,7 +43,7 @@ Case: trace-002.dfl (13 events)
 Discover workflow patterns automatically:
 
 ```bash
-hence learn traces/*.dfl --format summary
+hence learn rules traces/*.dfl --format summary
 ```
 
 Output:
@@ -79,7 +79,7 @@ Choice Points:
 Get mined rules in DFL format to add to your workflow:
 
 ```bash
-hence learn traces/*.dfl --format dfl
+hence learn rules traces/*.dfl --format dfl
 ```
 
 Output:
@@ -102,7 +102,7 @@ Output:
 Compare discovered patterns against documented workflow:
 
 ```bash
-hence validate-rules traces/*.dfl --against workflow.dfl
+hence learn validate-rules traces/*.dfl --against workflow.dfl
 ```
 
 Output:
@@ -146,7 +146,7 @@ Low Confidence Rules (review recommended):
 Get structured output for LLM agents:
 
 ```bash
-hence learn traces/*.dfl --format json
+hence learn rules traces/*.dfl --format json
 ```
 
 This produces a JSON object with:

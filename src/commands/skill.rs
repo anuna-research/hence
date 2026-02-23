@@ -21,16 +21,16 @@ Hence is a CLI for multi-agent task coordination using defeasible logic. Write p
 ## Agent Workflow
 
 ```bash
-export HENCE_AGENT=me             # Set once, used by all commands
-hence whoami                      # 0. Know your cryptographic identity
-hence info plan.spl               # 1. Read plan metadata
-hence board plan.spl              # 2. See full task board
-hence next plan.spl               # 3. Find tasks assigned to me
-hence claim plan.spl mytask       # 4. Claim a task
+export HENCE_AGENT=me                    # Set once, used by all commands
+hence agent whoami                       # 0. Know your cryptographic identity
+hence plan info plan.spl                 # 1. Read plan metadata
+hence plan board plan.spl                # 2. See full task board
+hence task next plan.spl                 # 3. Find tasks assigned to me
+hence task claim mytask plan.spl         # 4. Claim a task
 # ... do the work ...
-hence assert plan.spl '(given discovered-something)'  # 5. Record findings
-hence complete plan.spl mytask    # 6. Mark done
-hence next plan.spl               # 7. Check what unlocked
+hence task assert '(given discovered-something)' plan.spl  # 5. Record findings
+hence task complete mytask plan.spl      # 6. Mark done
+hence task next plan.spl                 # 7. Check what unlocked
 ```
 
 **Tip:** `HENCE_AGENT` is used by all commands. Explicit `--agent` always overrides.
@@ -41,51 +41,51 @@ hence next plan.spl               # 7. Check what unlocked
 
 | Command | Description |
 |---------|-------------|
-| `hence init <file.spl>` | Create a new plan from template |
+| `hence plan init <file.spl>` | Create a new plan from template |
 
 ### Core Commands
 
 | Command | Description |
 |---------|-------------|
-| `hence next <file> [--agent NAME] [--json]` | Show next available actions |
-| `hence status <file> [--trust] [--at TIME] [--json]` | Show all conclusions |
-| `hence board <file> [--agent NAME] [-v] [--tree] [--dag] [--json]` | Task board view |
-| `hence assign <file> [--agent NAME] [--json]` | Show task assignments |
+| `hence task next <file> [--agent NAME] [--json]` | Show next available actions |
+| `hence plan status <file> [--trust] [--at TIME] [--json]` | Show all conclusions |
+| `hence plan board <file> [--agent NAME] [-v] [--tree] [--dag] [--json]` | Task board view |
+| `hence task assign <file> [--agent NAME] [--json]` | Show task assignments |
 
 ### Task Lifecycle
 
 | Command | Description |
 |---------|-------------|
-| `hence claim <file> <task> --agent <name>` | Claim/start a task |
-| `hence unclaim <file> <task> --agent <name>` | Release a claimed task |
-| `hence complete <file> <task> [--agent NAME]` | Mark task completed |
-| `hence block <file> <task> <reason> --agent <name>` | Block a task |
-| `hence unblock <file> <task> --agent <name>` | Unblock a task |
-| `hence assert <file> <spl> --agent <name> [--task TASK]` | Assert new facts/rules |
+| `hence task claim <task> [file] --agent <name>` | Claim/start a task |
+| `hence task unclaim <task> [file] --agent <name>` | Release a claimed task |
+| `hence task complete <task> [file] [--agent NAME]` | Mark task completed |
+| `hence task block <task> <reason> [file] --agent <name>` | Block a task |
+| `hence task unblock <task> [file] --agent <name>` | Unblock a task |
+| `hence task assert <spl> [file] --agent <name> [--task TASK]` | Assert new facts/rules |
 
 ### Explanation Commands
 
 | Command | Description |
 |---------|-------------|
-| `hence explain <file> <literal> [--json]` | Show proof/derivation for a conclusion |
-| `hence why-not <file> <literal> [--json]` | Debug why something isn't provable |
-| `hence require <file> <literal> [-v] [--assume FACTS]` | Abduction: what facts are needed? |
-| `hence what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
-| `hence describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
+| `hence query explain <literal> [file] [--json]` | Show proof/derivation for a conclusion |
+| `hence query why-not <literal> [file] [--json]` | Debug why something isn't provable |
+| `hence query require <literal> [file] [-v] [--assume FACTS]` | Abduction: what facts are needed? |
+| `hence query what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
+| `hence query describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
 
 ### Identity & Plan Info
 
 | Command | Description |
 |---------|-------------|
-| `hence whoami [--json]` | Show this agent's Ed25519 public key |
-| `hence info <file> [--json]` | Show plan metadata from `(meta plan ...)` |
+| `hence agent whoami [--json]` | Show this agent's Ed25519 public key |
+| `hence plan info <file> [--json]` | Show plan metadata from `(meta plan ...)` |
 
 ### Other Commands
 
 | Command | Description |
 |---------|-------------|
-| `hence validate <file> [--strict] [--json]` | Check plan for errors/warnings |
-| `hence trace <file>` | Full reasoning trace |
+| `hence plan validate <file> [--strict] [--json]` | Check plan for errors/warnings |
+| `hence query trace <file>` | Full reasoning trace |
 | `hence repl [file]` | Interactive REPL |
 | `hence llm [spl\|dfl]` | Output format reference for LLMs |
 
@@ -101,10 +101,10 @@ Run `hence llm spl` for the full SPL syntax reference with a complete annotated 
 
 ## Debugging
 
-- `hence explain <file> <lit>` — proof tree showing which rules fired
-- `hence why-not <file> <lit>` — missing preconditions or defeated rules
-- `hence require <file> <lit>` — what facts would make it provable
-- `hence what-if <file> <facts...>` — what changes if facts are added
+- `hence query explain <file> <lit>` — proof tree showing which rules fired
+- `hence query why-not <file> <lit>` — missing preconditions or defeated rules
+- `hence query require <file> <lit>` — what facts would make it provable
+- `hence query what-if <file> <facts...>` — what changes if facts are added
 
 Proof notation: `+D` definitely provable, `+d` defeasibly provable, `-D` definitely not, `-d` defeasibly not.
 "##;
@@ -116,6 +116,6 @@ pub fn run() -> Result<(), CliError> {
     let path = dir.join("SKILL.md");
     fs::write(&path, SKILL_CONTENT)?;
 
-    println!("Installed Claude Code skill to {}", path.display());
+    eprintln!("Installed Claude Code skill to {}", path.display());
     Ok(())
 }

@@ -40,17 +40,29 @@ pub fn print(
     blocked.sort();
     done.sort();
 
+    let tty = crate::tty::is_stdout_tty();
+    let color = crate::color::use_color();
+
+    // Box-drawing characters: Unicode for TTY, ASCII for pipes/redirects
+    let (h, v, tl, tr, bl, br, tj, bj, lj, rj, cross) = if tty {
+        ("─", "│", "┌", "┐", "└", "┘", "┬", "┴", "├", "┤", "┼")
+    } else {
+        ("-", "|", "+", "+", "+", "+", "+", "+", "+", "+", "+")
+    };
+
+    let bar = h.repeat(col_width);
+
     // Header
-    println!("┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐");
+    println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
     println!(
-        "│{}│{}│{}│{}│{}│",
-        pad("  BACKLOG", col_width),
-        pad("   READY", col_width),
-        pad(" IN PROGRESS", col_width),
-        pad("  BLOCKED", col_width),
-        pad("    DONE", col_width),
+        "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+        pad_colored("  BACKLOG", col_width, TaskState::Backlog, color),
+        pad_colored("   READY", col_width, TaskState::Ready, color),
+        pad_colored(" IN PROGRESS", col_width, TaskState::InProgress, color),
+        pad_colored("  BLOCKED", col_width, TaskState::Blocked, color),
+        pad_colored("    DONE", col_width, TaskState::Done, color),
     );
-    println!("├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┤");
+    println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
 
     // Rows
     let max_rows = [
@@ -67,7 +79,7 @@ pub fn print(
 
     for i in 0..max_rows {
         println!(
-            "│{}│{}│{}│{}│{}│",
+            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
             pad(backlog.get(i).map_or("", |s| s), col_width),
             pad(ready.get(i).map_or("", |s| s), col_width),
             pad(in_progress.get(i).map_or("", |s| s), col_width),
@@ -76,9 +88,9 @@ pub fn print(
         );
     }
 
-    println!("└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘");
+    println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
     println!();
-    println!("{}", summary(tasks));
+    println!("{}", summary(tasks, color));
 
     // Verbose: show backlog dependencies and assignments
     if verbose {
@@ -105,11 +117,12 @@ pub fn print(
             .filter(|t| !t.assigned_to.is_empty() && t.state != TaskState::Done)
             .collect();
         if !assigned.is_empty() {
+            let arrow = if tty { "\u{2192}" } else { "->" };
             println!();
             println!("ASSIGNMENTS:");
             for t in &assigned {
                 for agent in &t.assigned_to {
-                    println!("  {} \u{2192} {}", t.name, agent);
+                    println!("  {} {arrow} {}", t.name, agent);
                 }
             }
         }
@@ -135,4 +148,11 @@ fn pad(s: &str, width: usize) -> String {
     } else {
         format!("{s:width$}")
     }
+}
+
+/// Pad a string and wrap with state color (color applied after padding so
+/// ANSI codes don't affect width calculations).
+fn pad_colored(s: &str, width: usize, task_state: TaskState, color: bool) -> String {
+    let padded = pad(s, width);
+    crate::color::state(&padded, task_state, color)
 }

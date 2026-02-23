@@ -25,6 +25,8 @@ use libp2p::{Multiaddr, PeerId, identify, kad};
 
 use crate::auth;
 use crate::error::CliError;
+#[allow(unused_imports)]
+use crate::status;
 use crate::storage;
 use crate::swarm::{
     self, ChangeNotification, HenceBehaviourEvent, SyncWireRequest, SyncWireResponse,
@@ -116,10 +118,13 @@ pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
                 PRE_SYNC_TIMEOUT
             };
 
-            let status = run_sync_blocking(&passphrase, timeout)?;
+            let sp = crate::progress::spinner("Syncing P2P plan (pre-sync)...");
+            let status = run_sync_blocking(&passphrase, timeout)
+                .inspect_err(|_| crate::progress::abandon(&sp))?;
 
             // First-use: fail if empty replica and no peers
             if first_use && status.is_offline && status.forms_received == 0 {
+                crate::progress::abandon(&sp);
                 return Err(CliError::new(format!(
                     "No peers found for P2P plan '{passphrase}' within {}s.\n\
                      This plan has no local data. Cannot proceed without syncing.\n\
@@ -127,6 +132,18 @@ pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
                      or import data with: hence cp <source> {passphrase}",
                     timeout.as_secs()
                 )));
+            }
+
+            if status.is_offline {
+                crate::progress::finish_warn(&sp, "P2P pre-sync: offline (using cache)");
+            } else {
+                crate::progress::finish(
+                    &sp,
+                    &format!(
+                        "P2P pre-sync: {} peer(s), {} forms received",
+                        status.peer_count, status.forms_received
+                    ),
+                );
             }
 
             Ok(Some(status))
@@ -147,10 +164,23 @@ pub fn maybe_post_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
             // Implicit join (REQ-007.8)
             implicit_join_if_needed(&passphrase)?;
 
-            let status = run_sync_blocking(&passphrase, POST_SYNC_TIMEOUT)?;
+            let sp = crate::progress::spinner("Syncing P2P plan (post-sync)...");
+            let status = run_sync_blocking(&passphrase, POST_SYNC_TIMEOUT)
+                .inspect_err(|_| crate::progress::abandon(&sp))?;
 
             if status.is_offline {
-                eprintln!("Warning: no peers found — changes are local only");
+                crate::progress::finish_warn(
+                    &sp,
+                    "P2P post-sync: offline — changes are local only",
+                );
+            } else {
+                crate::progress::finish(
+                    &sp,
+                    &format!(
+                        "P2P post-sync: {} peer(s), {} forms sent",
+                        status.peer_count, status.forms_sent
+                    ),
+                );
             }
 
             Ok(Some(status))
@@ -221,7 +251,7 @@ pub fn format_sync_status(status: &SyncStatus) -> String {
 
 /// Print sync status to stderr (appended to every P2P command output).
 pub fn print_sync_status(status: &SyncStatus) {
-    eprintln!("{}", format_sync_status(status));
+    status!("{}", format_sync_status(status));
 }
 
 // ── Private helpers ──────────────────────────────────────

@@ -111,7 +111,7 @@ fn run_concurrent_sync(
         let handle_a = std::thread::spawn(move || {
             std::process::Command::new(hence_bin())
                 .env("HOME", path_a.to_str().unwrap())
-                .args(["status", &pp_a])
+                .args(["plan", "status", &pp_a])
                 .output()
                 .unwrap()
         });
@@ -122,7 +122,7 @@ fn run_concurrent_sync(
         let handle_b = std::thread::spawn(move || {
             std::process::Command::new(hence_bin())
                 .env("HOME", path_b.to_str().unwrap())
-                .args(["status", &pp_b])
+                .args(["plan", "status", &pp_b])
                 .output()
                 .unwrap()
         });
@@ -210,7 +210,7 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
 
     // A: create P2P plan → generates random passphrase
     let cp_a = hence_with_home(home_a.path())
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -226,7 +226,14 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
 
     // A: mutate state — complete 'models' task
     let complete = hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
     assert!(
@@ -237,7 +244,7 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
 
     // Verify A sees completed-models in its own status
     let status_a = hence_with_home(home_a.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(status_a.status.success());
@@ -256,7 +263,7 @@ fn spake2_correct_passphrase_keys_match_and_sync_succeeds() {
     // This is a SOLO operation (no mDNS, no peers) — B must independently
     // derive the same enc_key to decrypt A's replica.
     let status_b = hence_with_home(home_b.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
     assert!(
@@ -322,7 +329,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
 
     // A: create P2P plan → generates random passphrase
     let cp_a = hence_with_home(home_a.path())
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -334,7 +341,14 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
 
     // A: mutate state so A has forms that B could potentially see
     let complete = hence_with_home(home_a.path())
-        .args(["complete", &passphrase_a, "models", "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase_a,
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
     assert!(complete.status.success());
@@ -349,7 +363,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
     .unwrap();
 
     let cp_b = hence_with_home(home_b.path())
-        .args(["cp", plan_b.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_b.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -374,7 +388,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
     let handle_a = std::thread::spawn(move || {
         std::process::Command::new(hence_bin())
             .env("HOME", path_a.to_str().unwrap())
-            .args(["status", &pp_a])
+            .args(["plan", "status", &pp_a])
             .output()
             .unwrap()
     });
@@ -384,7 +398,7 @@ fn spake2_wrong_passphrase_no_data_exchanged() {
     let handle_b = std::thread::spawn(move || {
         std::process::Command::new(hence_bin())
             .env("HOME", path_b.to_str().unwrap())
-            .args(["status", &pp_b])
+            .args(["plan", "status", &pp_b])
             .output()
             .unwrap()
     });
@@ -473,7 +487,7 @@ fn implicit_join_on_first_use() {
 
     // A: create P2P plan
     let cp_a = hence_with_home(home_a.path())
-        .args(["cp", plan_path.to_str().unwrap(), "--p2p"])
+        .args(["remote", "cp", plan_path.to_str().unwrap(), "--p2p"])
         .output()
         .unwrap();
     assert!(
@@ -485,7 +499,14 @@ fn implicit_join_on_first_use() {
 
     // A: complete a task so A has unique content to sync
     let complete = hence_with_home(home_a.path())
-        .args(["complete", &passphrase, "models", "--agent", "coder"])
+        .args([
+            "task",
+            "complete",
+            "models",
+            &passphrase,
+            "--agent",
+            "coder",
+        ])
         .output()
         .unwrap();
     assert!(
@@ -570,7 +591,7 @@ fn implicit_join_on_first_use() {
     // B runs status again (solo, no peers needed) — should still see
     // completed-models from the cached local replica.
     let cached = hence_with_home(home_b.path())
-        .args(["status", &passphrase])
+        .args(["plan", "status", &passphrase])
         .output()
         .unwrap();
 

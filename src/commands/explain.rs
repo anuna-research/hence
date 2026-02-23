@@ -43,7 +43,11 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                 });
                 println!("{}", serde_json::to_string_pretty(&output)?);
             } else {
-                println!("=== Explanation for: {literal_str} ===");
+                let color = crate::color::use_color();
+                println!(
+                    "{}",
+                    crate::color::bold(&format!("=== Explanation for: {literal_str} ==="), color)
+                );
                 println!();
                 println!("Literal is provable but no derivation tree available.");
             }
@@ -59,9 +63,16 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
             });
             println!("{}", serde_json::to_string_pretty(&output)?);
         } else {
-            println!("=== Explanation for: {literal_str} ===");
+            let color = crate::color::use_color();
+            println!(
+                "{}",
+                crate::color::bold(&format!("=== Explanation for: {literal_str} ==="), color)
+            );
             println!();
-            println!("{literal_str} is NOT concluded. Use 'hence why-not' to see why.");
+            println!(
+                "{} is NOT concluded. Use 'hence query why-not' to see why.",
+                crate::color::yellow(literal_str, color)
+            );
         }
     }
 
@@ -124,7 +135,12 @@ fn print_json(literal_str: &str, proof_tree: &Option<ProofNode>) -> Result<(), C
 }
 
 fn print_human(literal_str: &str, proof_tree: &Option<ProofNode>) {
-    println!("=== Explanation for: {literal_str} ===");
+    let color = crate::color::use_color();
+
+    println!(
+        "{}",
+        crate::color::bold(&format!("=== Explanation for: {literal_str} ==="), color)
+    );
     println!();
 
     let mut sources = HashSet::new();
@@ -132,32 +148,36 @@ fn print_human(literal_str: &str, proof_tree: &Option<ProofNode>) {
         collect_sources(node, &mut sources);
     }
 
-    println!("Contributing Sources ({}):", sources.len());
+    println!(
+        "{}",
+        crate::color::bold(&format!("Contributing Sources ({}):", sources.len()), color)
+    );
     for s in &sources {
         println!("  - {s}");
     }
     println!();
 
-    println!("Derivation Tree:");
+    println!("{}", crate::color::bold("Derivation Tree:", color));
     if let Some(node) = proof_tree {
-        print_derivation_tree(node, 1);
+        print_derivation_tree(node, 1, color);
     }
 }
 
-fn print_derivation_tree(node: &ProofNode, depth: usize) {
+fn print_derivation_tree(node: &ProofNode, depth: usize, color: bool) {
     let indent = "  ".repeat(depth);
     let rule_label = node
         .proof_step
         .as_ref()
         .map_or("unknown", |s| &s.rule_label);
-    println!(
-        "{indent}- {} [via {}, from unknown:anonymous]",
-        node.literal.name(),
-        rule_label
+    let lit_name = crate::color::cyan(node.literal.name(), color);
+    let rule_info = crate::color::dim(
+        &format!("[via {rule_label}, from unknown:anonymous]"),
+        color,
     );
+    println!("{indent}- {lit_name} {rule_info}");
     if let Some(step) = &node.proof_step {
         for child in &step.body_proofs {
-            print_derivation_tree(child, depth + 1);
+            print_derivation_tree(child, depth + 1, color);
         }
     }
 }

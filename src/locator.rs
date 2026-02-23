@@ -534,7 +534,7 @@ pub fn generate_passphrase() -> String {
 
 impl From<LocatorError> for crate::error::CliError {
     fn from(e: LocatorError) -> Self {
-        crate::error::CliError::new(e.to_string())
+        crate::error::CliError::parse(e.to_string())
     }
 }
 

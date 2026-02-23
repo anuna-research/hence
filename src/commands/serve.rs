@@ -20,6 +20,8 @@ use libp2p::{Multiaddr, PeerId, identify, kad};
 use crate::auth;
 use crate::error::CliError;
 use crate::p2p;
+#[allow(unused_imports)]
+use crate::status;
 use crate::storage;
 use crate::swarm::{
     self, ChangeNotification, HenceBehaviourEvent, SyncWireRequest, SyncWireResponse,
@@ -55,8 +57,8 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
     if plans_map.is_empty() {
         return Err(CliError::new(
             "No P2P plans registered.\n\
-             Create one with: hence cp <file> --p2p\n\
-             Or join one with: hence board <passphrase>",
+             Create one with: hence remote cp <file> --p2p\n\
+             Or join one with: hence plan board <passphrase>",
         ));
     }
 
@@ -67,7 +69,7 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
     // OutboundRequestId → passphrase for response routing
     let mut request_to_passphrase: HashMap<OutboundRequestId, String> = HashMap::new();
 
-    eprintln!("hence serve: loading {} plan(s)...", plans_map.len());
+    status!("hence serve: loading {} plan(s)...", plans_map.len());
 
     for passphrase in plans_map.keys() {
         let discovery_id = storage::derive_discovery_id(passphrase);
@@ -76,11 +78,7 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
         let replica = p2p::load_local_replica(passphrase)?;
         let initial_len = replica.len();
 
-        eprintln!(
-            "  {} ({} forms)",
-            mask_passphrase(passphrase),
-            initial_len,
-        );
+        status!("  {} ({} forms)", mask_passphrase(passphrase), initial_len,);
 
         let topic = swarm::plan_topic(&discovery_id);
         topic_to_passphrase.insert(topic.hash(), passphrase.clone());
@@ -188,9 +186,9 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
 
     let _ = swarm.behaviour_mut().kademlia.bootstrap();
 
-    eprintln!("hence serve: listening on {listen}");
-    eprintln!("hence serve: peer ID {local_peer_id}");
-    eprintln!("hence serve: press Ctrl+C to stop");
+    status!("hence serve: listening on {listen}");
+    status!("hence serve: peer ID {local_peer_id}");
+    status!("hence serve: press Ctrl+C to stop");
 
     // ── Event loop ───────────────────────────────────────
 
@@ -325,7 +323,7 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
                                     if state.replica.len() > before {
                                         state.dirty = true;
                                         let form_diff = state.replica.len() - before;
-                                        eprintln!(
+                                        status!(
                                             "serve: +{form_diff} forms for {} (total: {})",
                                             mask_passphrase(&state.passphrase),
                                             state.replica.len(),
@@ -395,7 +393,7 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
 
             // ── Ctrl+C ──
             _ = tokio::signal::ctrl_c() => {
-                eprintln!("\nserve: shutting down...");
+                status!("\nserve: shutting down...");
                 break;
             }
         }
@@ -429,7 +427,7 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
     // Print summary
     for state in plan_states.values() {
         if state.forms_received > 0 || state.forms_sent > 0 {
-            eprintln!(
+            status!(
                 "  {}: received={}, sent={}, total={}",
                 mask_passphrase(&state.passphrase),
                 state.forms_received,
@@ -439,8 +437,11 @@ async fn run_serve(listen: &str) -> Result<(), CliError> {
         }
     }
 
-    eprintln!("serve: stopped.");
-    Ok(())
+    status!("serve: stopped.");
+    // Exit with 130 (128 + SIGINT) to signal that we were interrupted.
+    Err(crate::error::CliError::silent(
+        crate::error::EXIT_SIGNAL_BASE + 2, // SIGINT = 2
+    ))
 }
 
 // ── Multi-plan request handling ──────────────────────────
@@ -487,7 +488,7 @@ fn handle_incoming_request_multi(
                     if state.replica.len() > before {
                         state.dirty = true;
                         let form_diff = state.replica.len() - before;
-                        eprintln!(
+                        status!(
                             "serve: +{form_diff} forms for {} (total: {})",
                             mask_passphrase(&state.passphrase),
                             state.replica.len(),

@@ -15,8 +15,8 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     // Prevent unclaiming a completed task
     if lifecycle::is_concluded(&result.conclusions, &completed_literal) {
-        println!("Error: Task '{task}' is already completed. Cannot unclaim.");
-        return Err(CliError::new(format!(
+        eprintln!("Error: Task '{task}' is already completed. Cannot unclaim.");
+        return Err(CliError::validation(format!(
             "Task '{task}' is completed, cannot unclaim"
         )));
     }
@@ -27,18 +27,18 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     // Already unclaimed?
     if versions.last_action == Some(ActionKind::Counter) {
-        println!(
+        eprintln!(
             "Task '{task}' is already unclaimed (v{}).",
             versions.max_ver
         );
-        println!();
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
     // Not claimed at all?
     if !lifecycle::is_concluded(&result.conclusions, &claimed_literal) && versions.max_ver == 0 {
-        println!("Task '{task}' is not currently claimed.");
-        println!();
+        eprintln!("Task '{task}' is not currently claimed.");
+        eprintln!();
         return lifecycle::show_next(file, Some(&agent));
     }
 
@@ -77,7 +77,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
 
     let sync_status = crate::p2p::maybe_post_sync(file)?;
 
-    println!();
+    eprintln!();
     let res = lifecycle::show_next(file, Some(&agent));
 
     if let Some(status) = sync_status {

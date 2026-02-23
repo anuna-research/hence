@@ -56,6 +56,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     let result = match plan::load_and_reason(file) {
         Ok(r) => r,
         Err(e) => {
+            let exit_code = e.code;
             if json {
                 let output = serde_json::json!({
                     "valid": false,
@@ -67,7 +68,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
             } else {
                 println!("Invalid: {e}");
             }
-            return Err(CliError::silent(1));
+            return Err(CliError::silent(exit_code));
         }
     };
 
@@ -271,7 +272,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     }
 
     if !valid {
-        return Err(CliError::silent(1));
+        return Err(CliError::silent(crate::error::EXIT_VALIDATION));
     }
 
     Ok(())

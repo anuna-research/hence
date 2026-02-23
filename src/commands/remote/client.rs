@@ -41,11 +41,11 @@ fn api_get(path: &str) -> Result<serde_json::Value, CliError> {
             let body: serde_json::Value = resp
                 .body_mut()
                 .read_json()
-                .map_err(|e| CliError::new(format!("Failed to parse response: {e}")))?;
+                .map_err(|e| CliError::parse(format!("Failed to parse response: {e}")))?;
             Ok(body)
         }
         Err(ureq::Error::StatusCode(code)) => Err(map_status_error("GET", code, path)),
-        Err(e) => Err(CliError::new(format!("HTTP request failed: {e}"))),
+        Err(e) => Err(CliError::network(format!("HTTP request failed: {e}"))),
     }
 }
 
@@ -62,29 +62,24 @@ fn api_post(path: &str, body: &serde_json::Value) -> Result<serde_json::Value, C
             let body: serde_json::Value = resp
                 .body_mut()
                 .read_json()
-                .map_err(|e| CliError::new(format!("Failed to parse response: {e}")))?;
+                .map_err(|e| CliError::parse(format!("Failed to parse response: {e}")))?;
             Ok(body)
         }
         Err(ureq::Error::StatusCode(code)) => Err(map_status_error("POST", code, path)),
-        Err(e) => Err(CliError::new(format!("HTTP request failed: {e}"))),
+        Err(e) => Err(CliError::network(format!("HTTP request failed: {e}"))),
     }
 }
 
 /// Map HTTP status codes to descriptive errors.
 fn map_status_error(method: &str, code: u16, path: &str) -> CliError {
-    let msg = match code {
-        400 => "Bad request: invalid payload",
-        401 => "Invalid signature",
-        403 => "Forbidden: token invalid, expired, or insufficient scope",
-        404 => "Plan not found",
-        410 => "Plan has been archived",
-        429 => "Rate limited. Try again later.",
-        _ => "",
-    };
-    if msg.is_empty() {
-        CliError::new(format!("{method} {path}: HTTP {code}"))
-    } else {
-        CliError::new(msg)
+    match code {
+        400 => CliError::validation("Bad request: invalid payload"),
+        401 => CliError::permission("Invalid signature"),
+        403 => CliError::permission("Forbidden: token invalid, expired, or insufficient scope"),
+        404 => CliError::validation("Plan not found"),
+        410 => CliError::validation("Plan has been archived"),
+        429 => CliError::network("Rate limited. Try again later."),
+        _ => CliError::network(format!("{method} {path}: HTTP {code}")),
     }
 }
 
@@ -192,7 +187,7 @@ pub fn load_plans() -> Result<serde_json::Value, CliError> {
     }
     let content = std::fs::read_to_string(&path)
         .map_err(|e| CliError::new(format!("Failed to read plans.json: {e}")))?;
-    serde_json::from_str(&content).map_err(|e| CliError::new(format!("Invalid plans.json: {e}")))
+    serde_json::from_str(&content).map_err(|e| CliError::parse(format!("Invalid plans.json: {e}")))
 }
 
 /// Save plan capabilities to plans.json.
@@ -200,10 +195,10 @@ fn save_plans(plans: &serde_json::Value) -> Result<(), CliError> {
     let path = plans_path()?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|e| CliError::new(format!("Failed to create config dir: {e}")))?;
+            .map_err(|e| CliError::permission(format!("Failed to create config dir: {e}")))?;
     }
     std::fs::write(&path, serde_json::to_string_pretty(plans)?)
-        .map_err(|e| CliError::new(format!("Failed to write plans.json: {e}")))?;
+        .map_err(|e| CliError::permission(format!("Failed to write plans.json: {e}")))?;
     Ok(())
 }
 
