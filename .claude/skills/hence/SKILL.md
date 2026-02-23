@@ -4,7 +4,7 @@ description: This skill should be used when the user asks to "coordinate tasks",
   "create a plan", "manage agents", "use hence", "track task progress",
   mentions "SPL", "defeasible logic", "hence.run", "multi-agent coordination",
   or needs to write, query, or manage task plans for LLM agent workflows.
-version: 0.6.0
+version: 0.9.0
 ---
 
 # Hence — Defeasible Logic Task Coordination
@@ -91,6 +91,49 @@ hence task next plan.spl                 # 7. Check what unlocked
 5. Annotate rules with `(meta LABEL (description "...") (justification "..."))`
 
 Run `hence llm spl` for the full SPL syntax reference with a complete annotated example.
+
+## Agent Supervision
+
+`hence agent spawn` runs a **supervisor loop** that manages the full lifecycle of a spawned agent. Three roles with distinct identities handle different concerns:
+
+| Role | Identity | Responsibility |
+|------|----------|---------------|
+| **Supervisor** | `supervisor:{pubkey-prefix}` | Holds lease, monitors liveness, renews or asserts staleness |
+| **Agent** | `agent:{pubkey-prefix}` | Performs task work in the worktree (no plan writes) |
+| **Evaluator** | `evaluator:{pubkey-prefix}` | Assesses output quality and correctness |
+
+### Lease-Based Claims
+
+Task claims are time-bounded leases using `(during ...)` temporal bounds. Expired leases are filtered by the reasoner at `reference_time: now`, so a crashed supervisor's claim expires naturally.
+
+### Liveness Monitoring
+
+The supervisor passively observes agent activity (PTY output and worktree file changes) — no agent cooperation required. If no activity is observed within the idle timeout, the supervisor asserts `stale-v{N}-{task}` which defeats the active claim via defeasible logic.
+
+### Timeouts
+
+| Parameter | Flag | Plan metadata | Default |
+|-----------|------|---------------|---------|
+| Lease TTL | `--lease-ttl` | `(meta task (id "{task}") (lease-ttl "PT30M"))` | 30 min |
+| Idle timeout | `--idle-timeout` | `(meta task (id "{task}") (idle-timeout "PT5M"))` | 5 min |
+| Wall-clock timeout | `--timeout` | `(meta task (id "{task}") (timeout "PT60M"))` | 60 min |
+| Max retries | — | `(meta task (id "{task}") (max-retries 2))` | 2 (3 total attempts) |
+
+**Precedence:** plan metadata > CLI flag > default.
+
+### Failure Propagation
+
+When a task fails, goes stale, or times out, downstream dependents are concluded as `upstream-blocked-{task}`. Propagation is transitive: if A fails and B depends on A and C depends on B, both B and C become upstream-blocked.
+
+After exhausting all retries, a task is marked `permanently-failed-{task}` — a terminal state that also propagates downstream.
+
+### Status & Board Integration
+
+`hence plan status` and `hence plan board` display supervision state:
+- Attempt count and remaining retries
+- Stale/timeout version history
+- Active lease status
+- Upstream-blocked reasons (which dependency failed and why)
 
 ## Debugging
 

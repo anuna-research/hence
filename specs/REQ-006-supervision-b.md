@@ -972,4 +972,88 @@ Verify all references to "merge coordinator" are updated.
 
 ---
 
+## User Guide
+
+This section provides practical guidance for operators using the supervision features.
+
+### Quick Start
+
+Supervision is automatic — `hence agent spawn` runs the supervisor loop by default. No additional flags are required for default behaviour (30-minute lease, 5-minute idle timeout, 60-minute wall-clock timeout, 2 retries).
+
+```bash
+# Basic spawn with default supervision
+hence agent spawn plan.spl --agent claude
+
+# Custom timeouts for a long-running task
+hence agent spawn plan.spl --agent claude --idle-timeout PT10M --timeout PT2H
+
+# Watch with supervision (each spawned agent gets its own supervisor)
+hence agent watch plan.spl --spawn --agent claude
+```
+
+### Per-Task Configuration via Plan Metadata
+
+Plan metadata takes precedence over CLI flags. Use this for tasks with known special requirements:
+
+```lisp
+;; A heavy refactoring task that needs more time
+(meta task (id "heavy-refactor")
+  (timeout "PT2H")         ;; 2 hours wall-clock
+  (idle-timeout "PT10M")   ;; 10 minutes idle (LLM thinking pauses)
+  (max-retries 3))         ;; 4 total attempts
+
+;; A quick lint fix that should fail fast
+(meta task (id "fix-lint")
+  (timeout "PT10M")
+  (idle-timeout "PT2M")
+  (max-retries 0))         ;; No retries — 1 attempt only
+```
+
+### When to Use Which Timeout
+
+| Scenario | Relevant Timeout | Guidance |
+|----------|-----------------|----------|
+| Agent is stuck waiting for input | **Idle timeout** | Detects no PTY output or file changes. Default 5 min is usually sufficient. |
+| Agent is producing output but off-task | **Wall-clock timeout** | Catches endless refactoring or rabbit-hole exploration. Default 60 min. |
+| Agent hits a transient API error | **Max retries** | The task will be retried with a fresh agent. Default 2 retries. |
+| Supervisor crashes mid-task | **Lease TTL** | The lease expires naturally via temporal filtering. Default 30 min. |
+
+**Calibrating idle timeout:** LLM agents may have long thinking pauses (waiting for API responses, processing large files). If you see false stale assertions, increase the idle timeout. A value of 10 minutes (`PT10M`) works well for complex tasks.
+
+### Interpreting Status Output
+
+```bash
+$ hence plan status plan.spl
+Task supervision:
+  auth -> done (confidence: 0.85)
+  impl -> in-progress (attempt 2/3, stale: v1, lease active, delegated to agent:e5f6)
+  api  -> upstream-blocked (blocked by: impl [stale-v1])
+  deploy -> backlog
+```
+
+| Field | Meaning |
+|-------|---------|
+| `attempt 2/3` | Second attempt out of 3 allowed (max-retries=2) |
+| `stale: v1` | First attempt went stale (idle timeout) |
+| `lease active` | Current lease is within temporal bounds |
+| `delegated to agent:e5f6` | Agent identity working the task |
+| `confidence: 0.85` | Evaluator's quality assessment (0.0–1.0) |
+| `blocked by: impl [stale-v1]` | Upstream dependency `impl` is blocking due to stale v1 |
+
+### Troubleshooting
+
+**"My task is stuck as claimed but the agent exited"**
+The supervisor may have crashed before asserting stale or completing evaluation. The lease will expire after the TTL (default 30 min). To check: `hence plan status plan.spl --at <future-time>` to see what the plan looks like after the lease expires.
+
+**"Task keeps going stale"**
+The idle timeout may be too short for the task. Increase it via plan metadata: `(meta task (id "X") (idle-timeout "PT10M"))`. Common with tasks that involve long LLM thinking pauses or large file processing.
+
+**"Task is upstream-blocked but the dependency looks fine"**
+Check for versioned stale/timeout assertions on the dependency: `hence query explain upstream-blocked-{task} plan.spl`. A prior stale assertion on the dependency may still be active if no successful retry has occurred.
+
+**"Task is permanently failed"**
+The task exhausted all retry attempts. Check the plan for `permanently-failed-{task}` and review the evaluator results for each attempt. Consider increasing `max-retries` in the task metadata if the failures are transient.
+
+---
+
 **END OF SPECIFICATION**
