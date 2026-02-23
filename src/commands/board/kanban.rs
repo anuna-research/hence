@@ -28,7 +28,7 @@ pub fn print(
             TaskState::Backlog => backlog.push(label),
             TaskState::Ready => ready.push(label),
             TaskState::InProgress => in_progress.push(label),
-            TaskState::Blocked => blocked.push(label),
+            TaskState::Blocked | TaskState::UpstreamBlocked => blocked.push(label),
             TaskState::Done => done.push(label),
         }
     }
@@ -123,6 +123,29 @@ pub fn print(
             for t in &assigned {
                 for agent in &t.assigned_to {
                     println!("  {} {arrow} {}", t.name, agent);
+                }
+            }
+        }
+
+        // Supervision state for tasks with supervision info
+        let supervised: Vec<&Task> = tasks
+            .iter()
+            .filter(|t| t.supervision.has_info() || t.state == TaskState::UpstreamBlocked)
+            .collect();
+        if !supervised.is_empty() {
+            let arrow = if tty { "\u{2192}" } else { "->" };
+            println!();
+            println!("SUPERVISION:");
+            for t in &supervised {
+                let detail = t.supervision.detail_string();
+                if !detail.is_empty() {
+                    println!("  {} {arrow} {detail}", t.name);
+                }
+                for b in &t.supervision.blocking_reasons {
+                    println!(
+                        "  {} {arrow} blocked by {} ({})",
+                        t.name, b.dependency, b.reason
+                    );
                 }
             }
         }

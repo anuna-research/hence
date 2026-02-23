@@ -6,6 +6,7 @@ The `hence spawn` subsystem closes the execution gap in hence. The plan log coor
 
 **Repository:** `hence` (CLI), `hence-run` (coordination backend, optional)
 **Depends on:** spindle-rust (reasoning engine), REQ-004 (hence.run integration — remote plans only)
+**Extended by:** [REQ-006](REQ-006-supervision-b.md) (supervision — leases, liveness monitoring, failure propagation)
 
 ---
 
@@ -19,6 +20,8 @@ The `hence spawn` subsystem closes the execution gap in hence. The plan log coor
 | Git Worktree Isolation | PENDING | `src/container/worktree.rs` |
 | Worktree Pool | PENDING | `src/container/pool.rs` |
 | PTY Management | PENDING | `src/container/pty.rs` |
+| Activity Monitor (REQ-006) | PENDING | `src/container/activity.rs` |
+| Supervisor Loop (REQ-006) | PENDING | `src/container/supervisor.rs` |
 | Prompt Delivery | PENDING | `src/container/prompt.rs` |
 | Lifecycle Scripts | PENDING | `src/container/lifecycle.rs` |
 | AFS Namespace | PENDING | `src/afs/` |
@@ -224,9 +227,15 @@ hence spawn <plan> --agent claude [--task <id>]   # <plan> is a file path or hen
     │   ├── Compress to token budget (meta-specified or default)
     │   └── Write manifest to .hence/context-manifest.json
     │
-    ├── 7. Execute agent
-    │   ├── Spawn via PTY (portable-pty crate)
+    ├── 7. Execute agent (REQ-006: supervisor loop)
+    │   ├── Spawn via PTY (returns non-blocking PtyHandle)
+    │   ├── Write initial lease claim with (during ...) temporal bounds
     │   ├── Deliver initial prompt (CLI flag or keystroke injection)
+    │   ├── Supervisor loop: poll PTY status, activity, timers (1s interval)
+    │   │   ├── Monitor PTY output + worktree mtime → update last_activity_at
+    │   │   ├── Renew lease when remaining TTL < 50% and activity observed
+    │   │   ├── Assert stale + kill PTY on idle timeout (default 5 min)
+    │   │   └── Assert timeout + kill PTY on wall-clock timeout (default 60 min)
     │   ├── Stream output to operator terminal
     │   └── Context Updater streams relevant plan events
     │
@@ -322,9 +331,10 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
 6. **Assemble:** Context Constructor builds initial prompt from plan facts, memory, and repo instructions
 7. **Execute:** Agent CLI is spawned in the worktree with the assembled prompt
 8. **Monitor:** Terminal output is displayed; plan events streamed via WebSocket (remote) or file watch (local)
-9. **Complete:** On agent exit, Evaluator verifies output; merge coordinator merges and appends `(given completed-{task})` or `(given failed-{task})`
+9. **Complete:** On agent exit (or stale/timeout — see REQ-006), Evaluator verifies output; merge step merges and appends `(given completed-{task})` or `(given failed-{task})`
 10. **Learn:** Evaluator writes durable learnings to agent memory for future tasks
-11. **Repeat:** In `hence watch --spawn` mode, watch detects next ready task and auto-spawns
+11. **Propagate:** REQ-006 failure propagation rules conclude `upstream-blocked-{task}` for downstream dependents of failed tasks
+12. **Repeat:** In `hence watch --spawn` mode, watch detects next ready task and auto-spawns
 
 #### Constraints
 
@@ -344,6 +354,10 @@ hence watch <plan> [--spawn --agent claude] [--cleanup]   # <plan> is a file pat
 | Double-claim (concurrent spawns) | Two agents work on same task | Spindle reasoning detects claimed status; second spawn skips |
 | Worktree creation fails | Cannot provision container | Error message with diagnostic; task claim retracted |
 | Disk full | Cannot create worktree or write files | Pre-flight check before worktree creation |
+| Agent goes idle (REQ-006) | Task stuck in claimed state | Supervisor asserts stale after idle timeout; task becomes available for retry |
+| Agent exceeds wall-clock (REQ-006) | Task consumes excessive time | Supervisor asserts timeout and kills PTY; retry policy controls re-attempts |
+| Supervisor crashes (REQ-006) | Lease not renewed | Lease expires naturally via temporal bounds; task becomes available after TTL |
+| Task exhausts retries (REQ-006) | Task permanently failed | `permanently-failed-{task}` asserted; failure propagates to downstream dependents |
 
 ---
 
@@ -754,9 +768,11 @@ FOR spawn operators WITH plan meta being the primary, highest-priority context s
 
 ---
 
-#### REQ-005.25: Merge Coordinator
+#### REQ-005.25: Merge Step
 
-The system SHALL provide a single-threaded merge coordinator that sequentially merges completed task branches into the integration branch (`hence/plan-{id}`), consuming `EvaluatorResult` from the Context Evaluator and producing plan log entries FOR spawn operators WITH the following behavior:
+> **Note:** REQ-006.12 renamed "merge coordinator" to "merge step" to accurately reflect that merging is a sequential step in the spawn lifecycle, not a persistent coordinating actor.
+
+The system SHALL provide a single-threaded merge step that sequentially merges completed task branches into the integration branch (`hence/plan-{id}`), consuming `EvaluatorResult` from the Context Evaluator and producing plan log entries FOR spawn operators WITH the following behavior:
 
 1. **Merge decision**: If `EvaluatorResult.recommendedStatus` is `"completed"`, attempt merge. If `"failed"` or confidence < threshold, skip merge.
 2. **Sequential execution**: Only one merge into the integration branch may be in progress at a time. In multi-process scenarios (multiple `hence watch` instances), a file lock (`../worktrees/{repo-name}/.hence-merge.lock`) serializes access.
@@ -1622,6 +1638,8 @@ interface PromptDelivery {
 2. Output streamed to registered handlers
 3. Exit code captured on termination
 4. PTY cleaned up on SIGINT/SIGTERM
+
+**Note:** REQ-006.8 refactors `pty::spawn_agent()` to return a non-blocking `PtyHandle` instead of blocking until the agent exits. This enables the supervisor loop to interleave liveness monitoring, lease renewal, and timeout enforcement with PTY execution. See `src/container/pty.rs` and `src/container/supervisor.rs`.
 
 **Implements:** REQ-005.6, REQ-005.7, REQ-005.9
 **Verified by:** TEST-005.6, TEST-005.7, TEST-005.9

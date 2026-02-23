@@ -31,7 +31,7 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
             TaskState::Backlog => backlog += 1,
             TaskState::Ready => ready += 1,
             TaskState::InProgress => in_progress += 1,
-            TaskState::Blocked => blocked += 1,
+            TaskState::Blocked | TaskState::UpstreamBlocked => blocked += 1,
             TaskState::Done => done += 1,
         }
     }

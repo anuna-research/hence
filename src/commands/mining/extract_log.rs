@@ -99,13 +99,14 @@ fn files_to_event_log(files: &[PathBuf]) -> Result<EventLog, CliError> {
 
 /// Extract events from SPL content by parsing claims blocks.
 ///
-/// Looks for `(claims agent:NAME :at "TIMESTAMP" ...)` patterns and
-/// extracts `(given FACT)` statements as activities.
+/// Looks for `(claims CATEGORY:NAME :at "TIMESTAMP" ...)` patterns and
+/// extracts `(given FACT)` statements as activities. Supports both
+/// `agent:` and `supervisor:` claim categories (REQ-006.1).
 fn extract_events_from_spl(content: &str) -> Vec<Event> {
     let mut events = Vec::new();
 
     // Simple regex-based extraction of claims blocks
-    // Pattern: (claims agent:NAME :at "TIMESTAMP" ... (given FACT) ...)
+    // Pattern: (claims {agent|supervisor}:NAME :at "TIMESTAMP" ... (given FACT) ...)
     let claims_re = regex::Regex::new(r#"\(claims\s+([\w:]+)\s*(?::at\s+"([^"]*)")?"#).unwrap();
 
     let given_re = regex::Regex::new(r#"\(given\s+([\w-]+)\)"#).unwrap();

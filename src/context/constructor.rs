@@ -78,6 +78,10 @@ pub struct TaskMeta {
     pub note: Option<String>,
     pub evaluate_checks: Vec<String>,
     pub evaluate_threshold: Option<f64>,
+    pub lease_ttl: Option<String>,
+    pub idle_timeout: Option<String>,
+    pub timeout: Option<String>,
+    pub max_retries: Option<u32>,
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -393,6 +397,10 @@ mod tests {
                 note: Some("Watch out for edge cases.".to_string()),
                 evaluate_checks: vec![],
                 evaluate_threshold: None,
+                lease_ttl: None,
+                idle_timeout: None,
+                timeout: None,
+                max_retries: None,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -460,6 +468,10 @@ mod tests {
                 note: None,
                 evaluate_checks: vec![],
                 evaluate_threshold: None,
+                lease_ttl: None,
+                idle_timeout: None,
+                timeout: None,
+                max_retries: None,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

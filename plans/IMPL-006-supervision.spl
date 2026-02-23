@@ -1,0 +1,577 @@
+;; ============================================================================
+;; IMPL-006: Agent Supervision — Leases, Liveness, and Failure Propagation
+;; Spec: REQ-006-supervision-b.md
+;; ============================================================================
+;;
+;; Introduces a supervision layer separating supervisor, agent, and evaluator
+;; roles with distinct identities, trust boundaries, and responsibilities.
+;; Supervisors hold time-bounded leases, monitor agent liveness passively,
+;; and assert staleness when activity ceases. Failure propagates through the
+;; dependency graph via defeasible logic.
+;;
+;; Four phases: (0) PTY architecture prerequisite,
+;; (1) role separation and naming, (2) lease and liveness,
+;; (3) timeout and staleness, (4) failure propagation and retry.
+
+(meta plan
+  (id "IMPL-006")
+  (title "Agent Supervision — Leases, Liveness, and Failure Propagation")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-23")
+  (author "agent:architect")
+  (spec "REQ-006")
+  (description "Implement supervision layer for hence spawn: supervisor/agent/evaluator role separation, time-bounded leases with temporal filtering, passive liveness monitoring via PTY output and worktree mtime, idle/wall-clock timeouts with stale assertions, defeasible failure propagation through the dependency graph, and retry policies with permanent failure."))
+
+;; ============================================================
+;; Agents
+;; ============================================================
+
+(given agent-claude-available)
+
+;; ============================================================
+;; Tasks
+;; ============================================================
+
+;; Phase 0: PTY Architecture (prerequisite)
+(given task-pty-refactor)
+
+;; Phase 1: Role Separation and Naming
+(given task-merge-rename)
+(given task-supervisor-identity)
+(given task-delegation-records)
+
+;; Phase 2: Lease and Liveness
+(given task-lease-claims)
+(given task-temporal-filter)
+(given task-activity-monitoring)
+(given task-supervisor-loop)
+(given task-lease-renewal)
+
+;; Phase 3: Timeout and Staleness
+(given task-stale-defeats-claim)
+(given task-idle-timeout)
+(given task-wall-clock-timeout)
+
+;; Phase 4: Failure Propagation and Retry
+(given task-retry-preferences)
+(given task-propagation-rules)
+(given task-transitive-propagation)
+(given task-retry-policy)
+(given task-evaluator-claims)
+(given task-status-integration)
+
+;; ============================================================
+;; Task metadata
+;; ============================================================
+
+;; --- Phase 0 ---
+
+(meta task-pty-refactor
+  (description "Refactor pty::spawn_agent() in src/container/pty.rs to return a PTY handle and child PID to the caller instead of blocking until agent exit. The current implementation blocks on PTY exit and streams output inline — it must be changed to return control so the supervisor loop (REQ-006.8) can poll PTY status, read output, and enforce timeouts concurrently. Return a PtyHandle struct containing the child process, a readable output stream, and the PTY master. The caller becomes responsible for polling exit status and reading output. Existing callers in spawn.rs must be updated to use the new non-blocking API.")
+  (implements "REQ-006.8")
+  (contracts "CON-006.3")
+  (context-files ("src/container/pty.rs" "src/commands/spawn.rs"))
+  (estimate "medium")
+  (acceptance "spawn_agent() returns PtyHandle with child, reader, and master. spawn.rs updated to use new API. Existing tests pass."))
+
+;; --- Phase 1 ---
+
+(meta task-merge-rename
+  (description "Rename 'merge coordinator' to 'merge step' in all documentation, code comments, module documentation, and user-facing messages. Update src/context/merge.rs module-level doc comment, specs/REQ-005-spawn.md references, src/commands/spawn.rs comments, and test specifications. No changes to merge logic, file lock behaviour, or API signatures.")
+  (implements "REQ-006.12")
+  (context-files ("src/context/merge.rs" "specs/REQ-005-spawn.md" "src/commands/spawn.rs"))
+  (estimate "small")
+  (acceptance "No occurrence of 'merge coordinator' in codebase (case-insensitive). Module doc says 'Merge step'. Merge logic unchanged."))
+
+(meta task-supervisor-identity
+  (description "Introduce supervisor:{ed25519-pubkey-prefix} claim category for lifecycle claims. Modify generate_agent_claim_spl() in spawn.rs and lifecycle.rs to distinguish supervisor claims (lease, renewal, stale, delegation) from agent claims (worktree commits). Supervisor identity is derived from the spawn process's Ed25519 keypair at ~/.config/hence/identity.json. Update hence whoami to display both supervisor and agent identity when applicable. Ensure remote plan claims carry the supervisor's Ed25519 signature for lifecycle operations.")
+  (implements "REQ-006.1")
+  (contracts "CON-006.1")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs" "src/auth.rs" "src/commands/app.rs"))
+  (estimate "medium")
+  (acceptance "Supervisor claims use supervisor:{pubkey-prefix} category. hence whoami shows supervisor identity. Agent claims remain agent:{id}. Remote claims carry supervisor Ed25519 signature."))
+
+(meta task-delegation-records
+  (description "Record the delegation of a task from supervisor to agent as an explicit fact in the plan. When the supervisor claims a task, atomically append a delegation fact (given delegated-v{N}-{task}-to-agent:{pubkey-prefix}) linking supervisor identity, agent identity, task identifier, and version. The delegation fact is signed by the supervisor's Ed25519 key and appended in the same claims block as the task claim.")
+  (implements "REQ-006.2")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "small")
+  (acceptance "Delegation fact in plan links supervisor to agent. Plan query resolves agent→task via delegation. Delegation atomic with task claim."))
+
+;; --- Phase 2 ---
+
+(meta task-lease-claims
+  (description "Write task claims as time-bounded leases using (during ...) temporal bounds. The start time is the claim timestamp and the end time is start + configurable TTL (default PT30M). Modify generate_agent_claim_spl() to wrap the lease fact in (during (leased-v{N}-{task}) (moment start) (moment end)). TTL precedence: plan metadata (meta task (id \"{task}\") (lease-ttl \"PT30M\")) > CLI --lease-ttl flag > default 30min. Add --lease-ttl flag to spawn command in app.rs. Parse lease-ttl from task metadata in extract_task_meta().")
+  (implements "REQ-006.3")
+  (contracts "CON-006.2")
+  (context-files ("src/commands/spawn.rs" "src/commands/app.rs" "src/lifecycle.rs"))
+  (estimate "medium")
+  (acceptance "Task claims include (during ...) temporal bounds. Default TTL is PT30M. Plan metadata overrides CLI flag overrides default. Expired lease filtered by TemporalFilter."))
+
+(meta task-temporal-filter
+  (description "Configure PrepareOptions with reference_time: now when invoking plan::load_and_reason() for status, task selection, and hence watch. Without this, spindle's TemporalFilter is never invoked and expired leases remain active indefinitely. Update all call sites: hence status (status.rs), task selection in spawn (spawn.rs), hence watch (watch.rs), and hence plan board (board.rs). Verify that expired (during ...) facts are filtered out before reasoning.")
+  (implements "REQ-006.3")
+  (contracts "CON-006.2")
+  (context-files ("src/commands/status.rs" "src/commands/spawn.rs" "src/commands/watch.rs"))
+  (estimate "small")
+  (acceptance "plan::load_and_reason() called with reference_time: now at all sites. Expired leases not visible in reasoning results. Task with expired lease appears available."))
+
+(meta task-activity-monitoring
+  (description "Implement passive agent liveness monitoring through observation of side effects. Track PTY output (stdout/stderr activity timestamps) and worktree file modifications (mtime changes). Maintain last_activity_at as the most recent timestamp of either signal. Use depth-limited directory scanning (top 3 levels, skip .git and dotfiles) for worktree mtime checks. Cache file list between polls. Monitoring must not require agent cooperation and must poll no more than once per second. On macOS (HFS+), mtime has 1-second resolution — the 5-minute idle timeout provides sufficient margin.")
+  (implements "REQ-006.5")
+  (contracts "CON-006.3")
+  (context-files ("src/container/pty.rs" "src/commands/spawn.rs"))
+  (estimate "medium")
+  (acceptance "PTY output timestamps tracked. Worktree mtime changes tracked. last_activity_at updated to most recent. No agent cooperation required. Overhead < 1% CPU at 1s poll."))
+
+(meta task-supervisor-loop
+  (description "Replace the current blocking PTY wait in spawn.rs with an event-driven supervisor loop. The loop polls at 1-second intervals (configurable) and handles: (1) PTY exit detection, (2) PTY output activity tracking, (3) worktree mtime activity tracking, (4) idle timer management, (5) wall-clock timer management, (6) lease renewal scheduling. Single-threaded synchronous polling — no async runtime required. The loop structure: spawn agent → write initial lease → start timers → poll loop → proceed to evaluation. Integrate PtyHandle from task-pty-refactor and ActivityMonitor from task-activity-monitoring.")
+  (implements "REQ-006.8")
+  (contracts "CON-006.3")
+  (context-files ("src/commands/spawn.rs" "src/container/pty.rs" "src/lifecycle.rs"))
+  (estimate "large")
+  (acceptance "Supervisor loop polls PTY, activity, and timers at configurable interval. PTY exit detected within one poll interval. Loop operates without async runtime. All event types handled correctly."))
+
+(meta task-lease-renewal
+  (description "Implement lease renewal within the supervisor loop. When remaining TTL drops below 50% and activity has been observed since the last renewal, append a new (during (leased-v{N}-{task}) (moment new-start) (moment new-end)) claim with extended temporal bounds. Renewal is signed by the supervisor's Ed25519 key. Renewal interval is configurable. The most recent (during ...) fact determines the active lease window.")
+  (implements "REQ-006.4")
+  (contracts "CON-006.2")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "small")
+  (acceptance "Renewal appended when remaining TTL < 50% and activity observed. No renewal without activity evidence. Renewal extends the active lease window. Renewal signed by supervisor key."))
+
+;; --- Phase 3 ---
+
+(meta task-stale-defeats-claim
+  (description "Implement the defeasible logic pattern where a stale assertion defeats the active claim. Each stale assertion includes: (given stale-v{N}-{task}), (normally r-stale-v{N}-{task} stale-v{N}-{task} (not claimed-{task})), and (prefer r-stale-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short}). After reasoning, claimed-{task} must not be concluded. The stale assertion is append-only — it does not modify or delete the original claim. Same pattern applies to timeout assertions with timeout-v{N}-{task}. Implement the SPL generation functions for stale and timeout assertions.")
+  (implements "REQ-006.9")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "medium")
+  (acceptance "Stale assertion includes defeasible rule and preference. After stale, claimed-{task} not concluded. Task appears available for new claim. Stale is append-only."))
+
+(meta task-idle-timeout
+  (description "Assert stale-v{N}-{task} in the plan when the supervisor observes no agent activity for a configurable idle timeout (default PT5M). Precedence: plan metadata idle-timeout > CLI --idle-timeout flag > default 5min. Add --idle-timeout flag to spawn command. When idle timeout triggers: assert stale fact using the pattern from task-stale-defeats-claim, kill agent PTY, break supervisor loop. Stale assertion is signed by the supervisor's Ed25519 key.")
+  (implements "REQ-006.6")
+  (context-files ("src/commands/spawn.rs" "src/commands/app.rs"))
+  (estimate "small")
+  (acceptance "Stale asserted after idle timeout with no activity. Default idle timeout PT5M. Plan metadata override respected. PTY killed after stale assertion. Task available for new claim."))
+
+(meta task-wall-clock-timeout
+  (description "Kill the agent and assert timeout-v{N}-{task} when total elapsed wall-clock time exceeds a configurable maximum (default PT60M). Precedence: plan metadata timeout > CLI --timeout flag > default 60min. Add --timeout flag to spawn command. Timeout is distinct from stale (different failure reason for retry decisions). Timeout assertion uses the same defeasible pattern as stale (defeats claim via preference). Signed by supervisor Ed25519 key.")
+  (implements "REQ-006.7")
+  (context-files ("src/commands/spawn.rs" "src/commands/app.rs"))
+  (estimate "small")
+  (acceptance "Agent killed when wall-clock exceeds timeout. Default PT60M. Timeout distinct from stale in plan facts. Timeout assertion defeats claim via defeasible logic. Plan metadata override respected."))
+
+;; --- Phase 4 ---
+
+(meta task-retry-preferences
+  (description "Ensure each retry claim v{N+1} includes (prefer r-cl-chain-v{N+1}-... r-stale-v{N}-{task}) for all prior stale assertions, and (prefer r-cl-chain-v{N+1}-... r-timeout-v{N}-{task}) if the prior failure was a timeout. Without these preferences, prior stale/timeout rules conflict with the new claim chain and the reasoner concludes neither — the task becomes permanently ambiguous. Modify generate_agent_claim_spl() to scan the plan for prior stale/timeout rule labels and include them in the preference set.")
+  (implements "REQ-006.9")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "medium")
+  (acceptance "Retry claim v{N+1} includes preference over all prior stale-v{K} and timeout-v{K} rules. After retry claim, claimed-{task} IS concluded. Claim generation scans plan for prior failure rule labels."))
+
+(meta task-propagation-rules
+  (description "Implement generate_propagation_rules() to express failure propagation as defeasible rules. For each dependency edge (dep → task), generate rules triggering on failed-{dep}, stale-v{N}-{dep}, timeout-v{N}-{dep}, and permanently-failed-{dep} to conclude upstream-blocked-{task}. Extract dependency graph by scanning existing (normally r-ready-{task} ...) rules for completed-{dep} antecedents. Call generate_propagation_rules() during claim writing. Upstream-blocked tasks must be excluded from task selection.")
+  (implements "REQ-006.10")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "medium")
+  (acceptance "Failed/stale/timeout dependency → upstream-blocked-{task} concluded. Dependency graph extracted from readiness rules. Upstream-blocked tasks excluded from spawn task selection."))
+
+(meta task-transitive-propagation
+  (description "Add transitive failure propagation rules. Per-dependency rules that only trigger on failed-{task} or stale-v{N}-{task} do NOT achieve transitive propagation. If A fails, B is upstream-blocked, but C (which depends on B) is not — because the C rule checks for failed-B, not upstream-blocked-B. Generate additional rules that trigger on upstream-blocked-{dep} → upstream-blocked-{downstream} for each transitive dependency edge. Verify with a 3-level chain: A fails → B upstream-blocked → C upstream-blocked.")
+  (implements "REQ-006.10")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "small")
+  (acceptance "If A blocks B blocks C and A fails, both B and C are upstream-blocked. Rules trigger on upstream-blocked-{dep} for transitivity. Verified with 3-level dependency chain."))
+
+(meta task-retry-policy
+  (description "Implement per-task retry policies controlling re-attempt count before permanent failure. Default max-retries=2 (3 total attempts: v1, v2, v3). Overridable by plan metadata (meta task (id \"{task}\") (max-retries 2)). Retry count derived from claim version number (no separate counter). Add max_retries field to TaskMeta, parse from plan metadata in extract_task_meta(). Before writing claim-v{N}, check N > max_retries + 1. If exceeded, append (given permanently-failed-{task}) instead. Permanently-failed tasks trigger failure propagation to dependents.")
+  (implements "REQ-006.11")
+  (context-files ("src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "medium")
+  (acceptance "Default 2 retries (3 attempts). Plan metadata override respected. Version exceeding max → permanently-failed-{task} appended. Permanent failure propagates to dependents. hence status shows retry count."))
+
+(meta task-evaluator-claims
+  (description "Implement evaluator result claims with evaluator:{ed25519-pubkey-prefix} identity. After the evaluator assesses agent output, append signed (claims evaluator:{id} ...) facts to the plan recording the assessment result, confidence score, and recommended status. The evaluator signs with its own Ed25519 key — distinct from both supervisor and agent. The agent cannot claim its own work is complete; only the evaluator decides.")
+  (implements "REQ-006.1")
+  (context-files ("src/context/evaluator.rs" "src/commands/spawn.rs" "src/lifecycle.rs"))
+  (estimate "medium")
+  (acceptance "Evaluator claims use evaluator:{pubkey-prefix} category. Result assessments signed by evaluator key. Agent cannot self-certify completion."))
+
+(meta task-status-integration
+  (description "Integrate supervision state into hence status and hence plan board displays. Show upstream-blocked tasks with the reason (which dependency failed). Display retry count and remaining attempts for failed tasks. Show active lease state, time remaining, and last activity. Display stale/timeout/permanently-failed status. Respect temporal filtering so expired leases show correct state.")
+  (implements "REQ-006.10 REQ-006.11")
+  (context-files ("src/commands/status.rs" "src/commands/board.rs"))
+  (estimate "medium")
+  (acceptance "hence status shows upstream-blocked with reason. Retry count and remaining attempts displayed. Lease state and time remaining shown. Stale/timeout/permanently-failed visible."))
+
+;; ============================================================
+;; Task properties (no-deps markers for root tasks)
+;; ============================================================
+
+(given no-deps-pty-refactor)
+(given no-deps-merge-rename)
+(given no-deps-supervisor-identity)
+
+;; ============================================================
+;; Readiness rules
+;; ============================================================
+
+;; --- Phase 0: PTY Architecture ---
+
+(normally r-ready-pty-refactor
+  (and task-pty-refactor no-deps-pty-refactor)
+  ready-pty-refactor)
+
+;; --- Phase 1: Role Separation and Naming ---
+
+(normally r-ready-merge-rename
+  (and task-merge-rename no-deps-merge-rename)
+  ready-merge-rename)
+
+(normally r-ready-supervisor-identity
+  (and task-supervisor-identity no-deps-supervisor-identity)
+  ready-supervisor-identity)
+
+(normally r-ready-delegation-records
+  (and task-delegation-records completed-supervisor-identity)
+  ready-delegation-records)
+
+;; --- Phase 2: Lease and Liveness ---
+
+(normally r-ready-lease-claims
+  (and task-lease-claims completed-supervisor-identity)
+  ready-lease-claims)
+
+(normally r-ready-temporal-filter
+  (and task-temporal-filter completed-lease-claims)
+  ready-temporal-filter)
+
+(normally r-ready-activity-monitoring
+  (and task-activity-monitoring completed-pty-refactor)
+  ready-activity-monitoring)
+
+(normally r-ready-supervisor-loop
+  (and task-supervisor-loop completed-pty-refactor completed-lease-claims completed-activity-monitoring)
+  ready-supervisor-loop)
+
+(normally r-ready-lease-renewal
+  (and task-lease-renewal completed-supervisor-loop)
+  ready-lease-renewal)
+
+;; --- Phase 3: Timeout and Staleness ---
+
+(normally r-ready-stale-defeats-claim
+  (and task-stale-defeats-claim completed-lease-claims)
+  ready-stale-defeats-claim)
+
+(normally r-ready-idle-timeout
+  (and task-idle-timeout completed-supervisor-loop completed-stale-defeats-claim)
+  ready-idle-timeout)
+
+(normally r-ready-wall-clock-timeout
+  (and task-wall-clock-timeout completed-supervisor-loop completed-stale-defeats-claim)
+  ready-wall-clock-timeout)
+
+;; --- Phase 4: Failure Propagation and Retry ---
+
+(normally r-ready-retry-preferences
+  (and task-retry-preferences completed-stale-defeats-claim)
+  ready-retry-preferences)
+
+(normally r-ready-propagation-rules
+  (and task-propagation-rules completed-stale-defeats-claim)
+  ready-propagation-rules)
+
+(normally r-ready-transitive-propagation
+  (and task-transitive-propagation completed-propagation-rules)
+  ready-transitive-propagation)
+
+(normally r-ready-retry-policy
+  (and task-retry-policy completed-retry-preferences)
+  ready-retry-policy)
+
+(normally r-ready-evaluator-claims
+  (and task-evaluator-claims completed-supervisor-identity)
+  ready-evaluator-claims)
+
+(normally r-ready-status-integration
+  (and task-status-integration completed-temporal-filter completed-propagation-rules completed-retry-policy completed-idle-timeout completed-wall-clock-timeout)
+  ready-status-integration)
+
+;; ============================================================
+;; Assignment rules
+;; ============================================================
+
+(normally r-assign-pty-refactor (and ready-pty-refactor agent-claude-available) assign-to-pty-refactor-claude)
+(normally r-assign-merge-rename (and ready-merge-rename agent-claude-available) assign-to-merge-rename-claude)
+(normally r-assign-supervisor-identity (and ready-supervisor-identity agent-claude-available) assign-to-supervisor-identity-claude)
+(normally r-assign-delegation-records (and ready-delegation-records agent-claude-available) assign-to-delegation-records-claude)
+(normally r-assign-lease-claims (and ready-lease-claims agent-claude-available) assign-to-lease-claims-claude)
+(normally r-assign-temporal-filter (and ready-temporal-filter agent-claude-available) assign-to-temporal-filter-claude)
+(normally r-assign-activity-monitoring (and ready-activity-monitoring agent-claude-available) assign-to-activity-monitoring-claude)
+(normally r-assign-supervisor-loop (and ready-supervisor-loop agent-claude-available) assign-to-supervisor-loop-claude)
+(normally r-assign-lease-renewal (and ready-lease-renewal agent-claude-available) assign-to-lease-renewal-claude)
+(normally r-assign-stale-defeats-claim (and ready-stale-defeats-claim agent-claude-available) assign-to-stale-defeats-claim-claude)
+(normally r-assign-idle-timeout (and ready-idle-timeout agent-claude-available) assign-to-idle-timeout-claude)
+(normally r-assign-wall-clock-timeout (and ready-wall-clock-timeout agent-claude-available) assign-to-wall-clock-timeout-claude)
+(normally r-assign-retry-preferences (and ready-retry-preferences agent-claude-available) assign-to-retry-preferences-claude)
+(normally r-assign-propagation-rules (and ready-propagation-rules agent-claude-available) assign-to-propagation-rules-claude)
+(normally r-assign-transitive-propagation (and ready-transitive-propagation agent-claude-available) assign-to-transitive-propagation-claude)
+(normally r-assign-retry-policy (and ready-retry-policy agent-claude-available) assign-to-retry-policy-claude)
+(normally r-assign-evaluator-claims (and ready-evaluator-claims agent-claude-available) assign-to-evaluator-claims-claude)
+(normally r-assign-status-integration (and ready-status-integration agent-claude-available) assign-to-status-integration-claude)
+
+;; ============================================================
+;; Rule metadata
+;; ============================================================
+
+(meta r-ready-pty-refactor
+  (description "PTY refactor has no dependencies — it is a Phase 0 prerequisite")
+  (justification "REQ-006.8 requires non-blocking PTY for supervisor loop"))
+
+(meta r-ready-supervisor-loop
+  (description "Supervisor loop requires PTY handle, lease infrastructure, and activity monitoring")
+  (justification "REQ-006.8 — loop interleaves PTY polling, lease renewal, and timeout enforcement"))
+
+(meta r-ready-stale-defeats-claim
+  (description "Stale pattern depends on lease claim format to generate correct preference rules")
+  (justification "REQ-006.9 — stale must reference the claim chain label to defeat it"))
+
+(meta r-ready-status-integration
+  (description "Status integration is the final task — depends on all supervision features being implemented")
+  (justification "REQ-006.10, REQ-006.11 — displays upstream-blocked, retry counts, lease state"))
+
+;; ============================================================
+;; Pre-completed tasks
+;; ============================================================
+
+;; Phase 1 step 1 is already done per spec
+(claims agent:architect
+  :at "2026-02-23T00:00:00Z"
+  :note "Merge rename completed as part of initial REQ-006 work"
+  (given completed-merge-rename))
+
+(claims agent:claude
+  :at "2026-02-23T08:28:28Z"
+  (given claim-v1-supervisor-identity-by-claude)
+  (normally r-cl-state-v1-supervisor-identity-by-claude claim-v1-supervisor-identity-by-claude state-claimed-v1-supervisor-identity-by-claude)
+  (normally r-cl-chain-v1-supervisor-identity-by-claude state-claimed-v1-supervisor-identity-by-claude claimed-supervisor-identity)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:41:41Z"
+  (given completed-supervisor-identity)
+  (given spawn-result-v1-supervisor-identity-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:41:47Z"
+  (given claim-v1-delegation-records-by-claude)
+  (normally r-cl-state-v1-delegation-records-by-claude claim-v1-delegation-records-by-claude state-claimed-v1-delegation-records-by-claude)
+  (normally r-cl-chain-v1-delegation-records-by-claude state-claimed-v1-delegation-records-by-claude claimed-delegation-records)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:46:36Z"
+  (given completed-delegation-records)
+  (given spawn-result-v1-delegation-records-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:46:41Z"
+  (given claim-v1-pty-refactor-by-claude)
+  (normally r-cl-state-v1-pty-refactor-by-claude claim-v1-pty-refactor-by-claude state-claimed-v1-pty-refactor-by-claude)
+  (normally r-cl-chain-v1-pty-refactor-by-claude state-claimed-v1-pty-refactor-by-claude claimed-pty-refactor)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:53:45Z"
+  (given completed-pty-refactor)
+  (given spawn-result-v1-pty-refactor-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T08:53:51Z"
+  (given claim-v1-evaluator-claims-by-claude)
+  (normally r-cl-state-v1-evaluator-claims-by-claude claim-v1-evaluator-claims-by-claude state-claimed-v1-evaluator-claims-by-claude)
+  (normally r-cl-chain-v1-evaluator-claims-by-claude state-claimed-v1-evaluator-claims-by-claude claimed-evaluator-claims)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:01:17Z"
+  (given completed-evaluator-claims)
+  (given spawn-result-v1-evaluator-claims-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:01:22Z"
+  (given claim-v1-lease-claims-by-claude)
+  (normally r-cl-state-v1-lease-claims-by-claude claim-v1-lease-claims-by-claude state-claimed-v1-lease-claims-by-claude)
+  (normally r-cl-chain-v1-lease-claims-by-claude state-claimed-v1-lease-claims-by-claude claimed-lease-claims)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:15:37Z"
+  (given completed-lease-claims)
+  (given spawn-result-v1-lease-claims-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:15:43Z"
+  (given claim-v1-activity-monitoring-by-claude)
+  (normally r-cl-state-v1-activity-monitoring-by-claude claim-v1-activity-monitoring-by-claude state-claimed-v1-activity-monitoring-by-claude)
+  (normally r-cl-chain-v1-activity-monitoring-by-claude state-claimed-v1-activity-monitoring-by-claude claimed-activity-monitoring)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:25:54Z"
+  (given completed-activity-monitoring)
+  (given spawn-result-v1-activity-monitoring-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:26:00Z"
+  (given claim-v1-supervisor-loop-by-claude)
+  (normally r-cl-state-v1-supervisor-loop-by-claude claim-v1-supervisor-loop-by-claude state-claimed-v1-supervisor-loop-by-claude)
+  (normally r-cl-chain-v1-supervisor-loop-by-claude state-claimed-v1-supervisor-loop-by-claude claimed-supervisor-loop)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:46:24Z"
+  (given completed-supervisor-loop)
+  (given spawn-result-v1-supervisor-loop-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:46:30Z"
+  (given claim-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-state-v1-stale-defeats-claim-by-claude claim-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-chain-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude claimed-stale-defeats-claim)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:52:17Z"
+  (given completed-stale-defeats-claim)
+  (given spawn-result-v1-stale-defeats-claim-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:52:23Z"
+  (given claim-v1-lease-renewal-by-claude)
+  (normally r-cl-state-v1-lease-renewal-by-claude claim-v1-lease-renewal-by-claude state-claimed-v1-lease-renewal-by-claude)
+  (normally r-cl-chain-v1-lease-renewal-by-claude state-claimed-v1-lease-renewal-by-claude claimed-lease-renewal)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:58:16Z"
+  (given completed-lease-renewal)
+  (given spawn-result-v1-lease-renewal-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T09:58:21Z"
+  (given claim-v1-temporal-filter-by-claude)
+  (normally r-cl-state-v1-temporal-filter-by-claude claim-v1-temporal-filter-by-claude state-claimed-v1-temporal-filter-by-claude)
+  (normally r-cl-chain-v1-temporal-filter-by-claude state-claimed-v1-temporal-filter-by-claude claimed-temporal-filter)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:06:54Z"
+  (given completed-temporal-filter)
+  (given spawn-result-v1-temporal-filter-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:07:00Z"
+  (given claim-v1-idle-timeout-by-claude)
+  (normally r-cl-state-v1-idle-timeout-by-claude claim-v1-idle-timeout-by-claude state-claimed-v1-idle-timeout-by-claude)
+  (normally r-cl-chain-v1-idle-timeout-by-claude state-claimed-v1-idle-timeout-by-claude claimed-idle-timeout)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:17:49Z"
+  (given completed-idle-timeout)
+  (given spawn-result-v1-idle-timeout-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:17:55Z"
+  (given claim-v1-wall-clock-timeout-by-claude)
+  (normally r-cl-state-v1-wall-clock-timeout-by-claude claim-v1-wall-clock-timeout-by-claude state-claimed-v1-wall-clock-timeout-by-claude)
+  (normally r-cl-chain-v1-wall-clock-timeout-by-claude state-claimed-v1-wall-clock-timeout-by-claude claimed-wall-clock-timeout)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:28:00Z"
+  (given completed-wall-clock-timeout)
+  (given spawn-result-v1-wall-clock-timeout-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:28:06Z"
+  (given claim-v1-retry-preferences-by-claude)
+  (normally r-cl-state-v1-retry-preferences-by-claude claim-v1-retry-preferences-by-claude state-claimed-v1-retry-preferences-by-claude)
+  (normally r-cl-chain-v1-retry-preferences-by-claude state-claimed-v1-retry-preferences-by-claude claimed-retry-preferences)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:36:38Z"
+  (given completed-retry-preferences)
+  (given spawn-result-v1-retry-preferences-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:36:43Z"
+  (given claim-v1-propagation-rules-by-claude)
+  (normally r-cl-state-v1-propagation-rules-by-claude claim-v1-propagation-rules-by-claude state-claimed-v1-propagation-rules-by-claude)
+  (normally r-cl-chain-v1-propagation-rules-by-claude state-claimed-v1-propagation-rules-by-claude claimed-propagation-rules)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:53:08Z"
+  (given completed-propagation-rules)
+  (given spawn-result-v1-propagation-rules-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T10:53:13Z"
+  (given claim-v1-transitive-propagation-by-claude)
+  (normally r-cl-state-v1-transitive-propagation-by-claude claim-v1-transitive-propagation-by-claude state-claimed-v1-transitive-propagation-by-claude)
+  (normally r-cl-chain-v1-transitive-propagation-by-claude state-claimed-v1-transitive-propagation-by-claude claimed-transitive-propagation)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:01:22Z"
+  (given completed-transitive-propagation)
+  (given spawn-result-v1-transitive-propagation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:01:28Z"
+  (given claim-v1-retry-policy-by-claude)
+  (normally r-cl-state-v1-retry-policy-by-claude claim-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude)
+  (normally r-cl-chain-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude claimed-retry-policy)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:14:38Z"
+  (given completed-retry-policy)
+  (given spawn-result-v1-retry-policy-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:14:44Z"
+  (given claim-v1-status-integration-by-claude)
+  (normally r-cl-state-v1-status-integration-by-claude claim-v1-status-integration-by-claude state-claimed-v1-status-integration-by-claude)
+  (normally r-cl-chain-v1-status-integration-by-claude state-claimed-v1-status-integration-by-claude claimed-status-integration)
+)
+
+(claims agent:claude
+  :at "2026-02-23T11:43:22Z"
+  (given completed-status-integration)
+  (given spawn-result-v1-status-integration-by-claude)
+)

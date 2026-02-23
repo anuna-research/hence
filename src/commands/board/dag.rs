@@ -276,7 +276,7 @@ fn status_icon(task: Option<&&Task>, tty: bool) -> &'static str {
             Some(TaskState::Done) => "\u{2713}",
             Some(TaskState::Ready) => "\u{25cf}",
             Some(TaskState::InProgress) => "\u{25b6}",
-            Some(TaskState::Blocked) => "\u{2717}",
+            Some(TaskState::Blocked) | Some(TaskState::UpstreamBlocked) => "\u{2717}",
             Some(TaskState::Backlog) | None => "\u{25cb}",
         }
     } else {
@@ -284,7 +284,7 @@ fn status_icon(task: Option<&&Task>, tty: bool) -> &'static str {
             Some(TaskState::Done) => "*",
             Some(TaskState::Ready) => "o",
             Some(TaskState::InProgress) => ">",
-            Some(TaskState::Blocked) => "x",
+            Some(TaskState::Blocked) | Some(TaskState::UpstreamBlocked) => "x",
             Some(TaskState::Backlog) | None => "-",
         }
     }

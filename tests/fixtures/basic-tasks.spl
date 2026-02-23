@@ -40,14 +40,15 @@
 ;; Blocking defeater
 (except block-deploy tests-failing (not ready-deploy))
 
-(claims agent:claude
+;; Supervisor lifecycle claims (REQ-006.1: supervisor: prefix for spawn claims)
+(claims supervisor:claude
   :at "2026-02-22T08:10:43Z"
   (given claim-v1-auth-by-claude)
   (normally r-cl-state-v1-auth-by-claude claim-v1-auth-by-claude state-claimed-v1-auth-by-claude)
   (normally r-cl-chain-v1-auth-by-claude state-claimed-v1-auth-by-claude claimed-auth)
 )
 
-(claims agent:claude
+(claims supervisor:claude
   :at "2026-02-22T08:10:43Z"
   (given unclaimed-auth)
   (normally r-ucl-defeat-v1-auth-by-claude unclaimed-auth (not state-claimed-v1-auth-by-claude))

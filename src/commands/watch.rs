@@ -84,7 +84,7 @@ pub fn run(
         }
 
         // Load and reason
-        let plan_result = match plan::load_and_reason(file) {
+        let plan_result = match plan::load_and_reason_with_options(file, plan::now_options()) {
             Ok(pr) => pr,
             Err(e) => {
                 eprintln!("Warning: failed to load plan: {e}");
@@ -214,6 +214,9 @@ pub fn run(
                         dry_run,
                         token_budget: None,
                         trust_plan_checks: false,
+                        lease_ttl: None,
+                        idle_timeout: None,
+                        timeout: None,
                         json: false,
                     };
 

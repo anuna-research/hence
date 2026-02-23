@@ -6,13 +6,20 @@
 //! - Chain cancellation: versioned facts with state intermediates to avoid the "weak teammate"
 //!   problem in defeasible logic. E.g. claim-v1 → state-claimed-v1 → claimed, then
 //!   unclaim-v2 cancels state-claimed-v1 via superiority.
-//! - Claims wrapping: all mutations are wrapped in `(claims agent:NAME :at TIMESTAMP ...)`
+//! - Claims wrapping: mutations are wrapped in claims blocks with identity attribution:
+//!   - `(claims agent:NAME :at TIMESTAMP ...)` — manual CLI agent claims
+//!   - `(claims supervisor:NAME :at TIMESTAMP ...)` — spawn lifecycle claims (REQ-006.1)
 
-use chrono::Utc;
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use spindle_core::conclusion::Conclusion;
+use spindle_core::theory::Theory;
 
+use crate::error::CliError;
 use crate::plan::Format;
+use crate::task;
 
 /// Result of scanning for versioned action/counter-action facts.
 #[derive(Debug)]
@@ -32,6 +39,114 @@ pub enum ActionKind {
 /// Generate ISO 8601 timestamp (UTC).
 pub fn iso_timestamp() -> String {
     Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// Default lease TTL (30 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_LEASE_TTL: &str = "PT30M";
+
+/// Default idle timeout (5 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_IDLE_TIMEOUT: &str = "PT5M";
+
+/// Default wall-clock timeout (60 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_WALL_CLOCK_TIMEOUT: &str = "PT60M";
+
+/// Default maximum retries per task (2 retries = 3 total attempts: v1, v2, v3).
+pub const DEFAULT_MAX_RETRIES: u32 = 2;
+
+/// Parse a simple ISO 8601 duration string into a [`chrono::Duration`].
+///
+/// Supports a subset of ISO 8601 durations: `PT{N}H`, `PT{N}M`, `PT{N}S`,
+/// and combinations like `PT1H30M`. Full calendar durations (years, months,
+/// days) are not supported since lease TTLs are short-lived.
+pub fn parse_iso8601_duration(s: &str) -> Result<Duration, CliError> {
+    let s = s.trim();
+    if !s.starts_with("PT") {
+        return Err(CliError::validation(format!(
+            "Invalid ISO 8601 duration (must start with PT): {s}"
+        )));
+    }
+    let body = &s[2..];
+    if body.is_empty() {
+        return Err(CliError::validation(format!(
+            "Invalid ISO 8601 duration (empty after PT): {s}"
+        )));
+    }
+
+    let mut total_secs: i64 = 0;
+    let mut num_buf = String::new();
+
+    for ch in body.chars() {
+        match ch {
+            '0'..='9' => num_buf.push(ch),
+            'H' | 'h' => {
+                let n: i64 = num_buf
+                    .parse()
+                    .map_err(|_| CliError::validation(format!("Invalid hours in duration: {s}")))?;
+                total_secs += n * 3600;
+                num_buf.clear();
+            }
+            'M' | 'm' => {
+                let n: i64 = num_buf.parse().map_err(|_| {
+                    CliError::validation(format!("Invalid minutes in duration: {s}"))
+                })?;
+                total_secs += n * 60;
+                num_buf.clear();
+            }
+            'S' | 's' => {
+                let n: i64 = num_buf.parse().map_err(|_| {
+                    CliError::validation(format!("Invalid seconds in duration: {s}"))
+                })?;
+                total_secs += n;
+                num_buf.clear();
+            }
+            _ => {
+                return Err(CliError::validation(format!(
+                    "Unexpected character '{ch}' in duration: {s}"
+                )));
+            }
+        }
+    }
+
+    if !num_buf.is_empty() {
+        return Err(CliError::validation(format!(
+            "Trailing digits without unit in duration: {s}"
+        )));
+    }
+
+    Ok(Duration::seconds(total_secs))
+}
+
+/// Compute lease end timestamp by adding a duration to a start timestamp.
+///
+/// Both `start_timestamp` and the returned value use the `YYYY-MM-DDTHH:MM:SSZ` format.
+pub fn compute_lease_end(start_timestamp: &str, duration: Duration) -> Result<String, CliError> {
+    let start = DateTime::parse_from_rfc3339(start_timestamp)
+        .map_err(|e| CliError::validation(format!("Invalid start timestamp: {e}")))?;
+    let end = start + duration;
+    Ok(end.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+/// Resolve the effective lease TTL from the precedence chain:
+/// plan metadata > CLI flag > default (PT30M).
+pub fn resolve_lease_ttl<'a>(meta_ttl: Option<&'a str>, flag_ttl: Option<&'a str>) -> &'a str {
+    meta_ttl.or(flag_ttl).unwrap_or(DEFAULT_LEASE_TTL)
+}
+
+/// Resolve the effective idle timeout from the precedence chain:
+/// plan metadata idle-timeout > CLI --idle-timeout flag > default (PT5M).
+pub fn resolve_idle_timeout<'a>(meta_idle: Option<&'a str>, flag_idle: Option<&'a str>) -> &'a str {
+    meta_idle.or(flag_idle).unwrap_or(DEFAULT_IDLE_TIMEOUT)
+}
+
+/// Resolve the effective wall-clock timeout from the precedence chain:
+/// plan metadata timeout > CLI --timeout flag > default (PT60M).
+pub fn resolve_wall_clock_timeout<'a>(
+    meta_timeout: Option<&'a str>,
+    flag_timeout: Option<&'a str>,
+) -> &'a str {
+    meta_timeout
+        .or(flag_timeout)
+        .unwrap_or(DEFAULT_WALL_CLOCK_TIMEOUT)
 }
 
 /// Format separator for the detected format.
@@ -257,6 +372,193 @@ pub fn require_agent(agent: Option<&str>) -> Result<String, crate::error::CliErr
     }
 }
 
+/// Resolve the evaluator identity for result assessment claims (REQ-006).
+///
+/// The evaluator identity uses the `evaluator:{ed25519-pubkey-prefix}` format
+/// with its own Ed25519 keypair (distinct from both supervisor and agent).
+/// This ensures that only the evaluator can sign assessment claims — the agent
+/// cannot claim its own work is complete.
+pub fn require_evaluator() -> Result<String, crate::error::CliError> {
+    let signing_key = crate::identity::load_or_create_evaluator_identity()?;
+    let pub_id = crate::identity::public_key_id(&signing_key);
+    let short_id = &pub_id[..pub_id.len().min(8)];
+    Ok(format!("ed25519:{short_id}"))
+}
+
+/// Resolve the supervisor identity for lifecycle claims (REQ-006.1).
+///
+/// The supervisor identity uses the `supervisor:{ed25519-pubkey-prefix}` format
+/// to distinguish lifecycle claims (lease, renewal, stale, delegation) from
+/// agent claims (worktree commits). The identity is derived from the spawn
+/// process's Ed25519 keypair at `~/.config/hence/identity.json`.
+pub fn require_supervisor() -> Result<String, crate::error::CliError> {
+    let signing_key = crate::identity::load_or_create_identity()?;
+    let pub_id = crate::identity::public_key_id(&signing_key);
+    let short_id = &pub_id[..pub_id.len().min(8)];
+    Ok(format!("ed25519:{short_id}"))
+}
+
+// ---------------------------------------------------------------------------
+// Dependency graph extraction and failure propagation rules
+// ---------------------------------------------------------------------------
+
+/// Extract the dependency graph from the theory's readiness rules.
+///
+/// Scans `(normally r-ready-{task} (and task-{task} completed-{dep}) ready-{task})`
+/// rules and returns a map: dep → vec of tasks that depend on dep.
+///
+/// This is the reverse mapping: given a dependency, find all tasks blocked by it.
+pub fn extract_reverse_dependencies(theory: &Theory) -> HashMap<String, Vec<String>> {
+    let mut reverse: HashMap<String, Vec<String>> = HashMap::new();
+
+    for rule in theory.rules() {
+        if rule.is_fact() {
+            continue;
+        }
+
+        // Find ready-{task} in head
+        let head_task = rule
+            .head
+            .iter()
+            .find_map(|lit| task::task_from_ready(lit.name()));
+
+        if let Some(target_task) = head_task {
+            // Find completed-{dep} in body — these are the dependencies
+            for body_lit in rule.body.iter() {
+                if let Some(dep_task) = task::task_from_completed(body_lit.name()) {
+                    reverse
+                        .entry(dep_task)
+                        .or_default()
+                        .push(target_task.clone());
+                }
+            }
+        }
+    }
+
+    // Deduplicate
+    for dependents in reverse.values_mut() {
+        dependents.sort();
+        dependents.dedup();
+    }
+
+    reverse
+}
+
+/// Generate failure propagation rules for a task being claimed.
+///
+/// When `claimed_task` is claimed at `claim_ver`, generates defeasible rules
+/// so that if `claimed_task` fails (via any mechanism), all downstream tasks
+/// that depend on it are concluded as `upstream-blocked-{dependent}`.
+///
+/// For each **direct** dependent task, generates rules for:
+/// - `failed-{dep}` → `upstream-blocked-{dependent}` (evaluator failure)
+/// - `permanently-failed-{dep}` → `upstream-blocked-{dependent}` (permanent failure)
+/// - `stale-v{N}-{dep}` → `upstream-blocked-{dependent}` (lease expiry)
+/// - `timeout-v{N}-{dep}` → `upstream-blocked-{dependent}` (wall-clock timeout)
+/// - `upstream-blocked-{dep}` → `upstream-blocked-{dependent}` (transitive propagation)
+///
+/// Additionally, performs a BFS through the dependency graph to generate
+/// **transitive** `upstream-blocked-{X}` → `upstream-blocked-{Y}` rules for
+/// every downstream edge beyond the direct dependents.  This ensures that a
+/// failure propagates through the entire chain even when intermediate tasks
+/// have not yet been claimed (e.g. A fails → B upstream-blocked → C
+/// upstream-blocked, without B ever being claimed).
+///
+/// Rule labels are deterministic and idempotent — re-generating for the same
+/// edge and version produces identical rules, which the reasoner deduplicates.
+pub fn generate_propagation_rules(
+    theory: &Theory,
+    claimed_task: &str,
+    claim_ver: u32,
+    fmt: Format,
+) -> String {
+    let reverse_deps = extract_reverse_dependencies(theory);
+    let s = sep(fmt);
+
+    let dependents = match reverse_deps.get(claimed_task) {
+        Some(deps) => deps,
+        None => return String::new(), // No tasks depend on this one
+    };
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n;; Propagation rules: failures in '{claimed_task}' block downstream tasks"
+    ));
+
+    for dependent in dependents {
+        // 1. failed-{dep} → upstream-blocked-{dependent}
+        lines.push(format!(
+            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}failed \
+             failed{s}{claimed_task} \
+             upstream{s}blocked{s}{dependent})"
+        ));
+
+        // 2. permanently-failed-{dep} → upstream-blocked-{dependent}
+        lines.push(format!(
+            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}permanently{s}failed \
+             permanently{s}failed{s}{claimed_task} \
+             upstream{s}blocked{s}{dependent})"
+        ));
+
+        // 3. stale-v{N}-{dep} → upstream-blocked-{dependent}
+        lines.push(format!(
+            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}stale{s}v{claim_ver} \
+             stale{s}v{claim_ver}{s}{claimed_task} \
+             upstream{s}blocked{s}{dependent})"
+        ));
+
+        // 4. timeout-v{N}-{dep} → upstream-blocked-{dependent}
+        lines.push(format!(
+            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}timeout{s}v{claim_ver} \
+             timeout{s}v{claim_ver}{s}{claimed_task} \
+             upstream{s}blocked{s}{dependent})"
+        ));
+
+        // 5. upstream-blocked-{dep} → upstream-blocked-{dependent} (transitive)
+        lines.push(format!(
+            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}blocked \
+             upstream{s}blocked{s}{claimed_task} \
+             upstream{s}blocked{s}{dependent})"
+        ));
+    }
+
+    // Transitive propagation: BFS through the dependency graph to generate
+    // upstream-blocked-{X} → upstream-blocked-{Y} rules for every downstream
+    // edge beyond the direct dependents.  This ensures that if an intermediate
+    // task (e.g. B in A→B→C) is never claimed, the chain still propagates.
+    let mut visited: HashSet<&str> = HashSet::new();
+    visited.insert(claimed_task);
+    for dep in dependents {
+        visited.insert(dep.as_str());
+    }
+    let mut queue: VecDeque<&str> = dependents.iter().map(|d| d.as_str()).collect();
+    let mut transitive_lines = Vec::new();
+
+    while let Some(current) = queue.pop_front() {
+        if let Some(next_deps) = reverse_deps.get(current) {
+            for next_dep in next_deps {
+                transitive_lines.push(format!(
+                    "(normally r{s}propagate{s}{next_dep}{s}from{s}{current}{s}blocked \
+                     upstream{s}blocked{s}{current} \
+                     upstream{s}blocked{s}{next_dep})"
+                ));
+                if visited.insert(next_dep.as_str()) {
+                    queue.push_back(next_dep.as_str());
+                }
+            }
+        }
+    }
+
+    if !transitive_lines.is_empty() {
+        lines.push(String::from(
+            "\n;; Transitive propagation: upstream-blocked cascades through dependency chain",
+        ));
+        lines.extend(transitive_lines);
+    }
+
+    lines.join("\n") + "\n"
+}
+
 // ---------------------------------------------------------------------------
 // SPL generation helpers for chain cancellation pattern
 // ---------------------------------------------------------------------------
@@ -452,6 +754,477 @@ pub fn print_counter_added(
     if let Some(prev_ver) = prev_action_ver {
         eprintln!(
             "  (prefer r-{cp}{counter_state_name}-v{new_ver}-{task} r-{p}chain-v{prev_ver}-{task})"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_iso8601_duration_minutes() {
+        let d = parse_iso8601_duration("PT30M").unwrap();
+        assert_eq!(d.num_seconds(), 30 * 60);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_hours() {
+        let d = parse_iso8601_duration("PT2H").unwrap();
+        assert_eq!(d.num_seconds(), 2 * 3600);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_seconds() {
+        let d = parse_iso8601_duration("PT90S").unwrap();
+        assert_eq!(d.num_seconds(), 90);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_combined() {
+        let d = parse_iso8601_duration("PT1H30M").unwrap();
+        assert_eq!(d.num_seconds(), 3600 + 30 * 60);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_invalid_prefix() {
+        assert!(parse_iso8601_duration("P30M").is_err());
+        assert!(parse_iso8601_duration("30M").is_err());
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_trailing_digits() {
+        assert!(parse_iso8601_duration("PT30").is_err());
+    }
+
+    #[test]
+    fn test_compute_lease_end() {
+        let end = compute_lease_end("2026-02-20T10:00:00Z", Duration::seconds(30 * 60)).unwrap();
+        assert_eq!(end, "2026-02-20T10:30:00Z");
+    }
+
+    #[test]
+    fn test_compute_lease_end_hour() {
+        let end = compute_lease_end("2026-02-20T23:30:00Z", Duration::seconds(3600)).unwrap();
+        assert_eq!(end, "2026-02-21T00:30:00Z");
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_default() {
+        assert_eq!(resolve_lease_ttl(None, None), DEFAULT_LEASE_TTL);
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_flag_overrides_default() {
+        assert_eq!(resolve_lease_ttl(None, Some("PT15M")), "PT15M");
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_meta_overrides_flag() {
+        assert_eq!(resolve_lease_ttl(Some("PT5M"), Some("PT15M")), "PT5M");
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_meta_overrides_default() {
+        assert_eq!(resolve_lease_ttl(Some("PT1H"), None), "PT1H");
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_default() {
+        assert_eq!(resolve_idle_timeout(None, None), DEFAULT_IDLE_TIMEOUT);
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_flag_overrides_default() {
+        assert_eq!(resolve_idle_timeout(None, Some("PT10M")), "PT10M");
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_meta_overrides_flag() {
+        assert_eq!(resolve_idle_timeout(Some("PT3M"), Some("PT10M")), "PT3M");
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_meta_overrides_default() {
+        assert_eq!(resolve_idle_timeout(Some("PT15M"), None), "PT15M");
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_default() {
+        assert_eq!(
+            resolve_wall_clock_timeout(None, None),
+            DEFAULT_WALL_CLOCK_TIMEOUT
+        );
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_flag_overrides_default() {
+        assert_eq!(resolve_wall_clock_timeout(None, Some("PT2H")), "PT2H");
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_meta_overrides_flag() {
+        assert_eq!(
+            resolve_wall_clock_timeout(Some("PT45M"), Some("PT2H")),
+            "PT45M"
+        );
+    }
+
+    #[test]
+    fn test_resolve_wall_clock_timeout_meta_overrides_default() {
+        assert_eq!(resolve_wall_clock_timeout(Some("PT90M"), None), "PT90M");
+    }
+
+    // -----------------------------------------------------------------------
+    // Propagation rules tests
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_extract_reverse_dependencies_linear_chain() {
+        // auth (no deps) → impl (depends on auth) → api (depends on impl)
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let reverse = extract_reverse_dependencies(&theory);
+
+        // auth is depended on by impl
+        assert_eq!(reverse.get("auth").unwrap(), &vec!["impl".to_string()]);
+        // impl is depended on by api
+        assert_eq!(reverse.get("impl").unwrap(), &vec!["api".to_string()]);
+        // api has no dependents
+        assert!(reverse.get("api").is_none());
+    }
+
+    #[test]
+    fn test_extract_reverse_dependencies_diamond() {
+        // setup → [frontend, backend] → deploy
+        let spl = r#"
+            (given task-setup)
+            (given task-frontend)
+            (given task-backend)
+            (given task-deploy)
+            (given no-deps-setup)
+            (normally r-ready-setup (and task-setup no-deps-setup) ready-setup)
+            (normally r-ready-frontend (and task-frontend completed-setup) ready-frontend)
+            (normally r-ready-backend (and task-backend completed-setup) ready-backend)
+            (normally r-ready-deploy (and task-deploy completed-frontend completed-backend) ready-deploy)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let reverse = extract_reverse_dependencies(&theory);
+
+        let mut setup_deps = reverse.get("setup").unwrap().clone();
+        setup_deps.sort();
+        assert_eq!(setup_deps, vec!["backend", "frontend"]);
+
+        assert_eq!(
+            reverse.get("frontend").unwrap(),
+            &vec!["deploy".to_string()]
+        );
+        assert_eq!(reverse.get("backend").unwrap(), &vec!["deploy".to_string()]);
+    }
+
+    #[test]
+    fn test_extract_reverse_dependencies_no_deps() {
+        let spl = r#"
+            (given task-auth)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let reverse = extract_reverse_dependencies(&theory);
+        assert!(reverse.is_empty());
+    }
+
+    #[test]
+    fn test_generate_propagation_rules_basic() {
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let result = generate_propagation_rules(&theory, "auth", 1, Format::Spl);
+
+        // Should contain rules for impl (which depends on auth)
+        assert!(result.contains("r-propagate-impl-from-auth-failed"));
+        assert!(result.contains("failed-auth"));
+        assert!(result.contains("upstream-blocked-impl"));
+
+        assert!(result.contains("r-propagate-impl-from-auth-permanently-failed"));
+        assert!(result.contains("permanently-failed-auth"));
+
+        assert!(result.contains("r-propagate-impl-from-auth-stale-v1"));
+        assert!(result.contains("stale-v1-auth"));
+
+        assert!(result.contains("r-propagate-impl-from-auth-timeout-v1"));
+        assert!(result.contains("timeout-v1-auth"));
+
+        assert!(result.contains("r-propagate-impl-from-auth-blocked"));
+        assert!(result.contains("upstream-blocked-auth"));
+    }
+
+    #[test]
+    fn test_generate_propagation_rules_no_dependents() {
+        let spl = r#"
+            (given task-auth)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let result = generate_propagation_rules(&theory, "auth", 1, Format::Spl);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn test_generate_propagation_rules_version_in_stale_timeout() {
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+
+        // Version 3 claim
+        let result = generate_propagation_rules(&theory, "auth", 3, Format::Spl);
+        assert!(result.contains("stale-v3-auth"));
+        assert!(result.contains("timeout-v3-auth"));
+        assert!(!result.contains("stale-v1-auth"));
+        assert!(!result.contains("timeout-v1-auth"));
+    }
+
+    #[test]
+    fn test_generate_propagation_rules_transitive_chain() {
+        // auth → impl → api: claiming auth should generate direct rules for impl
+        // AND transitive rules for the impl→api edge
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+
+        // Claiming auth: generates direct rules for impl AND transitive rules
+        // that propagate upstream-blocked through the impl→api edge
+        let auth_rules = generate_propagation_rules(&theory, "auth", 1, Format::Spl);
+        assert!(auth_rules.contains("upstream-blocked-impl"));
+        assert!(
+            auth_rules.contains("upstream-blocked-api"),
+            "auth rules must include transitive upstream-blocked-api"
+        );
+        assert!(
+            auth_rules.contains("r-propagate-api-from-impl-blocked"),
+            "auth rules must include transitive rule for impl→api edge"
+        );
+
+        // Claiming impl: also generates direct rules for api (including same
+        // transitive rule label, which the reasoner deduplicates)
+        let impl_rules = generate_propagation_rules(&theory, "impl", 1, Format::Spl);
+        assert!(impl_rules.contains("upstream-blocked-api"));
+        assert!(impl_rules.contains("r-propagate-api-from-impl-blocked"));
+    }
+
+    #[test]
+    fn test_propagation_rules_end_to_end() {
+        // Full end-to-end 3-level chain: auth → impl → api
+        // Only auth is claimed — impl is never claimed. Verify that when auth
+        // fails, BOTH impl and api become upstream-blocked via transitive rules.
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+
+            ;; Rules generated when auth is claimed (direct dependents)
+            (normally r-propagate-impl-from-auth-failed failed-auth upstream-blocked-impl)
+
+            ;; Transitive rule generated when auth is claimed (impl→api edge)
+            (normally r-propagate-api-from-impl-blocked upstream-blocked-impl upstream-blocked-api)
+
+            ;; Auth fails
+            (given failed-auth)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        // impl should be upstream-blocked (direct propagation from auth)
+        assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+        // api should be upstream-blocked (transitive: auth→impl→api)
+        assert!(is_concluded(&conclusions, "upstream-blocked-api"));
+        // auth should NOT be upstream-blocked
+        assert!(!is_concluded(&conclusions, "upstream-blocked-auth"));
+    }
+
+    #[test]
+    fn test_propagation_rules_stale_triggers_block() {
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+
+            ;; Propagation rules for stale
+            (normally r-propagate-impl-from-auth-stale-v1 stale-v1-auth upstream-blocked-impl)
+
+            ;; Auth goes stale
+            (given stale-v1-auth)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+    }
+
+    #[test]
+    fn test_transitive_propagation_generated_rules_end_to_end() {
+        // Verify generate_propagation_rules output actually works in the reasoner
+        // for a 3-level chain where only the root task is claimed.
+        let base_spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+        "#;
+        let theory = crate::plan::parse_spl_string(base_spl).unwrap();
+
+        // Only auth is claimed — generate its propagation rules
+        let prop_rules = generate_propagation_rules(&theory, "auth", 1, Format::Spl);
+
+        // Combine base plan + generated rules + failure assertion
+        let full_spl = format!("{base_spl}\n{prop_rules}\n(given failed-auth)\n");
+        let full_theory = crate::plan::parse_spl_string(&full_spl).unwrap();
+        let conclusions = spindle_core::reason(&full_theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+        assert!(
+            is_concluded(&conclusions, "upstream-blocked-api"),
+            "api must be transitively upstream-blocked even though impl was never claimed"
+        );
+    }
+
+    #[test]
+    fn test_transitive_propagation_4_level_chain() {
+        // 4-level chain: db → auth → impl → api
+        // Only db is claimed. Verify all downstream tasks are blocked.
+        let base_spl = r#"
+            (given task-db)
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-db)
+            (normally r-ready-db (and task-db no-deps-db) ready-db)
+            (normally r-ready-auth (and task-auth completed-db) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+        "#;
+        let theory = crate::plan::parse_spl_string(base_spl).unwrap();
+
+        let prop_rules = generate_propagation_rules(&theory, "db", 1, Format::Spl);
+
+        // Verify transitive rules cover all 3 downstream edges
+        assert!(prop_rules.contains("r-propagate-auth-from-db-failed"));
+        assert!(prop_rules.contains("r-propagate-impl-from-auth-blocked"));
+        assert!(prop_rules.contains("r-propagate-api-from-impl-blocked"));
+
+        let full_spl = format!("{base_spl}\n{prop_rules}\n(given failed-db)\n");
+        let full_theory = crate::plan::parse_spl_string(&full_spl).unwrap();
+        let conclusions = spindle_core::reason(&full_theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-auth"));
+        assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+        assert!(
+            is_concluded(&conclusions, "upstream-blocked-api"),
+            "api must be transitively blocked through db→auth→impl→api chain"
+        );
+    }
+
+    #[test]
+    fn test_transitive_propagation_diamond() {
+        // Diamond: setup → [frontend, backend] → deploy
+        // Claiming setup should generate transitive rules for both paths to deploy.
+        let base_spl = r#"
+            (given task-setup)
+            (given task-frontend)
+            (given task-backend)
+            (given task-deploy)
+            (given no-deps-setup)
+            (normally r-ready-setup (and task-setup no-deps-setup) ready-setup)
+            (normally r-ready-frontend (and task-frontend completed-setup) ready-frontend)
+            (normally r-ready-backend (and task-backend completed-setup) ready-backend)
+            (normally r-ready-deploy (and task-deploy completed-frontend completed-backend) ready-deploy)
+        "#;
+        let theory = crate::plan::parse_spl_string(base_spl).unwrap();
+
+        let prop_rules = generate_propagation_rules(&theory, "setup", 1, Format::Spl);
+
+        // Direct: setup → frontend, setup → backend
+        assert!(prop_rules.contains("r-propagate-frontend-from-setup-failed"));
+        assert!(prop_rules.contains("r-propagate-backend-from-setup-failed"));
+        // Transitive: frontend → deploy, backend → deploy
+        assert!(prop_rules.contains("r-propagate-deploy-from-frontend-blocked"));
+        assert!(prop_rules.contains("r-propagate-deploy-from-backend-blocked"));
+
+        let full_spl = format!("{base_spl}\n{prop_rules}\n(given failed-setup)\n");
+        let full_theory = crate::plan::parse_spl_string(&full_spl).unwrap();
+        let conclusions = spindle_core::reason(&full_theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-frontend"));
+        assert!(is_concluded(&conclusions, "upstream-blocked-backend"));
+        assert!(
+            is_concluded(&conclusions, "upstream-blocked-deploy"),
+            "deploy must be blocked via transitive diamond propagation"
+        );
+    }
+
+    #[test]
+    fn test_upstream_blocked_excluded_from_next_actions() {
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given agent-coder-available)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-assign-auth (and ready-auth agent-coder-available) assign-to-auth-coder)
+            (normally r-assign-impl (and ready-impl agent-coder-available) assign-to-impl-coder)
+
+            ;; impl is ready (auth completed) but upstream-blocked
+            (given completed-auth)
+            (given upstream-blocked-impl)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let actions = task::extract_next_actions(&conclusions, &theory);
+        // impl should be excluded because it's upstream-blocked
+        assert!(
+            !actions.iter().any(|a| a.task == "impl"),
+            "upstream-blocked task should be excluded from next actions"
         );
     }
 }

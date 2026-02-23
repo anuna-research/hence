@@ -3,28 +3,32 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 5,
-    "insertions": 294,
-    "deletions": 6,
+    "files_changed": 9,
+    "insertions": 705,
+    "deletions": 40,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/serve.rs",
-      "src/error.rs",
-      "src/main.rs",
-      "tests/signal_tests.rs"
+      "src/commands/board/json.rs",
+      "src/commands/board/kanban.rs",
+      "src/commands/board/mod.rs",
+      "src/commands/board/tree.rs",
+      "src/commands/review.rs",
+      "src/commands/session.rs",
+      "src/commands/status.rs",
+      "src/task.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-signal-tests-changes",
-      "content": "Modified 5 files (+294, -6): .hence/context-manifest.json, src/commands/serve.rs, src/error.rs, src/main.rs, tests/signal_tests.rs",
+      "key": "task-status-integration-changes",
+      "content": "Modified 9 files (+705, -40): .hence/context-manifest.json, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 4 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/signal-tests-v1",
-  "evaluated_at": "2026-02-23T04:19:28Z",
+  "branch_name": "hence/status-integration-v1",
+  "evaluated_at": "2026-02-23T11:43:22Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

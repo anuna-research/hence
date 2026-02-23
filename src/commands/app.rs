@@ -289,6 +289,15 @@ pub enum AgentCommands {
         /// Trust evaluate-checks from plan meta (remote plans)
         #[arg(long)]
         trust_plan_checks: bool,
+        /// Lease TTL as ISO 8601 duration (e.g. "PT30M", "PT1H"); overridden by plan metadata
+        #[arg(long)]
+        lease_ttl: Option<String>,
+        /// Idle timeout as ISO 8601 duration (e.g. "PT5M", "PT10M"); overridden by plan metadata idle-timeout
+        #[arg(long)]
+        idle_timeout: Option<String>,
+        /// Wall-clock timeout as ISO 8601 duration (e.g. "PT60M", "PT2H"); overridden by plan metadata timeout
+        #[arg(long)]
+        timeout: Option<String>,
         /// Emit NDJSON events to file or "-" for stdout
         #[arg(long)]
         events: Option<String>,

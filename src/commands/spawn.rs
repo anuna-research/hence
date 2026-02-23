@@ -17,16 +17,18 @@
 //! 12. Optional cleanup
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::Duration;
 
 use regex::Regex;
 use spindle_core::conclusion::Conclusion;
 use spindle_core::theory::{MetaValue, Theory};
 
 use crate::config::{self, ProvisionMode};
+use crate::container::activity;
 use crate::container::lifecycle_scripts;
 use crate::container::prompt;
 use crate::container::pty::{self, HenceEnvVars, PtyConfig};
+use crate::container::supervisor::{self, ExitReason, SupervisorConfig};
 use crate::container::worktree::{self, ContainerConfig};
 use crate::context::constructor::{self, ConstructorConfig, MemoryContext, TaskMeta};
 use crate::context::evaluator::{self, EvaluateCheck, EvaluatorConfig};
@@ -55,6 +57,9 @@ pub struct SpawnContext<'a> {
     pub dry_run: bool,
     pub token_budget: Option<usize>,
     pub trust_plan_checks: bool,
+    pub lease_ttl: Option<&'a str>,
+    pub idle_timeout: Option<&'a str>,
+    pub timeout: Option<&'a str>,
     pub json: bool,
 }
 
@@ -114,7 +119,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     {
         let sp = crate::progress::spinner(&format!("Loading plan: {file}"));
         let _span = DebugSpan::begin("spawn", "load_plan", &trace_id).field("plan", file);
-        plan_result = plan::load_and_reason(file).inspect_err(|_| crate::progress::abandon(&sp))?;
+        plan_result = plan::load_and_reason_with_options(file, plan::now_options())
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
         fmt = plan_result.format;
         debug::log(
             "spawn",
@@ -125,16 +131,22 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         crate::progress::finish(&sp, &format!("Plan loaded: {file}"));
     }
 
-    // ── 2. Detect agent ──────────────────────────────────────────────────
+    // ── 2. Detect agent, supervisor, and evaluator identity ─────────────
     let agent_id = lifecycle::require_agent(agent_name)?;
+    let supervisor_id = lifecycle::require_supervisor()?;
+    let evaluator_id = lifecycle::require_evaluator()?;
     let provider = resolve_provider(agent_name)?;
     status!("Agent: {} (provider: {})", agent_id, provider.name);
+    status!("Supervisor: supervisor:{supervisor_id}");
+    status!("Evaluator: evaluator:{evaluator_id}");
     debug::log(
         "spawn",
         "Agent resolved",
         &trace_id,
         &[
             ("agent_id", &agent_id),
+            ("supervisor_id", &supervisor_id),
+            ("evaluator_id", &evaluator_id),
             ("provider", provider.name),
             ("cli", provider.cli),
         ],
@@ -169,21 +181,95 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     sink.emit(&eb.spawn_start(true, provider.name, new_ver))?;
 
     // ── 4. Claim task ────────────────────────────────────────────────────
+    // Resolve lease TTL, idle timeout, wall-clock timeout, and max retries:
+    // plan metadata > CLI flag > default
+    // (task_meta is extracted later, so we peek at it early for these values)
+    let (ttl_meta, idle_meta, timeout_meta, max_retries) = {
+        let meta = extract_task_meta(&plan_result.theory, &task);
+        (
+            meta.lease_ttl,
+            meta.idle_timeout,
+            meta.timeout,
+            meta.max_retries.unwrap_or(lifecycle::DEFAULT_MAX_RETRIES),
+        )
+    };
+
+    // ── Retry limit check ─────────────────────────────────────────────
+    // Version number encodes attempt count: v1 = 1st attempt, v2 = 2nd, etc.
+    // If new_ver > max_retries + 1, the task has exhausted all retries.
+    if new_ver > max_retries + 1 {
+        let permanently_failed_spl = generate_permanently_failed_spl(&supervisor_id, &task, fmt);
+
+        if plan::is_p2p_locator(file) {
+            lifecycle::append_to_plan(file, &permanently_failed_spl)?;
+        } else if plan::is_remote_url(file) {
+            append_to_remote(file, &permanently_failed_spl)?;
+        } else {
+            let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+            lock.append(&permanently_failed_spl)?;
+        }
+
+        status!(
+            "Task '{task}' permanently failed: exhausted {max_retries} retries \
+             ({} total attempts)",
+            max_retries + 1
+        );
+        debug::log(
+            "spawn",
+            "Task permanently failed — retry limit exceeded",
+            &trace_id,
+            &[("task", &task), ("max_retries", &max_retries.to_string())],
+        );
+        return Ok(());
+    }
+
+    let effective_ttl = lifecycle::resolve_lease_ttl(ttl_meta.as_deref(), ctx.lease_ttl);
+    let effective_idle = lifecycle::resolve_idle_timeout(idle_meta.as_deref(), ctx.idle_timeout);
+    let effective_timeout =
+        lifecycle::resolve_wall_clock_timeout(timeout_meta.as_deref(), ctx.timeout);
     {
         let _span = DebugSpan::begin("spawn", "claim_task", &trace_id)
             .field("task", &task)
             .field("version", &new_ver.to_string());
         let timestamp = lifecycle::iso_timestamp();
-        let claim_spl =
-            generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
+
+        let duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
+        let lease_end = lifecycle::compute_lease_end(&timestamp, duration)?;
+
+        // ADR-006.4: scan for prior stale/timeout versions so the retry claim
+        // can include preferences that defeat them.
+        let (prior_stale, prior_timeout) =
+            find_prior_stale_timeout_versions(&plan_result.conclusions, &task, fmt);
+
+        let claim_spl = generate_agent_claim_spl(
+            &supervisor_id,
+            &task,
+            new_ver,
+            agent_short,
+            fmt,
+            &timestamp,
+            &lease_end,
+            &prior_stale,
+            &prior_timeout,
+        );
+
+        // Generate failure propagation rules for the claimed task's dependents
+        let propagation_spl =
+            lifecycle::generate_propagation_rules(&plan_result.theory, &task, new_ver, fmt);
+
+        let combined_spl = if propagation_spl.is_empty() {
+            claim_spl
+        } else {
+            format!("{claim_spl}{propagation_spl}")
+        };
 
         if plan::is_p2p_locator(file) {
-            lifecycle::append_to_plan(file, &claim_spl)?;
+            lifecycle::append_to_plan(file, &combined_spl)?;
         } else if plan::is_remote_url(file) {
-            append_to_remote(file, &claim_spl)?;
+            append_to_remote(file, &combined_spl)?;
         } else {
             let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
-            lock.append(&claim_spl)?;
+            lock.append(&combined_spl)?;
         }
     }
     status!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
@@ -351,8 +437,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         // Appends (given unclaimed-{task}) plus chain-cancellation rules
         // matching hence unclaim semantics (see src/commands/unclaim.rs).
         let unclaim_ts = lifecycle::iso_timestamp();
-        let unclaim_spl =
-            generate_dry_run_unclaim_spl(&agent_id, &task, new_ver, agent_short, fmt, &unclaim_ts);
+        let unclaim_spl = generate_dry_run_unclaim_spl(
+            &supervisor_id,
+            &task,
+            new_ver,
+            agent_short,
+            fmt,
+            &unclaim_ts,
+        );
 
         if plan::is_p2p_locator(file) {
             lifecycle::append_to_plan(file, &unclaim_spl)?;
@@ -414,25 +506,89 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // ── agent_launched ──────────────────────────────────────────────────
     sink.emit(&eb.agent_launched(0, &command_line))?;
 
-    let pty_result;
-    let agent_duration;
+    let supervisor_result;
     {
         let sp = crate::progress::spinner(&format!("Running agent: {command_line}"));
         let _span =
             DebugSpan::begin("spawn", "agent_execution", &trace_id).field("command", &command_line);
-        let agent_start = Instant::now();
-        pty_result =
+        let handle =
             pty::spawn_agent(&pty_config).inspect_err(|_| crate::progress::abandon(&sp))?;
-        agent_duration = agent_start.elapsed();
+
+        // Set up passive activity monitoring (REQ-006.4).
+        let monitor = activity::ActivityMonitor::new(container.worktree_path.clone());
+
+        // Configure the supervisor loop timers.
+        let lease_duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
+        let idle_duration = lifecycle::parse_iso8601_duration(effective_idle)?;
+        let timeout_duration = lifecycle::parse_iso8601_duration(effective_timeout)?;
+        let supervisor_config = SupervisorConfig {
+            lease_ttl: Duration::from_secs(lease_duration.num_seconds().max(0) as u64),
+            idle_timeout: Duration::from_secs(idle_duration.num_seconds().max(0) as u64),
+            wall_clock_timeout: Duration::from_secs(timeout_duration.num_seconds().max(0) as u64),
+            ..SupervisorConfig::default()
+        };
+
+        // Build the lease renewal callback (REQ-006.3).
+        // Captures plan file, supervisor identity, task, version, agent, and format
+        // to append renewed lease claims at 50% TTL intervals.
+        let renewal_file = file.to_string();
+        let renewal_sup_id = supervisor_id.clone();
+        let renewal_task = task.clone();
+        let renewal_agent = agent_short.to_string();
+        let renewal_fmt = fmt;
+        let renewal_ver = new_ver;
+        let renewal_ttl_str = effective_ttl.to_string();
+        let on_lease_renew: supervisor::LeaseRenewFn<'_> = Box::new(move |renewal_index| {
+            let ts = lifecycle::iso_timestamp();
+            let dur = lifecycle::parse_iso8601_duration(&renewal_ttl_str)?;
+            let end = lifecycle::compute_lease_end(&ts, dur)?;
+            let spl = supervisor::generate_lease_renewal_spl(
+                &renewal_sup_id,
+                &renewal_task,
+                renewal_ver,
+                &renewal_agent,
+                renewal_fmt,
+                renewal_index,
+                &ts,
+                &end,
+            );
+
+            if plan::is_p2p_locator(&renewal_file) {
+                lifecycle::append_to_plan(&renewal_file, &spl)?;
+            } else if plan::is_remote_url(&renewal_file) {
+                append_to_remote(&renewal_file, &spl)?;
+            } else {
+                let lock = crate::filelock::PlanFileLock::acquire(Path::new(&renewal_file))?;
+                lock.append(&spl)?;
+            }
+            Ok(())
+        });
+
+        // Run the event-driven supervisor loop (REQ-006).
+        supervisor_result =
+            supervisor::run_supervisor_loop(handle, monitor, &supervisor_config, on_lease_renew)
+                .inspect_err(|_| crate::progress::abandon(&sp))?;
+
+        let exit_suffix = match supervisor_result.exit_reason {
+            ExitReason::ProcessExited => String::new(),
+            ExitReason::IdleTimeout => " (idle timeout)".to_string(),
+            ExitReason::WallClockTimeout => " (wall-clock timeout)".to_string(),
+        };
         crate::progress::finish(
             &sp,
             &format!(
-                "Agent exited with code: {} ({:.1}s)",
-                pty_result.exit_code,
-                agent_duration.as_secs_f64()
+                "Agent exited with code: {} ({:.1}s){}",
+                supervisor_result.pty_result.exit_code,
+                supervisor_result.duration.as_secs_f64(),
+                exit_suffix,
             ),
         );
     }
+
+    let pty_result = &supervisor_result.pty_result;
+    let agent_duration = supervisor_result.duration;
+    let idle_secs = supervisor_result.idle_secs;
+
     debug::log(
         "spawn",
         "Agent exited",
@@ -443,11 +599,53 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                 "duration_secs",
                 &format!("{:.2}", agent_duration.as_secs_f64()),
             ),
+            ("idle_secs", &format!("{:.1}", idle_secs)),
+            (
+                "exit_reason",
+                &format!("{:?}", supervisor_result.exit_reason),
+            ),
+            (
+                "lease_renewals",
+                &supervisor_result.lease_renewals.to_string(),
+            ),
         ],
     );
 
     // ── agent_exited ────────────────────────────────────────────────────
     sink.emit(&eb.agent_exited(Some(pty_result.exit_code), agent_duration.as_secs_f64()))?;
+
+    // ── Append stale/timeout assertion if agent was killed by supervisor ─
+    match supervisor_result.exit_reason {
+        ExitReason::IdleTimeout => {
+            let ts = lifecycle::iso_timestamp();
+            let stale_spl =
+                generate_stale_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &ts);
+            if plan::is_p2p_locator(file) {
+                lifecycle::append_to_plan(file, &stale_spl)?;
+            } else if plan::is_remote_url(file) {
+                append_to_remote(file, &stale_spl)?;
+            } else {
+                let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+                lock.append(&stale_spl)?;
+            }
+            status!("Appended stale assertion for '{task}' (idle timeout)");
+        }
+        ExitReason::WallClockTimeout => {
+            let ts = lifecycle::iso_timestamp();
+            let timeout_spl =
+                generate_timeout_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &ts);
+            if plan::is_p2p_locator(file) {
+                lifecycle::append_to_plan(file, &timeout_spl)?;
+            } else if plan::is_remote_url(file) {
+                append_to_remote(file, &timeout_spl)?;
+            } else {
+                let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+                lock.append(&timeout_spl)?;
+            }
+            status!("Appended timeout assertion for '{task}' (wall-clock timeout)");
+        }
+        ExitReason::ProcessExited => {} // Normal exit — no assertion needed
+    }
 
     // ── 12. Run lifecycle teardown ───────────────────────────────────────
     if let Some(config) = lifecycle_config.as_ref() {
@@ -560,14 +758,16 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             sink.emit(&eb.merge_complete(&container.branch_name, &container.integration_branch))?;
         }
 
-        // Append completion/failure fact to plan log
-        let status_spl = generate_completion_spl(
-            &agent_id,
+        // Append evaluator result claim to plan log (REQ-006: evaluator claims)
+        // The evaluator — not the supervisor or agent — decides task completion.
+        let status_spl = generate_evaluator_claim_spl(
+            &evaluator_id,
             &task,
             new_ver,
             agent_short,
             fmt,
             &eval_result.recommended_status,
+            eval_result.confidence,
         );
 
         if plan::is_p2p_locator(file) {
@@ -740,15 +940,21 @@ fn select_task(
         return Ok(Some(stripped));
     }
 
-    // Find the first ready and unclaimed task
+    // Find the first ready and unclaimed task (excluding upstream-blocked)
     for t in tasks {
         let ready_lit = lifecycle::format_literal("ready", t, fmt);
         let claimed_lit = lifecycle::format_literal("claimed", t, fmt);
         let completed_lit = lifecycle::format_literal("completed", t, fmt);
+        let upstream_blocked_lit = format!(
+            "upstream{}blocked{}{t}",
+            lifecycle::sep(fmt),
+            lifecycle::sep(fmt)
+        );
 
         if lifecycle::is_concluded(conclusions, &ready_lit)
             && !lifecycle::is_concluded(conclusions, &claimed_lit)
             && !lifecycle::is_concluded(conclusions, &completed_lit)
+            && !lifecycle::is_concluded(conclusions, &upstream_blocked_lit)
         {
             return Ok(Some(t.clone()));
         }
@@ -810,20 +1016,92 @@ pub fn find_max_task_version(conclusions: &[Conclusion], task: &str, fmt: Format
     max_ver.max(ver_info.max_ver)
 }
 
-/// Generate the agent-scoped claim SPL with chain cancellation.
+/// Find prior stale and timeout version numbers for a task by scanning conclusions.
+///
+/// Returns `(stale_versions, timeout_versions)` — the version numbers of all
+/// `stale-v{N}-{task}` and `timeout-v{N}-{task}` facts that have been concluded.
+/// These are needed when generating retry claims so the new chain rule can
+/// include preferences that defeat prior stale/timeout assertions (ADR-006.4).
+pub fn find_prior_stale_timeout_versions(
+    conclusions: &[Conclusion],
+    task: &str,
+    fmt: Format,
+) -> (Vec<u32>, Vec<u32>) {
+    let s = lifecycle::sep(fmt);
+
+    let stale_re = Regex::new(&format!(r"^stale{}v(\d+){}{}$", s, s, regex::escape(task))).unwrap();
+    let timeout_re = Regex::new(&format!(
+        r"^timeout{}v(\d+){}{}$",
+        s,
+        s,
+        regex::escape(task)
+    ))
+    .unwrap();
+
+    let mut stale_set = std::collections::BTreeSet::new();
+    let mut timeout_set = std::collections::BTreeSet::new();
+
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let name = c.literal.name();
+        if let Some(caps) = stale_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            stale_set.insert(v);
+        }
+        if let Some(caps) = timeout_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            timeout_set.insert(v);
+        }
+    }
+
+    (
+        stale_set.into_iter().collect(),
+        timeout_set.into_iter().collect(),
+    )
+}
+
+/// Generate the supervisor-scoped claim SPL with chain cancellation (REQ-006.1).
+///
+/// Lifecycle claims (lease, renewal, stale, delegation) are attributed to the
+/// supervisor identity using `(claims supervisor:{supervisor_id} ...)` to
+/// distinguish them from agent claims (worktree commits).
+///
+/// When retrying a task after stale/timeout, the new claim's chain rule must
+/// include preferences defeating all prior stale and timeout rules (ADR-006.4).
+/// Without these preferences, the reasoner sees conflicting conclusions for
+/// `claimed-{task}` and concludes neither — leaving the task permanently
+/// ambiguous.
+#[allow(clippy::too_many_arguments)]
 pub fn generate_agent_claim_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     new_ver: u32,
     agent_short: &str,
     fmt: Format,
     timestamp: &str,
+    lease_end: &str,
+    prior_stale_vers: &[u32],
+    prior_timeout_vers: &[u32],
 ) -> String {
     let s = lifecycle::sep(fmt);
     let n = new_ver;
 
     let mut lines = Vec::new();
-    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
+    // Delegation fact: links supervisor identity, agent identity, task, and version (REQ-006.2)
+    lines.push(format!(
+        "  (given delegated{s}v{n}{s}{task}{s}to{s}agent:{agent_short})"
+    ));
+    // Lease fact with temporal bounds (REQ-006.3): start = claim timestamp, end = start + TTL
+    lines.push(format!(
+        "  (given (during (leased{s}v{n}{s}{task}) (moment \"{timestamp}\") (moment \"{lease_end}\")))"
+    ));
     // Trigger fact
     lines.push(format!(
         "  (given claim{s}v{n}{s}{task}{s}by{s}{agent_short})"
@@ -836,18 +1114,31 @@ pub fn generate_agent_claim_spl(
     lines.push(format!(
         "  (normally r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short} claimed{s}{task})"
     ));
+
+    // ADR-006.4: Retry preferences — chain rule defeats prior stale/timeout rules
+    for &sv in prior_stale_vers {
+        lines.push(format!(
+            "  (prefer r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}stale{s}v{sv}{s}{task})"
+        ));
+    }
+    for &tv in prior_timeout_vers {
+        lines.push(format!(
+            "  (prefer r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}timeout{s}v{tv}{s}{task})"
+        ));
+    }
+
     lines.push(")".to_string());
 
     lines.join("\n") + "\n"
 }
 
-/// Generate SPL to defeat an agent-scoped claim after a dry-run.
+/// Generate SPL to defeat a supervisor-scoped claim after a dry-run (REQ-006.1).
 ///
 /// Appends `(given unclaimed-{task})` plus chain-cancellation rules that defeat
 /// the claim's state and chain rules via specificity preferences, matching
 /// `hence unclaim` semantics (see `lifecycle::generate_counter_spl`).
 fn generate_dry_run_unclaim_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     claim_ver: u32,
     agent_short: &str,
@@ -858,7 +1149,9 @@ fn generate_dry_run_unclaim_spl(
     let n = claim_ver;
 
     let mut lines = Vec::new();
-    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
     // Trigger fact — matches task description's `(given unclaimed-{task})`
     lines.push(format!("  (given unclaimed{s}{task})"));
     // Cancel the claim's intermediate state
@@ -880,9 +1173,16 @@ fn generate_dry_run_unclaim_spl(
     lines.join("\n") + "\n"
 }
 
-/// Generate SPL to record task completion or failure status.
+/// Generate SPL to record task completion or failure status (REQ-006.1).
+///
+/// Completion claims are supervisor lifecycle operations — the supervisor
+/// observes the agent's result and records it in the plan.
+///
+/// Retained for backwards compatibility and test coverage. Production code
+/// now uses [`generate_evaluator_claim_spl`] for result claims.
+#[cfg(test)]
 fn generate_completion_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     ver: u32,
     agent_short: &str,
@@ -899,8 +1199,164 @@ fn generate_completion_spl(
     };
 
     format!(
-        "\n(claims agent:{agent_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
     )
+}
+
+/// Generate SPL to record evaluator assessment result (REQ-006: evaluator claims).
+///
+/// The evaluator — distinct from both supervisor and agent — assesses agent output
+/// and signs the result claim with its own Ed25519 key. The agent cannot claim its
+/// own work is complete; only the evaluator decides.
+///
+/// The claim records:
+/// - Assessment result (recommended status: completed, failed, needs-review)
+/// - Confidence score (0.0–1.0)
+/// - Status conclusion fact (e.g., `completed-{task}`)
+pub fn generate_evaluator_claim_spl(
+    evaluator_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    status: &str,
+    confidence: f64,
+) -> String {
+    let s = lifecycle::sep(fmt);
+    let timestamp = lifecycle::iso_timestamp();
+
+    let status_literal = match status {
+        "completed" => format!("completed{s}{task}"),
+        "failed" => format!("failed{s}{task}"),
+        _ => format!("needs{s}review{s}{task}"),
+    };
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims evaluator:{evaluator_id}\n  :at \"{timestamp}\""
+    ));
+    // Status conclusion fact
+    lines.push(format!("  (given {status_literal})"));
+    // Versioned evaluation result record linking evaluator, agent, task
+    lines.push(format!(
+        "  (given eval{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})"
+    ));
+    // Confidence score as a meta-annotated fact
+    lines.push(format!(
+        "  (given eval{s}confidence{s}v{ver}{s}{task}{s}{confidence:.2})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL for a stale assertion that defeats the active claim.
+///
+/// A stale assertion is append-only — it does not modify or delete the original
+/// claim. Instead, it introduces a defeasible rule that negates `claimed-{task}`
+/// and is preferred over the claim's chain rule, defeating the claim through
+/// reasoning.
+///
+/// Pattern:
+/// ```spl
+/// (given stale-v{N}-{task})
+/// (normally r-stale-v{N}-{task} stale-v{N}-{task} (not claimed-{task}))
+/// (prefer r-stale-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short})
+/// ```
+pub fn generate_stale_spl(
+    supervisor_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
+    // Trigger fact
+    lines.push(format!("  (given stale{s}v{ver}{s}{task})"));
+    // Defeat rule: stale → (not claimed-task)
+    lines.push(format!(
+        "  (normally r{s}stale{s}v{ver}{s}{task} stale{s}v{ver}{s}{task} (not claimed{s}{task}))"
+    ));
+    // Preference: stale rule beats claim's chain rule
+    lines.push(format!(
+        "  (prefer r{s}stale{s}v{ver}{s}{task} r{s}cl{s}chain{s}v{ver}{s}{task}{s}by{s}{agent_short})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL for a timeout assertion that defeats the active claim.
+///
+/// Follows the same append-only defeasible pattern as stale assertions,
+/// but uses `timeout-v{N}-{task}` as the trigger fact. Used when the
+/// agent exceeds its wall-clock timeout.
+///
+/// Pattern:
+/// ```spl
+/// (given timeout-v{N}-{task})
+/// (normally r-timeout-v{N}-{task} timeout-v{N}-{task} (not claimed-{task}))
+/// (prefer r-timeout-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short})
+/// ```
+pub fn generate_timeout_spl(
+    supervisor_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
+    // Trigger fact
+    lines.push(format!("  (given timeout{s}v{ver}{s}{task})"));
+    // Defeat rule: timeout → (not claimed-task)
+    lines.push(format!(
+        "  (normally r{s}timeout{s}v{ver}{s}{task} timeout{s}v{ver}{s}{task} (not claimed{s}{task}))"
+    ));
+    // Preference: timeout rule beats claim's chain rule
+    lines.push(format!(
+        "  (prefer r{s}timeout{s}v{ver}{s}{task} r{s}cl{s}chain{s}v{ver}{s}{task}{s}by{s}{agent_short})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL to mark a task as permanently failed after exhausting retries.
+///
+/// When a task has exceeded its maximum retry count (default: 2 retries = 3
+/// total attempts), the supervisor emits a `permanently-failed-{task}` fact
+/// instead of creating a new claim. This triggers failure propagation to all
+/// downstream dependents via the rules generated by
+/// [`lifecycle::generate_propagation_rules`].
+///
+/// Pattern:
+/// ```spl
+/// (given permanently-failed-{task})
+/// ```
+pub fn generate_permanently_failed_spl(supervisor_id: &str, task: &str, fmt: Format) -> String {
+    let s = lifecycle::sep(fmt);
+    let timestamp = lifecycle::iso_timestamp();
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
+    lines.push(format!("  (given permanently{s}failed{s}{task})"));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
 }
 
 // ---------------------------------------------------------------------------
@@ -936,6 +1392,18 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
         if let Some(MetaValue::String(thresh)) = meta_block.properties.get("evaluate-threshold") {
             meta.evaluate_threshold = thresh.parse().ok();
+        }
+        if let Some(MetaValue::String(ttl)) = meta_block.properties.get("lease-ttl") {
+            meta.lease_ttl = Some(ttl.clone());
+        }
+        if let Some(MetaValue::String(idle)) = meta_block.properties.get("idle-timeout") {
+            meta.idle_timeout = Some(idle.clone());
+        }
+        if let Some(MetaValue::String(timeout)) = meta_block.properties.get("timeout") {
+            meta.timeout = Some(timeout.clone());
+        }
+        if let Some(MetaValue::String(retries)) = meta_block.properties.get("max-retries") {
+            meta.max_retries = retries.parse().ok();
         }
     }
     meta
@@ -1337,16 +1805,24 @@ mod tests {
     #[test]
     fn test_generate_agent_claim_spl_basic() {
         let spl = generate_agent_claim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
             Format::Spl,
             "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
 
-        assert!(spl.contains("claims agent:agent-abc123"));
+        // REQ-006.1: lifecycle claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
+        // REQ-006.2: delegation fact links supervisor, agent, task, and version
+        assert!(spl.contains("(given delegated-v1-auth-to-agent:agent-ab)"));
+        // REQ-006.3: lease fact with temporal bounds
+        assert!(spl.contains("(given (during (leased-v1-auth) (moment \"2026-01-15T10:00:00Z\") (moment \"2026-01-15T10:30:00Z\")))"));
         assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
         assert!(spl.contains("(normally r-cl-state-v1-auth-by-agent-ab"));
         assert!(spl.contains("state-claimed-v1-auth-by-agent-ab"));
@@ -1356,14 +1832,23 @@ mod tests {
     #[test]
     fn test_generate_agent_claim_spl_version_2() {
         let spl = generate_agent_claim_spl(
-            "agent-xyz",
+            "ed25519:xyz12345",
             "tests",
             2,
             "agent-xy",
             Format::Spl,
             "2026-02-01T00:00:00Z",
+            "2026-02-01T00:30:00Z",
+            &[],
+            &[],
         );
 
+        // REQ-006.1: lifecycle claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:xyz12345"));
+        // REQ-006.2: delegation fact for version 2
+        assert!(spl.contains("(given delegated-v2-tests-to-agent:agent-xy)"));
+        // REQ-006.3: lease fact with temporal bounds for v2
+        assert!(spl.contains("(given (during (leased-v2-tests) (moment \"2026-02-01T00:00:00Z\") (moment \"2026-02-01T00:30:00Z\")))"));
         assert!(spl.contains("claim-v2-tests-by-agent-xy"));
         assert!(spl.contains("state-claimed-v2-tests-by-agent-xy"));
     }
@@ -1418,29 +1903,45 @@ mod tests {
 
     #[test]
     fn test_generate_completion_spl_completed() {
-        let spl =
-            generate_completion_spl("agent-abc", "auth", 1, "agent-ab", Format::Spl, "completed");
+        let spl = generate_completion_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+        );
+        // REQ-006.1: completion claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given completed-auth)"));
         assert!(spl.contains("spawn-result-v1-auth-by-agent-ab"));
     }
 
     #[test]
     fn test_generate_completion_spl_failed() {
-        let spl =
-            generate_completion_spl("agent-abc", "tests", 2, "agent-ab", Format::Spl, "failed");
+        let spl = generate_completion_spl(
+            "ed25519:abc12345",
+            "tests",
+            2,
+            "agent-ab",
+            Format::Spl,
+            "failed",
+        );
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given failed-tests)"));
     }
 
     #[test]
     fn test_generate_completion_spl_needs_review() {
         let spl = generate_completion_spl(
-            "agent-abc",
+            "ed25519:abc12345",
             "api",
             3,
             "agent-ab",
             Format::Spl,
             "needs-review",
         );
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given needs-review-api)"));
     }
 
@@ -1501,7 +2002,7 @@ mod tests {
     #[test]
     fn test_generate_dry_run_unclaim_spl_basic() {
         let spl = generate_dry_run_unclaim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
@@ -1509,7 +2010,8 @@ mod tests {
             "2026-01-15T10:00:00Z",
         );
 
-        assert!(spl.contains("claims agent:agent-abc123"));
+        // REQ-006.1: unclaim claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
         // Trigger fact
         assert!(spl.contains("(given unclaimed-auth)"));
@@ -1534,7 +2036,7 @@ mod tests {
     #[test]
     fn test_generate_dry_run_unclaim_spl_version_2() {
         let spl = generate_dry_run_unclaim_spl(
-            "agent-xyz",
+            "ed25519:xyz12345",
             "tests",
             2,
             "agent-xy",
@@ -1542,6 +2044,7 @@ mod tests {
             "2026-02-01T00:00:00Z",
         );
 
+        assert!(spl.contains("claims supervisor:ed25519:xyz12345"));
         assert!(spl.contains("(given unclaimed-tests)"));
         assert!(spl.contains("r-ucl-defeat-v2-tests-by-agent-xy"));
         assert!(spl.contains("r-ucl-unchain-v2-tests-by-agent-xy"));
@@ -1553,15 +2056,18 @@ mod tests {
         // Generate a claim and then a dry-run unclaim, parse both through
         // spindle reasoning, and verify that `claimed-auth` is defeated.
         let claim = generate_agent_claim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
             Format::Spl,
             "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
         let unclaim = generate_dry_run_unclaim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
@@ -1599,15 +2105,18 @@ mod tests {
 
         for round in 1..=3u32 {
             let claim = generate_agent_claim_spl(
-                "agent-abc123",
+                "ed25519:abc12345",
                 "auth",
                 round,
                 "agent-ab",
                 Format::Spl,
                 &format!("2026-01-15T10:{:02}:00Z", round),
+                &format!("2026-01-15T10:{:02}:00Z", round + 30),
+                &[],
+                &[],
             );
             let unclaim = generate_dry_run_unclaim_spl(
-                "agent-abc123",
+                "ed25519:abc12345",
                 "auth",
                 round,
                 "agent-ab",
@@ -1644,15 +2153,18 @@ mod tests {
     fn test_dry_run_unclaim_no_completed_fact() {
         // Verify that a dry-run (claim + unclaim) never produces a completed fact
         let claim = generate_agent_claim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "deploy",
             1,
             "agent-ab",
             Format::Spl,
             "2026-01-20T10:00:00Z",
+            "2026-01-20T10:30:00Z",
+            &[],
+            &[],
         );
         let unclaim = generate_dry_run_unclaim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "deploy",
             1,
             "agent-ab",
@@ -1686,5 +2198,903 @@ mod tests {
             !crate::lifecycle::is_concluded(&conclusions, "claimed-deploy"),
             "task should be unclaimed after dry-run"
         );
+    }
+
+    #[test]
+    fn test_delegation_fact_atomic_with_claim() {
+        // REQ-006.2: delegation fact is appended atomically with the task claim
+        // in the same (claims supervisor:...) block.
+        let spl = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
+            &[],
+            &[],
+        );
+
+        // Both delegation and claim facts must be in the same output
+        assert!(spl.contains("(given delegated-v1-auth-to-agent:agent-ab)"));
+        assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
+
+        // Delegation fact appears before the claim trigger (ordering)
+        let deleg_pos = spl.find("delegated-v1-auth-to-agent:agent-ab").unwrap();
+        let claim_pos = spl.find("claim-v1-auth-by-agent-ab").unwrap();
+        assert!(
+            deleg_pos < claim_pos,
+            "delegation fact should precede claim trigger"
+        );
+    }
+
+    #[test]
+    fn test_delegation_fact_concluded_after_reasoning() {
+        // REQ-006.2: delegation fact is a (given ...) and should be positively
+        // concluded by the spindle reasoner.
+        let claim = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
+            &[],
+            &[],
+        );
+
+        let plan_text =
+            format!("(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // Delegation fact should be positively concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "delegated-v1-auth-to-agent:agent-ab"),
+            "delegation fact should be concluded"
+        );
+        // Claim should also be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded"
+        );
+    }
+
+    #[test]
+    fn test_delegation_fact_survives_unclaim() {
+        // Delegation fact records the historical assignment even after unclaim.
+        // The delegation (given ...) is never defeated — only the claim chain is.
+        let claim = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
+            &[],
+            &[],
+        );
+        let unclaim = generate_dry_run_unclaim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:01:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{unclaim}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // Delegation record persists (it's a given fact, not defeasible)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "delegated-v1-auth-to-agent:agent-ab"),
+            "delegation fact should survive unclaim"
+        );
+        // But claimed-auth is defeated
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated by unclaim"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Evaluator claims (REQ-006: evaluator result claims)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_generate_evaluator_claim_spl_completed() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+            0.95,
+        );
+
+        // Uses evaluator: identity prefix — NOT supervisor: or agent:
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains(":at \""));
+        // Status conclusion
+        assert!(spl.contains("(given completed-auth)"));
+        // Versioned evaluation result record
+        assert!(spl.contains("(given eval-result-v1-auth-by-agent-ab)"));
+        // Confidence score fact
+        assert!(spl.contains("(given eval-confidence-v1-auth-0.95)"));
+    }
+
+    #[test]
+    fn test_generate_evaluator_claim_spl_failed() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "failed",
+            0.0,
+        );
+
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains("(given failed-tests)"));
+        assert!(spl.contains("(given eval-result-v2-tests-by-agent-xy)"));
+        assert!(spl.contains("(given eval-confidence-v2-tests-0.00)"));
+    }
+
+    #[test]
+    fn test_generate_evaluator_claim_spl_needs_review() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "api",
+            3,
+            "agent-ab",
+            Format::Spl,
+            "needs-review",
+            0.45,
+        );
+
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains("(given needs-review-api)"));
+        assert!(spl.contains("(given eval-result-v3-api-by-agent-ab)"));
+        assert!(spl.contains("(given eval-confidence-v3-api-0.45)"));
+    }
+
+    #[test]
+    fn test_evaluator_claim_uses_different_identity_prefix() {
+        // Verify the evaluator claim uses evaluator: not supervisor:
+        let evaluator_spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+            0.9,
+        );
+        let supervisor_spl = generate_completion_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+        );
+
+        // Evaluator claim uses evaluator: prefix
+        assert!(evaluator_spl.contains("claims evaluator:"));
+        assert!(!evaluator_spl.contains("claims supervisor:"));
+
+        // Supervisor completion uses supervisor: prefix
+        assert!(supervisor_spl.contains("claims supervisor:"));
+        assert!(!supervisor_spl.contains("claims evaluator:"));
+    }
+
+    #[test]
+    fn test_evaluator_claim_concluded_after_reasoning() {
+        // Evaluator claims should be positively concluded by spindle reasoning.
+        let claim = generate_agent_claim_spl(
+            "ed25519:sup12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
+            &[],
+            &[],
+        );
+        let eval_claim = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+            0.95,
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{eval_claim}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // Evaluator facts should be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "completed-auth"),
+            "completed-auth should be concluded from evaluator claim"
+        );
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "eval-result-v1-auth-by-agent-ab"),
+            "eval-result fact should be concluded"
+        );
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "eval-confidence-v1-auth-0.95"),
+            "eval-confidence fact should be concluded"
+        );
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_lease_dfl_format() {
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+
+        // DFL uses underscores
+        assert!(spl.contains("(given (during (leased_v1_auth) (moment \"2026-01-15T10:00:00Z\") (moment \"2026-01-15T10:30:00Z\")))"));
+        assert!(spl.contains("claim_v1_auth_by_agent_ab"));
+    }
+
+    #[test]
+    fn test_extract_task_meta_lease_ttl() {
+        let mut theory = Theory::new();
+        theory.add_meta_string("task-auth", "description", "Implement authentication");
+        theory.add_meta_string("task-auth", "lease-ttl", "PT15M");
+
+        let meta = extract_task_meta(&theory, "auth");
+        assert_eq!(meta.lease_ttl, Some("PT15M".to_string()));
+    }
+
+    #[test]
+    fn test_evaluator_claim_dfl_format() {
+        let spl = generate_evaluator_claim_spl(
+            "ed25519:eval1234",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "completed",
+            0.85,
+        );
+
+        assert!(spl.contains("claims evaluator:ed25519:eval1234"));
+        assert!(spl.contains("(given completed_auth)"));
+        assert!(spl.contains("(given eval_result_v1_auth_by_agent_ab)"));
+        assert!(spl.contains("(given eval_confidence_v1_auth_0.85)"));
+    }
+
+    // ── Stale assertion tests ─────────────────────────────────────────────
+
+    #[test]
+    fn test_generate_stale_spl_basic() {
+        let spl = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:30:00Z",
+        );
+
+        // Supervisor-scoped claim
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
+        assert!(spl.contains(":at \"2026-01-15T10:30:00Z\""));
+        // Trigger fact
+        assert!(spl.contains("(given stale-v1-auth)"));
+        // Defeat rule: stale → (not claimed)
+        assert!(spl.contains("(normally r-stale-v1-auth stale-v1-auth (not claimed-auth))"));
+        // Preference: stale beats claim chain
+        assert!(spl.contains("(prefer r-stale-v1-auth r-cl-chain-v1-auth-by-agent-ab)"));
+    }
+
+    #[test]
+    fn test_generate_stale_spl_version_2() {
+        let spl = generate_stale_spl(
+            "ed25519:xyz12345",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T00:00:00Z",
+        );
+
+        assert!(spl.contains("(given stale-v2-tests)"));
+        assert!(spl.contains("r-stale-v2-tests"));
+        assert!(spl.contains("r-cl-chain-v2-tests-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_generate_stale_spl_dfl_format() {
+        let spl = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "2026-01-15T10:30:00Z",
+        );
+
+        assert!(spl.contains("(given stale_v1_auth)"));
+        assert!(spl.contains("(normally r_stale_v1_auth stale_v1_auth (not claimed_auth))"));
+        assert!(spl.contains("(prefer r_stale_v1_auth r_cl_chain_v1_auth_by_agent_ab)"));
+    }
+
+    #[test]
+    fn test_claim_then_stale_defeats_claim() {
+        // Generate a claim and then a stale assertion, parse both through
+        // spindle reasoning, and verify that `claimed-auth` is defeated.
+        let claim = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{stale}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded"
+        );
+        // claimed-auth should NOT be concluded (defeated by stale)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated by stale assertion"
+        );
+        // stale-v1-auth should be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "stale-v1-auth"),
+            "stale-v1-auth fact should be concluded"
+        );
+    }
+
+    // ── Timeout assertion tests ───────────────────────────────────────────
+
+    #[test]
+    fn test_generate_timeout_spl_basic() {
+        let spl = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+        );
+
+        // Supervisor-scoped claim
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
+        assert!(spl.contains(":at \"2026-01-15T12:00:00Z\""));
+        // Trigger fact
+        assert!(spl.contains("(given timeout-v1-auth)"));
+        // Defeat rule: timeout → (not claimed)
+        assert!(spl.contains("(normally r-timeout-v1-auth timeout-v1-auth (not claimed-auth))"));
+        // Preference: timeout beats claim chain
+        assert!(spl.contains("(prefer r-timeout-v1-auth r-cl-chain-v1-auth-by-agent-ab)"));
+    }
+
+    #[test]
+    fn test_generate_timeout_spl_version_2() {
+        let spl = generate_timeout_spl(
+            "ed25519:xyz12345",
+            "deploy",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T14:00:00Z",
+        );
+
+        assert!(spl.contains("(given timeout-v2-deploy)"));
+        assert!(spl.contains("r-timeout-v2-deploy"));
+        assert!(spl.contains("r-cl-chain-v2-deploy-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_generate_timeout_spl_dfl_format() {
+        let spl = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "2026-01-15T12:00:00Z",
+        );
+
+        assert!(spl.contains("(given timeout_v1_auth)"));
+        assert!(spl.contains("(normally r_timeout_v1_auth timeout_v1_auth (not claimed_auth))"));
+        assert!(spl.contains("(prefer r_timeout_v1_auth r_cl_chain_v1_auth_by_agent_ab)"));
+    }
+
+    #[test]
+    fn test_claim_then_timeout_defeats_claim() {
+        // Generate a claim and then a timeout assertion, parse both through
+        // spindle reasoning, and verify that `claimed-auth` is defeated.
+        let claim = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let timeout = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{timeout}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded"
+        );
+        // claimed-auth should NOT be concluded (defeated by timeout)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated by timeout assertion"
+        );
+        // timeout-v1-auth should be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "timeout-v1-auth"),
+            "timeout-v1-auth fact should be concluded"
+        );
+    }
+
+    #[test]
+    fn test_stale_is_append_only() {
+        // Verify that stale does NOT modify the original claim — the claim's
+        // facts still exist in the theory, they're just defeated through reasoning.
+        let claim = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{stale}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // The original claim facts still exist (they're given/concluded)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claim-v1-auth-by-agent-ab"),
+            "original claim fact should still exist"
+        );
+        // But claimed-auth is defeated
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated"
+        );
+    }
+
+    // ── Retry preference tests (ADR-006.4) ────────────────────────────────
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_stale_preferences() {
+        // ADR-006.4: retry claim v2 should include preference over prior stale-v1
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[],
+        );
+
+        assert!(spl.contains("r-cl-chain-v2-auth-by-agent-cd"));
+        assert!(spl.contains("(prefer r-cl-chain-v2-auth-by-agent-cd r-stale-v1-auth)"));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_timeout_preferences() {
+        // ADR-006.4: retry claim v2 should include preference over prior timeout-v1
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[],
+            &[1],
+        );
+
+        assert!(spl.contains("(prefer r-cl-chain-v2-auth-by-agent-cd r-timeout-v1-auth)"));
+        // Should NOT contain stale preferences (none passed)
+        assert!(!spl.contains("r-stale-"));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_multiple_prior_versions() {
+        // ADR-006.4: retry claim v3 defeats both stale-v1 and stale-v2
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            3,
+            "agent-ef",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+            "2026-01-15T12:30:00Z",
+            &[1, 2],
+            &[],
+        );
+
+        assert!(spl.contains("(prefer r-cl-chain-v3-auth-by-agent-ef r-stale-v1-auth)"));
+        assert!(spl.contains("(prefer r-cl-chain-v3-auth-by-agent-ef r-stale-v2-auth)"));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_mixed_stale_and_timeout() {
+        // ADR-006.4: retry claim v3 with prior stale-v1 and timeout-v2
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            3,
+            "agent-ef",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+            "2026-01-15T12:30:00Z",
+            &[1],
+            &[2],
+        );
+
+        assert!(spl.contains("(prefer r-cl-chain-v3-auth-by-agent-ef r-stale-v1-auth)"));
+        assert!(spl.contains("(prefer r-cl-chain-v3-auth-by-agent-ef r-timeout-v2-auth)"));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_retry_preferences_dfl_format() {
+        // ADR-006.4: preferences use underscores in DFL format
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent_cd",
+            Format::Dfl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[1],
+        );
+
+        assert!(spl.contains("(prefer r_cl_chain_v2_auth_by_agent_cd r_stale_v1_auth)"));
+        assert!(spl.contains("(prefer r_cl_chain_v2_auth_by_agent_cd r_timeout_v1_auth)"));
+    }
+
+    #[test]
+    fn test_retry_after_stale_restores_claimed() {
+        // ADR-006.4: Full cycle — claim-v1 → stale-v1 → claim-v2 with preference.
+        // After stale-v1, claimed-auth is defeated.
+        // After claim-v2 with preference over stale-v1, claimed-auth is restored.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale_v1 = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{stale_v1}{claim_v2}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth SHOULD be concluded (v2 chain beats v1 stale)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded after retry with preference"
+        );
+    }
+
+    #[test]
+    fn test_retry_after_timeout_restores_claimed() {
+        // ADR-006.4: claim-v1 → timeout-v1 → claim-v2 with preference over timeout.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let timeout_v1 = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+        );
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T13:00:00Z",
+            "2026-01-15T13:30:00Z",
+            &[],
+            &[1],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{timeout_v1}{claim_v2}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth SHOULD be concluded (v2 chain beats v1 timeout)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded after retry with timeout preference"
+        );
+    }
+
+    #[test]
+    fn test_retry_without_preference_is_ambiguous() {
+        // Verify the problem: retry WITHOUT preferences leads to ambiguity.
+        // claim-v1 → stale-v1 → claim-v2 (NO preference) → neither concluded.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale_v1 = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+        // claim-v2 WITHOUT stale preference
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[], // no stale preferences!
+            &[],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{stale_v1}{claim_v2}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth should NOT be concluded (ambiguous — both rules conflict)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be ambiguous without retry preference"
+        );
+    }
+
+    #[test]
+    fn test_multi_round_retry_with_stale() {
+        // ADR-006.4: Three rounds — claim-v1 → stale-v1 → claim-v2 → stale-v2 → claim-v3.
+        // claim-v3 must defeat both stale-v1 and stale-v2.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale_v1 = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[],
+        );
+        let stale_v2 = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:35:00Z",
+        );
+        let claim_v3 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            3,
+            "agent-ef",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+            "2026-01-15T12:30:00Z",
+            &[1, 2],
+            &[],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{stale_v1}{claim_v2}{stale_v2}{claim_v3}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth SHOULD be concluded (v3 beats both stale-v1 and stale-v2)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded after multi-round retry"
+        );
+    }
+
+    #[test]
+    fn test_find_prior_stale_timeout_versions_empty() {
+        let conclusions: Vec<Conclusion> = vec![];
+        let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
+        assert!(stale.is_empty());
+        assert!(timeout.is_empty());
+    }
+
+    #[test]
+    fn test_find_prior_stale_timeout_versions_from_plan() {
+        // Build a plan with stale-v1 and timeout-v2 facts and verify they're found.
+        let plan_text = "\
+            (given task-auth)\n\
+            (given stale-v1-auth)\n\
+            (given timeout-v2-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
+        assert_eq!(stale, vec![1]);
+        assert_eq!(timeout, vec![2]);
+    }
+
+    #[test]
+    fn test_find_prior_stale_timeout_versions_multiple() {
+        // Multiple stale versions for the same task.
+        let plan_text = "\
+            (given task-auth)\n\
+            (given stale-v1-auth)\n\
+            (given stale-v2-auth)\n\
+            (given timeout-v1-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
+        assert_eq!(stale, vec![1, 2]);
+        assert_eq!(timeout, vec![1]);
     }
 }

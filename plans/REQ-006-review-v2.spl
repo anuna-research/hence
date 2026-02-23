@@ -1,0 +1,239 @@
+;; REQ-006 Supervision Spec Review (v2 — clean slate)
+;; Interrogate the spec against the feat/req-006-supervision implementation
+;; Goal: identify gaps, contradictions, and refinement opportunities
+
+(meta plan
+  (id "REQ-006-review-v2")
+  (title "REQ-006 Supervision Spec Review v2")
+  (version "2.0.0")
+  (status "active")
+  (created "2026-02-23")
+  (author "agent:reviewer")
+  (spec "REQ-006")
+  (description "Review and refine REQ-006-supervision.md by comparing spec against the feat/req-006-supervision branch implementation. Identify gaps, contradictions, over-specification, and missing details."))
+
+;; Single agent — the reviewer
+(given agent-reviewer-available)
+
+;; ── Tasks ──────────────────────────────────────────────────────────────
+
+;; Phase 1: Structural review
+(given task-role-separation)
+(given no-deps-role-separation)
+(meta task-role-separation
+  (description "Review REQ-006.1 and REQ-006.2 (role separation and delegation) against the supervisor/ module implementation. Check: Does the code match the three-role model? Are trust boundaries enforced or just documented? Is the evaluator role implemented at all?")
+  (acceptance "Findings asserted: gaps between spec roles and code roles identified"))
+
+(given task-lease-model)
+(given no-deps-lease-model)
+(meta task-lease-model
+  (description "Review REQ-006.3 and REQ-006.4 (lease claims and renewal) against claims.rs. Check: Does the (during ...) SPL pattern match what spindle-rust actually supports? Is the TTL override hierarchy (flag < metadata) correctly implemented? Does renewal logic match spec?")
+  (acceptance "Findings asserted: lease model spec-vs-code delta documented"))
+
+(given task-liveness-timeouts)
+(given no-deps-liveness-timeouts)
+(meta task-liveness-timeouts
+  (description "Review REQ-006.5, REQ-006.6, REQ-006.7 (passive monitoring, idle timeout, wall-clock timeout) against monitor.rs and supervisor_loop.rs. Check: Does the polling loop match the spec's 7-step loop? Are the mtime scanning heuristics robust? Is the idle-vs-timeout distinction clean?")
+  (acceptance "Findings asserted: monitoring and timeout spec-vs-code delta documented"))
+
+;; Phase 2: Logic review
+(given task-stale-defeats-claim)
+(meta task-stale-defeats-claim
+  (description "Review REQ-006.9 (stale defeats active claim) by testing the defeasible logic pattern with spindle. Write a minimal SPL that exercises: claim-v1 → stale-v1 → claim-v2 → stale-v2 chain. Verify the preference rules work as specified. Check if the rule naming convention (r-stale-{task}-v{N}) is consistent between spec and claims.rs.")
+  (acceptance "SPL test exercised with hence; rule naming and defeat semantics verified or gaps found"))
+
+(given task-failure-propagation)
+(meta task-failure-propagation
+  (description "Review REQ-006.10 (dependency failure propagation) against claims.rs::generate_propagation_rules(). Check: Does the per-dependency pattern match the spec? Is transitive propagation actually achieved or does each hop need explicit rules? Does spindle support the variable-based universal rule pattern mentioned in the spec?")
+  (acceptance "Propagation model validated or gaps in transitivity/variable support documented"))
+
+(given task-retry-policy)
+(meta task-retry-policy
+  (description "Review REQ-006.11 (retry policy) against implementation. Check: Is the version-as-retry-counter approach implemented? How does the system know when max-retries is exceeded — is it a runtime check or a defeasible rule? Is permanently-failed-{task} actually concluded anywhere?")
+  (acceptance "Retry mechanism verified or gaps documented"))
+
+;; Phase 3: Cross-cutting concerns
+(given task-spindle-compat)
+(meta task-spindle-compat
+  (description "Check spindle-rust compatibility with REQ-006 assumptions. Specifically: Does TemporalFilter support (during ...) on compound terms like (during (leased-auth-v1) start end)? Does the reasoner support the preference patterns in the stale/propagation rules? Are there any spindle limitations the spec doesn't account for?")
+  (acceptance "Spindle compatibility confirmed or blockers identified"))
+
+(given task-spec-refinements)
+(meta task-spec-refinements
+  (description "Synthesize all findings into concrete spec refinements. Produce a list of: (1) spec text that should change, (2) spec sections that are over-specified vs what the code actually needs, (3) missing spec coverage for things the code does, (4) ADRs that need updating.")
+  (acceptance "Refinement list produced with specific line references"))
+
+;; ── Readiness rules ────────────────────────────────────────────────────
+
+;; Phase 1 tasks have no dependencies — can start immediately
+(normally r-ready-role-separation
+  (and task-role-separation no-deps-role-separation)
+  ready-role-separation)
+
+(normally r-ready-lease-model
+  (and task-lease-model no-deps-lease-model)
+  ready-lease-model)
+
+(normally r-ready-liveness-timeouts
+  (and task-liveness-timeouts no-deps-liveness-timeouts)
+  ready-liveness-timeouts)
+
+;; Phase 2 tasks depend on Phase 1 completing
+(normally r-ready-stale-defeats-claim
+  (and task-stale-defeats-claim completed-lease-model completed-liveness-timeouts)
+  ready-stale-defeats-claim)
+
+(normally r-ready-failure-propagation
+  (and task-failure-propagation completed-role-separation completed-stale-defeats-claim)
+  ready-failure-propagation)
+
+(normally r-ready-retry-policy
+  (and task-retry-policy completed-failure-propagation)
+  ready-retry-policy)
+
+;; Phase 3 tasks depend on Phase 2
+(normally r-ready-spindle-compat
+  (and task-spindle-compat completed-stale-defeats-claim completed-failure-propagation)
+  ready-spindle-compat)
+
+(normally r-ready-spec-refinements
+  (and task-spec-refinements completed-role-separation completed-lease-model completed-liveness-timeouts completed-stale-defeats-claim completed-failure-propagation completed-retry-policy completed-spindle-compat)
+  ready-spec-refinements)
+
+;; ── Assignment rules ───────────────────────────────────────────────────
+
+(normally r-assign-role-separation
+  (and ready-role-separation agent-reviewer-available)
+  assign-to-role-separation-reviewer)
+
+(normally r-assign-lease-model
+  (and ready-lease-model agent-reviewer-available)
+  assign-to-lease-model-reviewer)
+
+(normally r-assign-liveness-timeouts
+  (and ready-liveness-timeouts agent-reviewer-available)
+  assign-to-liveness-timeouts-reviewer)
+
+(normally r-assign-stale-defeats-claim
+  (and ready-stale-defeats-claim agent-reviewer-available)
+  assign-to-stale-defeats-claim-reviewer)
+
+(normally r-assign-failure-propagation
+  (and ready-failure-propagation agent-reviewer-available)
+  assign-to-failure-propagation-reviewer)
+
+(normally r-assign-retry-policy
+  (and ready-retry-policy agent-reviewer-available)
+  assign-to-retry-policy-reviewer)
+
+(normally r-assign-spindle-compat
+  (and ready-spindle-compat agent-reviewer-available)
+  assign-to-spindle-compat-reviewer)
+
+(normally r-assign-spec-refinements
+  (and ready-spec-refinements agent-reviewer-available)
+  assign-to-spec-refinements-reviewer)
+
+(claims agent:claude
+  :at "2026-02-23T06:53:21Z"
+  (given claim-v1-lease-model-by-claude)
+  (normally r-cl-state-v1-lease-model-by-claude claim-v1-lease-model-by-claude state-claimed-v1-lease-model-by-claude)
+  (normally r-cl-chain-v1-lease-model-by-claude state-claimed-v1-lease-model-by-claude claimed-lease-model)
+)
+
+(claims agent:claude
+  :at "2026-02-23T06:59:49Z"
+  (given completed-lease-model)
+  (given spawn-result-v1-lease-model-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T06:59:54Z"
+  (given claim-v1-liveness-timeouts-by-claude)
+  (normally r-cl-state-v1-liveness-timeouts-by-claude claim-v1-liveness-timeouts-by-claude state-claimed-v1-liveness-timeouts-by-claude)
+  (normally r-cl-chain-v1-liveness-timeouts-by-claude state-claimed-v1-liveness-timeouts-by-claude claimed-liveness-timeouts)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:05:13Z"
+  (given completed-liveness-timeouts)
+  (given spawn-result-v1-liveness-timeouts-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:05:18Z"
+  (given claim-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-state-v1-stale-defeats-claim-by-claude claim-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-chain-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude claimed-stale-defeats-claim)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:11:06Z"
+  (given completed-stale-defeats-claim)
+  (given spawn-result-v1-stale-defeats-claim-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:11:11Z"
+  (given claim-v1-role-separation-by-claude)
+  (normally r-cl-state-v1-role-separation-by-claude claim-v1-role-separation-by-claude state-claimed-v1-role-separation-by-claude)
+  (normally r-cl-chain-v1-role-separation-by-claude state-claimed-v1-role-separation-by-claude claimed-role-separation)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:16:09Z"
+  (given completed-role-separation)
+  (given spawn-result-v1-role-separation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:16:14Z"
+  (given claim-v1-failure-propagation-by-claude)
+  (normally r-cl-state-v1-failure-propagation-by-claude claim-v1-failure-propagation-by-claude state-claimed-v1-failure-propagation-by-claude)
+  (normally r-cl-chain-v1-failure-propagation-by-claude state-claimed-v1-failure-propagation-by-claude claimed-failure-propagation)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:25:25Z"
+  (given completed-failure-propagation)
+  (given spawn-result-v1-failure-propagation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:25:30Z"
+  (given claim-v1-retry-policy-by-claude)
+  (normally r-cl-state-v1-retry-policy-by-claude claim-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude)
+  (normally r-cl-chain-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude claimed-retry-policy)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:30:22Z"
+  (given completed-retry-policy)
+  (given spawn-result-v1-retry-policy-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:30:27Z"
+  (given claim-v1-spindle-compat-by-claude)
+  (normally r-cl-state-v1-spindle-compat-by-claude claim-v1-spindle-compat-by-claude state-claimed-v1-spindle-compat-by-claude)
+  (normally r-cl-chain-v1-spindle-compat-by-claude state-claimed-v1-spindle-compat-by-claude claimed-spindle-compat)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:40:14Z"
+  (given completed-spindle-compat)
+  (given spawn-result-v1-spindle-compat-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:40:19Z"
+  (given claim-v1-spec-refinements-by-claude)
+  (normally r-cl-state-v1-spec-refinements-by-claude claim-v1-spec-refinements-by-claude state-claimed-v1-spec-refinements-by-claude)
+  (normally r-cl-chain-v1-spec-refinements-by-claude state-claimed-v1-spec-refinements-by-claude claimed-spec-refinements)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:45:23Z"
+  (given completed-spec-refinements)
+  (given spawn-result-v1-spec-refinements-by-claude)
+)

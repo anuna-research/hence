@@ -59,7 +59,16 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
         "unclaim",
     );
 
-    lifecycle::append_to_plan(file, &content)?;
+    // Generate failure propagation rules for the claimed task's dependents
+    let propagation_spl =
+        lifecycle::generate_propagation_rules(&result.theory, &task, new_ver, fmt);
+    let combined = if propagation_spl.is_empty() {
+        content
+    } else {
+        format!("{content}{propagation_spl}")
+    };
+
+    lifecycle::append_to_plan(file, &combined)?;
     lifecycle::print_action_added(
         &agent,
         &timestamp,

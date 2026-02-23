@@ -269,6 +269,9 @@ hence llm dfl
 | `--session <name>` | spawn, watch | Tag events with a session name (requires `--events`) |
 | `--pool` | watch | Enable worktree pool pre-allocation |
 | `--trust-plan-checks` | spawn | Trust evaluate-checks from plan meta (remote plans) |
+| `--lease-ttl <dur>` | spawn | Lease TTL as ISO 8601 duration (default: PT30M) |
+| `--idle-timeout <dur>` | spawn | Idle timeout as ISO 8601 duration (default: PT5M) |
+| `--timeout <dur>` | spawn | Wall-clock timeout as ISO 8601 duration (default: PT60M) |
 | `--json` | watch | Output state changes as JSON |
 
 ### `hence remote` -- Hence.run (Remote Plans)
@@ -912,6 +915,63 @@ Stream structured events during spawn/watch for observability and tooling integr
 Events include: `spawn_start`, `worktree_created`, `context_assembled`, `agent_started`, `agent_exited`, `evaluation_complete`, `spawn_complete`, `watch_start`, `cycle_start`, `state_change`, `watch_complete`, and more.
 
 Each event is a JSON object with `event`, `timestamp`, `plan`, `task`, `agent`, and event-specific `data`.
+
+## Agent Supervision
+
+`hence agent spawn` includes a supervision layer that separates execution from recovery. Inspired by BEAM/OTP's supervisor model, three roles with distinct cryptographic identities manage different concerns:
+
+| Role | Identity | Responsibility |
+|------|----------|---------------|
+| **Supervisor** | `supervisor:{pubkey}` | Holds time-bounded lease, monitors agent liveness, renews or revokes claims |
+| **Agent** | `agent:{pubkey}` | Performs task work in the worktree; no plan writes |
+| **Evaluator** | `evaluator:{pubkey}` | Assesses output quality and correctness |
+
+No single entity holds all three powers — the agent cannot claim its own work is complete, the supervisor cannot assess quality, and the evaluator cannot extend a lease.
+
+### Lease-Based Claims
+
+Task claims use `(during ...)` temporal bounds so they expire naturally if the supervisor crashes. The reasoner filters expired leases at `reference_time: now` — no central lease server or coordinator process required.
+
+### Liveness Monitoring
+
+The supervisor passively observes agent activity through PTY output and worktree file modifications. If no activity is observed within the idle timeout, it asserts `stale-v{N}-{task}` which defeats the active claim via defeasible logic. A wall-clock timeout provides an outer bound even for agents that produce output continuously but make no useful progress.
+
+### Configuration
+
+All supervision parameters follow the precedence: **plan metadata > CLI flag > default**.
+
+| Parameter | CLI Flag | Plan Metadata | Default |
+|-----------|----------|---------------|---------|
+| Lease TTL | `--lease-ttl` | `(meta task (id "X") (lease-ttl "PT30M"))` | 30 min |
+| Idle timeout | `--idle-timeout` | `(meta task (id "X") (idle-timeout "PT5M"))` | 5 min |
+| Wall-clock timeout | `--timeout` | `(meta task (id "X") (timeout "PT60M"))` | 60 min |
+| Max retries | — | `(meta task (id "X") (max-retries 2))` | 2 retries (3 total attempts) |
+
+```bash
+# Spawn with custom timeouts
+hence agent spawn plan.spl --agent claude --idle-timeout PT10M --timeout PT2H
+
+# Per-task configuration in the plan
+(meta task (id "heavy-refactor") (timeout "PT2H") (idle-timeout "PT10M") (max-retries 3))
+```
+
+### Failure Propagation
+
+When a task fails, goes stale, or times out, downstream dependents are concluded as `upstream-blocked-{task}` via defeasible rules. Propagation is transitive — if A fails and B depends on A and C depends on B, both B and C become upstream-blocked.
+
+After exhausting all retries (default: 2), a task is marked `permanently-failed-{task}` — a terminal state that also propagates downstream.
+
+### Status Integration
+
+`hence plan status` and `hence plan board` display supervision state when present:
+
+```bash
+$ hence plan status plan.spl
+Task supervision:
+  auth -> in-progress (attempt 2/3, stale: v1, lease active)
+  impl -> upstream-blocked (blocked by: auth [stale-v1])
+  api  -> upstream-blocked (blocked by: impl [upstream-blocked])
+```
 
 ## Plugins
 

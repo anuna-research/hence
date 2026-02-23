@@ -18,6 +18,7 @@ pub enum TaskState {
     Ready,
     InProgress,
     Blocked,
+    UpstreamBlocked,
     Done,
 }
 
@@ -27,6 +28,112 @@ pub struct Task {
     pub name: String,
     pub state: TaskState,
     pub assigned_to: Vec<String>,
+    pub supervision: SupervisionInfo,
+}
+
+/// Supervision metadata extracted from plan conclusions.
+#[derive(Debug, Clone, Default)]
+pub struct SupervisionInfo {
+    /// Number of claim attempts (v1=first, v2=first retry, etc.)
+    pub attempt_count: u32,
+    /// Maximum retries allowed (None = unknown/not set)
+    pub max_retries: Option<u32>,
+    /// Versions that went stale
+    pub stale_versions: Vec<u32>,
+    /// Versions that timed out
+    pub timeout_versions: Vec<u32>,
+    /// Whether the task is permanently failed
+    pub permanently_failed: bool,
+    /// Whether the evaluator judged the task as failed
+    pub failed: bool,
+    /// Whether the evaluator flagged for review
+    pub needs_review: bool,
+    /// Latest evaluator confidence score
+    pub confidence: Option<f64>,
+    /// Whether the lease is currently active (temporal)
+    pub lease_active: bool,
+    /// Agent identity from latest delegation
+    pub delegated_to: Option<String>,
+    /// For upstream-blocked tasks: which deps caused the block and why
+    pub blocking_reasons: Vec<BlockingReason>,
+}
+
+impl SupervisionInfo {
+    /// Returns true if any supervision state is present.
+    pub fn has_info(&self) -> bool {
+        self.attempt_count > 0
+            || self.permanently_failed
+            || self.failed
+            || self.needs_review
+            || !self.stale_versions.is_empty()
+            || !self.timeout_versions.is_empty()
+            || self.confidence.is_some()
+            || self.lease_active
+            || self.delegated_to.is_some()
+            || !self.blocking_reasons.is_empty()
+    }
+
+    /// Format a human-readable detail string.
+    pub fn detail_string(&self) -> String {
+        let mut parts = Vec::new();
+
+        if self.permanently_failed {
+            let total = self.attempt_count.max(1);
+            parts.push(format!("permanently failed ({total} attempts exhausted)"));
+        } else if self.failed {
+            parts.push("failed".to_string());
+        } else if self.needs_review {
+            parts.push("needs review".to_string());
+        }
+
+        if self.attempt_count > 1 {
+            if let Some(max) = self.max_retries {
+                let max_attempts = max + 1;
+                parts.push(format!("attempt {}/{max_attempts}", self.attempt_count));
+            } else {
+                parts.push(format!("attempt {}", self.attempt_count));
+            }
+        }
+
+        if !self.stale_versions.is_empty() {
+            let vers: Vec<String> = self
+                .stale_versions
+                .iter()
+                .map(|v| format!("v{v}"))
+                .collect();
+            parts.push(format!("stale: {}", vers.join(", ")));
+        }
+
+        if !self.timeout_versions.is_empty() {
+            let vers: Vec<String> = self
+                .timeout_versions
+                .iter()
+                .map(|v| format!("v{v}"))
+                .collect();
+            parts.push(format!("timeout: {}", vers.join(", ")));
+        }
+
+        if self.lease_active {
+            parts.push("lease active".to_string());
+        }
+
+        if let Some(conf) = self.confidence {
+            parts.push(format!("confidence: {conf:.2}"));
+        }
+
+        if let Some(ref agent) = self.delegated_to {
+            parts.push(format!("@{agent}"));
+        }
+
+        parts.join(", ")
+    }
+}
+
+/// Reason a dependency is blocking a task.
+#[derive(Debug, Clone)]
+pub struct BlockingReason {
+    pub dependency: String,
+    pub reason: String,
 }
 
 /// An assignment extracted from conclusions.
@@ -237,6 +344,13 @@ pub fn task_from_blocked(name: &str) -> Option<String> {
     strip_prefix_sep(name, "blocked")
 }
 
+/// Extract task name from an upstream-blocked-* literal.
+pub fn task_from_upstream_blocked(name: &str) -> Option<String> {
+    name.strip_prefix("upstream-blocked-")
+        .or_else(|| name.strip_prefix("upstream_blocked_"))
+        .map(|rest| rest.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Bulk extraction from conclusions
 // ---------------------------------------------------------------------------
@@ -295,6 +409,15 @@ pub fn extract_blocked(conclusions: &[Conclusion]) -> HashSet<String> {
         .collect()
 }
 
+/// Extract names of upstream-blocked tasks (dependency failure propagation).
+pub fn extract_upstream_blocked(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| task_from_upstream_blocked(c.literal.name()))
+        .collect()
+}
+
 /// Parse all assignment conclusions into `Assignment` structs.
 ///
 /// Uses known task names from conclusions to disambiguate hyphenated
@@ -328,12 +451,28 @@ pub fn filter_completed(
 
 /// Build the full task list with states from conclusions.
 pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
+    build_task_list_impl(conclusions, None)
+}
+
+/// Build the full task list with supervision metadata from conclusions and theory.
+pub fn build_task_list_with_supervision(conclusions: &[Conclusion], theory: &Theory) -> Vec<Task> {
+    build_task_list_impl(conclusions, Some(theory))
+}
+
+fn build_task_list_impl(conclusions: &[Conclusion], theory: Option<&Theory>) -> Vec<Task> {
     let task_names = extract_task_names(conclusions);
     let ready = extract_ready(conclusions);
     let completed = extract_completed(conclusions);
     let claimed = extract_claimed(conclusions);
     let blocked = extract_blocked(conclusions);
+    let upstream_blocked = extract_upstream_blocked(conclusions);
     let assignments = extract_parsed_assignments(conclusions);
+
+    let supervision_map = if let Some(theory) = theory {
+        extract_supervision_info(&task_names, conclusions, theory)
+    } else {
+        HashMap::new()
+    };
 
     // Group assignments by task
     let mut assign_map: HashMap<&str, Vec<String>> = HashMap::new();
@@ -348,6 +487,8 @@ pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
                 TaskState::Done
             } else if blocked.contains(&name) {
                 TaskState::Blocked
+            } else if upstream_blocked.contains(&name) {
+                TaskState::UpstreamBlocked
             } else if claimed.contains(&name) {
                 TaskState::InProgress
             } else if ready.contains(&name) {
@@ -357,23 +498,246 @@ pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
             };
 
             let assigned_to = assign_map.get(name.as_str()).cloned().unwrap_or_default();
+            let supervision = supervision_map.get(&name).cloned().unwrap_or_default();
 
             Task {
                 name,
                 state,
                 assigned_to,
+                supervision,
             }
         })
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Supervision info extraction
+// ---------------------------------------------------------------------------
+
+/// Extract task dependencies from the theory's readiness rules.
+/// Returns a map: task -> list of dependency task names.
+pub fn extract_task_deps(
+    conclusions: &[Conclusion],
+    theory: &Theory,
+) -> HashMap<String, Vec<String>> {
+    let all_tasks: HashSet<String> = extract_task_names(conclusions).into_iter().collect();
+    let mut deps: HashMap<String, Vec<String>> = HashMap::new();
+
+    for rule in theory.rules() {
+        for head_lit in rule.head.iter() {
+            let head_name = head_lit.name();
+            if let Some(target_task) = task_from_ready(head_name)
+                && all_tasks.contains(&target_task)
+            {
+                let entry = deps.entry(target_task).or_default();
+                for body_lit in rule.body.iter() {
+                    let body_name = body_lit.name();
+                    if let Some(dep_task) = task_from_completed(body_name)
+                        && all_tasks.contains(&dep_task)
+                        && !entry.contains(&dep_task)
+                    {
+                        entry.push(dep_task);
+                    }
+                }
+            }
+        }
+    }
+
+    deps
+}
+
+/// Extract supervision info for all tasks from conclusions and theory.
+fn extract_supervision_info(
+    task_names: &[String],
+    conclusions: &[Conclusion],
+    theory: &Theory,
+) -> HashMap<String, SupervisionInfo> {
+    use regex::Regex;
+
+    let mut info: HashMap<String, SupervisionInfo> = HashMap::new();
+
+    // Initialize all tasks
+    for name in task_names {
+        info.insert(name.clone(), SupervisionInfo::default());
+    }
+
+    // Single pass over conclusions for non-versioned predicates
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let name = c.literal.name();
+
+        // permanently-failed-{task}
+        if let Some(task) = name
+            .strip_prefix("permanently-failed-")
+            .or_else(|| name.strip_prefix("permanently_failed_"))
+            && let Some(si) = info.get_mut(task)
+        {
+            si.permanently_failed = true;
+        }
+
+        // failed-{task}
+        if let Some(task) = strip_prefix_sep(name, "failed")
+            && let Some(si) = info.get_mut(&task)
+        {
+            si.failed = true;
+        }
+
+        // needs-review-{task}
+        if let Some(task) = name
+            .strip_prefix("needs-review-")
+            .or_else(|| name.strip_prefix("needs_review_"))
+            && let Some(si) = info.get_mut(task)
+        {
+            si.needs_review = true;
+        }
+    }
+
+    // Single pass over conclusions for versioned predicates.
+    // Generic regexes compiled once, task name extracted from capture groups.
+    let claim_re = Regex::new(r"^claim[-_]v(\d+)[-_](.+?)[-_]by[-_](.+)$").unwrap();
+    let stale_re = Regex::new(r"^stale[-_]v(\d+)[-_](.+)$").unwrap();
+    let timeout_re = Regex::new(r"^timeout[-_]v(\d+)[-_](.+)$").unwrap();
+    let leased_re = Regex::new(r"^leased[-_]v(\d+)[-_](.+)$").unwrap();
+    let deleg_re = Regex::new(r"^delegated[-_]v(\d+)[-_](.+?)[-_]to[-_]agent:(.+)$").unwrap();
+    let conf_re =
+        Regex::new(r"^eval[-_]confidence[-_]v(\d+)[-_](.+?)[-_](\d+(?:\.\d+)?)$").unwrap();
+
+    // Track max versions per task (task_name -> (max_claim, max_deleg, max_conf))
+    let mut max_vers: HashMap<String, (u32, u32, u32)> = HashMap::new();
+
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let cname = c.literal.name();
+
+        if let Some(caps) = claim_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                let entry = max_vers.entry(task.to_string()).or_default();
+                if v > entry.0 {
+                    entry.0 = v;
+                }
+                let _ = si; // just validating task exists
+            }
+        } else if let Some(caps) = stale_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                si.stale_versions.push(v);
+            }
+        } else if let Some(caps) = timeout_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                si.timeout_versions.push(v);
+            }
+        } else if let Some(caps) = leased_re.captures(cname) {
+            let task = &caps[2];
+            if let Some(si) = info.get_mut(task) {
+                si.lease_active = true;
+            }
+        } else if let Some(caps) = deleg_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                let entry = max_vers.entry(task.to_string()).or_default();
+                if v > entry.1 {
+                    entry.1 = v;
+                    si.delegated_to = Some(caps[3].to_string());
+                }
+            }
+        } else if let Some(caps) = conf_re.captures(cname) {
+            let task = &caps[2];
+            if let (Ok(v), Some(si)) = (caps[1].parse::<u32>(), info.get_mut(task)) {
+                let entry = max_vers.entry(task.to_string()).or_default();
+                if v > entry.2 {
+                    entry.2 = v;
+                    if let Ok(score) = caps[3].parse::<f64>() {
+                        si.confidence = Some(score);
+                    }
+                }
+            }
+        }
+    }
+
+    // Apply max claim versions and sort stale/timeout lists
+    for (task_name, (max_claim, _, _)) in &max_vers {
+        if let Some(si) = info.get_mut(task_name.as_str()) {
+            si.attempt_count = *max_claim;
+        }
+    }
+    for si in info.values_mut() {
+        si.stale_versions.sort();
+        si.timeout_versions.sort();
+    }
+
+    // Extract max_retries from theory metadata for each task
+    for task_name in task_names {
+        let meta_label = format!("task-{task_name}");
+        if let Some(meta_block) = theory.get_meta(&meta_label)
+            && let Some(spindle_core::theory::MetaValue::String(retries)) =
+                meta_block.properties.get("max-retries")
+            && let Ok(n) = retries.parse::<u32>()
+            && let Some(si) = info.get_mut(task_name)
+        {
+            si.max_retries = Some(n);
+        }
+    }
+
+    // For upstream-blocked tasks, find blocking reasons
+    let deps = extract_task_deps(conclusions, theory);
+    let upstream_blocked = extract_upstream_blocked(conclusions);
+
+    for task_name in task_names {
+        if !upstream_blocked.contains(task_name) {
+            continue;
+        }
+        // Collect dep info snapshot first to avoid borrow conflict
+        let blocking: Vec<BlockingReason> = deps
+            .get(task_name)
+            .map(|task_deps| {
+                task_deps
+                    .iter()
+                    .filter_map(|dep| {
+                        let dep_info = info.get(dep)?;
+                        let reason = if dep_info.permanently_failed {
+                            "permanently failed".to_string()
+                        } else if dep_info.failed {
+                            "failed".to_string()
+                        } else if !dep_info.timeout_versions.is_empty() {
+                            format!("timed out (v{})", dep_info.timeout_versions.last().unwrap())
+                        } else if !dep_info.stale_versions.is_empty() {
+                            format!("stale (v{})", dep_info.stale_versions.last().unwrap())
+                        } else if upstream_blocked.contains(dep) {
+                            "upstream blocked".to_string()
+                        } else {
+                            return None; // dep is fine
+                        };
+                        Some(BlockingReason {
+                            dependency: dep.clone(),
+                            reason,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        if let Some(si) = info.get_mut(task_name) {
+            si.blocking_reasons = blocking;
+        }
+    }
+
+    info
+}
+
 /// Extract next actions: assignments for ready tasks that are not completed,
-/// claimed, or blocked.
+/// claimed, blocked, or upstream-blocked.
 pub fn extract_next_actions(conclusions: &[Conclusion], _theory: &Theory) -> Vec<Assignment> {
     let ready = extract_ready(conclusions);
     let completed = extract_completed(conclusions);
     let claimed = extract_claimed(conclusions);
     let blocked = extract_blocked(conclusions);
+    let upstream_blocked = extract_upstream_blocked(conclusions);
     let assignments = extract_parsed_assignments(conclusions);
 
     // If no ready tasks, return all assignments (unfiltered)
@@ -388,6 +752,7 @@ pub fn extract_next_actions(conclusions: &[Conclusion], _theory: &Theory) -> Vec
                 && !completed.contains(&a.task)
                 && !claimed.contains(&a.task)
                 && !blocked.contains(&a.task)
+                && !upstream_blocked.contains(&a.task)
         })
         .collect()
 }
@@ -496,5 +861,38 @@ mod tests {
             vec!["claude-tester"],
             "agent should be claude-tester"
         );
+    }
+
+    #[test]
+    fn test_task_from_upstream_blocked() {
+        assert_eq!(
+            task_from_upstream_blocked("upstream-blocked-impl"),
+            Some("impl".to_string())
+        );
+        assert_eq!(
+            task_from_upstream_blocked("upstream_blocked_impl"),
+            Some("impl".to_string())
+        );
+        assert_eq!(task_from_upstream_blocked("blocked-impl"), None);
+        assert_eq!(task_from_upstream_blocked("upstream-blocked"), None);
+    }
+
+    #[test]
+    fn test_build_task_list_upstream_blocked_state() {
+        let spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (given completed-auth)
+            (given upstream-blocked-impl)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let tasks = build_task_list(&conclusions);
+        let impl_task = tasks.iter().find(|t| t.name == "impl").unwrap();
+        assert_eq!(impl_task.state, TaskState::UpstreamBlocked);
     }
 }

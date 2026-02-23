@@ -24,8 +24,8 @@ pub fn run(
 ) -> Result<(), CliError> {
     let sync_status = crate::p2p::maybe_pre_sync(file)?;
 
-    let result = plan::load_and_reason(file)?;
-    let mut tasks = task::build_task_list(&result.conclusions);
+    let result = plan::load_and_reason_with_options(file, plan::now_options())?;
+    let mut tasks = task::build_task_list_with_supervision(&result.conclusions, &result.theory);
 
     // Filter by agent if specified
     if let Some(name) = agent {
@@ -125,7 +125,7 @@ fn summary(tasks: &[Task], color: bool) -> String {
             TaskState::Backlog => counts[0] += 1,
             TaskState::Ready => counts[1] += 1,
             TaskState::InProgress => counts[2] += 1,
-            TaskState::Blocked => counts[3] += 1,
+            TaskState::Blocked | TaskState::UpstreamBlocked => counts[3] += 1,
             TaskState::Done => counts[4] += 1,
         }
     }
