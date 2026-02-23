@@ -16,6 +16,10 @@ pub struct Cli {
     /// Agent name (overrides HENCE_AGENT env var)
     #[arg(long, global = true)]
     agent: Option<String>,
+
+    /// Disable colored output (overrides NO_COLOR env var and TTY detection)
+    #[arg(long, global = true)]
+    pub no_color: bool,
 }
 
 impl Cli {

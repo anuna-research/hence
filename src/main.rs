@@ -10,6 +10,8 @@
 mod afs;
 #[allow(dead_code)]
 mod auth;
+#[allow(dead_code)]
+mod color;
 mod commands;
 mod config;
 mod container;
@@ -45,6 +47,7 @@ use commands::app::{Cli, Commands};
 
 fn main() {
     let cli = Cli::parse();
+    color::init(cli.no_color);
     let agent = cli.agent();
 
     let result = match cli.command {
