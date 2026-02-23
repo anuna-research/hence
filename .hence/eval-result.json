@@ -3,28 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 5,
-    "insertions": 64,
-    "deletions": 20,
+    "files_changed": 2,
+    "insertions": 49,
+    "deletions": 6,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs",
-      "src/commands/forget.rs",
-      "src/commands/remote/rm.rs",
-      "src/main.rs"
+      "src/commands/app.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-dry-run-remote-changes",
-      "content": "Modified 5 files (+64, -20): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/remote/rm.rs, src/main.rs",
+      "key": "task-web-doc-links-changes",
+      "content": "Modified 2 files (+49, -6): .hence/context-manifest.json, src/commands/app.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/dry-run-remote-v1",
-  "evaluated_at": "2026-02-23T02:57:38Z",
+  "branch_name": "hence/web-doc-links-v1",
+  "evaluated_at": "2026-02-23T03:04:35Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
