@@ -540,6 +540,39 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // ── agent_exited ────────────────────────────────────────────────────
     sink.emit(&eb.agent_exited(Some(pty_result.exit_code), agent_duration.as_secs_f64()))?;
 
+    // ── Append stale/timeout assertion if agent was killed by supervisor ─
+    match supervisor_result.exit_reason {
+        ExitReason::IdleTimeout => {
+            let ts = lifecycle::iso_timestamp();
+            let stale_spl =
+                generate_stale_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &ts);
+            if plan::is_p2p_locator(file) {
+                lifecycle::append_to_plan(file, &stale_spl)?;
+            } else if plan::is_remote_url(file) {
+                append_to_remote(file, &stale_spl)?;
+            } else {
+                let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+                lock.append(&stale_spl)?;
+            }
+            status!("Appended stale assertion for '{task}' (idle timeout)");
+        }
+        ExitReason::WallClockTimeout => {
+            let ts = lifecycle::iso_timestamp();
+            let timeout_spl =
+                generate_timeout_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &ts);
+            if plan::is_p2p_locator(file) {
+                lifecycle::append_to_plan(file, &timeout_spl)?;
+            } else if plan::is_remote_url(file) {
+                append_to_remote(file, &timeout_spl)?;
+            } else {
+                let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
+                lock.append(&timeout_spl)?;
+            }
+            status!("Appended timeout assertion for '{task}' (wall-clock timeout)");
+        }
+        ExitReason::ProcessExited => {} // Normal exit — no assertion needed
+    }
+
     // ── 12. Run lifecycle teardown ───────────────────────────────────────
     if let Some(config) = lifecycle_config.as_ref() {
         let _ = lifecycle_scripts::run_teardown(config, &container.worktree_path, &hence_env);
@@ -1061,6 +1094,89 @@ pub fn generate_evaluator_claim_spl(
     // Confidence score as a meta-annotated fact
     lines.push(format!(
         "  (given eval{s}confidence{s}v{ver}{s}{task}{s}{confidence:.2})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL for a stale assertion that defeats the active claim.
+///
+/// A stale assertion is append-only — it does not modify or delete the original
+/// claim. Instead, it introduces a defeasible rule that negates `claimed-{task}`
+/// and is preferred over the claim's chain rule, defeating the claim through
+/// reasoning.
+///
+/// Pattern:
+/// ```spl
+/// (given stale-v{N}-{task})
+/// (normally r-stale-v{N}-{task} stale-v{N}-{task} (not claimed-{task}))
+/// (prefer r-stale-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short})
+/// ```
+pub fn generate_stale_spl(
+    supervisor_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
+    // Trigger fact
+    lines.push(format!("  (given stale{s}v{ver}{s}{task})"));
+    // Defeat rule: stale → (not claimed-task)
+    lines.push(format!(
+        "  (normally r{s}stale{s}v{ver}{s}{task} stale{s}v{ver}{s}{task} (not claimed{s}{task}))"
+    ));
+    // Preference: stale rule beats claim's chain rule
+    lines.push(format!(
+        "  (prefer r{s}stale{s}v{ver}{s}{task} r{s}cl{s}chain{s}v{ver}{s}{task}{s}by{s}{agent_short})"
+    ));
+    lines.push(")".to_string());
+
+    lines.join("\n") + "\n"
+}
+
+/// Generate SPL for a timeout assertion that defeats the active claim.
+///
+/// Follows the same append-only defeasible pattern as stale assertions,
+/// but uses `timeout-v{N}-{task}` as the trigger fact. Used when the
+/// agent exceeds its wall-clock timeout.
+///
+/// Pattern:
+/// ```spl
+/// (given timeout-v{N}-{task})
+/// (normally r-timeout-v{N}-{task} timeout-v{N}-{task} (not claimed-{task}))
+/// (prefer r-timeout-v{N}-{task} r-cl-chain-v{N}-{task}-by-{agent_short})
+/// ```
+pub fn generate_timeout_spl(
+    supervisor_id: &str,
+    task: &str,
+    ver: u32,
+    agent_short: &str,
+    fmt: Format,
+    timestamp: &str,
+) -> String {
+    let s = lifecycle::sep(fmt);
+
+    let mut lines = Vec::new();
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
+    // Trigger fact
+    lines.push(format!("  (given timeout{s}v{ver}{s}{task})"));
+    // Defeat rule: timeout → (not claimed-task)
+    lines.push(format!(
+        "  (normally r{s}timeout{s}v{ver}{s}{task} timeout{s}v{ver}{s}{task} (not claimed{s}{task}))"
+    ));
+    // Preference: timeout rule beats claim's chain rule
+    lines.push(format!(
+        "  (prefer r{s}timeout{s}v{ver}{s}{task} r{s}cl{s}chain{s}v{ver}{s}{task}{s}by{s}{agent_short})"
     ));
     lines.push(")".to_string());
 
@@ -2173,5 +2289,258 @@ mod tests {
         assert!(spl.contains("(given completed_auth)"));
         assert!(spl.contains("(given eval_result_v1_auth_by_agent_ab)"));
         assert!(spl.contains("(given eval_confidence_v1_auth_0.85)"));
+    }
+
+    // ── Stale assertion tests ─────────────────────────────────────────────
+
+    #[test]
+    fn test_generate_stale_spl_basic() {
+        let spl = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:30:00Z",
+        );
+
+        // Supervisor-scoped claim
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
+        assert!(spl.contains(":at \"2026-01-15T10:30:00Z\""));
+        // Trigger fact
+        assert!(spl.contains("(given stale-v1-auth)"));
+        // Defeat rule: stale → (not claimed)
+        assert!(spl.contains(
+            "(normally r-stale-v1-auth stale-v1-auth (not claimed-auth))"
+        ));
+        // Preference: stale beats claim chain
+        assert!(spl.contains(
+            "(prefer r-stale-v1-auth r-cl-chain-v1-auth-by-agent-ab)"
+        ));
+    }
+
+    #[test]
+    fn test_generate_stale_spl_version_2() {
+        let spl = generate_stale_spl(
+            "ed25519:xyz12345",
+            "tests",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T00:00:00Z",
+        );
+
+        assert!(spl.contains("(given stale-v2-tests)"));
+        assert!(spl.contains("r-stale-v2-tests"));
+        assert!(spl.contains("r-cl-chain-v2-tests-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_generate_stale_spl_dfl_format() {
+        let spl = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "2026-01-15T10:30:00Z",
+        );
+
+        assert!(spl.contains("(given stale_v1_auth)"));
+        assert!(spl.contains("(normally r_stale_v1_auth stale_v1_auth (not claimed_auth))"));
+        assert!(spl.contains("(prefer r_stale_v1_auth r_cl_chain_v1_auth_by_agent_ab)"));
+    }
+
+    #[test]
+    fn test_claim_then_stale_defeats_claim() {
+        // Generate a claim and then a stale assertion, parse both through
+        // spindle reasoning, and verify that `claimed-auth` is defeated.
+        let claim = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+        );
+        let stale = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{stale}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded"
+        );
+        // claimed-auth should NOT be concluded (defeated by stale)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated by stale assertion"
+        );
+        // stale-v1-auth should be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "stale-v1-auth"),
+            "stale-v1-auth fact should be concluded"
+        );
+    }
+
+    // ── Timeout assertion tests ───────────────────────────────────────────
+
+    #[test]
+    fn test_generate_timeout_spl_basic() {
+        let spl = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+        );
+
+        // Supervisor-scoped claim
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
+        assert!(spl.contains(":at \"2026-01-15T12:00:00Z\""));
+        // Trigger fact
+        assert!(spl.contains("(given timeout-v1-auth)"));
+        // Defeat rule: timeout → (not claimed)
+        assert!(spl.contains(
+            "(normally r-timeout-v1-auth timeout-v1-auth (not claimed-auth))"
+        ));
+        // Preference: timeout beats claim chain
+        assert!(spl.contains(
+            "(prefer r-timeout-v1-auth r-cl-chain-v1-auth-by-agent-ab)"
+        ));
+    }
+
+    #[test]
+    fn test_generate_timeout_spl_version_2() {
+        let spl = generate_timeout_spl(
+            "ed25519:xyz12345",
+            "deploy",
+            2,
+            "agent-xy",
+            Format::Spl,
+            "2026-02-01T14:00:00Z",
+        );
+
+        assert!(spl.contains("(given timeout-v2-deploy)"));
+        assert!(spl.contains("r-timeout-v2-deploy"));
+        assert!(spl.contains("r-cl-chain-v2-deploy-by-agent-xy"));
+    }
+
+    #[test]
+    fn test_generate_timeout_spl_dfl_format() {
+        let spl = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "2026-01-15T12:00:00Z",
+        );
+
+        assert!(spl.contains("(given timeout_v1_auth)"));
+        assert!(spl.contains("(normally r_timeout_v1_auth timeout_v1_auth (not claimed_auth))"));
+        assert!(spl.contains("(prefer r_timeout_v1_auth r_cl_chain_v1_auth_by_agent_ab)"));
+    }
+
+    #[test]
+    fn test_claim_then_timeout_defeats_claim() {
+        // Generate a claim and then a timeout assertion, parse both through
+        // spindle reasoning, and verify that `claimed-auth` is defeated.
+        let claim = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+        );
+        let timeout = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{timeout}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // ready-auth should still be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "ready-auth"),
+            "ready-auth should be concluded"
+        );
+        // claimed-auth should NOT be concluded (defeated by timeout)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated by timeout assertion"
+        );
+        // timeout-v1-auth should be concluded
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "timeout-v1-auth"),
+            "timeout-v1-auth fact should be concluded"
+        );
+    }
+
+    #[test]
+    fn test_stale_is_append_only() {
+        // Verify that stale does NOT modify the original claim — the claim's
+        // facts still exist in the theory, they're just defeated through reasoning.
+        let claim = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+        );
+        let stale = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+
+        let plan_text = format!(
+            "(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n{claim}{stale}"
+        );
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // The original claim facts still exist (they're given/concluded)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claim-v1-auth-by-agent-ab"),
+            "original claim fact should still exist"
+        );
+        // But claimed-auth is defeated
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be defeated"
+        );
     }
 }
