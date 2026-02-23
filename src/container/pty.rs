@@ -6,7 +6,7 @@
 //! environment variable injection, and terminal resize handling.
 
 use std::collections::HashMap;
-use std::io::{self, Read, Write};
+use std::io::Read;
 use std::path::PathBuf;
 
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -53,6 +53,19 @@ pub struct PtyResult {
     /// Signal that terminated the process, if any.
     #[allow(dead_code)]
     pub signal: Option<i32>,
+}
+
+/// Non-blocking handle to a running PTY agent process (REQ-006.8).
+///
+/// Returned by [`spawn_agent`] so the caller can poll exit status, read
+/// output, and enforce timeouts concurrently instead of blocking.
+pub struct PtyHandle {
+    /// The spawned child process.
+    pub child: Box<dyn portable_pty::Child + Send>,
+    /// Readable stream of PTY output (cloned from the master).
+    pub reader: Box<dyn Read + Send>,
+    /// The PTY master — retained for resize and kill operations.
+    pub master: Box<dyn MasterPty>,
 }
 
 /// Environment variables injected into agent PTY sessions (REQ-005.9).
@@ -103,15 +116,32 @@ pub fn redact_plan_ref(plan_ref: &str) -> String {
     }
 }
 
+impl PtyHandle {
+    /// Block until the child process exits and return the result.
+    #[allow(dead_code)]
+    pub fn wait(mut self) -> Result<PtyResult, CliError> {
+        let status = self
+            .child
+            .wait()
+            .map_err(|e| CliError::new(format!("Failed to wait on agent process: {e}")))?;
+
+        Ok(PtyResult {
+            exit_code: status.exit_code() as i32,
+            signal: None, // portable_pty ExitStatus exposes signal as String, not i32
+        })
+    }
+}
+
 // ---------------------------------------------------------------------------
 // PTY spawning
 // ---------------------------------------------------------------------------
 
-/// Spawn an agent command in a PTY and stream its output to stdout.
+/// Spawn an agent command in a PTY and return a non-blocking handle.
 ///
-/// This function blocks until the child process exits.  Output from the PTY
-/// is forwarded to the current process's stdout in real-time.
-pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
+/// The caller receives a [`PtyHandle`] containing the child process, a
+/// readable output stream, and the PTY master.  The caller is responsible
+/// for reading output, polling exit status, and enforcing timeouts.
+pub fn spawn_agent(config: &PtyConfig) -> Result<PtyHandle, CliError> {
     let pty_system = native_pty_system();
 
     let pair = pty_system
@@ -133,7 +163,7 @@ pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
         cmd.env(k, v);
     }
 
-    let mut child = pair
+    let child = pair
         .slave
         .spawn_command(cmd)
         .map_err(|e| CliError::new(format!("Failed to spawn agent `{}`: {e}", config.command)))?;
@@ -142,42 +172,16 @@ pub fn spawn_agent(config: &PtyConfig) -> Result<PtyResult, CliError> {
     // exits.
     drop(pair.slave);
 
-    // Read from the PTY master and forward to stdout.
-    let mut reader = pair
+    // Clone a reader from the PTY master for output consumption.
+    let reader = pair
         .master
         .try_clone_reader()
         .map_err(|e| CliError::new(format!("Failed to clone PTY reader: {e}")))?;
 
-    // Stream output in a separate thread so we can wait on the child in the
-    // main thread.
-    let output_thread = std::thread::spawn(move || {
-        let mut buf = [0u8; 4096];
-        let stdout = io::stdout();
-        loop {
-            match reader.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    let mut handle = stdout.lock();
-                    let _ = handle.write_all(&buf[..n]);
-                    let _ = handle.flush();
-                }
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(_) => break,
-            }
-        }
-    });
-
-    // Wait for the child to exit.
-    let status = child
-        .wait()
-        .map_err(|e| CliError::new(format!("Failed to wait on agent process: {e}")))?;
-
-    // Wait for the output thread to finish flushing.
-    let _ = output_thread.join();
-
-    Ok(PtyResult {
-        exit_code: status.exit_code() as i32,
-        signal: None, // portable_pty ExitStatus exposes signal as String, not i32
+    Ok(PtyHandle {
+        child,
+        reader,
+        master: pair.master,
     })
 }
 
