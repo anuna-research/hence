@@ -3,25 +3,28 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 49,
-    "deletions": 6,
+    "files_changed": 5,
+    "insertions": 196,
+    "deletions": 8,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs"
+      "src/commands/app.rs",
+      "src/main.rs",
+      "src/passphrase.rs",
+      "tests/passphrase_prompt.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-web-doc-links-changes",
-      "content": "Modified 2 files (+49, -6): .hence/context-manifest.json, src/commands/app.rs",
+      "key": "task-passphrase-tty-prompt-changes",
+      "content": "Modified 5 files (+196, -8): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, src/passphrase.rs, tests/passphrase_prompt.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/web-doc-links-v1",
-  "evaluated_at": "2026-02-23T03:04:35Z",
+  "branch_name": "hence/passphrase-tty-prompt-v1",
+  "evaluated_at": "2026-02-23T03:09:44Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
