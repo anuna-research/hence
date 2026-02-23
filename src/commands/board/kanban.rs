@@ -28,7 +28,7 @@ pub fn print(
             TaskState::Backlog => backlog.push(label),
             TaskState::Ready => ready.push(label),
             TaskState::InProgress => in_progress.push(label),
-            TaskState::Blocked => blocked.push(label),
+            TaskState::Blocked | TaskState::UpstreamBlocked => blocked.push(label),
             TaskState::Done => done.push(label),
         }
     }

@@ -220,6 +220,7 @@ fn build_task_summary(tasks: &[task::Task]) -> String {
             task::TaskState::Ready => "ready",
             task::TaskState::InProgress => "in-progress",
             task::TaskState::Blocked => "blocked",
+            task::TaskState::UpstreamBlocked => "upstream-blocked",
             task::TaskState::Done => "done",
         };
         let agents = if t.assigned_to.is_empty() {

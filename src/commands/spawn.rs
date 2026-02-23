@@ -219,13 +219,24 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             &prior_stale, &prior_timeout,
         );
 
+        // Generate failure propagation rules for the claimed task's dependents
+        let propagation_spl = lifecycle::generate_propagation_rules(
+            &plan_result.theory, &task, new_ver, fmt,
+        );
+
+        let combined_spl = if propagation_spl.is_empty() {
+            claim_spl
+        } else {
+            format!("{claim_spl}{propagation_spl}")
+        };
+
         if plan::is_p2p_locator(file) {
-            lifecycle::append_to_plan(file, &claim_spl)?;
+            lifecycle::append_to_plan(file, &combined_spl)?;
         } else if plan::is_remote_url(file) {
-            append_to_remote(file, &claim_spl)?;
+            append_to_remote(file, &combined_spl)?;
         } else {
             let lock = crate::filelock::PlanFileLock::acquire(Path::new(file))?;
-            lock.append(&claim_spl)?;
+            lock.append(&combined_spl)?;
         }
     }
     status!("Claimed task '{task}' (v{new_ver}) as agent {agent_short}");
@@ -888,15 +899,17 @@ fn select_task(
         return Ok(Some(stripped));
     }
 
-    // Find the first ready and unclaimed task
+    // Find the first ready and unclaimed task (excluding upstream-blocked)
     for t in tasks {
         let ready_lit = lifecycle::format_literal("ready", t, fmt);
         let claimed_lit = lifecycle::format_literal("claimed", t, fmt);
         let completed_lit = lifecycle::format_literal("completed", t, fmt);
+        let upstream_blocked_lit = format!("upstream{}blocked{}{t}", lifecycle::sep(fmt), lifecycle::sep(fmt));
 
         if lifecycle::is_concluded(conclusions, &ready_lit)
             && !lifecycle::is_concluded(conclusions, &claimed_lit)
             && !lifecycle::is_concluded(conclusions, &completed_lit)
+            && !lifecycle::is_concluded(conclusions, &upstream_blocked_lit)
         {
             return Ok(Some(t.clone()));
         }

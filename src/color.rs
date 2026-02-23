@@ -85,7 +85,7 @@ pub fn state(s: &str, task_state: TaskState, color: bool) -> String {
         TaskState::Done => GREEN,
         TaskState::Ready => CYAN,
         TaskState::InProgress => YELLOW,
-        TaskState::Blocked => RED,
+        TaskState::Blocked | TaskState::UpstreamBlocked => RED,
         TaskState::Backlog => DIM,
     };
     format!("{code}{s}{RESET}")

@@ -1,11 +1,11 @@
 {
-  "task_id": "retry-preferences",
+  "task_id": "propagation-rules",
   "token_budget": 8000,
   "tokens_used": 6823,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Ensure each retry claim v{N+1} includes (prefer r-cl-chain-v{N+1}-... r-stale-v{N}-{task}) for all prior stale assertions, and (prefer r-cl-chain-v{N+1}-... r-timeout-v{N}-{task}) if the prior failure was a timeout. Without these preferences, prior stale/timeout rules conflict with the new claim chain and the reasoner concludes neither — the task becomes permanently ambiguous. Modify generate_agent_claim_spl() to scan the plan for prior stale/timeout rule labels and include them in the preference set.",
+      "content": "Implement generate_propagation_rules() to express failure propagation as defeasible rules. For each dependency edge (dep → task), generate rules triggering on failed-{dep}, stale-v{N}-{dep}, timeout-v{N}-{dep}, and permanently-failed-{dep} to conclude upstream-blocked-{task}. Extract dependency graph by scanning existing (normally r-ready-{task} ...) rules for completed-{dep} antecedents. Call generate_propagation_rules() during claim writing. Upstream-blocked tasks must be excluded from task selection.",
       "token_cost": 127,
       "priority": "PlanMeta"
     },
@@ -80,8 +80,8 @@
     {
       "source": "context-file/src/commands/spawn.rs",
       "reason": "token budget exceeded",
-      "token_cost": 23960
+      "token_cost": 27738
     }
   ],
-  "constructed_at": "2026-02-23T10:28:06Z"
+  "constructed_at": "2026-02-23T10:36:43Z"
 }

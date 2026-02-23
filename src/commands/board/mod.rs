@@ -125,7 +125,7 @@ fn summary(tasks: &[Task], color: bool) -> String {
             TaskState::Backlog => counts[0] += 1,
             TaskState::Ready => counts[1] += 1,
             TaskState::InProgress => counts[2] += 1,
-            TaskState::Blocked => counts[3] += 1,
+            TaskState::Blocked | TaskState::UpstreamBlocked => counts[3] += 1,
             TaskState::Done => counts[4] += 1,
         }
     }
