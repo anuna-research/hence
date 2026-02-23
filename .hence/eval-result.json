@@ -4,24 +4,24 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 509,
+    "insertions": 414,
     "deletions": 5,
     "file_list": [
       ".hence/context-manifest.json",
-      "reviews/spindle-compat.md"
+      "reviews/spec-refinements.md"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-spindle-compat-changes",
-      "content": "Modified 2 files (+509, -5): .hence/context-manifest.json, reviews/spindle-compat.md",
+      "key": "task-spec-refinements-changes",
+      "content": "Modified 2 files (+414, -5): .hence/context-manifest.json, reviews/spec-refinements.md",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/spindle-compat-v1",
-  "evaluated_at": "2026-02-23T07:40:13Z",
+  "branch_name": "hence/spec-refinements-v1",
+  "evaluated_at": "2026-02-23T07:45:23Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
