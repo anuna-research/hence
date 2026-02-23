@@ -133,3 +133,107 @@
 (normally r-assign-spec-refinements
   (and ready-spec-refinements agent-reviewer-available)
   assign-to-spec-refinements-reviewer)
+
+(claims agent:claude
+  :at "2026-02-23T06:53:21Z"
+  (given claim-v1-lease-model-by-claude)
+  (normally r-cl-state-v1-lease-model-by-claude claim-v1-lease-model-by-claude state-claimed-v1-lease-model-by-claude)
+  (normally r-cl-chain-v1-lease-model-by-claude state-claimed-v1-lease-model-by-claude claimed-lease-model)
+)
+
+(claims agent:claude
+  :at "2026-02-23T06:59:49Z"
+  (given completed-lease-model)
+  (given spawn-result-v1-lease-model-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T06:59:54Z"
+  (given claim-v1-liveness-timeouts-by-claude)
+  (normally r-cl-state-v1-liveness-timeouts-by-claude claim-v1-liveness-timeouts-by-claude state-claimed-v1-liveness-timeouts-by-claude)
+  (normally r-cl-chain-v1-liveness-timeouts-by-claude state-claimed-v1-liveness-timeouts-by-claude claimed-liveness-timeouts)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:05:13Z"
+  (given completed-liveness-timeouts)
+  (given spawn-result-v1-liveness-timeouts-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:05:18Z"
+  (given claim-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-state-v1-stale-defeats-claim-by-claude claim-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude)
+  (normally r-cl-chain-v1-stale-defeats-claim-by-claude state-claimed-v1-stale-defeats-claim-by-claude claimed-stale-defeats-claim)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:11:06Z"
+  (given completed-stale-defeats-claim)
+  (given spawn-result-v1-stale-defeats-claim-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:11:11Z"
+  (given claim-v1-role-separation-by-claude)
+  (normally r-cl-state-v1-role-separation-by-claude claim-v1-role-separation-by-claude state-claimed-v1-role-separation-by-claude)
+  (normally r-cl-chain-v1-role-separation-by-claude state-claimed-v1-role-separation-by-claude claimed-role-separation)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:16:09Z"
+  (given completed-role-separation)
+  (given spawn-result-v1-role-separation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:16:14Z"
+  (given claim-v1-failure-propagation-by-claude)
+  (normally r-cl-state-v1-failure-propagation-by-claude claim-v1-failure-propagation-by-claude state-claimed-v1-failure-propagation-by-claude)
+  (normally r-cl-chain-v1-failure-propagation-by-claude state-claimed-v1-failure-propagation-by-claude claimed-failure-propagation)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:25:25Z"
+  (given completed-failure-propagation)
+  (given spawn-result-v1-failure-propagation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:25:30Z"
+  (given claim-v1-retry-policy-by-claude)
+  (normally r-cl-state-v1-retry-policy-by-claude claim-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude)
+  (normally r-cl-chain-v1-retry-policy-by-claude state-claimed-v1-retry-policy-by-claude claimed-retry-policy)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:30:22Z"
+  (given completed-retry-policy)
+  (given spawn-result-v1-retry-policy-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:30:27Z"
+  (given claim-v1-spindle-compat-by-claude)
+  (normally r-cl-state-v1-spindle-compat-by-claude claim-v1-spindle-compat-by-claude state-claimed-v1-spindle-compat-by-claude)
+  (normally r-cl-chain-v1-spindle-compat-by-claude state-claimed-v1-spindle-compat-by-claude claimed-spindle-compat)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:40:14Z"
+  (given completed-spindle-compat)
+  (given spawn-result-v1-spindle-compat-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:40:19Z"
+  (given claim-v1-spec-refinements-by-claude)
+  (normally r-cl-state-v1-spec-refinements-by-claude claim-v1-spec-refinements-by-claude state-claimed-v1-spec-refinements-by-claude)
+  (normally r-cl-chain-v1-spec-refinements-by-claude state-claimed-v1-spec-refinements-by-claude claimed-spec-refinements)
+)
+
+(claims agent:claude
+  :at "2026-02-23T07:45:23Z"
+  (given completed-spec-refinements)
+  (given spawn-result-v1-spec-refinements-by-claude)
+)
