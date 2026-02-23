@@ -40,6 +40,9 @@ pub fn iso_timestamp() -> String {
 /// Default lease TTL (30 minutes) as an ISO 8601 duration string.
 pub const DEFAULT_LEASE_TTL: &str = "PT30M";
 
+/// Default idle timeout (5 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_IDLE_TIMEOUT: &str = "PT5M";
+
 /// Parse a simple ISO 8601 duration string into a [`chrono::Duration`].
 ///
 /// Supports a subset of ISO 8601 durations: `PT{N}H`, `PT{N}M`, `PT{N}S`,
@@ -122,6 +125,17 @@ pub fn resolve_lease_ttl<'a>(
     meta_ttl
         .or(flag_ttl)
         .unwrap_or(DEFAULT_LEASE_TTL)
+}
+
+/// Resolve the effective idle timeout from the precedence chain:
+/// plan metadata idle-timeout > CLI --idle-timeout flag > default (PT5M).
+pub fn resolve_idle_timeout<'a>(
+    meta_idle: Option<&'a str>,
+    flag_idle: Option<&'a str>,
+) -> &'a str {
+    meta_idle
+        .or(flag_idle)
+        .unwrap_or(DEFAULT_IDLE_TIMEOUT)
 }
 
 /// Format separator for the detected format.
@@ -653,5 +667,25 @@ mod tests {
     #[test]
     fn test_resolve_lease_ttl_meta_overrides_default() {
         assert_eq!(resolve_lease_ttl(Some("PT1H"), None), "PT1H");
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_default() {
+        assert_eq!(resolve_idle_timeout(None, None), DEFAULT_IDLE_TIMEOUT);
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_flag_overrides_default() {
+        assert_eq!(resolve_idle_timeout(None, Some("PT10M")), "PT10M");
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_meta_overrides_flag() {
+        assert_eq!(resolve_idle_timeout(Some("PT3M"), Some("PT10M")), "PT3M");
+    }
+
+    #[test]
+    fn test_resolve_idle_timeout_meta_overrides_default() {
+        assert_eq!(resolve_idle_timeout(Some("PT15M"), None), "PT15M");
     }
 }
