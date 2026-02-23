@@ -1,12 +1,12 @@
 {
-  "task_id": "dry-run-remote",
+  "task_id": "web-doc-links",
   "token_budget": 8000,
-  "tokens_used": 53,
+  "tokens_used": 92,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add --dry-run flag to remote rm and remote forget subcommands; print what would happen without performing it",
-      "token_cost": 27,
+      "content": "Add long_about with https://hence.run doc links to main command and each namespace (plan, task, agent, remote, query, learn)",
+      "token_cost": 31,
       "priority": "PlanMeta"
     },
     {
@@ -14,8 +14,14 @@
       "content": "Modified 4 files (+81, -65): .hence/context-manifest.json, src/color.rs, src/commands/app.rs, src/main.rs",
       "token_cost": 26,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-dry-run-remote-changes",
+      "content": "Modified 5 files (+64, -20): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/remote/rm.rs, src/main.rs",
+      "token_cost": 35,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T02:53:49Z"
+  "constructed_at": "2026-02-23T02:57:44Z"
 }
