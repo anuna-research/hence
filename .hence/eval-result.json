@@ -3,25 +3,29 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 98,
-    "deletions": 17,
+    "files_changed": 6,
+    "insertions": 53,
+    "deletions": 15,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/container/supervisor.rs"
+      "src/commands/board/mod.rs",
+      "src/commands/spawn.rs",
+      "src/commands/status.rs",
+      "src/commands/watch.rs",
+      "src/plan.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-lease-renewal-changes",
-      "content": "Modified 2 files (+98, -17): .hence/context-manifest.json, src/container/supervisor.rs",
+      "key": "task-temporal-filter-changes",
+      "content": "Modified 6 files (+53, -15): .hence/context-manifest.json, src/commands/board/mod.rs, src/commands/spawn.rs, src/commands/status.rs, src/commands/watch.rs and 1 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/lease-renewal-v1",
-  "evaluated_at": "2026-02-23T09:58:16Z",
+  "branch_name": "hence/temporal-filter-v1",
+  "evaluated_at": "2026-02-23T10:06:54Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
