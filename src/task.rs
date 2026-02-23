@@ -603,7 +603,8 @@ fn extract_supervision_info(
     let timeout_re = Regex::new(r"^timeout[-_]v(\d+)[-_](.+)$").unwrap();
     let leased_re = Regex::new(r"^leased[-_]v(\d+)[-_](.+)$").unwrap();
     let deleg_re = Regex::new(r"^delegated[-_]v(\d+)[-_](.+?)[-_]to[-_]agent:(.+)$").unwrap();
-    let conf_re = Regex::new(r"^eval[-_]confidence[-_]v(\d+)[-_](.+?)[-_](\d+(?:\.\d+)?)$").unwrap();
+    let conf_re =
+        Regex::new(r"^eval[-_]confidence[-_]v(\d+)[-_](.+?)[-_](\d+(?:\.\d+)?)$").unwrap();
 
     // Track max versions per task (task_name -> (max_claim, max_deleg, max_conf))
     let mut max_vers: HashMap<String, (u32, u32, u32)> = HashMap::new();
