@@ -131,20 +131,20 @@ hence task next plan.spl --json
 hence task assign plan.spl
 
 # Mark task complete (adds fact, re-reasons)
-hence task complete plan.spl models
+hence task complete models plan.spl
 
 # Claim a task (mark in-progress, prevents other agents from taking it)
-hence task claim plan.spl auth
+hence task claim auth plan.spl
 
 # Block a task (adds defeater rule to prevent assignment)
-hence task block plan.spl auth "waiting for API keys"
+hence task block auth "waiting for API keys" plan.spl
 
 # Unblock a task (removes block fact and defeater rule)
-hence task unblock plan.spl auth
+hence task unblock auth plan.spl
 
 # Assert a discovery (fact, rule, defeater, or superiority)
-hence task assert plan.spl '(given discovered-issue)' --agent coder
-hence task assert plan.spl '(normally r1 found-bug needs-fix)' --agent coder
+hence task assert '(given discovered-issue)' plan.spl --agent coder
+hence task assert '(normally r1 found-bug needs-fix)' plan.spl --agent coder
 
 # Spawn an agent to work a task (auto-selects ready task)
 hence agent spawn plan.spl --agent claude
@@ -159,26 +159,26 @@ hence agent watch plan.spl --spawn --agent claude
 hence agent watch plan.spl --spawn --agent claude --max-tasks 5
 
 # Why was this concluded?
-hence query explain plan.spl ready-crud
+hence query explain ready-crud plan.spl
 
 # Why was this NOT concluded?
-hence query why-not plan.spl ready-tests
+hence query why-not ready-tests plan.spl
 
 # Inspect a rule, fact, or literal (show definition and meta)
 hence query describe plan.spl r-ready-auth
 hence query describe plan.spl r-ready-auth task-models --json
 
 # What facts are needed? (abductive reasoning)
-hence query require plan.spl ready-tests
+hence query require ready-tests plan.spl
 
 # Show defeaters and rule annotations
-hence query require plan.spl ready-tests -v
+hence query require ready-tests plan.spl -v
 
 # Assume facts when reasoning backwards (abductive)
-hence query require plan.spl ready-tests --assume completed-auth
+hence query require ready-tests plan.spl --assume completed-auth
 
 # JSON output for LLM consumption
-hence query require plan.spl ready-tests --format json
+hence query require ready-tests plan.spl --format json
 
 # Show all conclusions
 hence plan status plan.spl
@@ -238,12 +238,12 @@ hence llm dfl
 |---------|-------------|
 | `hence task next <file> [--agent NAME] [--json]` | Show next actions based on current state |
 | `hence task assign <file> [--agent NAME] [--json]` | Show agent assignments |
-| `hence task complete <file> <task>` | Add completion fact, re-reason (validates task exists) |
-| `hence task claim <file> <task>` | Mark task in-progress (prevents other agents from taking it) |
-| `hence task unclaim <file> <task>` | Release a claimed task |
-| `hence task block <file> <task> <reason>` | Block task with annotated defeater rule |
-| `hence task unblock <file> <task>` | Remove block fact and defeater rule |
-| `hence task assert <file> <dfl> [--agent NAME] [--task NAME]` | Assert discovery with full DSL power |
+| `hence task complete <task> [file]` | Add completion fact, re-reason (validates task exists) |
+| `hence task claim <task> [file]` | Mark task in-progress (prevents other agents from taking it) |
+| `hence task unclaim <task> [file]` | Release a claimed task |
+| `hence task block <task> <reason> [file]` | Block task with annotated defeater rule |
+| `hence task unblock <task> [file]` | Remove block fact and defeater rule |
+| `hence task assert <spl> [file] [--agent NAME] [--task NAME]` | Assert discovery with full DSL power |
 
 ### `hence agent` -- Agent Spawn & Watch
 
@@ -289,7 +289,7 @@ hence remote new plan.spl
 
 # Use remote plan (same commands as local)
 hence task next https://hence.run/p/abc123
-hence task complete https://hence.run/p/abc123 design
+hence task complete design https://hence.run/p/abc123
 hence plan board https://hence.run/p/abc123
 
 # Download remote plan
@@ -300,10 +300,10 @@ hence remote cp https://hence.run/p/abc123 local.spl
 
 | Command | Description |
 |---------|-------------|
-| `hence query explain <file> <literal>` | Show derivation chain with semantic annotations |
-| `hence query why-not <file> <literal>` | Explain why not concluded (DL(d) proof condition analysis) |
+| `hence query explain <literal> [file]` | Show derivation chain with semantic annotations |
+| `hence query why-not <literal> [file]` | Explain why not concluded (DL(d) proof condition analysis) |
 | `hence query describe <file> <labels...> [--json]` | Inspect rules/facts/literals - show definitions and meta |
-| `hence query require <file> <literal> [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
+| `hence query require <literal> [file] [-v] [--assume FACTS] [--format json]` | Abductive reasoning with defeater analysis |
 | `hence query what-if <file> <facts...> [--json]` | Hypothetical reasoning - show new conclusions if facts were added |
 | `hence query trace <file>` | Full reasoning trace with all derivations |
 
@@ -545,13 +545,13 @@ Agents can assert discoveries during execution using `hence task assert`. Discov
 
 ```bash
 # Assert a fact
-hence task assert plan.spl '(given discovered-api-deprecated)' --agent coder
+hence task assert '(given discovered-api-deprecated)' plan.spl --agent coder
 
 # Assert a rule that reacts to discoveries
-hence task assert plan.spl '(normally r1 discovered-issue needs-review)' --agent coder
+hence task assert '(normally r1 discovered-issue needs-review)' plan.spl --agent coder
 
 # Assert a defeater to block a task
-hence task assert plan.spl '(except d1 found-vulnerability (not ready-deploy))' --agent security
+hence task assert '(except d1 found-vulnerability (not ready-deploy))' plan.spl --agent security
 ```
 
 ### Naming Conventions
@@ -601,9 +601,9 @@ All mutations (`hence task complete`, `hence task claim`, `hence task block`, `h
 POSIX guarantees atomic writes up to 4096 bytes when appending to a file. Hence discoveries are designed to stay well under this limit, so simultaneous writes from different agents will not interleave or corrupt each other.
 
 ```
-Agent A: hence task complete plan.dfl auth    ─┐
-Agent B: hence task assert plan.dfl '...'    ─┼─► All appends preserved
-Agent C: hence task claim plan.dfl deploy    ─┘
+Agent A: hence task complete auth plan.dfl    ─┐
+Agent B: hence task assert '...' plan.dfl    ─┼─► All appends preserved
+Agent C: hence task claim deploy plan.dfl    ─┘
 ```
 
 The plan file serves as a simple append-only log. Each command re-reads and re-reasons from the full file, so agents always see a consistent view of accumulated facts.
@@ -721,14 +721,14 @@ Next actions:
   1. assign-models-coder
   2. assign-auth-security
 
-$ hence task complete examples/api-project.spl models
+$ hence task complete models examples/api-project.spl
 Added: (given completed-models)
 
 Next actions:
   1. assign-crud-coder
   2. assign-auth-security
 
-$ hence task block examples/api-project.spl crud "waiting for DB schema"
+$ hence task block crud "waiting for DB schema" examples/api-project.spl
 Added: (given blocked-crud)
 Added: (except d-blocked-crud blocked-crud (not ready-crud))  ; reason: waiting for DB schema
 
@@ -744,7 +744,7 @@ Rule:
 Meta:
   description: CRUD task ready after models complete
 
-$ hence query why-not examples/api-project.spl ready-crud
+$ hence query why-not ready-crud examples/api-project.spl
 ═══════════════════════════════════════════════════════════════
 Why not: ready-crud
 ═══════════════════════════════════════════════════════════════
@@ -779,7 +779,7 @@ A defeater is blocking this conclusion.
   1. Add superiority: r42 > d-blocked-crud
   2. Defeat the competing rule's prerequisites
 
-$ hence task unblock examples/api-project.spl crud
+$ hence task unblock crud examples/api-project.spl
 Removed: (given blocked-crud)
 Removed: (except d-blocked-crud blocked-crud (not ready-crud))
 
@@ -787,7 +787,7 @@ Next actions:
   1. assign-crud-coder
   2. assign-auth-security
 
-$ hence query require examples/api-project.spl ready-tests
+$ hence query require ready-tests examples/api-project.spl
 ═══════════════════════════════════════════════════════════════
 Requirements for: ready-tests
 ═══════════════════════════════════════════════════════════════
@@ -799,7 +799,7 @@ To make ready-tests provable:
        (given completed-auth)
      Via rules: r43
 
-$ hence query require examples/api-project.spl ready-tests --assume completed-auth
+$ hence query require ready-tests examples/api-project.spl --assume completed-auth
 ═══════════════════════════════════════════════════════════════
 Requirements for: ready-tests
 Assuming (already true): completed-auth
@@ -861,11 +861,11 @@ hence remote new plan.spl
 ```
 
 1. Query `hence task next <plan> --agent <name> --json` to see available work
-2. Claim work with `hence task claim <plan> <task>` (prevents other agents from taking it)
-3. Assert discoveries as you work: `hence task assert <plan> '<spl>' --agent <name>`
-4. Complete work and run `hence task complete <plan> <task>`
-5. If blocked, run `hence task block <plan> <task> <reason>`
-6. To unblock, run `hence task unblock <plan> <task>`
+2. Claim work with `hence task claim <task> <plan>` (prevents other agents from taking it)
+3. Assert discoveries as you work: `hence task assert '<spl>' <plan> --agent <name>`
+4. Complete work and run `hence task complete <task> <plan>`
+5. If blocked, run `hence task block <task> <reason> <plan>`
+6. To unblock, run `hence task unblock <task> <plan>`
 7. Re-query to see what's next
 
 Or use `hence agent spawn` to automate the full lifecycle:

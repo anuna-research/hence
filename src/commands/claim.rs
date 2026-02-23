@@ -27,7 +27,7 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
     let ready_literal = lifecycle::format_literal("ready", &task, fmt);
     if !force && !lifecycle::is_concluded(&result.conclusions, &ready_literal) {
         eprintln!("Error: Task '{task}' is not ready.");
-        eprintln!("Use 'hence query why-not {file} {ready_literal}' to see why.");
+        eprintln!("Use 'hence query why-not {ready_literal} {file}' to see why.");
         eprintln!("Use --force to claim anyway.");
         return Err(CliError::validation(format!("Task '{task}' is not ready")));
     }

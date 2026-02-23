@@ -69,8 +69,8 @@ A complete annotated plan. Every plan follows this structure:
 ```bash
 export HENCE_AGENT=coder
 hence task next plan.spl          # find my tasks
-hence task claim plan.spl auth   # claim
-hence task complete plan.spl auth # done
+hence task claim auth plan.spl   # claim
+hence task complete auth plan.spl # done
 ```
 
 ## Annotating with Metadata

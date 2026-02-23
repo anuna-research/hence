@@ -26,10 +26,10 @@ hence agent whoami                       # 0. Know your cryptographic identity
 hence plan info plan.spl                 # 1. Read plan metadata
 hence plan board plan.spl                # 2. See full task board
 hence task next plan.spl                 # 3. Find tasks assigned to me
-hence task claim plan.spl mytask         # 4. Claim a task
+hence task claim mytask plan.spl         # 4. Claim a task
 # ... do the work ...
-hence task assert plan.spl '(given discovered-something)'  # 5. Record findings
-hence task complete plan.spl mytask      # 6. Mark done
+hence task assert '(given discovered-something)' plan.spl  # 5. Record findings
+hence task complete mytask plan.spl      # 6. Mark done
 hence task next plan.spl                 # 7. Check what unlocked
 ```
 
@@ -56,20 +56,20 @@ hence task next plan.spl                 # 7. Check what unlocked
 
 | Command | Description |
 |---------|-------------|
-| `hence task claim <file> <task> --agent <name>` | Claim/start a task |
-| `hence task unclaim <file> <task> --agent <name>` | Release a claimed task |
-| `hence task complete <file> <task> [--agent NAME]` | Mark task completed |
-| `hence task block <file> <task> <reason> --agent <name>` | Block a task |
-| `hence task unblock <file> <task> --agent <name>` | Unblock a task |
-| `hence task assert <file> <spl> --agent <name> [--task TASK]` | Assert new facts/rules |
+| `hence task claim <task> [file] --agent <name>` | Claim/start a task |
+| `hence task unclaim <task> [file] --agent <name>` | Release a claimed task |
+| `hence task complete <task> [file] [--agent NAME]` | Mark task completed |
+| `hence task block <task> <reason> [file] --agent <name>` | Block a task |
+| `hence task unblock <task> [file] --agent <name>` | Unblock a task |
+| `hence task assert <spl> [file] --agent <name> [--task TASK]` | Assert new facts/rules |
 
 ### Explanation Commands
 
 | Command | Description |
 |---------|-------------|
-| `hence query explain <file> <literal> [--json]` | Show proof/derivation for a conclusion |
-| `hence query why-not <file> <literal> [--json]` | Debug why something isn't provable |
-| `hence query require <file> <literal> [-v] [--assume FACTS]` | Abduction: what facts are needed? |
+| `hence query explain <literal> [file] [--json]` | Show proof/derivation for a conclusion |
+| `hence query why-not <literal> [file] [--json]` | Debug why something isn't provable |
+| `hence query require <literal> [file] [-v] [--assume FACTS]` | Abduction: what facts are needed? |
 | `hence query what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
 | `hence query describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
 

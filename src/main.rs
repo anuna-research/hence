@@ -434,7 +434,7 @@ Quick start:
   hence plan init plan.spl        Create a new plan
   hence plan board plan.spl       View task board
   hence task next plan.spl        See available tasks
-  hence task claim plan.spl auth  Claim a task
+  hence task claim auth plan.spl  Claim a task
 
 Set HENCE_PLAN or use -f/--file to avoid repeating the plan path:
   export HENCE_PLAN=plan.spl
