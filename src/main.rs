@@ -179,9 +179,12 @@ fn main() {
             p2p,
         } => commands::remote::cp::run(src, dst.as_deref(), p2p),
         Commands::Ls { verbose, json } => commands::remote::ls::run(verbose, json),
-        Commands::Rm { ref url } => commands::remote::rm::run(url),
+        Commands::Rm { ref url, dry_run } => commands::remote::rm::run(url, dry_run),
         Commands::Serve { ref listen } => commands::serve::run(listen),
-        Commands::Forget { ref passphrase } => commands::forget::run(passphrase),
+        Commands::Forget {
+            ref passphrase,
+            dry_run,
+        } => commands::forget::run(passphrase, dry_run),
 
         // --- Process mining ---
         Commands::ExtractLog {

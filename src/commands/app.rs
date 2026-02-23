@@ -308,6 +308,9 @@ pub enum Commands {
     Rm {
         /// hence.run URL
         url: String,
+        /// Print what would happen without performing it
+        #[arg(long)]
+        dry_run: bool,
     },
 
     /// Start persistent P2P sync daemon for all registered plans
@@ -321,6 +324,9 @@ pub enum Commands {
     Forget {
         /// P2P passphrase (4 BIP-39 words, hyphen-separated)
         passphrase: String,
+        /// Print what would happen without performing it
+        #[arg(long)]
+        dry_run: bool,
     },
 
     // ── Process mining ───────────────────────────────────────
