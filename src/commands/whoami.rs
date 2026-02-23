@@ -5,10 +5,11 @@ use crate::identity;
 
 /// Display identity information (REQ-006.1).
 ///
-/// Shows both supervisor and agent identity when applicable:
+/// Shows supervisor, agent, and evaluator identity:
 /// - Supervisor identity: `supervisor:{ed25519-pubkey-prefix}` — used for lifecycle claims
 /// - Agent identity: `agent:{ed25519-pubkey-prefix}` or explicit `HENCE_AGENT` name —
 ///   used for worktree commits and manual plan mutations
+/// - Evaluator identity: `evaluator:{ed25519-pubkey-prefix}` — used for assessment claims
 /// - PeerId: libp2p peer identity for P2P networking
 ///
 /// When running inside a spawn context (`HENCE_AGENT` is set), the agent identity
@@ -28,10 +29,17 @@ pub fn run(json: bool) -> Result<(), CliError> {
         None => format!("agent:ed25519:{short_id}"),
     };
 
+    // Evaluator identity: separate Ed25519 keypair for result assessment claims.
+    let evaluator_key = identity::load_or_create_evaluator_identity()?;
+    let eval_pub_id = identity::public_key_id(&evaluator_key);
+    let eval_short_id = &eval_pub_id[..eval_pub_id.len().min(8)];
+    let evaluator_id = format!("evaluator:ed25519:{eval_short_id}");
+
     if json {
         let mut obj = serde_json::json!({
             "supervisorId": supervisor_id,
             "agentId": agent_id,
+            "evaluatorId": evaluator_id,
             "peerId": peer_id.to_string(),
         });
         // Include the raw public key for backwards compatibility
@@ -40,6 +48,7 @@ pub fn run(json: bool) -> Result<(), CliError> {
     } else {
         println!("{supervisor_id}");
         println!("{agent_id}");
+        println!("{evaluator_id}");
         println!("PeerId: {peer_id}");
     }
     Ok(())
