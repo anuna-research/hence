@@ -1,12 +1,12 @@
 {
-  "task_id": "failure-propagation",
+  "task_id": "retry-policy",
   "token_budget": 8000,
-  "tokens_used": 188,
+  "tokens_used": 209,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Review REQ-006.10 (dependency failure propagation) against claims.rs::generate_propagation_rules(). Check: Does the per-dependency pattern match the spec? Is transitive propagation actually achieved or does each hop need explicit rules? Does spindle support the variable-based universal rule pattern mentioned in the spec?",
-      "token_cost": 80,
+      "content": "Review REQ-006.11 (retry policy) against implementation. Check: Is the version-as-retry-counter approach implemented? How does the system know when max-retries is exceeded — is it a runtime check or a defeasible rule? Is permanently-failed-{task} actually concluded anywhere?",
+      "token_cost": 69,
       "priority": "PlanMeta"
     },
     {
@@ -35,11 +35,11 @@
     },
     {
       "source": "memory/episodic/task-failure-propagation-changes",
-      "content": "Modified 3 files (+285, -11): .hence/context-manifest.json, reviews/REQ-006.10-failure-propagation.md, tests/failure-propagation.spl",
+      "content": "Modified 3 files (+478, -7): .hence/context-manifest.json, reviews/REQ-006.10-failure-propagation.md, tests/failure-propagation.spl",
       "token_cost": 32,
       "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T07:16:14Z"
+  "constructed_at": "2026-02-23T07:25:30Z"
 }
