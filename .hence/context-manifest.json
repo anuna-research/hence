@@ -1,12 +1,12 @@
 {
-  "task_id": "passphrase-tty-prompt",
+  "task_id": "quiet-flag",
   "token_budget": 8000,
-  "tokens_used": 109,
+  "tokens_used": 144,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "When stdin is a TTY, print 'Passphrase: ' prompt to stderr and disable echo before reading; when piped, read silently",
-      "token_cost": 29,
+      "content": "Add -q/--quiet global flag to suppress non-essential stderr diagnostics (spinners, status messages); errors still printed",
+      "token_cost": 30,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 2 files (+49, -6): .hence/context-manifest.json, src/commands/app.rs",
       "token_cost": 19,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-passphrase-tty-prompt-changes",
+      "content": "Modified 5 files (+196, -8): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, src/passphrase.rs, tests/passphrase_prompt.rs",
+      "token_cost": 34,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T03:04:40Z"
+  "constructed_at": "2026-02-23T03:09:49Z"
 }

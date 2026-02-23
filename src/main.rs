@@ -29,6 +29,7 @@ mod locator;
 mod p2p;
 mod passphrase;
 mod plan;
+mod quiet;
 mod plugin;
 mod providers;
 mod session;
@@ -49,6 +50,7 @@ use commands::app::{Cli, Commands};
 fn main() {
     let cli = Cli::parse();
     color::init(cli.no_color);
+    quiet::init(cli.quiet);
     let agent = cli.agent();
 
     let result = match cli.command {

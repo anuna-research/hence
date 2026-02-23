@@ -20,6 +20,8 @@ use serde::Deserialize;
 use crate::error::CliError;
 use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
+#[allow(unused_imports)]
+use crate::status;
 use crate::providers::custom;
 use crate::task;
 
@@ -75,7 +77,7 @@ pub fn run(
     })?;
 
     // ── 2. Load and parse plan (reject invalid SPL before agent invocation)
-    eprintln!("Loading plan: {file}");
+    status!("Loading plan: {file}");
     let plan_result = plan::load_and_reason(file)?;
 
     // ── 3. Extract task list and metadata ────────────────────────────────
@@ -95,7 +97,7 @@ pub fn run(
     let cwd = std::env::current_dir()
         .map_err(|e| CliError::new(format!("Failed to get current directory: {e}")))?;
 
-    eprintln!("Invoking {provider_id} for plan review...");
+    status!("Invoking {provider_id} for plan review...");
     let inv = HeadlessInvocation {
         provider: provider_id,
         prompt: &prompt,

@@ -22,6 +22,8 @@ use spindle_core::reason;
 
 use crate::error::CliError;
 use crate::headless::{HeadlessInvocation, invoke_headless};
+#[allow(unused_imports)]
+use crate::status;
 use crate::plan;
 use crate::providers::custom;
 use crate::task;
@@ -68,7 +70,7 @@ pub fn run(
         )));
     }
 
-    eprintln!("Reading specification: {}", spec.display());
+    status!("Reading specification: {}", spec.display());
     let spec_text = std::fs::read_to_string(spec)
         .map_err(|e| CliError::new(format!("Failed to read {}: {e}", spec.display())))?;
 
@@ -88,7 +90,7 @@ pub fn run(
 
     for attempt in 1..=MAX_ATTEMPTS {
         if attempt > 1 {
-            eprintln!(
+            status!(
                 "\nRetry {}/{} (attempt {}/{})...",
                 attempt - 1,
                 MAX_ATTEMPTS - 1,
@@ -104,7 +106,7 @@ pub fn run(
         };
 
         // ── Invoke agent headlessly (REQ-011) ───────────────────────
-        eprintln!("Invoking {provider_id} for translation...");
+        status!("Invoking {provider_id} for translation...");
         let inv = HeadlessInvocation {
             provider: provider_id,
             prompt: &prompt,
@@ -140,7 +142,7 @@ pub fn run(
         };
 
         // ── Validate via spindle-parser ─────────────────────────────
-        eprintln!("Validating generated SPL...");
+        status!("Validating generated SPL...");
         let theory = match plan::parse_spl_string(&spl_text) {
             Ok(t) => t,
             Err(e) => {
@@ -166,7 +168,7 @@ pub fn run(
                 CheckLevel::Error => "ERROR",
                 CheckLevel::Warning => "WARNING",
             };
-            eprintln!("  {prefix}: {}", check.message);
+            status!("  {prefix}: {}", check.message);
         }
 
         if has_errors {
@@ -185,7 +187,7 @@ pub fn run(
 
         // ── Success! Write output ───────────────────────────────────
         if attempt > 1 {
-            eprintln!("Self-correction succeeded on attempt {attempt}.");
+            status!("Self-correction succeeded on attempt {attempt}.");
         }
 
         return write_output(output, &spl_text, &conclusions, &checks);
@@ -215,14 +217,14 @@ fn write_output(
             let task_names = task::extract_task_names(conclusions);
             let ready = task::extract_ready(conclusions);
 
-            eprintln!("\nTranslated plan written to: {}", path.display());
-            eprintln!(
+            status!("\nTranslated plan written to: {}", path.display());
+            status!(
                 "  Tasks: {} ({} initially ready)",
                 task_names.len(),
                 ready.len()
             );
             if !checks.is_empty() {
-                eprintln!(
+                status!(
                     "  Warnings: {}",
                     checks
                         .iter()

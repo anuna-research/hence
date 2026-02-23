@@ -14,6 +14,8 @@ use serde::Serialize;
 
 use crate::config::{ProvisionFile, ProvisionMode};
 use crate::error::CliError;
+#[allow(unused_imports)]
+use crate::status;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -185,7 +187,7 @@ pub fn create_worktree(config: &ContainerConfig) -> Result<WorktreeContainer, Cl
 
     // Reuse existing worktree if it already exists, otherwise create it.
     if worktree_path.exists() {
-        eprintln!("Reusing existing worktree at: {}", worktree_path.display());
+        status!("Reusing existing worktree at: {}", worktree_path.display());
     } else {
         let task_ref = repo
             .find_branch(&branch_name, git2::BranchType::Local)
