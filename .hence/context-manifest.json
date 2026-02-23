@@ -1,12 +1,12 @@
 {
-  "task_id": "spindle-compat",
+  "task_id": "spec-refinements",
   "token_budget": 8000,
-  "tokens_used": 242,
+  "tokens_used": 250,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Check spindle-rust compatibility with REQ-006 assumptions. Specifically: Does TemporalFilter support (during ...) on compound terms like (during (leased-auth-v1) start end)? Does the reasoner support the preference patterns in the stale/propagation rules? Are there any spindle limitations the spec doesn't account for?",
-      "token_cost": 79,
+      "content": "Synthesize all findings into concrete spec refinements. Produce a list of: (1) spec text that should change, (2) spec sections that are over-specified vs what the code actually needs, (3) missing spec coverage for things the code does, (4) ADRs that need updating.",
+      "token_cost": 66,
       "priority": "PlanMeta"
     },
     {
@@ -44,8 +44,14 @@
       "content": "Modified 2 files (+337, -7): .hence/context-manifest.json, reviews/REQ-006.11-retry-policy.md",
       "token_cost": 23,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-spindle-compat-changes",
+      "content": "Modified 2 files (+509, -5): .hence/context-manifest.json, reviews/spindle-compat.md",
+      "token_cost": 21,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T07:30:27Z"
+  "constructed_at": "2026-02-23T07:40:19Z"
 }
