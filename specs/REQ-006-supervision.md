@@ -35,11 +35,11 @@ The supervision model draws from BEAM/OTP (Erlang, 1986–1998) where the separa
 
 The current `agent_id` conflates three distinct roles into a single identity. REQ-006 separates them:
 
-| Role | Responsibility | Identity | Trust Boundary |
-|------|---------------|----------|----------------|
-| **Supervisor** | Holds lease, monitors liveness, renews or asserts staleness, reports results | `supervisor:{ed25519-pubkey-prefix}` | Plan write access; lifecycle management |
-| **Agent** | Performs task work in the worktree | `agent:{ed25519-pubkey-prefix}` | Worktree write access; no plan access; no self-assessment |
-| **Evaluator** | Assesses agent output quality and correctness | `evaluator:{ed25519-pubkey-prefix}` | Worktree read access; plan write access (result only) |
+| Role | Responsibility | Identity | Attribution Boundary |
+|------|---------------|----------|----------------------|
+| **Supervisor** | Holds lease, monitors liveness, renews or asserts staleness, reports results | `supervisor:{ed25519-pubkey-prefix}` | Signs lifecycle claims (lease, renewal, stale, timeout) |
+| **Agent** | Performs task work in the worktree | `agent:{ed25519-pubkey-prefix}` | Signs worktree commits (git author); no plan claims |
+| **Evaluator** | Assesses agent output quality and correctness | `evaluator:{ed25519-pubkey-prefix}` | Signs result assessments in plan |
 
 No single entity holds all three powers:
 - The **agent** cannot claim its own work is complete — the evaluator decides.
@@ -172,8 +172,13 @@ The system SHALL write task claims as time-bounded leases using `(during ...)` t
   (given (during (leased-auth-v1)
     "2026-02-19T10:00:00Z"
     "2026-02-19T10:30:00Z"))
-  (given delegated-auth-v1-to-agent:e5f6g7h8))
+  (given delegated-auth-v1-to-agent:e5f6g7h8)
+  (given claim-v1-auth-by-e5f6g7h8)
+  (normally r-cl-state-v1-auth-by-e5f6g7h8 claim-v1-auth-by-e5f6g7h8 state-claimed-v1-auth-by-e5f6g7h8)
+  (normally r-cl-chain-v1-auth-by-e5f6g7h8 state-claimed-v1-auth-by-e5f6g7h8 claimed-auth))
 ```
+
+**Note:** The complete claim includes the delegation record, claim trigger fact, and the two-step defeasible chain (state rule + chain rule) from REQ-005's claim versioning pattern. The chain rule label (`r-cl-chain-v{N}-{task}-by-{agent_short}`) is referenced by stale/timeout preference rules.
 
 **Acceptance Criteria:**
 - [ ] Task claims include `(during ...)` temporal bounds with start and end times
@@ -252,8 +257,8 @@ The system SHALL assert a `stale-{task}` fact in the plan when the supervisor ob
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T10:35:00Z"
   (given stale-auth-v1)
-  (normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth-v1))
-  (prefer r-stale-auth-v1 r-chain-v1-auth))
+  (normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth))
+  (prefer r-stale-auth-v1 r-cl-chain-v1-auth-by-{agent_short}))
 ```
 
 **Acceptance Criteria:**
@@ -282,9 +287,12 @@ The system SHALL kill the agent and assert `timeout-{task}` when the total elaps
 **SPL Form:**
 
 ```lisp
+;; Timeout assertion (defeats claim, same pattern as stale)
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T11:00:00Z"
-  (given timeout-auth-v1))
+  (given timeout-auth-v1)
+  (normally r-timeout-auth-v1 timeout-auth-v1 (not claimed-auth))
+  (prefer r-timeout-auth-v1 r-cl-chain-v1-auth-by-{agent_short}))
 ```
 
 **Acceptance Criteria:**
@@ -293,6 +301,7 @@ The system SHALL kill the agent and assert `timeout-{task}` when the total elaps
 - [ ] Plan metadata `timeout` on the task overrides the default
 - [ ] `--timeout` flag overrides the default (plan metadata takes precedence)
 - [ ] Timeout fact is distinct from stale (different failure reason for retry decisions)
+- [ ] Timeout assertion includes defeasible rule defeating the claim (same pattern as stale)
 - [ ] Timeout assertion is signed by the supervisor's Ed25519 key
 
 **Trace:**
@@ -359,27 +368,41 @@ The system SHALL include a defeasible rule with each stale assertion such that t
 
 ```lisp
 ;; Original claim (v1)
-(claims agent:system
+(claims supervisor:a1b2c3d4
   :at "2026-02-19T10:00:00Z"
-  (given claim-v1-auth)
-  (normally r-state-v1-auth claim-v1-auth state-claimed-v1-auth)
-  (normally r-chain-v1-auth state-claimed-v1-auth claimed-auth))
+  (given claim-v1-auth-by-agent-ab)
+  (normally r-cl-state-v1-auth-by-agent-ab claim-v1-auth-by-agent-ab state-claimed-v1-auth-by-agent-ab)
+  (normally r-cl-chain-v1-auth-by-agent-ab state-claimed-v1-auth-by-agent-ab claimed-auth))
 
 ;; Stale assertion (defeats v1 claim)
 (claims supervisor:a1b2c3d4
   :at "2026-02-19T10:35:00Z"
   (given stale-auth-v1)
   (normally r-stale-auth-v1 stale-auth-v1 (not claimed-auth))
-  (prefer r-stale-auth-v1 r-chain-v1-auth))
+  (prefer r-stale-auth-v1 r-cl-chain-v1-auth-by-agent-ab))
+
+;; Retry claim (v2) — MUST include preference over stale-v1
+(claims supervisor:a1b2c3d4
+  :at "2026-02-19T11:00:00Z"
+  (given claim-v2-auth-by-agent-cd)
+  (normally r-cl-state-v2-auth-by-agent-cd claim-v2-auth-by-agent-cd state-claimed-v2-auth-by-agent-cd)
+  (normally r-cl-chain-v2-auth-by-agent-cd state-claimed-v2-auth-by-agent-cd claimed-auth)
+  ;; v2 chain must defeat v1 stale, otherwise both conflict on claimed-auth
+  (prefer r-cl-chain-v2-auth-by-agent-cd r-stale-auth-v1))
 ```
 
-**After reasoning:** `claimed-auth` is NOT concluded. The task is available for a new claim (v2).
+**After stale-v1 only:** `claimed-auth` is NOT concluded. The task is available for a new claim (v2).
+
+**After claim-v2:** `claimed-auth` IS concluded — v2 chain beats v1 stale via preference rule.
+
+**Critical invariant:** Each retry claim v{N+1} MUST include `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` for all prior stale assertions. Without this preference, the prior stale rule `(not claimed-{task})` conflicts with the new chain rule `claimed-{task}`, and the reasoner concludes neither — the task becomes permanently ambiguous.
 
 **Acceptance Criteria:**
 - [ ] Stale assertion includes `(normally r-stale-{task}-v{N} stale-{task}-v{N} (not claimed-{task}))`
-- [ ] Stale assertion includes `(prefer r-stale-{task}-v{N} r-chain-v{N}-{task})`
+- [ ] Stale assertion includes `(prefer r-stale-{task}-v{N} r-cl-chain-v{N}-{task}-by-{agent_short})`
 - [ ] After reasoning, `claimed-{task}` is not concluded when stale has been asserted
-- [ ] A new claim (v{N+1}) can be made after stale defeats the previous claim
+- [ ] A new claim (v{N+1}) includes `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` to defeat prior stale
+- [ ] After retry claim, `claimed-{task}` IS concluded (new chain beats old stale)
 - [ ] The stale assertion is append-only — it does not modify or delete the original claim
 
 **Trace:**
@@ -397,16 +420,30 @@ The system SHALL propagate task failure through the dependency graph by concludi
 
 ```lisp
 ;; If auth fails, tasks blocked by auth are upstream-blocked
+;; Direct failure propagation:
 (normally r-propagate-impl-from-auth
   failed-auth
   upstream-blocked-impl)
-(prefer r-propagate-impl-from-auth r-chain-v1-impl)
+
+;; Stale propagation (versioned — one rule per stale assertion):
+(normally r-propagate-stale-impl-from-auth-v1
+  stale-auth-v1
+  upstream-blocked-impl)
+
+;; Transitive propagation: upstream-blocked also propagates downstream.
+;; Without this rule, only direct dependents are blocked — transitive
+;; dependents (B depends on A, C depends on B, A fails) are missed.
+(normally r-propagate-impl-blocked-to-api
+  upstream-blocked-impl
+  upstream-blocked-api)
 ```
 
-**SPL Pattern (plan-level default, if the reasoner supports variable matching):**
+**Note on transitivity:** Per-dependency rules that only trigger on `failed-{task}` or `stale-{task}-v{N}` do NOT achieve transitive propagation. If A fails, B is upstream-blocked, but C (which depends on B) is not — because the C rule checks for `failed-B`, not `upstream-blocked-B`. Transitive propagation requires additional rules that trigger on `upstream-blocked-{dependency}` for each downstream task.
+
+**SPL Pattern (plan-level default — spindle-rust supports variable matching):**
 
 ```lisp
-;; Universal failure propagation rule
+;; Universal failure propagation rule (confirmed working in spindle-rust)
 (normally r-propagate-failure
   (and (failed ?task) (blocked-by ?dependent ?task))
   (upstream-blocked ?dependent))
@@ -415,6 +452,7 @@ The system SHALL propagate task failure through the dependency graph by concludi
 **Acceptance Criteria:**
 - [ ] Tasks with a failed, stale, or timed-out dependency are concluded as `upstream-blocked-{task}`
 - [ ] Propagation is transitive: if A blocks B blocks C, and A fails, both B and C are upstream-blocked
+- [ ] Transitive propagation requires rules that trigger on `upstream-blocked-{dep}` (not only `failed-{dep}`)
 - [ ] Upstream-blocked tasks are excluded from task selection (not available for spawning)
 - [ ] Propagation rules are generated by the spawn subsystem when writing the initial plan claim
 - [ ] Propagation does not modify existing facts — it adds new conclusions via defeasible rules
@@ -480,6 +518,8 @@ Lease renewal (plan append) SHALL complete in ≤ 500 ms UNDER normal conditions
 ### NFR-006.2: Liveness Detection Latency
 
 The supervisor SHALL detect agent inactivity within 2 poll intervals (default: 2 seconds) of the last observed activity WITH 99th percentile.
+
+**Implementation note:** Worktree mtime scanning performs a full recursive directory walk (skipping `.git` and dotfiles) on each poll cycle. For worktrees with very large file counts (100k+ files), the scan may exceed the poll interval. The implementation is correct for typical worktrees; if performance becomes an issue, a filesystem event API (inotify/FSEvents) could replace polling without changing the supervision contract.
 
 **Trace:**
 - TEST-006.14
@@ -630,16 +670,32 @@ Loop events:
 
 ### ADR-006.3: Supervisor as Plan Writer, Agent as Worktree Writer
 
-**Context:** The current architecture has the spawn process (supervisor) writing claims to the plan on behalf of the agent. REQ-006 formalizes this by giving the supervisor and agent separate identities and distinct write permissions.
+**Context:** The current architecture has the spawn process (supervisor) writing claims to the plan on behalf of the agent. REQ-006 formalizes this by giving the supervisor and agent separate identities and distinct write responsibilities.
 
-**Decision:** The supervisor writes to the plan. The agent writes to the worktree. Neither crosses the other's boundary.
+**Decision:** The supervisor writes to the plan. The agent writes to the worktree. Role separation is for **attribution and auditability**, not access-control enforcement.
 
-**Rationale:** The agent should not have plan write access because: (1) it could falsely claim completion, bypassing the evaluator; (2) it could renew its own lease indefinitely, defeating the timeout mechanism; (3) it could interfere with other agents' claims. The supervisor should not write to the worktree because: (1) it is not doing the task work; (2) worktree changes should be attributable to the agent for evaluation.
+**Rationale:** All three roles (supervisor, agent, evaluator) run on the same machine with the same filesystem permissions. Enforcing access-control boundaries would be theatre — the agent process can read the plan file, the supervisor can touch the worktree. The actual threat model is not adversarial agents; these are processes spawned by the user. What matters is knowing **who signed what** when auditing the plan log. The agent should not write plan claims because: (1) it could falsely claim completion, bypassing the evaluator; (2) it could renew its own lease indefinitely, defeating the timeout mechanism; (3) it could interfere with other agents' claims. These are conventions enforced by the supervisor's claim-signing protocol, not filesystem permissions.
 
 **Consequences:**
-- **Positive:** Clear trust boundaries — each role can only affect its designated state.
+- **Positive:** Clear attribution — each role's actions are signed with its own Ed25519 key and are independently verifiable.
 - **Positive:** Agent commits in the worktree carry the agent's identity (git author), not the supervisor's.
+- **Neutral:** Boundaries are convention-based, not enforcement-based. A compromised agent could write to the plan file, but the signature attribution would reveal the discrepancy.
 - **Negative:** Agent cannot report progress or status to the plan directly. If needed, a future extension could allow the supervisor to relay agent-reported status (observed via worktree convention files).
+
+---
+
+### ADR-006.4: Retry Claim Must Defeat Prior Stale Assertions
+
+**Context:** When a task goes stale (stale-v1 asserted) and is retried (claim-v2 written), both `r-stale-auth-v1` (concluding `(not claimed-auth)`) and `r-cl-chain-v2-...` (concluding `claimed-auth`) are applicable. Without a preference between them, the reasoner has an unresolved conflict and concludes neither `claimed-auth` nor `(not claimed-auth)` — the task becomes permanently ambiguous.
+
+**Decision:** Each retry claim v{N+1} MUST include `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` — and also `(prefer ... r-timeout-{task}-v{N})` if the prior failure was a timeout — to ensure the new claim defeats all prior stale/timeout assertions.
+
+**Rationale:** Defeasible logic requires explicit superiority declarations to resolve conflicts. The stale rule for v{N} concludes `(not claimed-{task})` globally, not just for v{N}. A new claim must explicitly declare superiority over the prior stale rule to recover the `claimed-{task}` conclusion. This was verified empirically: without the preference, spindle-rust correctly leaves both conclusions ambiguous.
+
+**Consequences:**
+- **Positive:** Retry semantics are sound — a new claim always wins over prior stale/timeout assertions.
+- **Positive:** The preference chain is auditable — each retry declares which prior failure it supersedes.
+- **Negative:** The claim generation code must track prior stale/timeout rule labels to reference them in preferences. This requires scanning the plan for prior assertions when writing a retry claim.
 
 ---
 
@@ -746,27 +802,30 @@ Verify the supervisor loop handles all events correctly.
 
 ### TEST-006.9: Stale Defeats Claim
 
-Verify defeasible logic correctly handles stale assertions.
+Verify defeasible logic correctly handles stale assertions and retry claim preferences.
 
 **Scenarios:**
 1. Write claim-v1 → reason → `claimed-{task}` concluded
 2. Write stale-v1 → reason → `claimed-{task}` NOT concluded
-3. Write claim-v2 after stale-v1 → reason → `claimed-{task}` concluded (new claim wins)
-4. Write stale-v2 after claim-v2 → reason → `claimed-{task}` NOT concluded
+3. Write claim-v2 after stale-v1 **without** preference over stale-v1 → reason → `claimed-{task}` NOT concluded (ambiguity — both stale and claim rules conflict with no preference)
+4. Write claim-v2 after stale-v1 **with** `(prefer r-cl-chain-v2-... r-stale-{task}-v1)` → reason → `claimed-{task}` concluded (new claim wins)
+5. Write stale-v2 after claim-v2 → reason → `claimed-{task}` NOT concluded
+6. Full cycle: claim-v1 → stale-v1 → claim-v2 (with pref) → stale-v2 → neither `claimed-{task}` nor ambiguity
 
 ---
 
 ### TEST-006.10: Dependency Failure Propagation
 
-Verify failure propagates through dependency graph.
+Verify failure propagates through dependency graph, including transitive chains.
 
 **Scenarios:**
 1. Task A fails, Task B depends on A → reason → `upstream-blocked-B` concluded
-2. Task A fails, B depends on A, C depends on B → A fails → both B and C upstream-blocked (transitive)
-3. Task A stale, B depends on A → `upstream-blocked-B` concluded
+2. Task A fails, B depends on A, C depends on B → A fails → verify both B and C upstream-blocked (transitive) — requires rules that propagate from `upstream-blocked-B` to `upstream-blocked-C`, not only from `failed-A`
+3. Task A stale (versioned `stale-A-v1`), B depends on A → `upstream-blocked-B` concluded
 4. Task A timeout, B depends on A → `upstream-blocked-B` concluded
 5. Task A fails, B and C both depend on A → both upstream-blocked
-6. `hence status` displays upstream-blocked with reason
+6. Verify propagation rules include `upstream-blocked-{dep} → upstream-blocked-{downstream}` for each transitive dependency
+7. `hence status` displays upstream-blocked tasks with the reason (which dependency failed)
 
 ---
 
@@ -796,25 +855,29 @@ Verify all references to "merge coordinator" are updated.
 
 ## Implementation Phasing
 
-### Phase 1: Role Separation and Naming
-1. [ ] Rename merge coordinator to merge step (REQ-006.12)
-2. [ ] Introduce `supervisor:{id}` claim category (REQ-006.1)
-3. [ ] Write delegation records in spawn (REQ-006.2)
+### Phase 1: Role Separation and Naming ✓
+1. [x] Rename merge coordinator to merge step (REQ-006.12)
+2. [x] Introduce `supervisor:{id}` claim category (REQ-006.1)
+3. [x] Write delegation records in spawn (REQ-006.2)
 
-### Phase 2: Lease and Liveness
-4. [ ] Add temporal bounds to task claims (REQ-006.3)
-5. [ ] Implement supervisor event loop (REQ-006.8)
-6. [ ] Passive activity monitoring (REQ-006.5)
-7. [ ] Lease renewal from supervisor loop (REQ-006.4)
+### Phase 2: Lease and Liveness ✓
+4. [x] Add temporal bounds to task claims (REQ-006.3)
+5. [x] Implement supervisor event loop (REQ-006.8)
+6. [x] Passive activity monitoring (REQ-006.5)
+7. [x] Lease renewal from supervisor loop (REQ-006.4)
 
-### Phase 3: Timeout and Staleness
-8. [ ] Idle timeout detection and stale assertion (REQ-006.6)
-9. [ ] Wall-clock timeout (REQ-006.7)
-10. [ ] Stale defeats claim via defeasible logic (REQ-006.9)
+### Phase 3: Timeout and Staleness ✓
+8. [x] Idle timeout detection and stale assertion (REQ-006.6)
+9. [x] Wall-clock timeout (REQ-006.7)
+10. [x] Stale defeats claim via defeasible logic (REQ-006.9)
 
-### Phase 4: Failure Propagation and Retry
-11. [ ] Dependency failure propagation rules (REQ-006.10)
-12. [ ] Retry policy enforcement (REQ-006.11)
+### Phase 4: Failure Propagation and Retry (remaining work)
+11. [ ] Retry claim must include preference over prior stale/timeout (ADR-006.4) — `generate_lease_claim()` must emit `(prefer r-cl-chain-v{N+1}-... r-stale-{task}-v{N})` for retry claims
+12. [ ] Activate failure propagation rules — `generate_propagation_rules()` exists but is dead code; must be called during claim writing with task dependency graph
+13. [ ] Add transitive propagation rules — current rules only trigger on `failed-{task}`, not `upstream-blocked-{task}`; need additional rules for transitivity
+14. [ ] Retry policy enforcement (REQ-006.11) — `TaskMeta.max_retries` is parsed but never checked; add version validation before claim and `permanently-failed-{task}` generation
+15. [ ] Evaluator result claims — evaluator computes results but never appends signed `(claims evaluator:{id} ...)` to plan
+16. [ ] `hence status` integration — display upstream-blocked, retry count, and supervision state
 
 ---
 
