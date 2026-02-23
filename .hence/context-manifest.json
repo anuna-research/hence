@@ -1,12 +1,12 @@
 {
-  "task_id": "web-doc-links",
+  "task_id": "passphrase-tty-prompt",
   "token_budget": 8000,
-  "tokens_used": 92,
+  "tokens_used": 109,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add long_about with https://hence.run doc links to main command and each namespace (plan, task, agent, remote, query, learn)",
-      "token_cost": 31,
+      "content": "When stdin is a TTY, print 'Passphrase: ' prompt to stderr and disable echo before reading; when piped, read silently",
+      "token_cost": 29,
       "priority": "PlanMeta"
     },
     {
@@ -20,8 +20,14 @@
       "content": "Modified 5 files (+64, -20): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/remote/rm.rs, src/main.rs",
       "token_cost": 35,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-web-doc-links-changes",
+      "content": "Modified 2 files (+49, -6): .hence/context-manifest.json, src/commands/app.rs",
+      "token_cost": 19,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T02:57:44Z"
+  "constructed_at": "2026-02-23T03:04:40Z"
 }

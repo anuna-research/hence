@@ -27,6 +27,7 @@ mod lifecycle;
 mod locator;
 #[allow(dead_code)]
 mod p2p;
+mod passphrase;
 mod plan;
 mod plugin;
 mod providers;
@@ -184,7 +185,11 @@ fn main() {
         Commands::Forget {
             ref passphrase,
             dry_run,
-        } => commands::forget::run(passphrase, dry_run),
+        } => match passphrase {
+            Some(p) => commands::forget::run(p, dry_run),
+            None => passphrase::read_passphrase()
+                .and_then(|pp| commands::forget::run(&pp, dry_run)),
+        },
 
         // --- Process mining ---
         Commands::ExtractLog {
