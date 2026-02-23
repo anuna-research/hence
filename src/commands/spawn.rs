@@ -209,8 +209,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         let duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
         let lease_end = lifecycle::compute_lease_end(&timestamp, duration)?;
 
+        // ADR-006.4: scan for prior stale/timeout versions so the retry claim
+        // can include preferences that defeat them.
+        let (prior_stale, prior_timeout) =
+            find_prior_stale_timeout_versions(&plan_result.conclusions, &task, fmt);
+
         let claim_spl = generate_agent_claim_spl(
             &supervisor_id, &task, new_ver, agent_short, fmt, &timestamp, &lease_end,
+            &prior_stale, &prior_timeout,
         );
 
         if plan::is_p2p_locator(file) {
@@ -952,11 +958,68 @@ pub fn find_max_task_version(conclusions: &[Conclusion], task: &str, fmt: Format
     max_ver.max(ver_info.max_ver)
 }
 
+/// Find prior stale and timeout version numbers for a task by scanning conclusions.
+///
+/// Returns `(stale_versions, timeout_versions)` — the version numbers of all
+/// `stale-v{N}-{task}` and `timeout-v{N}-{task}` facts that have been concluded.
+/// These are needed when generating retry claims so the new chain rule can
+/// include preferences that defeat prior stale/timeout assertions (ADR-006.4).
+pub fn find_prior_stale_timeout_versions(
+    conclusions: &[Conclusion],
+    task: &str,
+    fmt: Format,
+) -> (Vec<u32>, Vec<u32>) {
+    let s = lifecycle::sep(fmt);
+
+    let stale_re = Regex::new(&format!(
+        r"^stale{}v(\d+){}{}$",
+        s,
+        s,
+        regex::escape(task)
+    ))
+    .unwrap();
+    let timeout_re = Regex::new(&format!(
+        r"^timeout{}v(\d+){}{}$",
+        s,
+        s,
+        regex::escape(task)
+    ))
+    .unwrap();
+
+    let mut stale_set = std::collections::BTreeSet::new();
+    let mut timeout_set = std::collections::BTreeSet::new();
+
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let name = c.literal.name();
+        if let Some(caps) = stale_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            stale_set.insert(v);
+        }
+        if let Some(caps) = timeout_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            timeout_set.insert(v);
+        }
+    }
+
+    (stale_set.into_iter().collect(), timeout_set.into_iter().collect())
+}
+
 /// Generate the supervisor-scoped claim SPL with chain cancellation (REQ-006.1).
 ///
 /// Lifecycle claims (lease, renewal, stale, delegation) are attributed to the
 /// supervisor identity using `(claims supervisor:{supervisor_id} ...)` to
 /// distinguish them from agent claims (worktree commits).
+///
+/// When retrying a task after stale/timeout, the new claim's chain rule must
+/// include preferences defeating all prior stale and timeout rules (ADR-006.4).
+/// Without these preferences, the reasoner sees conflicting conclusions for
+/// `claimed-{task}` and concludes neither — leaving the task permanently
+/// ambiguous.
 pub fn generate_agent_claim_spl(
     supervisor_id: &str,
     task: &str,
@@ -965,6 +1028,8 @@ pub fn generate_agent_claim_spl(
     fmt: Format,
     timestamp: &str,
     lease_end: &str,
+    prior_stale_vers: &[u32],
+    prior_timeout_vers: &[u32],
 ) -> String {
     let s = lifecycle::sep(fmt);
     let n = new_ver;
@@ -993,6 +1058,19 @@ pub fn generate_agent_claim_spl(
     lines.push(format!(
         "  (normally r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} state{s}claimed{s}v{n}{s}{task}{s}by{s}{agent_short} claimed{s}{task})"
     ));
+
+    // ADR-006.4: Retry preferences — chain rule defeats prior stale/timeout rules
+    for &sv in prior_stale_vers {
+        lines.push(format!(
+            "  (prefer r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}stale{s}v{sv}{s}{task})"
+        ));
+    }
+    for &tv in prior_timeout_vers {
+        lines.push(format!(
+            "  (prefer r{s}cl{s}chain{s}v{n}{s}{task}{s}by{s}{agent_short} r{s}timeout{s}v{tv}{s}{task})"
+        ));
+    }
+
     lines.push(")".to_string());
 
     lines.join("\n") + "\n"
@@ -1649,6 +1727,8 @@ mod tests {
             Format::Spl,
             "2026-01-15T10:00:00Z",
             "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
 
         // REQ-006.1: lifecycle claims use supervisor: prefix
@@ -1674,6 +1754,8 @@ mod tests {
             Format::Spl,
             "2026-02-01T00:00:00Z",
             "2026-02-01T00:30:00Z",
+            &[],
+            &[],
         );
 
         // REQ-006.1: lifecycle claims use supervisor: prefix
@@ -1896,6 +1978,8 @@ mod tests {
             Format::Spl,
             "2026-01-15T10:00:00Z",
             "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
         let unclaim = generate_dry_run_unclaim_spl(
             "ed25519:abc12345",
@@ -1943,6 +2027,8 @@ mod tests {
                 Format::Spl,
                 &format!("2026-01-15T10:{:02}:00Z", round),
                 &format!("2026-01-15T10:{:02}:00Z", round + 30),
+                &[],
+                &[],
             );
             let unclaim = generate_dry_run_unclaim_spl(
                 "ed25519:abc12345",
@@ -1989,6 +2075,8 @@ mod tests {
             Format::Spl,
             "2026-01-20T10:00:00Z",
             "2026-01-20T10:30:00Z",
+            &[],
+            &[],
         );
         let unclaim = generate_dry_run_unclaim_spl(
             "ed25519:abc12345",
@@ -2039,6 +2127,8 @@ mod tests {
             Format::Spl,
             "2026-02-20T12:00:00Z",
             "2026-02-20T12:30:00Z",
+            &[],
+            &[],
         );
 
         // Both delegation and claim facts must be in the same output
@@ -2066,6 +2156,8 @@ mod tests {
             Format::Spl,
             "2026-02-20T12:00:00Z",
             "2026-02-20T12:30:00Z",
+            &[],
+            &[],
         );
 
         let plan_text = format!(
@@ -2100,6 +2192,8 @@ mod tests {
             Format::Spl,
             "2026-02-20T12:00:00Z",
             "2026-02-20T12:30:00Z",
+            &[],
+            &[],
         );
         let unclaim = generate_dry_run_unclaim_spl(
             "ed25519:sup12345",
@@ -2234,6 +2328,8 @@ mod tests {
             Format::Spl,
             "2026-02-20T12:00:00Z",
             "2026-02-20T12:30:00Z",
+            &[],
+            &[],
         );
         let eval_claim = generate_evaluator_claim_spl(
             "ed25519:eval1234",
@@ -2278,6 +2374,8 @@ mod tests {
             Format::Dfl,
             "2026-01-15T10:00:00Z",
             "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
 
         // DFL uses underscores
@@ -2385,6 +2483,8 @@ mod tests {
             Format::Spl,
             "2026-01-15T10:00:00Z",
             "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
         let stale = generate_stale_spl(
             "ed25519:abc12345",
@@ -2491,6 +2591,8 @@ mod tests {
             Format::Spl,
             "2026-01-15T10:00:00Z",
             "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
         let timeout = generate_timeout_spl(
             "ed25519:abc12345",
@@ -2537,6 +2639,8 @@ mod tests {
             Format::Spl,
             "2026-01-15T10:00:00Z",
             "2026-01-15T10:30:00Z",
+            &[],
+            &[],
         );
         let stale = generate_stale_spl(
             "ed25519:abc12345",
@@ -2564,5 +2668,347 @@ mod tests {
             !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
             "claimed-auth should be defeated"
         );
+    }
+
+    // ── Retry preference tests (ADR-006.4) ────────────────────────────────
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_stale_preferences() {
+        // ADR-006.4: retry claim v2 should include preference over prior stale-v1
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[],
+        );
+
+        assert!(spl.contains("r-cl-chain-v2-auth-by-agent-cd"));
+        assert!(spl.contains(
+            "(prefer r-cl-chain-v2-auth-by-agent-cd r-stale-v1-auth)"
+        ));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_timeout_preferences() {
+        // ADR-006.4: retry claim v2 should include preference over prior timeout-v1
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[],
+            &[1],
+        );
+
+        assert!(spl.contains(
+            "(prefer r-cl-chain-v2-auth-by-agent-cd r-timeout-v1-auth)"
+        ));
+        // Should NOT contain stale preferences (none passed)
+        assert!(!spl.contains("r-stale-"));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_multiple_prior_versions() {
+        // ADR-006.4: retry claim v3 defeats both stale-v1 and stale-v2
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            3,
+            "agent-ef",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+            "2026-01-15T12:30:00Z",
+            &[1, 2],
+            &[],
+        );
+
+        assert!(spl.contains(
+            "(prefer r-cl-chain-v3-auth-by-agent-ef r-stale-v1-auth)"
+        ));
+        assert!(spl.contains(
+            "(prefer r-cl-chain-v3-auth-by-agent-ef r-stale-v2-auth)"
+        ));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_with_mixed_stale_and_timeout() {
+        // ADR-006.4: retry claim v3 with prior stale-v1 and timeout-v2
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            3,
+            "agent-ef",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+            "2026-01-15T12:30:00Z",
+            &[1],
+            &[2],
+        );
+
+        assert!(spl.contains(
+            "(prefer r-cl-chain-v3-auth-by-agent-ef r-stale-v1-auth)"
+        ));
+        assert!(spl.contains(
+            "(prefer r-cl-chain-v3-auth-by-agent-ef r-timeout-v2-auth)"
+        ));
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_retry_preferences_dfl_format() {
+        // ADR-006.4: preferences use underscores in DFL format
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent_cd",
+            Format::Dfl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[1],
+        );
+
+        assert!(spl.contains(
+            "(prefer r_cl_chain_v2_auth_by_agent_cd r_stale_v1_auth)"
+        ));
+        assert!(spl.contains(
+            "(prefer r_cl_chain_v2_auth_by_agent_cd r_timeout_v1_auth)"
+        ));
+    }
+
+    #[test]
+    fn test_retry_after_stale_restores_claimed() {
+        // ADR-006.4: Full cycle — claim-v1 → stale-v1 → claim-v2 with preference.
+        // After stale-v1, claimed-auth is defeated.
+        // After claim-v2 with preference over stale-v1, claimed-auth is restored.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale_v1 = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[1],
+            &[],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{stale_v1}{claim_v2}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth SHOULD be concluded (v2 chain beats v1 stale)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded after retry with preference"
+        );
+    }
+
+    #[test]
+    fn test_retry_after_timeout_restores_claimed() {
+        // ADR-006.4: claim-v1 → timeout-v1 → claim-v2 with preference over timeout.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let timeout_v1 = generate_timeout_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T12:00:00Z",
+        );
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T13:00:00Z",
+            "2026-01-15T13:30:00Z",
+            &[],
+            &[1],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{timeout_v1}{claim_v2}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth SHOULD be concluded (v2 chain beats v1 timeout)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded after retry with timeout preference"
+        );
+    }
+
+    #[test]
+    fn test_retry_without_preference_is_ambiguous() {
+        // Verify the problem: retry WITHOUT preferences leads to ambiguity.
+        // claim-v1 → stale-v1 → claim-v2 (NO preference) → neither concluded.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+            &[],
+            &[],
+        );
+        let stale_v1 = generate_stale_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+        // claim-v2 WITHOUT stale preference
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            2,
+            "agent-cd",
+            Format::Spl,
+            "2026-01-15T11:00:00Z",
+            "2026-01-15T11:30:00Z",
+            &[],  // no stale preferences!
+            &[],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{stale_v1}{claim_v2}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth should NOT be concluded (ambiguous — both rules conflict)
+        assert!(
+            !crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be ambiguous without retry preference"
+        );
+    }
+
+    #[test]
+    fn test_multi_round_retry_with_stale() {
+        // ADR-006.4: Three rounds — claim-v1 → stale-v1 → claim-v2 → stale-v2 → claim-v3.
+        // claim-v3 must defeat both stale-v1 and stale-v2.
+        let base_plan = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+
+        let claim_v1 = generate_agent_claim_spl(
+            "ed25519:abc12345", "auth", 1, "agent-ab", Format::Spl,
+            "2026-01-15T10:00:00Z", "2026-01-15T10:30:00Z", &[], &[],
+        );
+        let stale_v1 = generate_stale_spl(
+            "ed25519:abc12345", "auth", 1, "agent-ab", Format::Spl,
+            "2026-01-15T10:35:00Z",
+        );
+        let claim_v2 = generate_agent_claim_spl(
+            "ed25519:abc12345", "auth", 2, "agent-cd", Format::Spl,
+            "2026-01-15T11:00:00Z", "2026-01-15T11:30:00Z", &[1], &[],
+        );
+        let stale_v2 = generate_stale_spl(
+            "ed25519:abc12345", "auth", 2, "agent-cd", Format::Spl,
+            "2026-01-15T11:35:00Z",
+        );
+        let claim_v3 = generate_agent_claim_spl(
+            "ed25519:abc12345", "auth", 3, "agent-ef", Format::Spl,
+            "2026-01-15T12:00:00Z", "2026-01-15T12:30:00Z", &[1, 2], &[],
+        );
+
+        let plan_text = format!("{base_plan}{claim_v1}{stale_v1}{claim_v2}{stale_v2}{claim_v3}");
+
+        let theory = crate::plan::parse_spl_string(&plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        // claimed-auth SHOULD be concluded (v3 beats both stale-v1 and stale-v2)
+        assert!(
+            crate::lifecycle::is_concluded(&conclusions, "claimed-auth"),
+            "claimed-auth should be concluded after multi-round retry"
+        );
+    }
+
+    #[test]
+    fn test_find_prior_stale_timeout_versions_empty() {
+        let conclusions: Vec<Conclusion> = vec![];
+        let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
+        assert!(stale.is_empty());
+        assert!(timeout.is_empty());
+    }
+
+    #[test]
+    fn test_find_prior_stale_timeout_versions_from_plan() {
+        // Build a plan with stale-v1 and timeout-v2 facts and verify they're found.
+        let plan_text = "\
+            (given task-auth)\n\
+            (given stale-v1-auth)\n\
+            (given timeout-v2-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
+        assert_eq!(stale, vec![1]);
+        assert_eq!(timeout, vec![2]);
+    }
+
+    #[test]
+    fn test_find_prior_stale_timeout_versions_multiple() {
+        // Multiple stale versions for the same task.
+        let plan_text = "\
+            (given task-auth)\n\
+            (given stale-v1-auth)\n\
+            (given stale-v2-auth)\n\
+            (given timeout-v1-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("SPL parsing should succeed");
+        let conclusions = spindle_core::reason(&theory).expect("reasoning should succeed");
+
+        let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
+        assert_eq!(stale, vec![1, 2]);
+        assert_eq!(timeout, vec![1]);
     }
 }
