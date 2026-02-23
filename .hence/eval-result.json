@@ -4,24 +4,24 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 246,
-    "deletions": 60,
+    "insertions": 470,
+    "deletions": 6,
     "file_list": [
       ".hence/context-manifest.json",
-      "reviews/REQ-006.3-006.4-lease-model.md"
+      "reviews/REQ-006.5-006.6-006.7-liveness-timeouts.md"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-lease-model-changes",
-      "content": "Modified 2 files (+246, -60): .hence/context-manifest.json, reviews/REQ-006.3-006.4-lease-model.md",
+      "key": "task-liveness-timeouts-changes",
+      "content": "Modified 2 files (+470, -6): .hence/context-manifest.json, reviews/REQ-006.5-006.6-006.7-liveness-timeouts.md",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/lease-model-v1",
-  "evaluated_at": "2026-02-23T06:59:49Z",
+  "branch_name": "hence/liveness-timeouts-v1",
+  "evaluated_at": "2026-02-23T07:05:12Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

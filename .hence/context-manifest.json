@@ -1,15 +1,25 @@
 {
-  "task_id": "lease-model",
+  "task_id": "liveness-timeouts",
   "token_budget": 8000,
-  "tokens_used": 65,
+  "tokens_used": 93,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Review REQ-006.3 and REQ-006.4 (lease claims and renewal) against claims.rs. Check: Does the (during ...) SPL pattern match what spindle-rust actually supports? Is the TTL override hierarchy (flag < metadata) correctly implemented? Does renewal logic match spec?",
-      "token_cost": 65,
+      "content": "Review REQ-006.5, REQ-006.6, REQ-006.7 (passive monitoring, idle timeout, wall-clock timeout) against monitor.rs and supervisor_loop.rs. Check: Does the polling loop match the spec's 7-step loop? Are the mtime scanning heuristics robust? Is the idle-vs-timeout distinction clean?",
+      "token_cost": 69,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-lease-model-changes",
+      "content": "Modified 2 files (+246, -60): .hence/context-manifest.json, reviews/REQ-006.3-006.4-lease-model.md",
+      "token_cost": 24,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T06:53:21Z"
+  "constructed_at": "2026-02-23T06:59:54Z",
+  "completed_at": "2026-02-23T07:15:00Z",
+  "output_files": [
+    "reviews/REQ-006.5-006.6-006.7-liveness-timeouts.md"
+  ]
 }
