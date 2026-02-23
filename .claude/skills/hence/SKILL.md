@@ -23,97 +23,101 @@ The core loop for an agent working with a hence plan:
 
 ```bash
 export HENCE_AGENT=me             # Set once, used by all commands
-hence whoami                      # 0. Know your cryptographic identity
-hence info plan.spl               # 1. Read plan metadata
-hence board plan.spl              # 2. See full task board
-hence next plan.spl               # 3. Find tasks assigned to me (uses HENCE_AGENT)
-hence claim plan.spl mytask       # 4. Claim a task
+hence agent whoami                # 0. Know your cryptographic identity
+hence plan info plan.spl          # 1. Read plan metadata
+hence plan board plan.spl         # 2. See full task board
+hence task next plan.spl          # 3. Find tasks assigned to me (uses HENCE_AGENT)
+hence task claim plan.spl mytask  # 4. Claim a task
 # ... do the work ...
-hence assert plan.spl '(given discovered-something)'  # 5. Record findings
-hence complete plan.spl mytask    # 6. Mark done
-hence next plan.spl               # 7. Check what unlocked
+hence task assert plan.spl '(given discovered-something)'  # 5. Record findings
+hence task complete plan.spl mytask  # 6. Mark done
+hence task next plan.spl          # 7. Check what unlocked
 ```
 
 **Tip:** Set `HENCE_AGENT` to avoid passing `--agent` on every command. Explicit `--agent` always overrides.
 
 ## Command Reference
 
-### Setup
+### `hence plan` -- Plan Management
 
 | Command | Description |
 |---------|-------------|
-| `hence init <file.spl>` | Create a new plan from template |
+| `hence plan init <file.spl>` | Create a new plan from template |
+| `hence plan validate <file> [--strict] [--json]` | Check plan for errors/warnings |
+| `hence plan info <file> [--json]` | Show plan metadata from `(meta plan ...)` |
+| `hence plan status <file> [--trust] [--at TIME] [--json]` | Show all conclusions |
+| `hence plan board <file> [--agent NAME] [-v] [--tree] [--dag] [--json]` | Task board view |
+| `hence plan translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate markdown spec to SPL plan |
+| `hence plan review <file> [--agent NAME] [--context CTX] [--json]` | Review plan for issues/ambiguities |
 
-### Core Commands
-
-| Command | Description |
-|---------|-------------|
-| `hence next <file> [--agent NAME] [--json]` | Show next available actions |
-| `hence status <file> [--trust] [--at TIME] [--json]` | Show all conclusions |
-| `hence board <file> [--agent NAME] [-v] [--tree] [--dag] [--json]` | Task board view |
-| `hence assign <file> [--agent NAME] [--json]` | Show task assignments |
-
-### Task Lifecycle
+### `hence task` -- Task Lifecycle
 
 | Command | Description |
 |---------|-------------|
-| `hence claim <file> <task> --agent <name>` | Claim/start a task |
-| `hence unclaim <file> <task> --agent <name>` | Release a claimed task |
-| `hence complete <file> <task> [--agent NAME]` | Mark task completed |
-| `hence block <file> <task> <reason> --agent <name>` | Block a task |
-| `hence unblock <file> <task> --agent <name>` | Unblock a task |
-| `hence assert <file> <spl> --agent <name> [--task TASK]` | Assert new facts/rules |
+| `hence task next <file> [--agent NAME] [--json]` | Show next available actions |
+| `hence task assign <file> [--agent NAME] [--json]` | Show task assignments |
+| `hence task complete <file> <task> [--agent NAME]` | Mark task completed |
+| `hence task claim <file> <task> --agent <name>` | Claim/start a task |
+| `hence task unclaim <file> <task> --agent <name>` | Release a claimed task |
+| `hence task block <file> <task> <reason> --agent <name>` | Block a task |
+| `hence task unblock <file> <task> --agent <name>` | Unblock a task |
+| `hence task assert <file> <spl> --agent <name> [--task TASK]` | Assert new facts/rules |
 
-### Explanation Commands
-
-| Command | Description |
-|---------|-------------|
-| `hence explain <file> <literal> [--json]` | Show proof/derivation for a conclusion |
-| `hence why-not <file> <literal> [--json]` | Debug why something isn't provable |
-| `hence require <file> <literal> [-v] [--assume FACTS]` | Abduction: what facts are needed? |
-| `hence what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
-| `hence describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
-
-### Identity & Plan Info
+### `hence agent` -- Agent Identity
 
 | Command | Description |
 |---------|-------------|
-| `hence whoami [--json]` | Show this agent's Ed25519 public key |
-| `hence info <file> [--json]` | Show plan metadata from `(meta plan ...)` |
+| `hence agent spawn <plan> <task> [--agent NAME]` | Spawn a sub-agent for a task |
+| `hence agent watch <plan> [--agent NAME]` | Watch plan for changes |
+| `hence agent whoami [--json]` | Show this agent's Ed25519 public key |
 
-### Other Commands
+### `hence remote` -- Remote Plans (hence.run)
 
 | Command | Description |
 |---------|-------------|
-| `hence validate <file> [--strict] [--json]` | Check plan for errors/warnings |
-| `hence trace <file>` | Full reasoning trace |
-| `hence repl [file]` | Interactive REPL |
+| `hence remote new <plan>` | Create a new remote plan |
+| `hence remote cp <src> <dst>` | Copy a plan to/from remote |
+| `hence remote ls [--json]` | List remote plans |
+| `hence remote rm <plan>` | Remove a remote plan |
+
+### `hence query` -- Explanation & Reasoning
+
+| Command | Description |
+|---------|-------------|
+| `hence query explain <file> <literal> [--json]` | Show proof/derivation for a conclusion |
+| `hence query why-not <file> <literal> [--json]` | Debug why something isn't provable |
+| `hence query require <file> <literal> [-v] [--assume FACTS]` | Abduction: what facts are needed? |
+| `hence query what-if <file> <facts...> [--json]` | Hypothetical: what changes if we add facts? |
+| `hence query describe <file> <labels...> [--json]` | Show rule/fact definitions and metadata |
+| `hence query trace <file>` | Full reasoning trace |
+
+### `hence learn` -- Process Mining & Rules
+
+| Command | Description |
+|---------|-------------|
+| `hence learn extract-log <source>` | Extract structured logs for process mining |
+| `hence learn rules <files>` | Discover rules from structured logs |
+| `hence learn validate-rules <file>` | Validate discovered rules |
+
+### Top-Level Commands
+
+| Command | Description |
+|---------|-------------|
 | `hence llm [spl\|dfl]` | Output format reference for LLMs |
-
-### Headless Agent Commands
-
-| Command | Description |
-|---------|-------------|
-| `hence translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate markdown spec to SPL plan |
-| `hence review <file> [--agent NAME] [--context CTX] [--json]` | Review plan for issues/ambiguities |
-
-### Session Commands
-
-| Command | Description |
-|---------|-------------|
 | `hence sessions [--json]` | List sessions |
 | `hence session <name> [--json]` | Show session details |
+| `hence repl [file]` | Interactive REPL |
 
-## hence.run — Remote Plans
+## hence.run -- Remote Plans
 
 Plans can be hosted at hence.run for shared coordination:
 
 ```bash
-hence board hence.run/owner/plan        # View remote board
-hence next hence.run/owner/plan         # Next actions from remote plan
-hence claim hence.run/owner/plan task --agent me   # Claim on remote
-hence complete hence.run/owner/plan task --agent me
-hence assert hence.run/owner/plan '(given fact)' --agent me
+hence plan board hence.run/owner/plan        # View remote board
+hence task next hence.run/owner/plan         # Next actions from remote plan
+hence task claim hence.run/owner/plan task --agent me   # Claim on remote
+hence task complete hence.run/owner/plan task --agent me
+hence task assert hence.run/owner/plan '(given fact)' --agent me
 ```
 
 ## Full SPL Reference
@@ -253,7 +257,7 @@ inf                                    ; positive infinity
 ### Plan Metadata
 
 Plans SHOULD include a `(meta plan ...)` block at the top with standardized properties.
-This is queryable via `hence info <file>`.
+This is queryable via `hence plan info <file>`.
 
 ```lisp
 (meta plan
@@ -282,7 +286,7 @@ Standard properties:
 | `spec` | Traces to upstream specification | `"SPEC-014"` |
 | `description` | Summary of the plan's purpose | `"..."` |
 
-Additional properties are allowed and will be shown by `hence info`.
+Additional properties are allowed and will be shown by `hence plan info`.
 
 ### Import/Provide
 
@@ -384,14 +388,14 @@ Metadata attributes:
 | `decided-` | Decisions made | `decided-use-redis` |
 | `verified-` | Validations | `verified-auth-works` |
 
-Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence next`.
+Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence task next`.
 
 ## Explanation Commands
 
-- `hence explain <file> <literal>` — Shows the full proof tree for how a conclusion was derived, including which rules fired and what facts supported them.
-- `hence why-not <file> <literal>` — Explains why a literal is NOT provable. Shows missing preconditions, defeated rules, or unsatisfied dependencies.
-- `hence require <file> <literal>` — Abductive reasoning: determines what minimal set of facts would need to be true for the literal to become provable.
-- `hence what-if <file> <facts...>` — Hypothetical reasoning: shows what conclusions would change if the given facts were added to the theory.
+- `hence query explain <file> <literal>` -- Shows the full proof tree for how a conclusion was derived, including which rules fired and what facts supported them.
+- `hence query why-not <file> <literal>` -- Explains why a literal is NOT provable. Shows missing preconditions, defeated rules, or unsatisfied dependencies.
+- `hence query require <file> <literal>` -- Abductive reasoning: determines what minimal set of facts would need to be true for the literal to become provable.
+- `hence query what-if <file> <facts...>` -- Hypothetical reasoning: shows what conclusions would change if the given facts were added to the theory.
 
 ## Conclusions
 
