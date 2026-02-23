@@ -1,12 +1,12 @@
 {
-  "task_id": "term-dumb",
+  "task_id": "help-version-tests",
   "token_budget": 8000,
-  "tokens_used": 191,
+  "tokens_used": 215,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add TERM=dumb detection to color.rs — disable ANSI escapes when TERM=dumb, alongside existing NO_COLOR check",
-      "token_cost": 27,
+      "content": "Add integration tests for: bare 'hence' shows curated help; --help works; -h works; --version prints semver; --no-color suppresses ANSI in help output",
+      "token_cost": 37,
       "priority": "PlanMeta"
     },
     {
@@ -44,8 +44,14 @@
       "content": "Modified 1 files (+47, -0): README.md",
       "token_cost": 9,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-term-dumb-changes",
+      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
+      "token_cost": 14,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T03:25:28Z"
+  "constructed_at": "2026-02-23T03:27:24Z"
 }
