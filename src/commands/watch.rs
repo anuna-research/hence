@@ -84,7 +84,7 @@ pub fn run(
         }
 
         // Load and reason
-        let plan_result = match plan::load_and_reason(file) {
+        let plan_result = match plan::load_and_reason_with_options(file, plan::now_options()) {
             Ok(pr) => pr,
             Err(e) => {
                 eprintln!("Warning: failed to load plan: {e}");

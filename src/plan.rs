@@ -5,7 +5,8 @@
 use std::path::Path;
 
 use spindle_core::conclusion::Conclusion;
-use spindle_core::reason;
+use spindle_core::pipeline::PrepareOptions;
+use spindle_core::temporal::TimePoint;
 use spindle_core::theory::Theory;
 use spindle_parser::parse_spl;
 
@@ -105,9 +106,32 @@ pub fn extract_passphrase(s: &str) -> Option<String> {
     }
 }
 
+/// Build `PrepareOptions` with `reference_time` set to the current wall-clock
+/// time so that spindle's `TemporalFilter` removes expired facts/rules before
+/// reasoning.
+pub fn now_options() -> PrepareOptions {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock before epoch")
+        .as_millis() as i64;
+    PrepareOptions {
+        reference_time: Some(TimePoint::from_millis(millis)),
+        ..PrepareOptions::default()
+    }
+}
+
 /// Load a plan from file, URL, or P2P passphrase and run reasoning.
 /// Returns the theory, conclusions, and detected format.
 pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
+    load_and_reason_with_options(file_or_url, PrepareOptions::default())
+}
+
+/// Like [`load_and_reason`] but accepts custom [`PrepareOptions`] (e.g. with
+/// `reference_time` set for temporal filtering of expired leases).
+pub fn load_and_reason_with_options(
+    file_or_url: &str,
+    opts: PrepareOptions,
+) -> Result<PlanResult, CliError> {
     use crate::locator::PlanLocator;
 
     let locator = PlanLocator::parse(file_or_url)?;
@@ -118,8 +142,8 @@ pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
         PlanLocator::File { path } => parse_file(path)?,
     };
 
-    let conclusions =
-        reason(&theory).map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
+    let conclusions = spindle_core::reason::reason_with_options(&theory, opts)
+        .map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
 
     Ok(PlanResult {
         theory,
@@ -185,6 +209,7 @@ fn load_remote(url: &str) -> Result<(Theory, Format), CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spindle_core::reason::reason;
 
     #[test]
     fn test_detect_format() {
