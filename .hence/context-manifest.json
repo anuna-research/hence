@@ -1,12 +1,12 @@
 {
-  "task_id": "env-var-docs",
+  "task_id": "term-dumb",
   "token_budget": 8000,
-  "tokens_used": 197,
+  "tokens_used": 191,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add Environment Variables section to README.md documenting HENCE_PLAN, HENCE_AGENT, HENCE_DEBUG, NO_COLOR, XDG_CONFIG_HOME, XDG_DATA_HOME with descriptions and examples",
-      "token_cost": 42,
+      "content": "Add TERM=dumb detection to color.rs — disable ANSI escapes when TERM=dumb, alongside existing NO_COLOR check",
+      "token_cost": 27,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 13 files (+159, -66): .hence/context-manifest.json, src/commands/app.rs, src/commands/remote/cp.rs, src/commands/review.rs, src/commands/serve.rs and 8 more",
       "token_cost": 41,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-env-var-docs-changes",
+      "content": "Modified 1 files (+47, -0): README.md",
+      "token_cost": 9,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T03:23:24Z"
+  "constructed_at": "2026-02-23T03:25:28Z"
 }
