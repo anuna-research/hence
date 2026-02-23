@@ -45,7 +45,7 @@ fn api_get(path: &str) -> Result<serde_json::Value, CliError> {
             Ok(body)
         }
         Err(ureq::Error::StatusCode(code)) => Err(map_status_error("GET", code, path)),
-        Err(e) => Err(CliError::new(format!("HTTP request failed: {e}"))),
+        Err(e) => Err(CliError::network(format!("HTTP request failed: {e}"))),
     }
 }
 
@@ -66,7 +66,7 @@ fn api_post(path: &str, body: &serde_json::Value) -> Result<serde_json::Value, C
             Ok(body)
         }
         Err(ureq::Error::StatusCode(code)) => Err(map_status_error("POST", code, path)),
-        Err(e) => Err(CliError::new(format!("HTTP request failed: {e}"))),
+        Err(e) => Err(CliError::network(format!("HTTP request failed: {e}"))),
     }
 }
 
@@ -82,9 +82,9 @@ fn map_status_error(method: &str, code: u16, path: &str) -> CliError {
         _ => "",
     };
     if msg.is_empty() {
-        CliError::new(format!("{method} {path}: HTTP {code}"))
+        CliError::network(format!("{method} {path}: HTTP {code}"))
     } else {
-        CliError::new(msg)
+        CliError::network(msg)
     }
 }
 
