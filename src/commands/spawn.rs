@@ -55,6 +55,7 @@ pub struct SpawnContext<'a> {
     pub dry_run: bool,
     pub token_budget: Option<usize>,
     pub trust_plan_checks: bool,
+    pub lease_ttl: Option<&'a str>,
     pub json: bool,
 }
 
@@ -180,8 +181,23 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             .field("task", &task)
             .field("version", &new_ver.to_string());
         let timestamp = lifecycle::iso_timestamp();
-        let claim_spl =
-            generate_agent_claim_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &timestamp);
+
+        // Resolve lease TTL: plan metadata > CLI flag > default PT30M
+        // (task_meta is extracted later, so we peek at it early for TTL)
+        let ttl_meta = {
+            let meta = extract_task_meta(&plan_result.theory, &task);
+            meta.lease_ttl
+        };
+        let effective_ttl = lifecycle::resolve_lease_ttl(
+            ttl_meta.as_deref(),
+            ctx.lease_ttl,
+        );
+        let duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
+        let lease_end = lifecycle::compute_lease_end(&timestamp, duration)?;
+
+        let claim_spl = generate_agent_claim_spl(
+            &supervisor_id, &task, new_ver, agent_short, fmt, &timestamp, &lease_end,
+        );
 
         if plan::is_p2p_locator(file) {
             lifecycle::append_to_plan(file, &claim_spl)?;
@@ -870,6 +886,7 @@ pub fn generate_agent_claim_spl(
     agent_short: &str,
     fmt: Format,
     timestamp: &str,
+    lease_end: &str,
 ) -> String {
     let s = lifecycle::sep(fmt);
     let n = new_ver;
@@ -881,6 +898,10 @@ pub fn generate_agent_claim_spl(
     // Delegation fact: links supervisor identity, agent identity, task, and version (REQ-006.2)
     lines.push(format!(
         "  (given delegated{s}v{n}{s}{task}{s}to{s}agent:{agent_short})"
+    ));
+    // Lease fact with temporal bounds (REQ-006.3): start = claim timestamp, end = start + TTL
+    lines.push(format!(
+        "  (given (during (leased{s}v{n}{s}{task}) (moment \"{timestamp}\") (moment \"{lease_end}\")))"
     ));
     // Trigger fact
     lines.push(format!(
@@ -1050,6 +1071,9 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
         if let Some(MetaValue::String(thresh)) = meta_block.properties.get("evaluate-threshold") {
             meta.evaluate_threshold = thresh.parse().ok();
+        }
+        if let Some(MetaValue::String(ttl)) = meta_block.properties.get("lease-ttl") {
+            meta.lease_ttl = Some(ttl.clone());
         }
     }
     meta
@@ -1457,6 +1481,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
         );
 
         // REQ-006.1: lifecycle claims use supervisor: prefix
@@ -1464,6 +1489,8 @@ mod tests {
         assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
         // REQ-006.2: delegation fact links supervisor, agent, task, and version
         assert!(spl.contains("(given delegated-v1-auth-to-agent:agent-ab)"));
+        // REQ-006.3: lease fact with temporal bounds
+        assert!(spl.contains("(given (during (leased-v1-auth) (moment \"2026-01-15T10:00:00Z\") (moment \"2026-01-15T10:30:00Z\")))"));
         assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
         assert!(spl.contains("(normally r-cl-state-v1-auth-by-agent-ab"));
         assert!(spl.contains("state-claimed-v1-auth-by-agent-ab"));
@@ -1479,12 +1506,15 @@ mod tests {
             "agent-xy",
             Format::Spl,
             "2026-02-01T00:00:00Z",
+            "2026-02-01T00:30:00Z",
         );
 
         // REQ-006.1: lifecycle claims use supervisor: prefix
         assert!(spl.contains("claims supervisor:ed25519:xyz12345"));
         // REQ-006.2: delegation fact for version 2
         assert!(spl.contains("(given delegated-v2-tests-to-agent:agent-xy)"));
+        // REQ-006.3: lease fact with temporal bounds for v2
+        assert!(spl.contains("(given (during (leased-v2-tests) (moment \"2026-02-01T00:00:00Z\") (moment \"2026-02-01T00:30:00Z\")))"));
         assert!(spl.contains("claim-v2-tests-by-agent-xy"));
         assert!(spl.contains("state-claimed-v2-tests-by-agent-xy"));
     }
@@ -1698,6 +1728,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
         );
         let unclaim = generate_dry_run_unclaim_spl(
             "ed25519:abc12345",
@@ -1744,6 +1775,7 @@ mod tests {
                 "agent-ab",
                 Format::Spl,
                 &format!("2026-01-15T10:{:02}:00Z", round),
+                &format!("2026-01-15T10:{:02}:00Z", round + 30),
             );
             let unclaim = generate_dry_run_unclaim_spl(
                 "ed25519:abc12345",
@@ -1789,6 +1821,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-01-20T10:00:00Z",
+            "2026-01-20T10:30:00Z",
         );
         let unclaim = generate_dry_run_unclaim_spl(
             "ed25519:abc12345",
@@ -1838,6 +1871,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
         );
 
         // Both delegation and claim facts must be in the same output
@@ -1864,6 +1898,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
         );
 
         let plan_text = format!(
@@ -1897,6 +1932,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
         );
         let unclaim = generate_dry_run_unclaim_spl(
             "ed25519:sup12345",
@@ -2030,6 +2066,7 @@ mod tests {
             "agent-ab",
             Format::Spl,
             "2026-02-20T12:00:00Z",
+            "2026-02-20T12:30:00Z",
         );
         let eval_claim = generate_evaluator_claim_spl(
             "ed25519:eval1234",
@@ -2062,6 +2099,33 @@ mod tests {
             crate::lifecycle::is_concluded(&conclusions, "eval-confidence-v1-auth-0.95"),
             "eval-confidence fact should be concluded"
         );
+    }
+
+    #[test]
+    fn test_generate_agent_claim_spl_lease_dfl_format() {
+        let spl = generate_agent_claim_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent_ab",
+            Format::Dfl,
+            "2026-01-15T10:00:00Z",
+            "2026-01-15T10:30:00Z",
+        );
+
+        // DFL uses underscores
+        assert!(spl.contains("(given (during (leased_v1_auth) (moment \"2026-01-15T10:00:00Z\") (moment \"2026-01-15T10:30:00Z\")))"));
+        assert!(spl.contains("claim_v1_auth_by_agent_ab"));
+    }
+
+    #[test]
+    fn test_extract_task_meta_lease_ttl() {
+        let mut theory = Theory::new();
+        theory.add_meta_string("task-auth", "description", "Implement authentication");
+        theory.add_meta_string("task-auth", "lease-ttl", "PT15M");
+
+        let meta = extract_task_meta(&theory, "auth");
+        assert_eq!(meta.lease_ttl, Some("PT15M".to_string()));
     }
 
     #[test]
