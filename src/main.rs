@@ -222,6 +222,7 @@ fn main() {
                 dry_run,
                 token_budget,
                 trust_plan_checks,
+                ref lease_ttl,
                 ref events,
                 ref session,
                 json,
@@ -244,6 +245,7 @@ fn main() {
                             dry_run,
                             token_budget,
                             trust_plan_checks,
+                            lease_ttl: lease_ttl.as_deref(),
                             json,
                         };
 

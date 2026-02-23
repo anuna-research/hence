@@ -289,6 +289,9 @@ pub enum AgentCommands {
         /// Trust evaluate-checks from plan meta (remote plans)
         #[arg(long)]
         trust_plan_checks: bool,
+        /// Lease TTL as ISO 8601 duration (e.g. "PT30M", "PT1H"); overridden by plan metadata
+        #[arg(long)]
+        lease_ttl: Option<String>,
         /// Emit NDJSON events to file or "-" for stdout
         #[arg(long)]
         events: Option<String>,

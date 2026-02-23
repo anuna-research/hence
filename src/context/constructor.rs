@@ -78,6 +78,7 @@ pub struct TaskMeta {
     pub note: Option<String>,
     pub evaluate_checks: Vec<String>,
     pub evaluate_threshold: Option<f64>,
+    pub lease_ttl: Option<String>,
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -393,6 +394,7 @@ mod tests {
                 note: Some("Watch out for edge cases.".to_string()),
                 evaluate_checks: vec![],
                 evaluate_threshold: None,
+                lease_ttl: None,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -460,6 +462,7 @@ mod tests {
                 note: None,
                 evaluate_checks: vec![],
                 evaluate_threshold: None,
+                lease_ttl: None,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

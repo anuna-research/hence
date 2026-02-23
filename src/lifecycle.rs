@@ -10,10 +10,11 @@
 //!   - `(claims agent:NAME :at TIMESTAMP ...)` — manual CLI agent claims
 //!   - `(claims supervisor:NAME :at TIMESTAMP ...)` — spawn lifecycle claims (REQ-006.1)
 
-use chrono::Utc;
+use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use spindle_core::conclusion::Conclusion;
 
+use crate::error::CliError;
 use crate::plan::Format;
 
 /// Result of scanning for versioned action/counter-action facts.
@@ -34,6 +35,93 @@ pub enum ActionKind {
 /// Generate ISO 8601 timestamp (UTC).
 pub fn iso_timestamp() -> String {
     Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// Default lease TTL (30 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_LEASE_TTL: &str = "PT30M";
+
+/// Parse a simple ISO 8601 duration string into a [`chrono::Duration`].
+///
+/// Supports a subset of ISO 8601 durations: `PT{N}H`, `PT{N}M`, `PT{N}S`,
+/// and combinations like `PT1H30M`. Full calendar durations (years, months,
+/// days) are not supported since lease TTLs are short-lived.
+pub fn parse_iso8601_duration(s: &str) -> Result<Duration, CliError> {
+    let s = s.trim();
+    if !s.starts_with("PT") {
+        return Err(CliError::validation(format!(
+            "Invalid ISO 8601 duration (must start with PT): {s}"
+        )));
+    }
+    let body = &s[2..];
+    if body.is_empty() {
+        return Err(CliError::validation(format!(
+            "Invalid ISO 8601 duration (empty after PT): {s}"
+        )));
+    }
+
+    let mut total_secs: i64 = 0;
+    let mut num_buf = String::new();
+
+    for ch in body.chars() {
+        match ch {
+            '0'..='9' => num_buf.push(ch),
+            'H' | 'h' => {
+                let n: i64 = num_buf.parse().map_err(|_| {
+                    CliError::validation(format!("Invalid hours in duration: {s}"))
+                })?;
+                total_secs += n * 3600;
+                num_buf.clear();
+            }
+            'M' | 'm' => {
+                let n: i64 = num_buf.parse().map_err(|_| {
+                    CliError::validation(format!("Invalid minutes in duration: {s}"))
+                })?;
+                total_secs += n * 60;
+                num_buf.clear();
+            }
+            'S' | 's' => {
+                let n: i64 = num_buf.parse().map_err(|_| {
+                    CliError::validation(format!("Invalid seconds in duration: {s}"))
+                })?;
+                total_secs += n;
+                num_buf.clear();
+            }
+            _ => {
+                return Err(CliError::validation(format!(
+                    "Unexpected character '{ch}' in duration: {s}"
+                )));
+            }
+        }
+    }
+
+    if !num_buf.is_empty() {
+        return Err(CliError::validation(format!(
+            "Trailing digits without unit in duration: {s}"
+        )));
+    }
+
+    Ok(Duration::seconds(total_secs))
+}
+
+/// Compute lease end timestamp by adding a duration to a start timestamp.
+///
+/// Both `start_timestamp` and the returned value use the `YYYY-MM-DDTHH:MM:SSZ` format.
+pub fn compute_lease_end(start_timestamp: &str, duration: Duration) -> Result<String, CliError> {
+    let start = DateTime::parse_from_rfc3339(start_timestamp)
+        .map_err(|e| CliError::validation(format!("Invalid start timestamp: {e}")))?;
+    let end = start + duration;
+    Ok(end.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+/// Resolve the effective lease TTL from the precedence chain:
+/// plan metadata > CLI flag > default (PT30M).
+pub fn resolve_lease_ttl<'a>(
+    meta_ttl: Option<&'a str>,
+    flag_ttl: Option<&'a str>,
+) -> &'a str {
+    meta_ttl
+        .or(flag_ttl)
+        .unwrap_or(DEFAULT_LEASE_TTL)
 }
 
 /// Format separator for the detected format.
@@ -481,5 +569,89 @@ pub fn print_counter_added(
         eprintln!(
             "  (prefer r-{cp}{counter_state_name}-v{new_ver}-{task} r-{p}chain-v{prev_ver}-{task})"
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_iso8601_duration_minutes() {
+        let d = parse_iso8601_duration("PT30M").unwrap();
+        assert_eq!(d.num_seconds(), 30 * 60);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_hours() {
+        let d = parse_iso8601_duration("PT2H").unwrap();
+        assert_eq!(d.num_seconds(), 2 * 3600);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_seconds() {
+        let d = parse_iso8601_duration("PT90S").unwrap();
+        assert_eq!(d.num_seconds(), 90);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_combined() {
+        let d = parse_iso8601_duration("PT1H30M").unwrap();
+        assert_eq!(d.num_seconds(), 3600 + 30 * 60);
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_invalid_prefix() {
+        assert!(parse_iso8601_duration("P30M").is_err());
+        assert!(parse_iso8601_duration("30M").is_err());
+    }
+
+    #[test]
+    fn test_parse_iso8601_duration_trailing_digits() {
+        assert!(parse_iso8601_duration("PT30").is_err());
+    }
+
+    #[test]
+    fn test_compute_lease_end() {
+        let end = compute_lease_end(
+            "2026-02-20T10:00:00Z",
+            Duration::seconds(30 * 60),
+        )
+        .unwrap();
+        assert_eq!(end, "2026-02-20T10:30:00Z");
+    }
+
+    #[test]
+    fn test_compute_lease_end_hour() {
+        let end = compute_lease_end(
+            "2026-02-20T23:30:00Z",
+            Duration::seconds(3600),
+        )
+        .unwrap();
+        assert_eq!(end, "2026-02-21T00:30:00Z");
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_default() {
+        assert_eq!(resolve_lease_ttl(None, None), DEFAULT_LEASE_TTL);
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_flag_overrides_default() {
+        assert_eq!(resolve_lease_ttl(None, Some("PT15M")), "PT15M");
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_meta_overrides_flag() {
+        assert_eq!(resolve_lease_ttl(Some("PT5M"), Some("PT15M")), "PT5M");
+    }
+
+    #[test]
+    fn test_resolve_lease_ttl_meta_overrides_default() {
+        assert_eq!(resolve_lease_ttl(Some("PT1H"), None), "PT1H");
     }
 }
