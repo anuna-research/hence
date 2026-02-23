@@ -3,30 +3,27 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 7,
-    "insertions": 264,
-    "deletions": 13,
+    "files_changed": 4,
+    "insertions": 479,
+    "deletions": 23,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs",
       "src/commands/spawn.rs",
-      "src/commands/watch.rs",
-      "src/context/constructor.rs",
-      "src/lifecycle.rs",
-      "src/main.rs"
+      "src/container/activity.rs",
+      "src/container/mod.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-lease-claims-changes",
-      "content": "Modified 7 files (+264, -13): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs and 2 more",
+      "key": "task-activity-monitoring-changes",
+      "content": "Modified 4 files (+479, -23): .hence/context-manifest.json, src/commands/spawn.rs, src/container/activity.rs, src/container/mod.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/lease-claims-v1",
-  "evaluated_at": "2026-02-23T09:15:37Z",
+  "branch_name": "hence/activity-monitoring-v1",
+  "evaluated_at": "2026-02-23T09:25:54Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
