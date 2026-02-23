@@ -8,7 +8,12 @@ use clap::{Parser, Subcommand};
 
 /// hence — multi-agent LLM plan coordination using defeasible logic
 #[derive(Parser, Debug)]
-#[command(name = "hence", version, about, long_about = None)]
+#[command(
+    name = "hence",
+    version,
+    about,
+    long_about = "hence — multi-agent LLM plan coordination using defeasible logic\n\nDocumentation: https://hence.run/docs\n\nCommand namespaces:\n  Plan commands:   https://hence.run/docs/plan\n  Task lifecycle:  https://hence.run/docs/task\n  Agent commands:  https://hence.run/docs/agent\n  Remote plans:    https://hence.run/docs/remote\n  Query & explain: https://hence.run/docs/query\n  Process mining:  https://hence.run/docs/learn"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
@@ -36,6 +41,7 @@ impl Cli {
 pub enum Commands {
     // ── Display commands ─────────────────────────────────────
     /// Show all derived conclusions
+    #[command(long_about = "Show all derived conclusions\n\nDocs: https://hence.run/docs/plan")]
     Status {
         /// Plan file or hence.run URL
         file: String,
@@ -54,6 +60,7 @@ pub enum Commands {
     },
 
     /// Show next available actions for the current agent
+    #[command(long_about = "Show next available actions for the current agent\n\nDocs: https://hence.run/docs/plan")]
     Next {
         /// Plan file or hence.run URL
         file: String,
@@ -63,6 +70,7 @@ pub enum Commands {
     },
 
     /// Show task board (kanban view)
+    #[command(long_about = "Show task board (kanban view)\n\nDocs: https://hence.run/docs/plan")]
     Board {
         /// Plan file or hence.run URL
         file: String,
@@ -87,6 +95,7 @@ pub enum Commands {
     },
 
     /// Show agent-to-task assignments
+    #[command(long_about = "Show agent-to-task assignments\n\nDocs: https://hence.run/docs/agent")]
     Assign {
         /// Plan file or hence.run URL
         file: String,
@@ -96,6 +105,7 @@ pub enum Commands {
     },
 
     /// Show plan summary with progress
+    #[command(long_about = "Show plan summary with progress\n\nDocs: https://hence.run/docs/plan")]
     Summary {
         /// Plan file or hence.run URL
         file: String,
@@ -106,6 +116,7 @@ pub enum Commands {
 
     // ── Task lifecycle ───────────────────────────────────────
     /// Mark a task as completed
+    #[command(long_about = "Mark a task as completed\n\nDocs: https://hence.run/docs/task")]
     Complete {
         /// Plan file or hence.run URL
         file: String,
@@ -114,6 +125,7 @@ pub enum Commands {
     },
 
     /// Claim a task (mark as in-progress)
+    #[command(long_about = "Claim a task (mark as in-progress)\n\nDocs: https://hence.run/docs/task")]
     Claim {
         /// Plan file or hence.run URL
         file: String,
@@ -125,6 +137,7 @@ pub enum Commands {
     },
 
     /// Release a claimed task
+    #[command(long_about = "Release a claimed task\n\nDocs: https://hence.run/docs/task")]
     Unclaim {
         /// Plan file or hence.run URL
         file: String,
@@ -133,6 +146,7 @@ pub enum Commands {
     },
 
     /// Block a task with a reason
+    #[command(long_about = "Block a task with a reason\n\nDocs: https://hence.run/docs/task")]
     Block {
         /// Plan file or hence.run URL
         file: String,
@@ -143,6 +157,7 @@ pub enum Commands {
     },
 
     /// Unblock a previously blocked task
+    #[command(long_about = "Unblock a previously blocked task\n\nDocs: https://hence.run/docs/task")]
     Unblock {
         /// Plan file or hence.run URL
         file: String,
@@ -151,6 +166,7 @@ pub enum Commands {
     },
 
     /// Assert new facts or rules into a plan
+    #[command(long_about = "Assert new facts or rules into a plan\n\nDocs: https://hence.run/docs/task")]
     Assert {
         /// Plan file or hence.run URL
         file: String,
@@ -163,6 +179,7 @@ pub enum Commands {
 
     // ── Explanation commands ─────────────────────────────────
     /// Show proof/derivation for a conclusion
+    #[command(long_about = "Show proof/derivation for a conclusion\n\nDocs: https://hence.run/docs/query")]
     Explain {
         /// Plan file or hence.run URL
         file: String,
@@ -174,6 +191,7 @@ pub enum Commands {
     },
 
     /// Debug why something isn't provable
+    #[command(long_about = "Debug why something isn't provable\n\nDocs: https://hence.run/docs/query")]
     WhyNot {
         /// Plan file or hence.run URL
         file: String,
@@ -185,6 +203,7 @@ pub enum Commands {
     },
 
     /// Abduction: what facts are needed to derive a literal
+    #[command(long_about = "Abduction: what facts are needed to derive a literal\n\nDocs: https://hence.run/docs/query")]
     Require {
         /// Plan file or hence.run URL
         file: String,
@@ -202,6 +221,7 @@ pub enum Commands {
     },
 
     /// Hypothetical reasoning: what changes if we add facts
+    #[command(long_about = "Hypothetical reasoning: what changes if we add facts\n\nDocs: https://hence.run/docs/query")]
     WhatIf {
         /// Plan file or hence.run URL
         file: String,
@@ -213,6 +233,7 @@ pub enum Commands {
     },
 
     /// Show rule/fact definitions and metadata
+    #[command(long_about = "Show rule/fact definitions and metadata\n\nDocs: https://hence.run/docs/query")]
     Describe {
         /// Plan file or hence.run URL
         file: String,
@@ -225,6 +246,7 @@ pub enum Commands {
 
     // ── Utility commands ─────────────────────────────────────
     /// Check plan for errors and warnings
+    #[command(long_about = "Check plan for errors and warnings\n\nDocs: https://hence.run/docs/plan")]
     Validate {
         /// Plan file
         file: String,
@@ -237,12 +259,14 @@ pub enum Commands {
     },
 
     /// Show full reasoning trace
+    #[command(long_about = "Show full reasoning trace\n\nDocs: https://hence.run/docs/plan")]
     Trace {
         /// Plan file
         file: String,
     },
 
     /// Show plan metadata from (meta plan ...) block
+    #[command(long_about = "Show plan metadata from (meta plan ...) block\n\nDocs: https://hence.run/docs/plan")]
     Info {
         /// Plan file or hence.run URL
         file: String,
@@ -252,6 +276,7 @@ pub enum Commands {
     },
 
     /// Create a new plan from template
+    #[command(long_about = "Create a new plan from template\n\nDocs: https://hence.run/docs/plan")]
     Init {
         /// Output file path
         file: PathBuf,
@@ -264,6 +289,7 @@ pub enum Commands {
     },
 
     /// Show this agent's Ed25519 public key
+    #[command(long_about = "Show this agent's Ed25519 public key\n\nDocs: https://hence.run/docs/agent")]
     Whoami {
         /// Output in JSON format
         #[arg(long)]
@@ -278,12 +304,14 @@ pub enum Commands {
 
     // ── Remote plan commands ─────────────────────────────────
     /// Create a new hosted plan on hence.run
+    #[command(long_about = "Create a new hosted plan on hence.run\n\nDocs: https://hence.run/docs/remote")]
     New {
         /// Optional local file to upload
         file: Option<PathBuf>,
     },
 
     /// Copy between local, P2P, and remote plans
+    #[command(long_about = "Copy between local, P2P, and remote plans\n\nDocs: https://hence.run/docs/remote")]
     Cp {
         /// Source (local path, passphrase, or hence.run URL)
         src: String,
@@ -295,6 +323,7 @@ pub enum Commands {
     },
 
     /// List known plans (local, P2P, and remote)
+    #[command(long_about = "List known plans (local, P2P, and remote)\n\nDocs: https://hence.run/docs/remote")]
     Ls {
         /// Verbose output
         #[arg(short, long)]
@@ -305,6 +334,7 @@ pub enum Commands {
     },
 
     /// Archive a remote plan
+    #[command(long_about = "Archive a remote plan\n\nDocs: https://hence.run/docs/remote")]
     Rm {
         /// hence.run URL
         url: String,
@@ -314,6 +344,7 @@ pub enum Commands {
     },
 
     /// Start persistent P2P sync daemon for all registered plans
+    #[command(long_about = "Start persistent P2P sync daemon for all registered plans\n\nDocs: https://hence.run/docs/remote")]
     Serve {
         /// Listen address (default: /ip4/0.0.0.0/tcp/4001)
         #[arg(long, default_value = "/ip4/0.0.0.0/tcp/4001")]
@@ -321,6 +352,7 @@ pub enum Commands {
     },
 
     /// Forget a P2P plan (remove local replica and cached credentials)
+    #[command(long_about = "Forget a P2P plan (remove local replica and cached credentials)\n\nDocs: https://hence.run/docs/remote")]
     Forget {
         /// P2P passphrase (4 BIP-39 words, hyphen-separated)
         passphrase: String,
@@ -331,6 +363,7 @@ pub enum Commands {
 
     // ── Process mining ───────────────────────────────────────
     /// Extract event log from plan files
+    #[command(long_about = "Extract event log from plan files\n\nDocs: https://hence.run/docs/learn")]
     ExtractLog {
         /// Plan files
         files: Vec<PathBuf>,
@@ -340,6 +373,7 @@ pub enum Commands {
     },
 
     /// Mine rules from plan traces
+    #[command(long_about = "Mine rules from plan traces\n\nDocs: https://hence.run/docs/learn")]
     Learn {
         /// Trace files
         files: Vec<PathBuf>,
@@ -355,6 +389,7 @@ pub enum Commands {
     },
 
     /// Compare learned rules against existing
+    #[command(long_about = "Compare learned rules against existing\n\nDocs: https://hence.run/docs/learn")]
     ValidateRules {
         /// Trace files
         traces: Vec<PathBuf>,
@@ -407,6 +442,7 @@ pub enum Commands {
 
     // ── Agent spawn ───────────────────────────────────────────
     /// Spawn an agent to execute a task
+    #[command(long_about = "Spawn an agent to execute a task\n\nDocs: https://hence.run/docs/agent")]
     Spawn {
         /// Plan file or hence.run URL
         file: String,
@@ -446,6 +482,7 @@ pub enum Commands {
     },
 
     /// Watch a plan for state changes and optionally auto-spawn agents
+    #[command(long_about = "Watch a plan for state changes and optionally auto-spawn agents\n\nDocs: https://hence.run/docs/agent")]
     Watch {
         /// Plan file or hence.run URL
         file: String,
