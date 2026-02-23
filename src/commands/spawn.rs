@@ -58,6 +58,7 @@ pub struct SpawnContext<'a> {
     pub token_budget: Option<usize>,
     pub trust_plan_checks: bool,
     pub lease_ttl: Option<&'a str>,
+    pub idle_timeout: Option<&'a str>,
     pub json: bool,
 }
 
@@ -179,15 +180,19 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     sink.emit(&eb.spawn_start(true, provider.name, new_ver))?;
 
     // ── 4. Claim task ────────────────────────────────────────────────────
-    // Resolve lease TTL: plan metadata > CLI flag > default PT30M
-    // (task_meta is extracted later, so we peek at it early for TTL)
-    let ttl_meta = {
+    // Resolve lease TTL and idle timeout: plan metadata > CLI flag > default
+    // (task_meta is extracted later, so we peek at it early for TTL/idle)
+    let (ttl_meta, idle_meta) = {
         let meta = extract_task_meta(&plan_result.theory, &task);
-        meta.lease_ttl
+        (meta.lease_ttl, meta.idle_timeout)
     };
     let effective_ttl = lifecycle::resolve_lease_ttl(
         ttl_meta.as_deref(),
         ctx.lease_ttl,
+    );
+    let effective_idle = lifecycle::resolve_idle_timeout(
+        idle_meta.as_deref(),
+        ctx.idle_timeout,
     );
     {
         let _span = DebugSpan::begin("spawn", "claim_task", &trace_id)
@@ -452,8 +457,10 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
         // Configure the supervisor loop timers.
         let lease_duration = lifecycle::parse_iso8601_duration(effective_ttl)?;
+        let idle_duration = lifecycle::parse_iso8601_duration(effective_idle)?;
         let supervisor_config = SupervisorConfig {
             lease_ttl: Duration::from_secs(lease_duration.num_seconds().max(0) as u64),
+            idle_timeout: Duration::from_secs(idle_duration.num_seconds().max(0) as u64),
             ..SupervisorConfig::default()
         };
 
@@ -1220,6 +1227,9 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
         if let Some(MetaValue::String(ttl)) = meta_block.properties.get("lease-ttl") {
             meta.lease_ttl = Some(ttl.clone());
+        }
+        if let Some(MetaValue::String(idle)) = meta_block.properties.get("idle-timeout") {
+            meta.idle_timeout = Some(idle.clone());
         }
     }
     meta
