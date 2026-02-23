@@ -27,10 +27,12 @@ mod lifecycle;
 mod locator;
 #[allow(dead_code)]
 mod p2p;
+mod passphrase;
 mod plan;
 mod plugin;
 mod progress;
 mod providers;
+mod quiet;
 mod session;
 #[allow(dead_code)]
 mod signal;
@@ -86,6 +88,8 @@ fn main() {
     signal::install_handlers();
 
     let cli = Cli::parse();
+    color::init(cli.no_color);
+    quiet::init(cli.quiet);
     let agent = cli.agent();
     let global_file = cli.file();
 
@@ -345,11 +349,16 @@ fn main() {
                 }
             }
             RemoteCommands::Ls { verbose, json } => commands::remote::ls::run(verbose, json),
-            RemoteCommands::Rm { ref url } => commands::remote::rm::run(url),
+            RemoteCommands::Rm { ref url, dry_run } => commands::remote::rm::run(url, dry_run),
             RemoteCommands::Serve { ref listen } => commands::serve::run(listen),
-            RemoteCommands::Forget { ref passphrase } => match passphrase {
-                Some(p) => commands::forget::run(p),
-                None => read_passphrase_stdin().and_then(|p| commands::forget::run(&p)),
+            RemoteCommands::Forget {
+                ref passphrase,
+                dry_run,
+            } => match passphrase {
+                Some(p) => commands::forget::run(p, dry_run),
+                None => {
+                    passphrase::read_passphrase().and_then(|p| commands::forget::run(&p, dry_run))
+                }
             },
         },
 

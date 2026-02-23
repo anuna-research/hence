@@ -1013,6 +1013,53 @@ hence plan board plan.spl --format json
 hence plan board plan.spl --format html  # invokes hence-board-html
 ```
 
+## Environment Variables
+
+### User-facing
+
+| Variable | Description |
+|----------|-------------|
+| `HENCE_AGENT` | Default agent name. Used as fallback when `--agent` is not passed. Equivalent to adding `--agent <name>` to every command. |
+| `NO_COLOR` | Disable colored output when set to any non-empty value. Follows the [no-color.org](https://no-color.org/) convention. Equivalent to `--no-color`. |
+| `HENCE_DEBUG` | Enable verbose debug logging to stderr when set to `1`. |
+
+```bash
+# Set once, used by all commands
+export HENCE_AGENT=coder
+hence next plan.spl          # same as: hence next plan.spl --agent coder
+
+# Disable color in CI or piped output
+export NO_COLOR=1
+hence board plan.spl
+
+# Debug logging
+HENCE_DEBUG=1 hence spawn plan.spl --agent claude
+```
+
+### Hook and validator environment
+
+These variables are set by hence when executing [lifecycle hooks](#lifecycle-hooks) and [custom validators](#custom-validators):
+
+| Variable | Description |
+|----------|-------------|
+| `HENCE_PLAN` | Absolute path to the plan file |
+| `HENCE_TASK` | Task name (hooks only) |
+| `HENCE_AGENT` | Agent name (hooks only) |
+| `HENCE_HOOK` | Hook name, e.g. `post-complete` (hooks only) |
+| `HENCE_EVENT` | Event type (hooks only) |
+| `HENCE_STRICT` | `"true"` or `"false"` (validators only) |
+
+### Directories
+
+Hence follows [XDG Base Directory](https://specifications.freedesktop.org/basedir-spec/latest/) defaults:
+
+| Variable | Default | Used for |
+|----------|---------|----------|
+| `XDG_CONFIG_HOME` | `~/.config` | Identity and remote plan metadata (`$XDG_CONFIG_HOME/hence/`) |
+| `XDG_DATA_HOME` | `~/.local/share` | Plan replicas (`$XDG_DATA_HOME/hence/`) |
+
+Hooks, validators, and `config.toml` use a separate directory at `~/.hence/` (global) and `.hence/` (project-local).
+
 ## License
 
 AGPL-3.0

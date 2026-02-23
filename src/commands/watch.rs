@@ -17,6 +17,8 @@ use crate::error::CliError;
 use crate::events::{EventBuilder, EventSink};
 use crate::lifecycle;
 use crate::plan::{self, Format, PlanResult};
+#[allow(unused_imports)]
+use crate::status;
 
 /// Run the watch loop.
 #[allow(clippy::too_many_arguments)]
@@ -47,10 +49,10 @@ pub fn run(
     let max_tasks_u32 = max_tasks.map(|n| n as u32).unwrap_or(0);
     sink.emit(&eb.watch_start(delay, max_tasks_u32, spawn_mode))?;
 
-    eprintln!("Watching plan: {file}");
+    status!("Watching plan: {file}");
     if spawn_mode {
         let agent_display = agent_name.unwrap_or("auto-detect");
-        eprintln!("Auto-spawn mode: agent={agent_display}, cleanup={cleanup}");
+        status!("Auto-spawn mode: agent={agent_display}, cleanup={cleanup}");
     }
     debug::log(
         "watch",
@@ -142,8 +144,8 @@ pub fn run(
                     println!("{change}");
                 } else {
                     match prev {
-                        Some(ref prev_state) => eprintln!("  {task}: {prev_state} -> {state}"),
-                        None => eprintln!("  {task}: {state}"),
+                        Some(ref prev_state) => status!("  {task}: {prev_state} -> {state}"),
+                        None => status!("  {task}: {state}"),
                     }
                 }
                 known_states.insert(task.clone(), state.clone());
@@ -164,7 +166,7 @@ pub fn run(
                 });
                 println!("{msg}");
             } else {
-                eprintln!("All tasks complete. Exiting.");
+                status!("All tasks complete. Exiting.");
             }
             debug::log(
                 "watch",
@@ -193,7 +195,7 @@ pub fn run(
                     && !lifecycle::is_concluded(&plan_result.conclusions, &completed_lit)
                     && !lifecycle::is_concluded(&plan_result.conclusions, &failed_lit)
                 {
-                    eprintln!("Spawning agent for task: {task}");
+                    status!("Spawning agent for task: {task}");
                     debug::log(
                         "watch",
                         "Auto-spawning agent",
@@ -221,7 +223,7 @@ pub fn run(
 
                     match result {
                         Ok(()) => {
-                            eprintln!("Task '{task}' spawn completed successfully");
+                            status!("Task '{task}' spawn completed successfully");
                             debug::log(
                                 "watch",
                                 "Auto-spawn succeeded",
@@ -246,7 +248,7 @@ pub fn run(
                     if let Some(max) = max_tasks
                         && tasks_completed >= max
                     {
-                        eprintln!("Reached max tasks limit ({max}). Exiting.");
+                        status!("Reached max tasks limit ({max}). Exiting.");
                         debug::log(
                             "watch",
                             "Max tasks limit reached",

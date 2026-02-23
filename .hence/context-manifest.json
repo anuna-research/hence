@@ -1,75 +1,69 @@
 {
-  "task_id": "progress-feedback",
+  "task_id": "signal-tests",
   "token_budget": 8000,
-  "tokens_used": 361,
+  "tokens_used": 263,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add indicatif spinners for spawn, sync, and translate operations",
-      "token_cost": 16,
+      "content": "Add integration tests verifying SIGINT cleanup of worktrees and graceful shutdown; verify exit code 128+N",
+      "token_cost": 26,
       "priority": "PlanMeta"
     },
     {
-      "source": "memory/episodic/task-bare-invocation-changes",
-      "content": "Modified 3 files (+31, -67): .hence/context-manifest.json, src/commands/app.rs, src/main.rs",
-      "token_cost": 22,
+      "source": "memory/episodic/task-no-color-flag-changes",
+      "content": "Modified 4 files (+81, -65): .hence/context-manifest.json, src/color.rs, src/commands/app.rs, src/main.rs",
+      "token_cost": 26,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-xdg-compliance-changes",
-      "content": "Modified 8 files (+73, -46): .hence/context-manifest.json, src/afs/memory.rs, src/config.rs, src/hooks.rs, src/identity.rs and 3 more",
-      "token_cost": 33,
+      "source": "memory/episodic/task-dry-run-remote-changes",
+      "content": "Modified 5 files (+64, -20): .hence/context-manifest.json, src/commands/app.rs, src/commands/forget.rs, src/commands/remote/rm.rs, src/main.rs",
+      "token_cost": 35,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-hence-plan-env-changes",
-      "content": "Modified 10 files (+247, -194): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/integration.rs, tests/offline_ops.rs and 5 more",
-      "token_cost": 37,
+      "source": "memory/episodic/task-web-doc-links-changes",
+      "content": "Modified 2 files (+49, -6): .hence/context-manifest.json, src/commands/app.rs",
+      "token_cost": 19,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-errors-to-stderr-changes",
-      "content": "Modified 19 files (+137, -131): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 14 more",
-      "token_cost": 42,
+      "source": "memory/episodic/task-passphrase-tty-prompt-changes",
+      "content": "Modified 5 files (+196, -8): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, src/passphrase.rs, tests/passphrase_prompt.rs",
+      "token_cost": 34,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-debug-logging-changes",
-      "content": "Modified 5 files (+428, -66): .hence/context-manifest.json, src/commands/spawn.rs, src/commands/watch.rs, src/debug.rs, src/main.rs",
-      "token_cost": 32,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-passphrase-stdin-changes",
-      "content": "Modified 4 files (+228, -9): .hence/context-manifest.json, src/commands/app.rs, src/main.rs, tests/offline_ops.rs",
-      "token_cost": 28,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-exit-codes-changes",
-      "content": "Modified 23 files (+139, -98): .hence/context-manifest.json, src/commands/assert.rs, src/commands/block.rs, src/commands/claim.rs, src/commands/complete.rs and 18 more",
+      "source": "memory/episodic/task-quiet-flag-changes",
+      "content": "Modified 13 files (+159, -66): .hence/context-manifest.json, src/commands/app.rs, src/commands/remote/cp.rs, src/commands/review.rs, src/commands/serve.rs and 8 more",
       "token_cost": 41,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-tty-detection-changes",
-      "content": "Modified 12 files (+215, -77): .hence/context-manifest.json, Cargo.toml, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/tree.rs and 7 more",
-      "token_cost": 41,
+      "source": "memory/episodic/task-env-var-docs-changes",
+      "content": "Modified 1 files (+47, -0): README.md",
+      "token_cost": 9,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-color-support-changes",
-      "content": "Modified 13 files (+270, -57): .hence/context-manifest.json, src/color.rs, src/commands/board/dag.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs and 8 more",
-      "token_cost": 42,
+      "source": "memory/episodic/task-term-dumb-changes",
+      "content": "Modified 1 files (+11, -5): .hence/context-manifest.json",
+      "token_cost": 14,
       "priority": "AgentMemory"
     },
     {
-      "source": "memory/episodic/task-ctrl-c-handling-changes",
-      "content": "Modified 4 files (+192, -5): .hence/context-manifest.json, src/commands/spawn.rs, src/main.rs, src/signal.rs",
-      "token_cost": 27,
+      "source": "memory/episodic/task-help-version-tests-changes",
+      "content": "Modified 2 files (+119, -5): .hence/context-manifest.json, tests/help_version.rs",
+      "token_cost": 20,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-exit-code-tests-changes",
+      "content": "Modified 8 files (+292, -18): .hence/context-manifest.json, src/commands/remote/client.rs, src/commands/validate.rs, src/error.rs, src/lifecycle.rs and 3 more",
+      "token_cost": 39,
       "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-22T15:05:07Z"
+  "constructed_at": "2026-02-23T03:44:33Z"
 }

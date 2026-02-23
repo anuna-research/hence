@@ -3,6 +3,8 @@
 use crate::error::CliError;
 use crate::locator::{PlanLocator, generate_passphrase};
 use crate::plan;
+#[allow(unused_imports)]
+use crate::status;
 use crate::storage;
 use crate::sync::Replica;
 
@@ -161,7 +163,7 @@ fn handle_p2p_creation(src_loc: &PlanLocator) -> Result<(), CliError> {
     storage::save_encrypted(&disc_hex, &discovery_id, &enc_key, &replica)?;
 
     println!("{passphrase}");
-    eprintln!("Created P2P plan with {} forms", replica.len());
+    status!("Created P2P plan with {} forms", replica.len());
     Ok(())
 }
 

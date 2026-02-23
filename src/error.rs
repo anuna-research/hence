@@ -10,6 +10,9 @@ pub const EXIT_PARSE: i32 = 2;
 pub const EXIT_VALIDATION: i32 = 3;
 pub const EXIT_NETWORK: i32 = 4;
 pub const EXIT_PERMISSION: i32 = 5;
+/// Base for signal exit codes: exit code = 128 + signal_number.
+/// SIGINT (2) → 130, SIGTERM (15) → 143.
+pub const EXIT_SIGNAL_BASE: i32 = 128;
 
 #[derive(Debug)]
 pub struct CliError {
@@ -90,13 +93,10 @@ impl From<spindle_core::error::SpindleError> for CliError {
 
 impl From<std::io::Error> for CliError {
     fn from(e: std::io::Error) -> Self {
-        let code = match e.kind() {
-            std::io::ErrorKind::PermissionDenied => EXIT_PERMISSION,
-            _ => EXIT_GENERAL,
-        };
-        Self {
-            message: e.to_string(),
-            code,
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            Self::permission(e.to_string())
+        } else {
+            Self::new(e.to_string())
         }
     }
 }

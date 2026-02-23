@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! ANSI color support — respects `NO_COLOR` and TTY detection.
+//! Color configuration for CLI output.
+//!
+//! Resolves whether colored output is enabled using the following precedence
+//! (highest first):
+//!
+//! 1. `--no-color` flag  — explicit user override
+//! 2. `NO_COLOR` env var — <https://no-color.org/> convention (any non-empty value)
+//! 3. `TERM=dumb`        — terminal incapable of color
+//! 4. TTY detection      — color enabled only when stdout is a terminal
+
+use std::io::IsTerminal;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::task::TaskState;
 
@@ -12,17 +23,58 @@ const GREEN: &str = "\x1b[32m";
 const YELLOW: &str = "\x1b[33m";
 const CYAN: &str = "\x1b[36m";
 
+/// Global flag: `true` when colored output is enabled.
+static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// Initialise the color subsystem. Must be called once at startup, after CLI
+/// parsing, before any output.
+///
+/// `no_color_flag` is the value of `--no-color` from the CLI.
+pub fn init(no_color_flag: bool) {
+    let enabled = resolve(no_color_flag);
+    COLOR_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+/// Returns `true` if colored output is currently enabled.
+#[inline]
+pub fn enabled() -> bool {
+    COLOR_ENABLED.load(Ordering::Relaxed)
+}
+
 /// Returns `true` when stdout should include ANSI color codes.
-/// Respects the `NO_COLOR` environment variable (<https://no-color.org/>).
+/// Delegates to the global `enabled()` flag after `init()` has been called.
+#[inline]
 pub fn use_color() -> bool {
-    std::env::var_os("NO_COLOR").is_none() && crate::tty::is_stdout_tty()
+    enabled()
 }
 
 /// Returns `true` when stderr should include ANSI color codes.
 pub fn use_color_stderr() -> bool {
-    use is_terminal::IsTerminal;
     std::env::var_os("NO_COLOR").is_none() && std::io::stderr().is_terminal()
 }
+
+/// Determine whether color should be enabled.
+fn resolve(no_color_flag: bool) -> bool {
+    // 1. Explicit --no-color flag always wins.
+    if no_color_flag {
+        return false;
+    }
+
+    // 2. NO_COLOR env var (https://no-color.org/): any non-empty value disables color.
+    if std::env::var("NO_COLOR").is_ok_and(|v| !v.is_empty()) {
+        return false;
+    }
+
+    // 3. TERM=dumb — terminal has no capability for color.
+    if std::env::var("TERM").is_ok_and(|v| v == "dumb") {
+        return false;
+    }
+
+    // 4. Fall back to TTY detection on stdout.
+    std::io::stdout().is_terminal()
+}
+
+// ── Color formatting helpers ──────────────────────────────────
 
 /// Wrap a string with the ANSI color for a task state.
 pub fn state(s: &str, task_state: TaskState, color: bool) -> String {
@@ -120,4 +172,22 @@ pub fn colorize_status_icons(line: &str, color: bool) -> String {
         .replace("\u{25b6}", &format!("{YELLOW}\u{25b6}{RESET}"))
         .replace("\u{2717}", &format!("{RED}\u{2717}{RESET}"))
         .replace("\u{25cb}", &format!("{DIM}\u{25cb}{RESET}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flag_overrides_everything() {
+        assert!(!resolve(true));
+    }
+
+    #[test]
+    fn no_color_env_disables_color() {
+        // NO_COLOR env var disables color regardless of TTY status.
+        unsafe { std::env::set_var("NO_COLOR", "1") };
+        assert!(!resolve(false));
+        unsafe { std::env::remove_var("NO_COLOR") };
+    }
 }

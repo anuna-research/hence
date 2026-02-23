@@ -175,9 +175,19 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
             let mut file = std::fs::OpenOptions::new()
                 .append(true)
                 .open(path)
-                .map_err(|e| crate::error::CliError::new(format!("Failed to open {path}: {e}")))?;
+                .map_err(|e| {
+                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        crate::error::CliError::permission(format!("Failed to open {path}: {e}"))
+                    } else {
+                        crate::error::CliError::new(format!("Failed to open {path}: {e}"))
+                    }
+                })?;
             file.write_all(content.as_bytes()).map_err(|e| {
-                crate::error::CliError::new(format!("Failed to write to {path}: {e}"))
+                if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    crate::error::CliError::permission(format!("Failed to write to {path}: {e}"))
+                } else {
+                    crate::error::CliError::new(format!("Failed to write to {path}: {e}"))
+                }
             })?;
             Ok(())
         }

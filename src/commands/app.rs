@@ -8,7 +8,12 @@ use clap::{Parser, Subcommand};
 
 /// hence — multi-agent LLM plan coordination using defeasible logic
 #[derive(Parser, Debug)]
-#[command(name = "hence", version, about, long_about = None)]
+#[command(
+    name = "hence",
+    version,
+    about,
+    long_about = "hence — multi-agent LLM plan coordination using defeasible logic\n\nDocumentation: https://hence.run/docs\n\nCommand namespaces:\n  Plan commands:   https://hence.run/docs/plan\n  Task lifecycle:  https://hence.run/docs/task\n  Agent commands:  https://hence.run/docs/agent\n  Remote plans:    https://hence.run/docs/remote\n  Query & explain: https://hence.run/docs/query\n  Process mining:  https://hence.run/docs/learn"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Commands>,
@@ -20,6 +25,14 @@ pub struct Cli {
     /// Plan file or hence.run URL (overrides HENCE_PLAN env var)
     #[arg(short = 'f', long = "file", global = true, id = "plan_file")]
     plan_file: Option<String>,
+
+    /// Disable colored output (overrides NO_COLOR env var and TTY detection)
+    #[arg(long, global = true)]
+    pub no_color: bool,
+
+    /// Suppress non-essential stderr diagnostics (spinners, status messages)
+    #[arg(short = 'q', long, global = true)]
+    pub quiet: bool,
 }
 
 impl Cli {
@@ -71,6 +84,7 @@ pub enum PlanCommands {
     },
 
     /// Show all derived conclusions
+    #[command(long_about = "Show all derived conclusions\n\nDocs: https://hence.run/docs/plan")]
     Status {
         /// Plan file or hence.run URL
         file: Option<String>,
@@ -89,6 +103,7 @@ pub enum PlanCommands {
     },
 
     /// Show task board (kanban view)
+    #[command(long_about = "Show task board (kanban view)\n\nDocs: https://hence.run/docs/plan")]
     Board {
         /// Plan file or hence.run URL
         file: Option<String>,
@@ -113,6 +128,7 @@ pub enum PlanCommands {
     },
 
     /// Show plan summary with progress
+    #[command(long_about = "Show plan summary with progress\n\nDocs: https://hence.run/docs/plan")]
     Summary {
         /// Plan file or hence.run URL
         file: Option<String>,
@@ -174,6 +190,7 @@ pub enum TaskCommands {
     },
 
     /// Mark a task as completed
+    #[command(long_about = "Mark a task as completed\n\nDocs: https://hence.run/docs/task")]
     Complete {
         /// Task name (without task- prefix)
         task: String,
@@ -182,6 +199,9 @@ pub enum TaskCommands {
     },
 
     /// Claim a task (mark as in-progress)
+    #[command(
+        long_about = "Claim a task (mark as in-progress)\n\nDocs: https://hence.run/docs/task"
+    )]
     Claim {
         /// Task name
         task: String,
@@ -193,6 +213,7 @@ pub enum TaskCommands {
     },
 
     /// Release a claimed task
+    #[command(long_about = "Release a claimed task\n\nDocs: https://hence.run/docs/task")]
     Unclaim {
         /// Task name
         task: String,
@@ -201,6 +222,7 @@ pub enum TaskCommands {
     },
 
     /// Block a task with a reason
+    #[command(long_about = "Block a task with a reason\n\nDocs: https://hence.run/docs/task")]
     Block {
         /// Task name
         task: String,
@@ -211,6 +233,9 @@ pub enum TaskCommands {
     },
 
     /// Unblock a previously blocked task
+    #[command(
+        long_about = "Unblock a previously blocked task\n\nDocs: https://hence.run/docs/task"
+    )]
     Unblock {
         /// Task name
         task: String,
@@ -219,6 +244,9 @@ pub enum TaskCommands {
     },
 
     /// Assert new facts or rules into a plan
+    #[command(
+        long_about = "Assert new facts or rules into a plan\n\nDocs: https://hence.run/docs/task"
+    )]
     Assert {
         /// SPL content to assert
         spl: String,
@@ -306,6 +334,9 @@ pub enum AgentCommands {
     },
 
     /// Show this agent's Ed25519 public key
+    #[command(
+        long_about = "Show this agent's Ed25519 public key\n\nDocs: https://hence.run/docs/agent"
+    )]
     Whoami {
         /// Output in JSON format
         #[arg(long)]
@@ -317,12 +348,18 @@ pub enum AgentCommands {
 #[derive(Subcommand, Debug)]
 pub enum RemoteCommands {
     /// Create a new hosted plan on hence.run
+    #[command(
+        long_about = "Create a new hosted plan on hence.run\n\nDocs: https://hence.run/docs/remote"
+    )]
     New {
         /// Optional local file to upload
         file: Option<PathBuf>,
     },
 
     /// Copy between local, P2P, and remote plans
+    #[command(
+        long_about = "Copy between local, P2P, and remote plans\n\nDocs: https://hence.run/docs/remote"
+    )]
     Cp {
         /// Source (local path, passphrase, or hence.run URL)
         src: String,
@@ -334,6 +371,9 @@ pub enum RemoteCommands {
     },
 
     /// List known plans (local, P2P, and remote)
+    #[command(
+        long_about = "List known plans (local, P2P, and remote)\n\nDocs: https://hence.run/docs/remote"
+    )]
     Ls {
         /// Verbose output
         #[arg(short, long)]
@@ -344,12 +384,19 @@ pub enum RemoteCommands {
     },
 
     /// Archive a remote plan
+    #[command(long_about = "Archive a remote plan\n\nDocs: https://hence.run/docs/remote")]
     Rm {
         /// hence.run URL
         url: String,
+        /// Print what would happen without performing it
+        #[arg(long)]
+        dry_run: bool,
     },
 
     /// Start persistent P2P sync daemon for all registered plans
+    #[command(
+        long_about = "Start persistent P2P sync daemon for all registered plans\n\nDocs: https://hence.run/docs/remote"
+    )]
     Serve {
         /// Listen address (default: /ip4/0.0.0.0/tcp/4001)
         #[arg(long, default_value = "/ip4/0.0.0.0/tcp/4001")]
@@ -357,9 +404,15 @@ pub enum RemoteCommands {
     },
 
     /// Forget a P2P plan (remove local replica and cached credentials)
+    #[command(
+        long_about = "Forget a P2P plan (remove local replica and cached credentials)\n\nDocs: https://hence.run/docs/remote"
+    )]
     Forget {
         /// P2P passphrase (4 BIP-39 words, hyphen-separated). Reads from stdin if omitted.
         passphrase: Option<String>,
+        /// Print what would happen without performing it
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -438,6 +491,9 @@ pub enum QueryCommands {
 #[derive(Subcommand, Debug)]
 pub enum LearnCommands {
     /// Extract event log from plan files
+    #[command(
+        long_about = "Extract event log from plan files\n\nDocs: https://hence.run/docs/learn"
+    )]
     ExtractLog {
         /// Plan files
         files: Vec<PathBuf>,
@@ -462,6 +518,9 @@ pub enum LearnCommands {
     },
 
     /// Compare learned rules against existing
+    #[command(
+        long_about = "Compare learned rules against existing\n\nDocs: https://hence.run/docs/learn"
+    )]
     ValidateRules {
         /// Trace files
         traces: Vec<PathBuf>,

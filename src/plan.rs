@@ -63,8 +63,13 @@ pub fn parse_file(path: &str) -> Result<(Theory, Format), CliError> {
         return Err(CliError::new(format!("File not found: {path}")));
     }
 
-    let content = std::fs::read_to_string(p)
-        .map_err(|e| CliError::new(format!("Failed to read {path}: {e}")))?;
+    let content = std::fs::read_to_string(p).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            CliError::permission(format!("Failed to read {path}: {e}"))
+        } else {
+            CliError::new(format!("Failed to read {path}: {e}"))
+        }
+    })?;
 
     let fmt = detect_format(path);
     match fmt {

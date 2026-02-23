@@ -3,30 +3,28 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 7,
-    "insertions": 165,
-    "deletions": 40,
+    "files_changed": 5,
+    "insertions": 294,
+    "deletions": 6,
     "file_list": [
       ".hence/context-manifest.json",
-      "Cargo.toml",
-      "src/commands/spawn.rs",
-      "src/commands/translate.rs",
+      "src/commands/serve.rs",
+      "src/error.rs",
       "src/main.rs",
-      "src/p2p.rs",
-      "src/progress.rs"
+      "tests/signal_tests.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-progress-feedback-changes",
-      "content": "Modified 7 files (+165, -40): .hence/context-manifest.json, Cargo.toml, src/commands/spawn.rs, src/commands/translate.rs, src/main.rs and 2 more",
+      "key": "task-signal-tests-changes",
+      "content": "Modified 5 files (+294, -6): .hence/context-manifest.json, src/commands/serve.rs, src/error.rs, src/main.rs, tests/signal_tests.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/progress-feedback-v1",
-  "evaluated_at": "2026-02-22T15:14:04Z",
+  "branch_name": "hence/signal-tests-v1",
+  "evaluated_at": "2026-02-23T04:19:28Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
