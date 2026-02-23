@@ -129,7 +129,7 @@ variable     ::= ?name | _
 **Defeater:** `(except body head)` or `(except label body head)` — blocks but doesn't conclude
 **Superiority:** `(prefer winner loser+)` — e.g. `(prefer r2 r1)`
 **Metadata:** `(meta label (key "value")+)`
-**Claims:** `(claims agent:name :at "ISO-8601" :note "text" statements...)` — source attribution
+**Claims:** `(claims {agent|supervisor}:name :at "ISO-8601" :note "text" statements...)` — source attribution
 **Import:** `(import "file.spl")` or `(import "file.spl" as alias)`
 **Provide:** `(provide name+)` or `(provide all)` or `(provide conclusions)`
 **Modal:** `(must lit)`, `(may lit)`, `(forbidden lit)`

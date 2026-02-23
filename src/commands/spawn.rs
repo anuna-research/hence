@@ -125,16 +125,19 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         crate::progress::finish(&sp, &format!("Plan loaded: {file}"));
     }
 
-    // ── 2. Detect agent ──────────────────────────────────────────────────
+    // ── 2. Detect agent and supervisor identity ────────────────────────
     let agent_id = lifecycle::require_agent(agent_name)?;
+    let supervisor_id = lifecycle::require_supervisor()?;
     let provider = resolve_provider(agent_name)?;
     status!("Agent: {} (provider: {})", agent_id, provider.name);
+    status!("Supervisor: supervisor:{supervisor_id}");
     debug::log(
         "spawn",
         "Agent resolved",
         &trace_id,
         &[
             ("agent_id", &agent_id),
+            ("supervisor_id", &supervisor_id),
             ("provider", provider.name),
             ("cli", provider.cli),
         ],
@@ -175,7 +178,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             .field("version", &new_ver.to_string());
         let timestamp = lifecycle::iso_timestamp();
         let claim_spl =
-            generate_agent_claim_spl(&agent_id, &task, new_ver, agent_short, fmt, &timestamp);
+            generate_agent_claim_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &timestamp);
 
         if plan::is_p2p_locator(file) {
             lifecycle::append_to_plan(file, &claim_spl)?;
@@ -352,7 +355,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         // matching hence unclaim semantics (see src/commands/unclaim.rs).
         let unclaim_ts = lifecycle::iso_timestamp();
         let unclaim_spl =
-            generate_dry_run_unclaim_spl(&agent_id, &task, new_ver, agent_short, fmt, &unclaim_ts);
+            generate_dry_run_unclaim_spl(&supervisor_id, &task, new_ver, agent_short, fmt, &unclaim_ts);
 
         if plan::is_p2p_locator(file) {
             lifecycle::append_to_plan(file, &unclaim_spl)?;
@@ -562,7 +565,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
         // Append completion/failure fact to plan log
         let status_spl = generate_completion_spl(
-            &agent_id,
+            &supervisor_id,
             &task,
             new_ver,
             agent_short,
@@ -810,9 +813,13 @@ pub fn find_max_task_version(conclusions: &[Conclusion], task: &str, fmt: Format
     max_ver.max(ver_info.max_ver)
 }
 
-/// Generate the agent-scoped claim SPL with chain cancellation.
+/// Generate the supervisor-scoped claim SPL with chain cancellation (REQ-006.1).
+///
+/// Lifecycle claims (lease, renewal, stale, delegation) are attributed to the
+/// supervisor identity using `(claims supervisor:{supervisor_id} ...)` to
+/// distinguish them from agent claims (worktree commits).
 pub fn generate_agent_claim_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     new_ver: u32,
     agent_short: &str,
@@ -823,7 +830,9 @@ pub fn generate_agent_claim_spl(
     let n = new_ver;
 
     let mut lines = Vec::new();
-    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
     // Trigger fact
     lines.push(format!(
         "  (given claim{s}v{n}{s}{task}{s}by{s}{agent_short})"
@@ -841,13 +850,13 @@ pub fn generate_agent_claim_spl(
     lines.join("\n") + "\n"
 }
 
-/// Generate SPL to defeat an agent-scoped claim after a dry-run.
+/// Generate SPL to defeat a supervisor-scoped claim after a dry-run (REQ-006.1).
 ///
 /// Appends `(given unclaimed-{task})` plus chain-cancellation rules that defeat
 /// the claim's state and chain rules via specificity preferences, matching
 /// `hence unclaim` semantics (see `lifecycle::generate_counter_spl`).
 fn generate_dry_run_unclaim_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     claim_ver: u32,
     agent_short: &str,
@@ -858,7 +867,9 @@ fn generate_dry_run_unclaim_spl(
     let n = claim_ver;
 
     let mut lines = Vec::new();
-    lines.push(format!("\n(claims agent:{agent_id}\n  :at \"{timestamp}\""));
+    lines.push(format!(
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\""
+    ));
     // Trigger fact — matches task description's `(given unclaimed-{task})`
     lines.push(format!("  (given unclaimed{s}{task})"));
     // Cancel the claim's intermediate state
@@ -880,9 +891,12 @@ fn generate_dry_run_unclaim_spl(
     lines.join("\n") + "\n"
 }
 
-/// Generate SPL to record task completion or failure status.
+/// Generate SPL to record task completion or failure status (REQ-006.1).
+///
+/// Completion claims are supervisor lifecycle operations — the supervisor
+/// observes the agent's result and records it in the plan.
 fn generate_completion_spl(
-    agent_id: &str,
+    supervisor_id: &str,
     task: &str,
     ver: u32,
     agent_short: &str,
@@ -899,7 +913,7 @@ fn generate_completion_spl(
     };
 
     format!(
-        "\n(claims agent:{agent_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
     )
 }
 
@@ -1337,7 +1351,7 @@ mod tests {
     #[test]
     fn test_generate_agent_claim_spl_basic() {
         let spl = generate_agent_claim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
@@ -1345,7 +1359,8 @@ mod tests {
             "2026-01-15T10:00:00Z",
         );
 
-        assert!(spl.contains("claims agent:agent-abc123"));
+        // REQ-006.1: lifecycle claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
         assert!(spl.contains("(given claim-v1-auth-by-agent-ab)"));
         assert!(spl.contains("(normally r-cl-state-v1-auth-by-agent-ab"));
@@ -1356,7 +1371,7 @@ mod tests {
     #[test]
     fn test_generate_agent_claim_spl_version_2() {
         let spl = generate_agent_claim_spl(
-            "agent-xyz",
+            "ed25519:xyz12345",
             "tests",
             2,
             "agent-xy",
@@ -1364,6 +1379,8 @@ mod tests {
             "2026-02-01T00:00:00Z",
         );
 
+        // REQ-006.1: lifecycle claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:xyz12345"));
         assert!(spl.contains("claim-v2-tests-by-agent-xy"));
         assert!(spl.contains("state-claimed-v2-tests-by-agent-xy"));
     }
@@ -1418,29 +1435,45 @@ mod tests {
 
     #[test]
     fn test_generate_completion_spl_completed() {
-        let spl =
-            generate_completion_spl("agent-abc", "auth", 1, "agent-ab", Format::Spl, "completed");
+        let spl = generate_completion_spl(
+            "ed25519:abc12345",
+            "auth",
+            1,
+            "agent-ab",
+            Format::Spl,
+            "completed",
+        );
+        // REQ-006.1: completion claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given completed-auth)"));
         assert!(spl.contains("spawn-result-v1-auth-by-agent-ab"));
     }
 
     #[test]
     fn test_generate_completion_spl_failed() {
-        let spl =
-            generate_completion_spl("agent-abc", "tests", 2, "agent-ab", Format::Spl, "failed");
+        let spl = generate_completion_spl(
+            "ed25519:abc12345",
+            "tests",
+            2,
+            "agent-ab",
+            Format::Spl,
+            "failed",
+        );
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given failed-tests)"));
     }
 
     #[test]
     fn test_generate_completion_spl_needs_review() {
         let spl = generate_completion_spl(
-            "agent-abc",
+            "ed25519:abc12345",
             "api",
             3,
             "agent-ab",
             Format::Spl,
             "needs-review",
         );
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given needs-review-api)"));
     }
 
@@ -1501,7 +1534,7 @@ mod tests {
     #[test]
     fn test_generate_dry_run_unclaim_spl_basic() {
         let spl = generate_dry_run_unclaim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
@@ -1509,7 +1542,8 @@ mod tests {
             "2026-01-15T10:00:00Z",
         );
 
-        assert!(spl.contains("claims agent:agent-abc123"));
+        // REQ-006.1: unclaim claims use supervisor: prefix
+        assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains(":at \"2026-01-15T10:00:00Z\""));
         // Trigger fact
         assert!(spl.contains("(given unclaimed-auth)"));
@@ -1534,7 +1568,7 @@ mod tests {
     #[test]
     fn test_generate_dry_run_unclaim_spl_version_2() {
         let spl = generate_dry_run_unclaim_spl(
-            "agent-xyz",
+            "ed25519:xyz12345",
             "tests",
             2,
             "agent-xy",
@@ -1542,6 +1576,7 @@ mod tests {
             "2026-02-01T00:00:00Z",
         );
 
+        assert!(spl.contains("claims supervisor:ed25519:xyz12345"));
         assert!(spl.contains("(given unclaimed-tests)"));
         assert!(spl.contains("r-ucl-defeat-v2-tests-by-agent-xy"));
         assert!(spl.contains("r-ucl-unchain-v2-tests-by-agent-xy"));
@@ -1553,7 +1588,7 @@ mod tests {
         // Generate a claim and then a dry-run unclaim, parse both through
         // spindle reasoning, and verify that `claimed-auth` is defeated.
         let claim = generate_agent_claim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
@@ -1561,7 +1596,7 @@ mod tests {
             "2026-01-15T10:00:00Z",
         );
         let unclaim = generate_dry_run_unclaim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "auth",
             1,
             "agent-ab",
@@ -1599,7 +1634,7 @@ mod tests {
 
         for round in 1..=3u32 {
             let claim = generate_agent_claim_spl(
-                "agent-abc123",
+                "ed25519:abc12345",
                 "auth",
                 round,
                 "agent-ab",
@@ -1607,7 +1642,7 @@ mod tests {
                 &format!("2026-01-15T10:{:02}:00Z", round),
             );
             let unclaim = generate_dry_run_unclaim_spl(
-                "agent-abc123",
+                "ed25519:abc12345",
                 "auth",
                 round,
                 "agent-ab",
@@ -1644,7 +1679,7 @@ mod tests {
     fn test_dry_run_unclaim_no_completed_fact() {
         // Verify that a dry-run (claim + unclaim) never produces a completed fact
         let claim = generate_agent_claim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "deploy",
             1,
             "agent-ab",
@@ -1652,7 +1687,7 @@ mod tests {
             "2026-01-20T10:00:00Z",
         );
         let unclaim = generate_dry_run_unclaim_spl(
-            "agent-abc123",
+            "ed25519:abc12345",
             "deploy",
             1,
             "agent-ab",
