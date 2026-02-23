@@ -165,8 +165,54 @@ fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs, color: bool) -> St
     let task_state = task.map(|t| t.state).unwrap_or(TaskState::Backlog);
     let colored_icon = crate::color::state(icon, task_state, color);
     match task {
-        Some(t) if !t.assigned_to.is_empty() && t.state != TaskState::Done => {
-            format!("{colored_icon} @{}", t.assigned_to[0])
+        Some(t) => {
+            let mut parts = vec![colored_icon];
+
+            // Agent assignment
+            if !t.assigned_to.is_empty() && t.state != TaskState::Done {
+                parts.push(format!("@{}", t.assigned_to[0]));
+            }
+
+            // Supervision annotations
+            let si = &t.supervision;
+            if si.permanently_failed {
+                let total = si.attempt_count.max(1);
+                parts.push(crate::color::dim(
+                    &format!("(permanently failed, {total} attempts)"),
+                    color,
+                ));
+            } else if si.failed {
+                parts.push(crate::color::dim("(failed)", color));
+            } else if si.needs_review {
+                parts.push(crate::color::dim("(needs review)", color));
+            }
+
+            if si.attempt_count > 1 && !si.permanently_failed {
+                if let Some(max) = si.max_retries {
+                    parts.push(crate::color::dim(
+                        &format!("(attempt {}/{})", si.attempt_count, max + 1),
+                        color,
+                    ));
+                }
+            }
+
+            if !si.blocking_reasons.is_empty() {
+                let deps: Vec<&str> = si
+                    .blocking_reasons
+                    .iter()
+                    .map(|b| b.dependency.as_str())
+                    .collect();
+                parts.push(crate::color::dim(
+                    &format!("(blocked by: {})", deps.join(", ")),
+                    color,
+                ));
+            }
+
+            if si.lease_active {
+                parts.push(crate::color::dim("(lease active)", color));
+            }
+
+            parts.join(" ")
         }
         _ => colored_icon,
     }

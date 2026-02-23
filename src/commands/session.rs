@@ -239,21 +239,25 @@ mod tests {
                 name: "a".into(),
                 state: TaskState::Done,
                 assigned_to: vec![],
+                supervision: Default::default(),
             },
             Task {
                 name: "b".into(),
                 state: TaskState::Ready,
                 assigned_to: vec![],
+                supervision: Default::default(),
             },
             Task {
                 name: "c".into(),
                 state: TaskState::Done,
                 assigned_to: vec![],
+                supervision: Default::default(),
             },
             Task {
                 name: "d".into(),
                 state: TaskState::InProgress,
                 assigned_to: vec![],
+                supervision: Default::default(),
             },
         ];
         assert_eq!(count_done(&tasks), (2, 4));

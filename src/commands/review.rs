@@ -535,11 +535,13 @@ mod tests {
                 name: "auth".to_string(),
                 state: task::TaskState::Ready,
                 assigned_to: vec!["coder".to_string()],
+                supervision: Default::default(),
             },
             task::Task {
                 name: "tests".to_string(),
                 state: task::TaskState::Backlog,
                 assigned_to: vec![],
+                supervision: Default::default(),
             },
         ];
         let summary = build_task_summary(&tasks);

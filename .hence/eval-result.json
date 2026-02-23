@@ -3,27 +3,32 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 81,
-    "deletions": 10,
+    "files_changed": 9,
+    "insertions": 705,
+    "deletions": 40,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/spawn.rs",
-      "src/context/constructor.rs",
-      "src/lifecycle.rs"
+      "src/commands/board/json.rs",
+      "src/commands/board/kanban.rs",
+      "src/commands/board/mod.rs",
+      "src/commands/board/tree.rs",
+      "src/commands/review.rs",
+      "src/commands/session.rs",
+      "src/commands/status.rs",
+      "src/task.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-retry-policy-changes",
-      "content": "Modified 4 files (+81, -10): .hence/context-manifest.json, src/commands/spawn.rs, src/context/constructor.rs, src/lifecycle.rs",
+      "key": "task-status-integration-changes",
+      "content": "Modified 9 files (+705, -40): .hence/context-manifest.json, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 4 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/retry-policy-v1",
-  "evaluated_at": "2026-02-23T11:14:38Z",
+  "branch_name": "hence/status-integration-v1",
+  "evaluated_at": "2026-02-23T11:43:22Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
