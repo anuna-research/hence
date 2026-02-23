@@ -24,6 +24,7 @@ use spindle_core::conclusion::Conclusion;
 use spindle_core::theory::{MetaValue, Theory};
 
 use crate::config::{self, ProvisionMode};
+use crate::container::activity;
 use crate::container::lifecycle_scripts;
 use crate::container::prompt;
 use crate::container::pty::{self, HenceEnvVars, PtyConfig};
@@ -438,6 +439,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
 
     let pty_result;
     let agent_duration;
+    let idle_secs;
     {
         let sp = crate::progress::spinner(&format!("Running agent: {command_line}"));
         let _span =
@@ -446,9 +448,14 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         let handle =
             pty::spawn_agent(&pty_config).inspect_err(|_| crate::progress::abandon(&sp))?;
 
+        // Set up passive activity monitoring (REQ-006.4).
+        let mut monitor = activity::ActivityMonitor::new(container.worktree_path.clone());
+        let pty_ts = monitor.pty_timestamp_handle();
+
         // Stream PTY output to stdout in a background thread while we wait
-        // for the child to exit.
-        let mut reader = handle.reader;
+        // for the child to exit.  The TimestampedReader updates the monitor's
+        // PTY activity timestamp on every successful read.
+        let mut reader = activity::TimestampedReader::new(handle.reader, pty_ts);
         let output_thread = std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
             let stdout = std::io::stdout();
@@ -466,14 +473,38 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             }
         });
 
-        // Wait for the child process to exit.
+        // Wait for child exit in a background thread so the main thread can
+        // poll the activity monitor at 1-second intervals (REQ-006.4).
         let mut child = handle.child;
-        let status = child
-            .wait()
-            .map_err(|e| {
-                crate::progress::abandon(&sp);
-                CliError::new(format!("Failed to wait on agent process: {e}"))
-            })?;
+        let (wait_tx, wait_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = child.wait();
+            let _ = wait_tx.send(result);
+        });
+
+        let status = loop {
+            match wait_rx.recv_timeout(std::time::Duration::from_secs(1)) {
+                Ok(result) => {
+                    break result.map_err(|e| {
+                        crate::progress::abandon(&sp);
+                        CliError::new(format!("Failed to wait on agent process: {e}"))
+                    })?
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    monitor.poll();
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    crate::progress::abandon(&sp);
+                    return Err(CliError::new(
+                        "Agent process monitor terminated unexpectedly",
+                    ));
+                }
+            }
+        };
+
+        // Final poll to capture any late worktree changes.
+        monitor.poll();
+        idle_secs = monitor.idle_seconds();
 
         // Wait for the output thread to finish flushing.
         let _ = output_thread.join();
@@ -505,6 +536,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                 "duration_secs",
                 &format!("{:.2}", agent_duration.as_secs_f64()),
             ),
+            ("idle_secs", &format!("{:.1}", idle_secs)),
         ],
     );
 
