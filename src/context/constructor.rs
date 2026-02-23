@@ -81,6 +81,7 @@ pub struct TaskMeta {
     pub lease_ttl: Option<String>,
     pub idle_timeout: Option<String>,
     pub timeout: Option<String>,
+    pub max_retries: Option<u32>,
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -399,6 +400,7 @@ mod tests {
                 lease_ttl: None,
                 idle_timeout: None,
                 timeout: None,
+                max_retries: None,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -469,6 +471,7 @@ mod tests {
                 lease_ttl: None,
                 idle_timeout: None,
                 timeout: None,
+                max_retries: None,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

@@ -1,12 +1,12 @@
 {
-  "task_id": "transitive-propagation",
+  "task_id": "retry-policy",
   "token_budget": 8000,
-  "tokens_used": 439,
+  "tokens_used": 449,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add transitive failure propagation rules. Per-dependency rules that only trigger on failed-{task} or stale-v{N}-{task} do NOT achieve transitive propagation. If A fails, B is upstream-blocked, but C (which depends on B) is not — because the C rule checks for failed-B, not upstream-blocked-B. Generate additional rules that trigger on upstream-blocked-{dep} → upstream-blocked-{downstream} for each transitive dependency edge. Verify with a 3-level chain: A fails → B upstream-blocked → C upstream-blocked.",
-      "token_cost": 128,
+      "content": "Implement per-task retry policies controlling re-attempt count before permanent failure. Default max-retries=2 (3 total attempts: v1, v2, v3). Overridable by plan metadata (meta task (id \"{task}\") (max-retries 2)). Retry count derived from claim version number (no separate counter). Add max_retries field to TaskMeta, parse from plan metadata in extract_task_meta(). Before writing claim-v{N}, check N > max_retries + 1. If exceeded, append (given permanently-failed-{task}) instead. Permanently-failed tasks trigger failure propagation to dependents.",
+      "token_cost": 138,
       "priority": "PlanMeta"
     },
     {
@@ -79,8 +79,8 @@
     {
       "source": "context-file/src/lifecycle.rs",
       "reason": "token budget exceeded",
-      "token_cost": 10014
+      "token_cost": 11871
     }
   ],
-  "constructed_at": "2026-02-23T10:53:13Z"
+  "constructed_at": "2026-02-23T11:01:28Z"
 }
