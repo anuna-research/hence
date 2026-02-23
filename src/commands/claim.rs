@@ -60,9 +60,8 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>, force: bool) -> Resu
     );
 
     // Generate failure propagation rules for the claimed task's dependents
-    let propagation_spl = lifecycle::generate_propagation_rules(
-        &result.theory, &task, new_ver, fmt,
-    );
+    let propagation_spl =
+        lifecycle::generate_propagation_rules(&result.theory, &task, new_ver, fmt);
     let combined = if propagation_spl.is_empty() {
         content
     } else {

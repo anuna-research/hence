@@ -160,16 +160,10 @@ fn print_json(
                 let mut sup = serde_json::Map::new();
 
                 if si.attempt_count > 0 {
-                    sup.insert(
-                        "attempts".to_string(),
-                        serde_json::json!(si.attempt_count),
-                    );
+                    sup.insert("attempts".to_string(), serde_json::json!(si.attempt_count));
                 }
                 if let Some(max) = si.max_retries {
-                    sup.insert(
-                        "max_retries".to_string(),
-                        serde_json::json!(max),
-                    );
+                    sup.insert("max_retries".to_string(), serde_json::json!(max));
                 }
                 if !si.stale_versions.is_empty() {
                     sup.insert(
@@ -184,37 +178,22 @@ fn print_json(
                     );
                 }
                 if si.permanently_failed {
-                    sup.insert(
-                        "permanently_failed".to_string(),
-                        serde_json::json!(true),
-                    );
+                    sup.insert("permanently_failed".to_string(), serde_json::json!(true));
                 }
                 if si.failed {
                     sup.insert("failed".to_string(), serde_json::json!(true));
                 }
                 if si.needs_review {
-                    sup.insert(
-                        "needs_review".to_string(),
-                        serde_json::json!(true),
-                    );
+                    sup.insert("needs_review".to_string(), serde_json::json!(true));
                 }
                 if let Some(conf) = si.confidence {
-                    sup.insert(
-                        "confidence".to_string(),
-                        serde_json::json!(conf),
-                    );
+                    sup.insert("confidence".to_string(), serde_json::json!(conf));
                 }
                 if si.lease_active {
-                    sup.insert(
-                        "lease_active".to_string(),
-                        serde_json::json!(true),
-                    );
+                    sup.insert("lease_active".to_string(), serde_json::json!(true));
                 }
                 if let Some(ref agent) = si.delegated_to {
-                    sup.insert(
-                        "delegated_to".to_string(),
-                        serde_json::json!(agent),
-                    );
+                    sup.insert("delegated_to".to_string(), serde_json::json!(agent));
                 }
                 if !si.blocking_reasons.is_empty() {
                     let reasons: Vec<serde_json::Value> = si
@@ -227,10 +206,7 @@ fn print_json(
                             })
                         })
                         .collect();
-                    sup.insert(
-                        "blocked_by".to_string(),
-                        serde_json::json!(reasons),
-                    );
+                    sup.insert("blocked_by".to_string(), serde_json::json!(reasons));
                 }
 
                 obj["supervision"] = serde_json::Value::Object(sup);

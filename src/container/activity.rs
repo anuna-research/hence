@@ -18,8 +18,8 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 // ---------------------------------------------------------------------------
@@ -229,9 +229,7 @@ fn epoch_millis_now() -> i64 {
 
 /// Convert a [`SystemTime`] to epoch milliseconds.
 fn system_time_to_epoch_ms(t: SystemTime) -> i64 {
-    t.duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
+    t.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64
 }
 
 // ---------------------------------------------------------------------------

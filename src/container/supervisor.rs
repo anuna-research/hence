@@ -187,9 +187,8 @@ pub fn run_supervisor_loop(
         // (1) Check for child exit (non-blocking via timeout).
         match wait_rx.recv_timeout(config.poll_interval) {
             Ok(result) => {
-                let status = result.map_err(|e| {
-                    CliError::new(format!("Failed to wait on agent process: {e}"))
-                })?;
+                let status = result
+                    .map_err(|e| CliError::new(format!("Failed to wait on agent process: {e}")))?;
                 break (status, ExitReason::ProcessExited);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {

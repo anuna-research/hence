@@ -96,12 +96,20 @@ impl SupervisionInfo {
         }
 
         if !self.stale_versions.is_empty() {
-            let vers: Vec<String> = self.stale_versions.iter().map(|v| format!("v{v}")).collect();
+            let vers: Vec<String> = self
+                .stale_versions
+                .iter()
+                .map(|v| format!("v{v}"))
+                .collect();
             parts.push(format!("stale: {}", vers.join(", ")));
         }
 
         if !self.timeout_versions.is_empty() {
-            let vers: Vec<String> = self.timeout_versions.iter().map(|v| format!("v{v}")).collect();
+            let vers: Vec<String> = self
+                .timeout_versions
+                .iter()
+                .map(|v| format!("v{v}"))
+                .collect();
             parts.push(format!("timeout: {}", vers.join(", ")));
         }
 
@@ -447,10 +455,7 @@ pub fn build_task_list(conclusions: &[Conclusion]) -> Vec<Task> {
 }
 
 /// Build the full task list with supervision metadata from conclusions and theory.
-pub fn build_task_list_with_supervision(
-    conclusions: &[Conclusion],
-    theory: &Theory,
-) -> Vec<Task> {
+pub fn build_task_list_with_supervision(conclusions: &[Conclusion], theory: &Theory) -> Vec<Task> {
     build_task_list_impl(conclusions, Some(theory))
 }
 
@@ -493,10 +498,7 @@ fn build_task_list_impl(conclusions: &[Conclusion], theory: Option<&Theory>) -> 
             };
 
             let assigned_to = assign_map.get(name.as_str()).cloned().unwrap_or_default();
-            let supervision = supervision_map
-                .get(&name)
-                .cloned()
-                .unwrap_or_default();
+            let supervision = supervision_map.get(&name).cloned().unwrap_or_default();
 
             Task {
                 name,
@@ -598,16 +600,11 @@ fn extract_supervision_info(
     for task_name in task_names {
         let escaped = regex::escape(task_name);
 
-        let claim_re = Regex::new(&format!(
-            r"^claim[-_]v(\d+)[-_]{escaped}[-_]by[-_](.+)$"
-        ))
-        .unwrap();
-        let stale_re =
-            Regex::new(&format!(r"^stale[-_]v(\d+)[-_]{escaped}$")).unwrap();
-        let timeout_re =
-            Regex::new(&format!(r"^timeout[-_]v(\d+)[-_]{escaped}$")).unwrap();
-        let leased_re =
-            Regex::new(&format!(r"^leased[-_]v(\d+)[-_]{escaped}$")).unwrap();
+        let claim_re =
+            Regex::new(&format!(r"^claim[-_]v(\d+)[-_]{escaped}[-_]by[-_](.+)$")).unwrap();
+        let stale_re = Regex::new(&format!(r"^stale[-_]v(\d+)[-_]{escaped}$")).unwrap();
+        let timeout_re = Regex::new(&format!(r"^timeout[-_]v(\d+)[-_]{escaped}$")).unwrap();
+        let leased_re = Regex::new(&format!(r"^leased[-_]v(\d+)[-_]{escaped}$")).unwrap();
         let deleg_re = Regex::new(&format!(
             r"^delegated[-_]v(\d+)[-_]{escaped}[-_]to[-_]agent:(.+)$"
         ))
@@ -715,15 +712,9 @@ fn extract_supervision_info(
                         } else if dep_info.failed {
                             "failed".to_string()
                         } else if !dep_info.timeout_versions.is_empty() {
-                            format!(
-                                "timed out (v{})",
-                                dep_info.timeout_versions.last().unwrap()
-                            )
+                            format!("timed out (v{})", dep_info.timeout_versions.last().unwrap())
                         } else if !dep_info.stale_versions.is_empty() {
-                            format!(
-                                "stale (v{})",
-                                dep_info.stale_versions.last().unwrap()
-                            )
+                            format!("stale (v{})", dep_info.stale_versions.last().unwrap())
                         } else if upstream_blocked.contains(dep) {
                             "upstream blocked".to_string()
                         } else {

@@ -79,9 +79,9 @@ pub fn parse_iso8601_duration(s: &str) -> Result<Duration, CliError> {
         match ch {
             '0'..='9' => num_buf.push(ch),
             'H' | 'h' => {
-                let n: i64 = num_buf.parse().map_err(|_| {
-                    CliError::validation(format!("Invalid hours in duration: {s}"))
-                })?;
+                let n: i64 = num_buf
+                    .parse()
+                    .map_err(|_| CliError::validation(format!("Invalid hours in duration: {s}")))?;
                 total_secs += n * 3600;
                 num_buf.clear();
             }
@@ -128,24 +128,14 @@ pub fn compute_lease_end(start_timestamp: &str, duration: Duration) -> Result<St
 
 /// Resolve the effective lease TTL from the precedence chain:
 /// plan metadata > CLI flag > default (PT30M).
-pub fn resolve_lease_ttl<'a>(
-    meta_ttl: Option<&'a str>,
-    flag_ttl: Option<&'a str>,
-) -> &'a str {
-    meta_ttl
-        .or(flag_ttl)
-        .unwrap_or(DEFAULT_LEASE_TTL)
+pub fn resolve_lease_ttl<'a>(meta_ttl: Option<&'a str>, flag_ttl: Option<&'a str>) -> &'a str {
+    meta_ttl.or(flag_ttl).unwrap_or(DEFAULT_LEASE_TTL)
 }
 
 /// Resolve the effective idle timeout from the precedence chain:
 /// plan metadata idle-timeout > CLI --idle-timeout flag > default (PT5M).
-pub fn resolve_idle_timeout<'a>(
-    meta_idle: Option<&'a str>,
-    flag_idle: Option<&'a str>,
-) -> &'a str {
-    meta_idle
-        .or(flag_idle)
-        .unwrap_or(DEFAULT_IDLE_TIMEOUT)
+pub fn resolve_idle_timeout<'a>(meta_idle: Option<&'a str>, flag_idle: Option<&'a str>) -> &'a str {
+    meta_idle.or(flag_idle).unwrap_or(DEFAULT_IDLE_TIMEOUT)
 }
 
 /// Resolve the effective wall-clock timeout from the precedence chain:
@@ -427,9 +417,10 @@ pub fn extract_reverse_dependencies(theory: &Theory) -> HashMap<String, Vec<Stri
         }
 
         // Find ready-{task} in head
-        let head_task = rule.head.iter().find_map(|lit| {
-            task::task_from_ready(lit.name())
-        });
+        let head_task = rule
+            .head
+            .iter()
+            .find_map(|lit| task::task_from_ready(lit.name()));
 
         if let Some(target_task) = head_task {
             // Find completed-{dep} in body — these are the dependencies
@@ -812,21 +803,13 @@ mod tests {
 
     #[test]
     fn test_compute_lease_end() {
-        let end = compute_lease_end(
-            "2026-02-20T10:00:00Z",
-            Duration::seconds(30 * 60),
-        )
-        .unwrap();
+        let end = compute_lease_end("2026-02-20T10:00:00Z", Duration::seconds(30 * 60)).unwrap();
         assert_eq!(end, "2026-02-20T10:30:00Z");
     }
 
     #[test]
     fn test_compute_lease_end_hour() {
-        let end = compute_lease_end(
-            "2026-02-20T23:30:00Z",
-            Duration::seconds(3600),
-        )
-        .unwrap();
+        let end = compute_lease_end("2026-02-20T23:30:00Z", Duration::seconds(3600)).unwrap();
         assert_eq!(end, "2026-02-21T00:30:00Z");
     }
 
@@ -872,7 +855,10 @@ mod tests {
 
     #[test]
     fn test_resolve_wall_clock_timeout_default() {
-        assert_eq!(resolve_wall_clock_timeout(None, None), DEFAULT_WALL_CLOCK_TIMEOUT);
+        assert_eq!(
+            resolve_wall_clock_timeout(None, None),
+            DEFAULT_WALL_CLOCK_TIMEOUT
+        );
     }
 
     #[test]
@@ -882,7 +868,10 @@ mod tests {
 
     #[test]
     fn test_resolve_wall_clock_timeout_meta_overrides_flag() {
-        assert_eq!(resolve_wall_clock_timeout(Some("PT45M"), Some("PT2H")), "PT45M");
+        assert_eq!(
+            resolve_wall_clock_timeout(Some("PT45M"), Some("PT2H")),
+            "PT45M"
+        );
     }
 
     #[test]
@@ -938,7 +927,10 @@ mod tests {
         setup_deps.sort();
         assert_eq!(setup_deps, vec!["backend", "frontend"]);
 
-        assert_eq!(reverse.get("frontend").unwrap(), &vec!["deploy".to_string()]);
+        assert_eq!(
+            reverse.get("frontend").unwrap(),
+            &vec!["deploy".to_string()]
+        );
         assert_eq!(reverse.get("backend").unwrap(), &vec!["deploy".to_string()]);
     }
 

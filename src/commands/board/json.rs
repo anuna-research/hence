@@ -33,10 +33,7 @@ fn build_supervision_json(t: &Task) -> Option<serde_json::Value> {
         );
     }
     if si.permanently_failed {
-        sup.insert(
-            "permanently_failed".to_string(),
-            serde_json::json!(true),
-        );
+        sup.insert("permanently_failed".to_string(), serde_json::json!(true));
     }
     if si.failed {
         sup.insert("failed".to_string(), serde_json::json!(true));
