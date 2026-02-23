@@ -441,6 +441,7 @@ Summary: 8 original conclusions → 10 total conclusions (2 new)
 | `hence llm dfl` | DFL format reference |
 | `hence sessions [--json]` | List all sessions with status and timestamps |
 | `hence session <name> [--json]` | Show session details and task states |
+| `hence skill init` | Install Claude Code skill (`.claude/skills/hence/SKILL.md`) |
 | `hence repl` | Interactive REPL |
 | `hence completions` | Shell completions |
 
