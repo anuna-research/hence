@@ -10,7 +10,7 @@
 //!   - `(claims agent:NAME :at TIMESTAMP ...)` — manual CLI agent claims
 //!   - `(claims supervisor:NAME :at TIMESTAMP ...)` — spawn lifecycle claims (REQ-006.1)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
@@ -456,12 +456,19 @@ pub fn extract_reverse_dependencies(theory: &Theory) -> HashMap<String, Vec<Stri
 /// so that if `claimed_task` fails (via any mechanism), all downstream tasks
 /// that depend on it are concluded as `upstream-blocked-{dependent}`.
 ///
-/// For each dependent task, generates rules for:
+/// For each **direct** dependent task, generates rules for:
 /// - `failed-{dep}` → `upstream-blocked-{dependent}` (evaluator failure)
 /// - `permanently-failed-{dep}` → `upstream-blocked-{dependent}` (permanent failure)
 /// - `stale-v{N}-{dep}` → `upstream-blocked-{dependent}` (lease expiry)
 /// - `timeout-v{N}-{dep}` → `upstream-blocked-{dependent}` (wall-clock timeout)
 /// - `upstream-blocked-{dep}` → `upstream-blocked-{dependent}` (transitive propagation)
+///
+/// Additionally, performs a BFS through the dependency graph to generate
+/// **transitive** `upstream-blocked-{X}` → `upstream-blocked-{Y}` rules for
+/// every downstream edge beyond the direct dependents.  This ensures that a
+/// failure propagates through the entire chain even when intermediate tasks
+/// have not yet been claimed (e.g. A fails → B upstream-blocked → C
+/// upstream-blocked, without B ever being claimed).
 ///
 /// Rule labels are deterministic and idempotent — re-generating for the same
 /// edge and version produces identical rules, which the reasoner deduplicates.
@@ -519,6 +526,40 @@ pub fn generate_propagation_rules(
              upstream{s}blocked{s}{claimed_task} \
              upstream{s}blocked{s}{dependent})"
         ));
+    }
+
+    // Transitive propagation: BFS through the dependency graph to generate
+    // upstream-blocked-{X} → upstream-blocked-{Y} rules for every downstream
+    // edge beyond the direct dependents.  This ensures that if an intermediate
+    // task (e.g. B in A→B→C) is never claimed, the chain still propagates.
+    let mut visited: HashSet<&str> = HashSet::new();
+    visited.insert(claimed_task);
+    for dep in dependents {
+        visited.insert(dep.as_str());
+    }
+    let mut queue: VecDeque<&str> = dependents.iter().map(|d| d.as_str()).collect();
+    let mut transitive_lines = Vec::new();
+
+    while let Some(current) = queue.pop_front() {
+        if let Some(next_deps) = reverse_deps.get(current) {
+            for next_dep in next_deps {
+                transitive_lines.push(format!(
+                    "(normally r{s}propagate{s}{next_dep}{s}from{s}{current}{s}blocked \
+                     upstream{s}blocked{s}{current} \
+                     upstream{s}blocked{s}{next_dep})"
+                ));
+                if visited.insert(next_dep.as_str()) {
+                    queue.push_back(next_dep.as_str());
+                }
+            }
+        }
+    }
+
+    if !transitive_lines.is_empty() {
+        lines.push(String::from(
+            "\n;; Transitive propagation: upstream-blocked cascades through dependency chain",
+        ));
+        lines.extend(transitive_lines);
     }
 
     lines.join("\n") + "\n"
@@ -973,8 +1014,8 @@ mod tests {
 
     #[test]
     fn test_generate_propagation_rules_transitive_chain() {
-        // auth → impl → api: claiming auth should generate rules for impl
-        // claiming impl should generate rules for api
+        // auth → impl → api: claiming auth should generate direct rules for impl
+        // AND transitive rules for the impl→api edge
         let spl = r#"
             (given task-auth)
             (given task-impl)
@@ -986,21 +1027,31 @@ mod tests {
         "#;
         let theory = crate::plan::parse_spl_string(spl).unwrap();
 
-        // Claiming auth: generates rules for impl (direct dependent)
+        // Claiming auth: generates direct rules for impl AND transitive rules
+        // that propagate upstream-blocked through the impl→api edge
         let auth_rules = generate_propagation_rules(&theory, "auth", 1, Format::Spl);
         assert!(auth_rules.contains("upstream-blocked-impl"));
-        assert!(!auth_rules.contains("upstream-blocked-api"));
+        assert!(
+            auth_rules.contains("upstream-blocked-api"),
+            "auth rules must include transitive upstream-blocked-api"
+        );
+        assert!(
+            auth_rules.contains("r-propagate-api-from-impl-blocked"),
+            "auth rules must include transitive rule for impl→api edge"
+        );
 
-        // Claiming impl: generates rules for api (direct dependent)
+        // Claiming impl: also generates direct rules for api (including same
+        // transitive rule label, which the reasoner deduplicates)
         let impl_rules = generate_propagation_rules(&theory, "impl", 1, Format::Spl);
         assert!(impl_rules.contains("upstream-blocked-api"));
-        // Transitive rule: upstream-blocked-impl → upstream-blocked-api
         assert!(impl_rules.contains("r-propagate-api-from-impl-blocked"));
     }
 
     #[test]
     fn test_propagation_rules_end_to_end() {
-        // Full end-to-end: auth fails, impl should be upstream-blocked
+        // Full end-to-end 3-level chain: auth → impl → api
+        // Only auth is claimed — impl is never claimed. Verify that when auth
+        // fails, BOTH impl and api become upstream-blocked via transitive rules.
         let spl = r#"
             (given task-auth)
             (given task-impl)
@@ -1010,9 +1061,10 @@ mod tests {
             (normally r-ready-impl (and task-impl completed-auth) ready-impl)
             (normally r-ready-api (and task-api completed-impl) ready-api)
 
-            ;; Propagation rules (as generated by generate_propagation_rules)
+            ;; Rules generated when auth is claimed (direct dependents)
             (normally r-propagate-impl-from-auth-failed failed-auth upstream-blocked-impl)
-            (normally r-propagate-api-from-impl-failed failed-impl upstream-blocked-api)
+
+            ;; Transitive rule generated when auth is claimed (impl→api edge)
             (normally r-propagate-api-from-impl-blocked upstream-blocked-impl upstream-blocked-api)
 
             ;; Auth fails
@@ -1021,9 +1073,9 @@ mod tests {
         let theory = crate::plan::parse_spl_string(spl).unwrap();
         let conclusions = spindle_core::reason(&theory).unwrap();
 
-        // impl should be upstream-blocked
+        // impl should be upstream-blocked (direct propagation from auth)
         assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
-        // api should be upstream-blocked transitively
+        // api should be upstream-blocked (transitive: auth→impl→api)
         assert!(is_concluded(&conclusions, "upstream-blocked-api"));
         // auth should NOT be upstream-blocked
         assert!(!is_concluded(&conclusions, "upstream-blocked-auth"));
@@ -1048,6 +1100,110 @@ mod tests {
         let conclusions = spindle_core::reason(&theory).unwrap();
 
         assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+    }
+
+    #[test]
+    fn test_transitive_propagation_generated_rules_end_to_end() {
+        // Verify generate_propagation_rules output actually works in the reasoner
+        // for a 3-level chain where only the root task is claimed.
+        let base_spl = r#"
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+        "#;
+        let theory = crate::plan::parse_spl_string(base_spl).unwrap();
+
+        // Only auth is claimed — generate its propagation rules
+        let prop_rules = generate_propagation_rules(&theory, "auth", 1, Format::Spl);
+
+        // Combine base plan + generated rules + failure assertion
+        let full_spl = format!("{base_spl}\n{prop_rules}\n(given failed-auth)\n");
+        let full_theory = crate::plan::parse_spl_string(&full_spl).unwrap();
+        let conclusions = spindle_core::reason(&full_theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+        assert!(
+            is_concluded(&conclusions, "upstream-blocked-api"),
+            "api must be transitively upstream-blocked even though impl was never claimed"
+        );
+    }
+
+    #[test]
+    fn test_transitive_propagation_4_level_chain() {
+        // 4-level chain: db → auth → impl → api
+        // Only db is claimed. Verify all downstream tasks are blocked.
+        let base_spl = r#"
+            (given task-db)
+            (given task-auth)
+            (given task-impl)
+            (given task-api)
+            (given no-deps-db)
+            (normally r-ready-db (and task-db no-deps-db) ready-db)
+            (normally r-ready-auth (and task-auth completed-db) ready-auth)
+            (normally r-ready-impl (and task-impl completed-auth) ready-impl)
+            (normally r-ready-api (and task-api completed-impl) ready-api)
+        "#;
+        let theory = crate::plan::parse_spl_string(base_spl).unwrap();
+
+        let prop_rules = generate_propagation_rules(&theory, "db", 1, Format::Spl);
+
+        // Verify transitive rules cover all 3 downstream edges
+        assert!(prop_rules.contains("r-propagate-auth-from-db-failed"));
+        assert!(prop_rules.contains("r-propagate-impl-from-auth-blocked"));
+        assert!(prop_rules.contains("r-propagate-api-from-impl-blocked"));
+
+        let full_spl = format!("{base_spl}\n{prop_rules}\n(given failed-db)\n");
+        let full_theory = crate::plan::parse_spl_string(&full_spl).unwrap();
+        let conclusions = spindle_core::reason(&full_theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-auth"));
+        assert!(is_concluded(&conclusions, "upstream-blocked-impl"));
+        assert!(
+            is_concluded(&conclusions, "upstream-blocked-api"),
+            "api must be transitively blocked through db→auth→impl→api chain"
+        );
+    }
+
+    #[test]
+    fn test_transitive_propagation_diamond() {
+        // Diamond: setup → [frontend, backend] → deploy
+        // Claiming setup should generate transitive rules for both paths to deploy.
+        let base_spl = r#"
+            (given task-setup)
+            (given task-frontend)
+            (given task-backend)
+            (given task-deploy)
+            (given no-deps-setup)
+            (normally r-ready-setup (and task-setup no-deps-setup) ready-setup)
+            (normally r-ready-frontend (and task-frontend completed-setup) ready-frontend)
+            (normally r-ready-backend (and task-backend completed-setup) ready-backend)
+            (normally r-ready-deploy (and task-deploy completed-frontend completed-backend) ready-deploy)
+        "#;
+        let theory = crate::plan::parse_spl_string(base_spl).unwrap();
+
+        let prop_rules = generate_propagation_rules(&theory, "setup", 1, Format::Spl);
+
+        // Direct: setup → frontend, setup → backend
+        assert!(prop_rules.contains("r-propagate-frontend-from-setup-failed"));
+        assert!(prop_rules.contains("r-propagate-backend-from-setup-failed"));
+        // Transitive: frontend → deploy, backend → deploy
+        assert!(prop_rules.contains("r-propagate-deploy-from-frontend-blocked"));
+        assert!(prop_rules.contains("r-propagate-deploy-from-backend-blocked"));
+
+        let full_spl = format!("{base_spl}\n{prop_rules}\n(given failed-setup)\n");
+        let full_theory = crate::plan::parse_spl_string(&full_spl).unwrap();
+        let conclusions = spindle_core::reason(&full_theory).unwrap();
+
+        assert!(is_concluded(&conclusions, "upstream-blocked-frontend"));
+        assert!(is_concluded(&conclusions, "upstream-blocked-backend"));
+        assert!(
+            is_concluded(&conclusions, "upstream-blocked-deploy"),
+            "deploy must be blocked via transitive diamond propagation"
+        );
     }
 
     #[test]
