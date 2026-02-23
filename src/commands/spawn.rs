@@ -424,8 +424,48 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         let _span =
             DebugSpan::begin("spawn", "agent_execution", &trace_id).field("command", &command_line);
         let agent_start = Instant::now();
-        pty_result =
+        let handle =
             pty::spawn_agent(&pty_config).inspect_err(|_| crate::progress::abandon(&sp))?;
+
+        // Stream PTY output to stdout in a background thread while we wait
+        // for the child to exit.
+        let mut reader = handle.reader;
+        let output_thread = std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let stdout = std::io::stdout();
+            loop {
+                match std::io::Read::read(&mut reader, &mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let mut out = stdout.lock();
+                        let _ = std::io::Write::write_all(&mut out, &buf[..n]);
+                        let _ = std::io::Write::flush(&mut out);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+            }
+        });
+
+        // Wait for the child process to exit.
+        let mut child = handle.child;
+        let status = child
+            .wait()
+            .map_err(|e| {
+                crate::progress::abandon(&sp);
+                CliError::new(format!("Failed to wait on agent process: {e}"))
+            })?;
+
+        // Wait for the output thread to finish flushing.
+        let _ = output_thread.join();
+
+        // The master is kept alive until here so the PTY stays open.
+        drop(handle.master);
+
+        pty_result = pty::PtyResult {
+            exit_code: status.exit_code() as i32,
+            signal: None,
+        };
         agent_duration = agent_start.elapsed();
         crate::progress::finish(
             &sp,
