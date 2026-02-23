@@ -117,7 +117,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     {
         let sp = crate::progress::spinner(&format!("Loading plan: {file}"));
         let _span = DebugSpan::begin("spawn", "load_plan", &trace_id).field("plan", file);
-        plan_result = plan::load_and_reason(file).inspect_err(|_| crate::progress::abandon(&sp))?;
+        plan_result = plan::load_and_reason_with_options(file, plan::now_options())
+            .inspect_err(|_| crate::progress::abandon(&sp))?;
         fmt = plan_result.format;
         debug::log(
             "spawn",
