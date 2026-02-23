@@ -1,12 +1,12 @@
 {
-  "task_id": "exit-code-tests",
+  "task_id": "signal-tests",
   "token_budget": 8000,
-  "tokens_used": 228,
+  "tokens_used": 263,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add integration tests asserting specific exit codes: 2 for parse errors, 3 for validation, 4 for network, 5 for permission",
-      "token_cost": 30,
+      "content": "Add integration tests verifying SIGINT cleanup of worktrees and graceful shutdown; verify exit code 128+N",
+      "token_cost": 26,
       "priority": "PlanMeta"
     },
     {
@@ -56,8 +56,14 @@
       "content": "Modified 2 files (+119, -5): .hence/context-manifest.json, tests/help_version.rs",
       "token_cost": 20,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-exit-code-tests-changes",
+      "content": "Modified 8 files (+292, -18): .hence/context-manifest.json, src/commands/remote/client.rs, src/commands/validate.rs, src/error.rs, src/lifecycle.rs and 3 more",
+      "token_cost": 39,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T03:31:10Z"
+  "constructed_at": "2026-02-23T03:44:33Z"
 }

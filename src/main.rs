@@ -47,7 +47,41 @@ use clap::Parser;
 
 use commands::app::{Cli, Commands};
 
+/// Signal handler: exit with 128+N (async-signal-safe via `_exit`).
+#[cfg(unix)]
+extern "C" fn signal_exit_handler(sig: libc::c_int) {
+    unsafe { libc::_exit(error::EXIT_SIGNAL_BASE + sig) };
+}
+
+/// Install signal handlers so SIGINT/SIGTERM produce exit code 128+N.
+///
+/// Tokio-based commands (serve) override this via `sigaction` once their
+/// runtime starts, getting graceful shutdown instead.
+#[cfg(unix)]
+fn install_signal_handlers() {
+    unsafe {
+        // Ensure SIGINT/SIGTERM are not blocked (may be inherited from parent).
+        let mut unblock: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut unblock);
+        libc::sigaddset(&mut unblock, libc::SIGINT);
+        libc::sigaddset(&mut unblock, libc::SIGTERM);
+        libc::sigprocmask(libc::SIG_UNBLOCK, &unblock, std::ptr::null_mut());
+
+        libc::signal(
+            libc::SIGINT,
+            signal_exit_handler as *const () as libc::sighandler_t,
+        );
+        libc::signal(
+            libc::SIGTERM,
+            signal_exit_handler as *const () as libc::sighandler_t,
+        );
+    }
+}
+
 fn main() {
+    #[cfg(unix)]
+    install_signal_handlers();
+
     let cli = Cli::parse();
     color::init(cli.no_color);
     quiet::init(cli.quiet);
