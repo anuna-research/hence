@@ -1,12 +1,12 @@
 {
-  "task_id": "liveness-timeouts",
+  "task_id": "stale-defeats-claim",
   "token_budget": 8000,
-  "tokens_used": 93,
+  "tokens_used": 135,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Review REQ-006.5, REQ-006.6, REQ-006.7 (passive monitoring, idle timeout, wall-clock timeout) against monitor.rs and supervisor_loop.rs. Check: Does the polling loop match the spec's 7-step loop? Are the mtime scanning heuristics robust? Is the idle-vs-timeout distinction clean?",
-      "token_cost": 69,
+      "content": "Review REQ-006.9 (stale defeats active claim) by testing the defeasible logic pattern with spindle. Write a minimal SPL that exercises: claim-v1 → stale-v1 → claim-v2 → stale-v2 chain. Verify the preference rules work as specified. Check if the rule naming convention (r-stale-{task}-v{N}) is consistent between spec and claims.rs.",
+      "token_cost": 84,
       "priority": "PlanMeta"
     },
     {
@@ -14,12 +14,20 @@
       "content": "Modified 2 files (+246, -60): .hence/context-manifest.json, reviews/REQ-006.3-006.4-lease-model.md",
       "token_cost": 24,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-liveness-timeouts-changes",
+      "content": "Modified 2 files (+470, -6): .hence/context-manifest.json, reviews/REQ-006.5-006.6-006.7-liveness-timeouts.md",
+      "token_cost": 27,
+      "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-stale-defeats-claim-changes",
+      "content": "Modified 3 files (+225, -0): .hence/context-manifest.json, reviews/REQ-006.9-stale-defeats-claim.md, tests/stale-defeats-claim.spl",
+      "token_cost": 27,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-02-23T06:59:54Z",
-  "completed_at": "2026-02-23T07:15:00Z",
-  "output_files": [
-    "reviews/REQ-006.5-006.6-006.7-liveness-timeouts.md"
-  ]
+  "constructed_at": "2026-02-23T07:05:18Z"
 }
