@@ -315,6 +315,7 @@ pub fn run_supervisor_loop(
 /// Appends a new `(during (leased-v{ver}-{task}) ...)` fact with updated
 /// temporal bounds. The renewal extends the lease from "now" for the full
 /// TTL duration.
+#[allow(clippy::too_many_arguments)]
 pub fn generate_lease_renewal_spl(
     supervisor_id: &str,
     task: &str,

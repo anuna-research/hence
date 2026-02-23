@@ -108,14 +108,13 @@ impl ActivityMonitor {
         // Scan cached files for the most recent mtime.
         let mut max_mtime = self.last_worktree_mtime_ms;
         for path in &self.cached_files {
-            if let Ok(meta) = std::fs::metadata(path) {
-                if let Ok(mtime) = meta.modified() {
+            if let Ok(meta) = std::fs::metadata(path)
+                && let Ok(mtime) = meta.modified() {
                     let ms = system_time_to_epoch_ms(mtime);
                     if ms > max_mtime {
                         max_mtime = ms;
                     }
                 }
-            }
         }
         self.last_worktree_mtime_ms = max_mtime;
     }

@@ -1075,6 +1075,7 @@ pub fn find_prior_stale_timeout_versions(
 /// Without these preferences, the reasoner sees conflicting conclusions for
 /// `claimed-{task}` and concludes neither — leaving the task permanently
 /// ambiguous.
+#[allow(clippy::too_many_arguments)]
 pub fn generate_agent_claim_spl(
     supervisor_id: &str,
     task: &str,

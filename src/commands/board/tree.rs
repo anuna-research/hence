@@ -187,14 +187,13 @@ fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs, color: bool) -> St
                 parts.push(crate::color::dim("(needs review)", color));
             }
 
-            if si.attempt_count > 1 && !si.permanently_failed {
-                if let Some(max) = si.max_retries {
+            if si.attempt_count > 1 && !si.permanently_failed
+                && let Some(max) = si.max_retries {
                     parts.push(crate::color::dim(
                         &format!("(attempt {}/{})", si.attempt_count, max + 1),
                         color,
                     ));
                 }
-            }
 
             if !si.blocking_reasons.is_empty() {
                 let deps: Vec<&str> = si
