@@ -87,7 +87,7 @@
 
   <!-- ── The Standard Agent Loop ───────────────────────────── -->
 
-  <h2>The Standard Agent Loop</h2>
+  <h2 id="agent-loop">The Standard Agent Loop</h2>
 
   <p>
     Every agent session follows the same repeating cycle. Whether you are an LLM processing tasks
@@ -194,7 +194,7 @@ Added:
 
   <!-- ── HENCE_AGENT ────────────────────────────────────────── -->
 
-  <h2>The <code>HENCE_AGENT</code> Environment Variable</h2>
+  <h2 id="hence-agent">The <code>HENCE_AGENT</code> Environment Variable</h2>
 
   <p>
     All hence commands that act on behalf of an agent — claiming, completing, asserting — need to know
@@ -218,7 +218,7 @@ hence task complete refactor-auth plan.spl</code></pre>
   <pre><code class="language-bash"># Override for a single command
 hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
 
-  <h3>Why agent identity matters</h3>
+  <h3 id="agent-identity-why">Why agent identity matters</h3>
 
   <p>
     Agent identity is how the plan's assignment logic targets the right agents. When a plan rule says:
@@ -240,7 +240,7 @@ hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
     so the board can accurately show who has claimed what.
   </p>
 
-  <h3>Agent name formats</h3>
+  <h3 id="agent-name-formats">Agent name formats</h3>
 
   <div class="overflow-x-auto mb-6">
   <table class="table table-zebra table-sm w-full">
@@ -285,7 +285,7 @@ hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
 
   <!-- ── Understanding task next output ────────────────────── -->
 
-  <h2>Understanding <code>hence task next</code> Output</h2>
+  <h2 id="task-next-output">Understanding <code>hence task next</code> Output</h2>
 
   <p>
     <code>hence task next</code> is your primary entry point into the work queue. It evaluates the
@@ -293,7 +293,7 @@ hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
     assigned to the active agent.
   </p>
 
-  <h3>What "assigned" means</h3>
+  <h3 id="what-assigned-means">What "assigned" means</h3>
 
   <p>
     A task is considered assigned to you when the reasoner derives the fact
@@ -312,7 +312,7 @@ hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
     Defeasibility means you always see the <em>current best conclusion</em>, not just static assignment.
   </p>
 
-  <h3>Reading the output</h3>
+  <h3 id="reading-output">Reading the output</h3>
 
   <pre><code class="language-bash">$ hence task next plan.spl
 Next actions for dev:
@@ -323,7 +323,7 @@ Next actions for dev:
     LLM's tool loop directly.
   </p>
 
-  <h3>Machine-readable output</h3>
+  <h3 id="machine-readable">Machine-readable output</h3>
 
   <p>
     For programmatic use, pass <code>--json</code> to get structured output:
@@ -352,7 +352,7 @@ Next actions for dev:
 
   <!-- ── Claiming a task ────────────────────────────────────── -->
 
-  <h2>Claiming a Task</h2>
+  <h2 id="claiming">Claiming a Task</h2>
 
   <p>
     Claiming signals to other agents and the board that you are actively working on a task. It moves
@@ -365,7 +365,7 @@ hence task claim write-tests plan.spl
 # Claim as a specific agent (overrides HENCE_AGENT)
 hence task claim write-tests plan.spl --agent alice</code></pre>
 
-  <h3>What claiming does to the plan file</h3>
+  <h3 id="claiming-plan-file">What claiming does to the plan file</h3>
 
   <p>
     The plan file is the single source of truth — there is no separate database or server tracking
@@ -386,7 +386,7 @@ hence task claim write-tests plan.spl --agent alice</code></pre>
     suppresses it from <code>hence task next</code> output for other agents.
   </p>
 
-  <h3>Releasing a claim</h3>
+  <h3 id="releasing-claim">Releasing a claim</h3>
 
   <p>
     If you claimed a task but cannot finish it — the requirements changed, you are handing it off,
@@ -411,7 +411,7 @@ hence task unclaim write-tests plan.spl</code></pre>
 
   <!-- ── Asserting facts ────────────────────────────────────── -->
 
-  <h2>Asserting Facts While Working</h2>
+  <h2 id="asserting">Asserting Facts While Working</h2>
 
   <p>
     Assertions are how agents communicate discoveries, intermediate results, and verdicts to each
@@ -419,7 +419,7 @@ hence task unclaim write-tests plan.spl</code></pre>
     agents write facts directly into the plan file where the reasoner can act on them.
   </p>
 
-  <h3>Adding a simple fact</h3>
+  <h3 id="adding-fact">Adding a simple fact</h3>
 
   <pre><code class="language-bash"># Assert that a condition is now true
 hence task assert '(given tests-passing)' plan.spl
@@ -437,7 +437,7 @@ hence task assert '(given no-critical-vulnerabilities)' plan.spl</code></pre>
     <code>tests-passing</code>, it will now appear as READY on the board.
   </p>
 
-  <h3>Adding a rule</h3>
+  <h3 id="adding-rule">Adding a rule</h3>
 
   <p>
     Agents can also assert new <em>rules</em>, not just facts. This is useful when you discover a
@@ -457,7 +457,7 @@ hence task assert \
     a static document — it is a living knowledge base that agents contribute to.
   </p>
 
-  <h3>Common assertion patterns</h3>
+  <h3 id="assertion-patterns">Common assertion patterns</h3>
 
   <div class="overflow-x-auto mb-6">
   <table class="table table-zebra table-sm w-full">
@@ -501,7 +501,7 @@ hence task assert \
 
   <!-- ── Blocking a task ────────────────────────────────────── -->
 
-  <h2>Blocking a Task</h2>
+  <h2 id="blocking">Blocking a Task</h2>
 
   <p>
     Sometimes a task cannot proceed due to external factors: a dependency on a third party, a
@@ -547,7 +547,7 @@ Tasks: 2 backlog, 0 ready, 2 in-progress, 1 blocked, 1 done</code></pre>
 
   <!-- ── Multi-agent coordination ──────────────────────────── -->
 
-  <h2>Multi-Agent Coordination</h2>
+  <h2 id="multi-agent">Multi-Agent Coordination</h2>
 
   <p>
     hence is designed from the ground up for multiple agents working on the same plan simultaneously.
@@ -575,7 +575,7 @@ Tasks: 2 backlog, 0 ready, 2 in-progress, 1 blocked, 1 done</code></pre>
     │                             │       by auth-done)           │
     │                             │                               │</div>
 
-  <h3>How concurrent writes are handled</h3>
+  <h3 id="concurrent-writes">How concurrent writes are handled</h3>
 
   <p>
     Because the plan file is append-only and facts are monotone (adding a fact never invalidates
@@ -589,7 +589,7 @@ Tasks: 2 backlog, 0 ready, 2 in-progress, 1 blocked, 1 done</code></pre>
     plans, the remote applies a sequenced log so concurrent writes are ordered without data loss.
   </p>
 
-  <h3>Viewing all agent assignments</h3>
+  <h3 id="agent-assignments">Viewing all agent assignments</h3>
 
   <pre><code class="language-bash"># See every task's current assignment across all agents
 hence task assign plan.spl
@@ -606,7 +606,7 @@ deploy-staging   → (unassigned) (blocked)</code></pre>
     running a team of agents.
   </p>
 
-  <h3>Board-level visibility</h3>
+  <h3 id="board-visibility">Board-level visibility</h3>
 
   <p>
     The board always shows current claim ownership. Agents do not need to communicate out-of-band
@@ -627,7 +627,7 @@ Tasks: 1 backlog, 0 ready, 3 in-progress, 0 blocked, 1 done</code></pre>
 
   <!-- ── Reading the board ──────────────────────────────────── -->
 
-  <h2>Reading the Board</h2>
+  <h2 id="reading-the-board">Reading the Board</h2>
 
   <p>
     The kanban board produced by <code>hence plan board</code> has five columns. Understanding what
@@ -693,7 +693,7 @@ Tasks: 1 backlog, 0 ready, 3 in-progress, 0 blocked, 1 done</code></pre>
   </table>
   </div>
 
-  <h3>Board view options</h3>
+  <h3 id="board-view-options">Board view options</h3>
 
   <p>The board command supports several output formats for different use cases:</p>
 
@@ -722,14 +722,14 @@ setup-repo         [DONE]
 
   <!-- ── Viewing plan status ────────────────────────────────── -->
 
-  <h2>Viewing Plan Status</h2>
+  <h2 id="plan-status">Viewing Plan Status</h2>
 
   <p>
     Beyond the board, hence provides several commands for inspecting the current state of a plan in
     different levels of detail.
   </p>
 
-  <h3><code>hence plan status</code></h3>
+  <h3 id="plan-status-cmd"><code>hence plan status</code></h3>
 
   <p>
     Dumps all derived conclusions from the reasoner. This is the raw logical output — every fact the
@@ -756,7 +756,7 @@ Derived conclusions:
   blocked-deploy-staging
   ... (and so on)</code></pre>
 
-  <h3><code>hence plan summary</code></h3>
+  <h3 id="plan-summary-cmd"><code>hence plan summary</code></h3>
 
   <p>
     A high-level progress overview: counts of tasks in each state, completion percentage, and which
@@ -776,7 +776,7 @@ Progress: 2/6 tasks done (33%)
 
 Active agents: alice, bob, claude</code></pre>
 
-  <h3><code>hence plan board --dag</code></h3>
+  <h3 id="board-dag"><code>hence plan board --dag</code></h3>
 
   <p>
     The DAG view renders the full dependency graph as a directed acyclic graph. Each node is a task
@@ -791,7 +791,7 @@ setup-repo ──→ add-ci ──→ refactor-auth ──→ write-tests ──
 
   <!-- ── hence.run hosted plans ────────────────────────────── -->
 
-  <h2>hence.run Hosted Plans</h2>
+  <h2 id="hencerun">hence.run Hosted Plans</h2>
 
   <p>
     When agents are running on different machines — different developer laptops, cloud VMs, CI
@@ -799,7 +799,7 @@ setup-repo ──→ add-ci ──→ refactor-auth ──→ write-tests ──
     hosted plan storage so any agent anywhere can participate in the same plan.
   </p>
 
-  <h3>Publishing a plan</h3>
+  <h3 id="publishing">Publishing a plan</h3>
 
   <pre><code class="language-bash"># Publish your local plan to hence.run
 hence remote new plan.spl
@@ -819,7 +819,7 @@ hence task claim api-review https://hence.run/p/abc123
 hence task assert '(given api-schema-approved)' https://hence.run/p/abc123
 hence task complete api-review https://hence.run/p/abc123</code></pre>
 
-  <h3>Copying a remote plan locally</h3>
+  <h3 id="remote-cp">Copying a remote plan locally</h3>
 
   <p>
     If you want to work with a remote plan as a local file — to edit rules, run the REPL, or work
@@ -836,7 +836,7 @@ hence repl local.spl
 # Copy local changes back to the remote
 hence remote cp local.spl https://hence.run/p/TOKEN</code></pre>
 
-  <h3>Listing known remote plans</h3>
+  <h3 id="remote-ls">Listing known remote plans</h3>
 
   <pre><code class="language-bash"># List all remote plans you've interacted with
 hence remote ls
@@ -853,7 +853,7 @@ hence remote ls
 
   <!-- ── P2P plans ─────────────────────────────────────────── -->
 
-  <h2>P2P Plans</h2>
+  <h2 id="p2p">P2P Plans</h2>
 
   <p>
     hence supports a second sharing mode alongside hence.run: fully decentralized peer-to-peer
@@ -863,7 +863,7 @@ hence remote ls
     network service is required.
   </p>
 
-  <h3>Passphrase structure</h3>
+  <h3 id="passphrase-structure">Passphrase structure</h3>
 
   <p>
     The four-word passphrase is not a uniform blob — it is split at the midpoint into two halves
@@ -903,7 +903,7 @@ hence remote ls
     SPAKE2 connections (one guess per attempt, rate-limited to ≤ 10/min per peer).
   </p>
 
-  <h3>How joining works (SPAKE2)</h3>
+  <h3 id="spake2-join">How joining works (SPAKE2)</h3>
 
   <p>
     When you use a passphrase for the first time, hence performs an implicit join automatically
@@ -954,7 +954,7 @@ Next actions for dev:
   1. task-auth @dev — hence task claim task-auth abandon-ability-able-about
 (synced with 3 peers)</code></pre>
 
-  <h3>Plan locators and the <code>hence://</code> URI scheme</h3>
+  <h3 id="plan-locators">Plan locators and the <code>hence://</code> URI scheme</h3>
 
   <p>
     The passphrase is a <strong>first-class plan locator</strong> — it works anywhere a
@@ -995,7 +995,7 @@ hence task next "hence://abandon-ability-able-about?bootstrap=node1.example.com:
     passphrase and hence will reuse the cached addresses.
   </p>
 
-  <h3>Creating a P2P plan</h3>
+  <h3 id="p2p-create">Creating a P2P plan</h3>
 
   <p>
     Pass <code>--p2p</code> to <code>hence remote cp</code> when copying a local plan. hence
@@ -1015,7 +1015,7 @@ Use it anywhere you would use a local .spl file.</code></pre>
     All plan data is end-to-end encrypted — the passphrase is both the address and the key.
   </p>
 
-  <h3>Using a P2P plan</h3>
+  <h3 id="p2p-use">Using a P2P plan</h3>
 
   <p>
     Pass the passphrase (bare or as a <code>hence://</code> URI) wherever you would normally pass a
@@ -1039,7 +1039,7 @@ hence task next hence://abandon-ability-able-about</code></pre>
     work offline using the local cached replica when no peers are reachable.
   </p>
 
-  <h3>Exporting to a local file</h3>
+  <h3 id="p2p-export">Exporting to a local file</h3>
 
   <pre><code class="language-bash"># Download the current state of a P2P plan to a local file
 hence remote cp abandon-ability-able-about local.spl
@@ -1047,7 +1047,7 @@ hence remote cp abandon-ability-able-about local.spl
 # Upload a local file's forms into a P2P plan (syncs first, then appends)
 hence remote cp local.spl abandon-ability-able-about</code></pre>
 
-  <h3>Persistent sync daemon</h3>
+  <h3 id="p2p-daemon">Persistent sync daemon</h3>
 
   <p>
     For long-running deployments — a fleet of agents on separate hosts, or a plan that needs to stay
@@ -1066,7 +1066,7 @@ Syncing 2 plans...</code></pre>
     the daemon syncs immediately via an encrypted request-response exchange.
   </p>
 
-  <h3>Stopping management of a P2P plan</h3>
+  <h3 id="p2p-forget">Stopping management of a P2P plan</h3>
 
   <pre><code class="language-bash"># Remove a P2P plan from this machine (pass passphrase, or pipe it from stdin)
 hence remote forget abandon-ability-able-about
@@ -1080,7 +1080,7 @@ Removed local replica. Other peers still retain their copies.</code></pre>
 
   <!-- ── hence.run vs P2P ───────────────────────────────────── -->
 
-  <h2>hence.run vs P2P: choosing a mode</h2>
+  <h2 id="hencerun-vs-p2p">hence.run vs P2P: choosing a mode</h2>
 
   <div class="overflow-x-auto mb-6">
   <table class="table table-zebra table-sm w-full">
@@ -1140,7 +1140,7 @@ Removed local replica. Other peers still retain their copies.</code></pre>
 
   <!-- ── The REPL ───────────────────────────────────────────── -->
 
-  <h2>The REPL for Interactive Exploration</h2>
+  <h2 id="repl">The REPL for Interactive Exploration</h2>
 
   <p>
     The hence REPL provides an interactive query session against a plan's logic. It is the fastest
@@ -1173,7 +1173,7 @@ hence repl — type :help for commands, :quit to exit
 
 > :quit</code></pre>
 
-  <h3>REPL commands</h3>
+  <h3 id="repl-commands">REPL commands</h3>
 
   <div class="overflow-x-auto mb-6">
   <table class="table table-zebra table-sm w-full">
@@ -1225,7 +1225,7 @@ hence repl — type :help for commands, :quit to exit
 
   <!-- ── Supervised execution ──────────────────────────────── -->
 
-  <h2>Supervised Execution</h2>
+  <h2 id="supervised">Supervised Execution</h2>
 
   <p>
     The manual loop — <code>hence task next</code> → claim → work → assert → complete → repeat —
@@ -1234,7 +1234,7 @@ hence repl — type :help for commands, :quit to exit
     for you.
   </p>
 
-  <h3><code>hence agent watch --spawn --agent NAME</code> — the supervisor loop</h3>
+  <h3 id="watch-spawn"><code>hence agent watch --spawn --agent NAME</code> — the supervisor loop</h3>
 
   <p>
     This is the primary command for running a plan end-to-end without manual intervention.
@@ -1265,7 +1265,7 @@ hence agent watch plan.spl --spawn --agent claude \
     monitoring, retries, and failure propagation.
   </div>
 
-  <h3><code>hence agent spawn</code> — one-off task execution</h3>
+  <h3 id="spawn-oneoff"><code>hence agent spawn</code> — one-off task execution</h3>
 
   <p>
     <code>hence agent spawn</code> executes a <strong>single task</strong> with full supervision
@@ -1282,7 +1282,7 @@ hence agent spawn plan.spl --task task-deploy --agent claude
 # Dry-run: show the assembled prompt without executing
 hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
 
-  <h3>Manual loop vs supervised loop</h3>
+  <h3 id="loop-comparison">Manual loop vs supervised loop</h3>
 
   <div class="overflow-x-auto mb-6">
   <table class="table table-zebra table-sm w-full">
@@ -1315,7 +1315,7 @@ hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
 
   <!-- ── Putting it all together ───────────────────────────── -->
 
-  <h2>Putting It All Together</h2>
+  <h2 id="putting-together">Putting It All Together</h2>
 
   <p>
     Here is a complete agent session — from identity setup through multiple task completions — showing
@@ -1366,7 +1366,7 @@ hence task next plan.spl
 # Check overall plan progress
 hence plan summary plan.spl</code></pre>
 
-  <h3>Remote workflow (multi-machine)</h3>
+  <h3 id="remote-workflow">Remote workflow (multi-machine)</h3>
 
   <pre><code class="language-bash"># Machine A — plan author publishes the plan
 hence remote new sprint.spl
@@ -1395,7 +1395,7 @@ hence task claim write-tests https://hence.run/p/abc123</code></pre>
 
   <!-- ── Quick reference ────────────────────────────────────── -->
 
-  <h2>Quick Reference</h2>
+  <h2 id="quick-reference">Quick Reference</h2>
 
   <div class="overflow-x-auto mb-6">
   <table class="table table-zebra table-sm w-full">
