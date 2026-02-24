@@ -863,6 +863,138 @@ hence remote ls
     network service is required.
   </p>
 
+  <h3>Passphrase structure</h3>
+
+  <p>
+    The four-word passphrase is not a uniform blob — it is split at the midpoint into two halves
+    with distinct security roles:
+  </p>
+
+  <pre><code class="language-bash">abandon-ability  —  able-about
+╰── nameplate ──╯  ╰─ password ─╯
+   (discovery)       (authentication)</code></pre>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Half</th><th>Words</th><th>Role</th><th>Network exposure</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Nameplate</strong></td>
+        <td>first 2</td>
+        <td>Peer discovery — hashed with Argon2id to produce a <code>discovery_id</code> that is published on mDNS (LAN) and the Kademlia DHT (WAN)</td>
+        <td>The hash is public. Brute-forcing it reveals that you participate in a plan; it does not reveal the plan contents or encryption keys.</td>
+      </tr>
+      <tr>
+        <td><strong>Password</strong></td>
+        <td>last 2</td>
+        <td>SPAKE2 key exchange — the full 4-word passphrase is the SPAKE2 input, providing the encryption and authentication keys</td>
+        <td>Never touches the network in any form. An attacker must guess it via live interactive attempts (detectable, rate-limited).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    Words come from the BIP-39 English wordlist (2048 words, 11 bits each), giving 44 bits of
+    total entropy. The split means brute-forcing the public nameplate half takes ~9 hours on GPU
+    but only reveals plan membership — not content. Cracking the password half requires live
+    SPAKE2 connections (one guess per attempt, rate-limited to ≤ 10/min per peer).
+  </p>
+
+  <h3>How joining works (SPAKE2)</h3>
+
+  <p>
+    When you use a passphrase for the first time, hence performs an implicit join automatically
+    — no separate <code>join</code> command is required. The process:
+  </p>
+
+  <ol class="steps-list">
+    <li>
+      <strong>Discovery</strong> — hence derives the <code>discovery_id</code> from the
+      <em>nameplate half only</em> using Argon2id, then searches for peers advertising that ID
+      via mDNS on the local network and via Kademlia DHT for cross-network peers.
+    </li>
+    <li>
+      <strong>SPAKE2 handshake</strong> — once a peer is found, hence runs a
+      <a href="https://en.wikipedia.org/wiki/SPAKE2" target="_blank">SPAKE2</a>
+      password-authenticated key exchange using the <em>full 4-word passphrase</em> as the
+      shared password. Both sides derive an identical shared secret without the password ever
+      crossing the wire. A confirmation round verifies both sides used the same passphrase — a
+      wrong passphrase fails here cleanly with no plan data exchanged.
+    </li>
+    <li>
+      <strong>Key derivation</strong> — HKDF expands the shared secret into three keys:
+      <code>enc_key</code> (XChaCha20-Poly1305, for encrypting all sync traffic and the local
+      replica at rest), <code>mac_key</code> (HMAC-SHA256, for authenticating broadcast
+      messages), and <code>auth_token</code> (the confirmation step above).
+    </li>
+    <li>
+      <strong>Set-union sync</strong> — hence exchanges bloom filters of content-hashed forms
+      with the peer, then transfers only the missing forms. On first join this is the full plan;
+      subsequent syncs transfer only new additions.
+    </li>
+    <li>
+      <strong>Caching</strong> — the passphrase, <code>discovery_id</code>, and replica path are
+      stored in <code>~/.config/hence/plans.json</code>. Subsequent commands resolve from cache
+      and skip the SPAKE2 handshake.
+    </li>
+  </ol>
+
+  <pre><code class="language-bash"># First use — triggers implicit join
+hence task next abandon-ability-able-about
+Joining plan... done (47 forms, 3 peers)
+Next actions for dev:
+  1. task-auth @dev — hence task claim task-auth abandon-ability-able-about
+
+# Subsequent use — resolves from cache, incremental sync only
+hence task next abandon-ability-able-about
+Next actions for dev:
+  1. task-auth @dev — hence task claim task-auth abandon-ability-able-about
+(synced with 3 peers)</code></pre>
+
+  <h3>Plan locators and the <code>hence://</code> URI scheme</h3>
+
+  <p>
+    The passphrase is a <strong>first-class plan locator</strong> — it works anywhere a
+    <code>.spl</code> file path or hence.run URL works. hence detects the locator type from the
+    argument shape:
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument</th><th>Mode</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>plan.spl</code></td><td>Local file</td></tr>
+      <tr><td><code>https://hence.run/p/TOKEN</code></td><td>Hosted (hence.run)</td></tr>
+      <tr><td><code>word-word-word-word</code> (4 BIP-39 words)</td><td>P2P passphrase</td></tr>
+      <tr><td><code>hence://word-word-word-word</code></td><td>P2P URI (equivalent to bare passphrase)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    The <code>hence://</code> URI extends the bare passphrase with optional metadata useful
+    for digital sharing (chat, docs, QR codes):
+  </p>
+
+  <pre><code class="language-bash"># Bare passphrase — optimised for voice, whiteboard, conversation
+hence task next abandon-ability-able-about
+
+# Full URI — carries bootstrap hints for WAN peer discovery
+hence task next "hence://abandon-ability-able-about?bootstrap=node1.example.com:4001"
+
+# Bootstrap hints tell hence where to look for peers before trying the DHT
+# — useful on private networks or when WAN Kademlia discovery is slow</code></pre>
+
+  <p>
+    Bootstrap hints in the URI are cached locally, so after the first join you can use the bare
+    passphrase and hence will reuse the cached addresses.
+  </p>
+
   <h3>Creating a P2P plan</h3>
 
   <p>
