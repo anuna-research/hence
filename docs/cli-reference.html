@@ -349,7 +349,7 @@ hence plan validate plan.spl --strict --json</code></pre>
   </p>
 
   <h4>Synopsis</h4>
-  <pre><code class="language-bash">hence plan board &lt;file&gt; [--agent NAME] [-v] [--tree] [--dag] [--json]</code></pre>
+  <pre><code class="language-bash">hence plan board &lt;file&gt; [--agent NAME] [-v] [--tree] [--dag] [--format NAME] [--json]</code></pre>
 
   <h4>Flags</h4>
   <div class="overflow-x-auto mb-6">
@@ -373,6 +373,10 @@ hence plan validate plan.spl --strict --json</code></pre>
       <tr>
         <td><code>--dag</code></td>
         <td>Render the board as a directed acyclic graph (DAG) representation of task dependencies.</td>
+      </tr>
+      <tr>
+        <td><code>--format NAME</code></td>
+        <td>Use an external formatter plugin (<code>hence-board-{NAME}</code>) for custom board output.</td>
       </tr>
       <tr>
         <td><code>--json</code></td>
@@ -1215,8 +1219,10 @@ hence query trace plan.spl | less</code></pre>
   </div>
 
   <h4>Example output</h4>
-  <pre><code>ed25519:xfRAzZFGBqxqh2...
-PeerId: 12D3KooWExamplePeerIdentityString</code></pre>
+  <pre><code>supervisor:ed25519:xfRAzZFG
+agent:ed25519:xfRAzZFG
+evaluator:ed25519:3jB3fzQT
+PeerId: 12D3KooWP96WBe...</code></pre>
 
   <h4>Examples</h4>
   <pre><code class="language-bash"># Print identity to terminal
@@ -1278,6 +1284,18 @@ hence agent whoami --json</code></pre>
       <tr>
         <td><code>--trust-plan-checks</code></td>
         <td>Trust <code>evaluate-checks</code> directives from the plan's <code>(meta ...)</code> block when evaluating task completion.</td>
+      </tr>
+      <tr>
+        <td><code>--lease-ttl DURATION</code></td>
+        <td>Lease TTL as ISO 8601 duration (e.g. <code>PT30M</code>, <code>PT1H</code>). Overridden by plan metadata.</td>
+      </tr>
+      <tr>
+        <td><code>--idle-timeout DURATION</code></td>
+        <td>Idle timeout as ISO 8601 duration (e.g. <code>PT5M</code>, <code>PT10M</code>). Overridden by plan metadata.</td>
+      </tr>
+      <tr>
+        <td><code>--timeout DURATION</code></td>
+        <td>Wall-clock timeout as ISO 8601 duration (e.g. <code>PT60M</code>, <code>PT2H</code>). Overridden by plan metadata.</td>
       </tr>
       <tr>
         <td><code>--events FILE</code></td>
@@ -1706,7 +1724,7 @@ hence llm spl > /tmp/spl-ref.txt
 hence llm spl | llm "Given the following SPL spec, write a plan for..."</code></pre>
 
   <!-- plan translate -->
-  <h3 id="plan-translate"><code>hence plan translate &lt;spec&gt; [--output FILE] [--agent NAME] [--context TEXT]</code></h3>
+  <h3 id="plan-translate"><code>hence plan translate &lt;spec&gt; [-o FILE] [--agent NAME] [--context TEXT]</code></h3>
 
   <p>
     Translate a markdown specification file into a complete <code>.spl</code> plan
@@ -1717,7 +1735,7 @@ hence llm spl | llm "Given the following SPL spec, write a plan for..."</code></
   </p>
 
   <h4>Synopsis</h4>
-  <pre><code class="language-bash">hence plan translate &lt;spec&gt; [--output FILE] [--agent NAME] [--context TEXT]</code></pre>
+  <pre><code class="language-bash">hence plan translate &lt;spec&gt; [-o FILE] [--agent NAME] [--context TEXT]</code></pre>
 
   <h4>Arguments &amp; Flags</h4>
   <div class="overflow-x-auto mb-6">
@@ -1731,7 +1749,7 @@ hence llm spl | llm "Given the following SPL spec, write a plan for..."</code></
         <td>Path to the markdown requirements or specification file.</td>
       </tr>
       <tr>
-        <td><code>--output FILE</code></td>
+        <td><code>-o, --output FILE</code></td>
         <td>Path where the generated <code>.spl</code> plan will be written. If omitted, the plan is printed to stdout.</td>
       </tr>
       <tr>

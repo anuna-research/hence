@@ -269,8 +269,10 @@ Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 0 done</code></pre>
   </p>
   <pre><code class="language-bash">hence agent whoami</code></pre>
   <p>Output:</p>
-  <pre><code class="language-bash">ed25519:xfRAzZFGBqxqh2...
-PeerId: 12D3KooWQ2eHs...</code></pre>
+  <pre><code class="language-bash">supervisor:ed25519:xfRAzZFG
+agent:ed25519:xfRAzZFG
+evaluator:ed25519:3jB3fzQT
+PeerId: 12D3KooWP96WBe...</code></pre>
 
   <p>
     The first time you run <code>hence agent whoami</code>, hence generates a keypair for the current <code>HENCE_AGENT</code> name and stores it in <code>~/.local/share/hence/keys/</code>. Subsequent runs load the existing key.
