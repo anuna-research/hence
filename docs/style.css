@@ -89,7 +89,7 @@ main strong { font-weight: 600; }
 
 /* ── Code blocks ──────────────────────────────────────────── */
 
-pre {
+main pre {
   font-family: "SF Mono", "Cascadia Code", "Fira Mono", Consolas, monospace;
   font-size: 13px;
   line-height: 1.6;
@@ -132,7 +132,7 @@ pre code {
 
 /* ── Callouts ─────────────────────────────────────────────── */
 
-.callout {
+main .callout {
   border-radius: 0.75rem;
   padding: 0.875rem 1rem;
   margin: 0 0 1.5rem;
