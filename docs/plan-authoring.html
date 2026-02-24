@@ -74,6 +74,11 @@
     SPL (<a href="https://codeberg.org/anuna/spindle-rust" target="_blank" rel="noopener">Spindle Lisp</a>) is a small, readable dialect of defeasible logic from the Spindle project. You write rules that say "normally, if these conditions hold, conclude this." When multiple rules conflict, you use <code>prefer</code> to say which one wins. The result is expressive routing policies that stay legible even as they grow in complexity.
   </p>
 
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    If you don't want to hand-write SPL, you can generate a plan from a markdown spec or requirements doc with <code>hence plan translate my-spec.md -o plan.spl</code>. The translate command produces valid SPL that you can edit afterwards.
+  </div>
+
   <div class="callout note">
     <div class="callout-title">Note</div>
     SPL files are plain text. You can open them in any editor, commit them to git, diff them, and read them with <code>cat</code>. The format is intentionally simple so that LLMs can read and write valid plans without special tooling.
