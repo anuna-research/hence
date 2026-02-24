@@ -139,6 +139,13 @@
         <li><a href="#skill-install"><code>hence skill install</code></a></li>
       </ul>
     </li>
+    <li><a href="#process-mining">Process Mining</a>
+      <ul>
+        <li><a href="#learn-extract-log"><code>hence learn extract-log</code></a></li>
+        <li><a href="#learn-rules"><code>hence learn rules</code></a></li>
+        <li><a href="#learn-validate-rules"><code>hence learn validate-rules</code></a></li>
+      </ul>
+    </li>
   </ul>
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
@@ -218,6 +225,20 @@
           or <code>https://hence.run/p/TOKEN</code> hosted URL) used by all commands
           that accept a plan argument. Useful when you are working in a single plan
           for an extended session.
+        </td>
+      </tr>
+      <tr>
+        <td><code>NO_COLOR</code></td>
+        <td>
+          Disable colored output when set to any non-empty value. Follows the
+          <a href="https://no-color.org/" target="_blank">no-color.org</a> convention.
+          Equivalent to <code>--no-color</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_DEBUG</code></td>
+        <td>
+          Enable verbose debug logging to stderr when set to <code>1</code>.
         </td>
       </tr>
     </tbody>
@@ -1995,6 +2016,147 @@ hence completions fish > ~/.config/fish/completions/hence.fish</code></pre>
     After running <code>hence skill install</code>, restart Claude Code or open
     a new session for the skill to take effect.
   </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PROCESS MINING                                                  -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="process-mining">Process Mining</h2>
+
+  <p>
+    Commands for learning plan patterns from execution history. Process mining extracts
+    event logs from completed plans and discovers rules that explain observed behavior.
+    All mutation commands automatically add timestamps, so completed plans are ready for
+    analysis.
+  </p>
+
+  <!-- learn extract-log -->
+  <h3 id="learn-extract-log"><code>hence learn extract-log &lt;files...&gt; [--format FORMAT]</code></h3>
+
+  <p>
+    Extract a structured event log from one or more completed plan files. Events are
+    derived from timestamped claims in the plan. Use this to feed plan history into
+    external analysis tools or to prepare input for <code>hence learn rules</code>.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence learn extract-log &lt;files...&gt; [--format FORMAT]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;files...&gt;</code></td>
+        <td>One or more <code>.spl</code> plan files to extract events from.</td>
+      </tr>
+      <tr>
+        <td><code>--format FORMAT</code></td>
+        <td>Output format: <code>json</code> (default) or <code>summary</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Extract events as JSON
+hence learn extract-log plans/*.spl --format json > events.json
+
+# View human-readable summary
+hence learn extract-log plans/*.spl --format summary</code></pre>
+
+  <!-- learn rules -->
+  <h3 id="learn-rules"><code>hence learn rules &lt;files...&gt; [--format FORMAT]</code></h3>
+
+  <p>
+    Mine defeasible rules from plan execution traces. The miner identifies ordering
+    patterns and generates rules with support and confidence scores.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence learn rules &lt;files...&gt; [--format FORMAT] [--min-support N] [--min-confidence N]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;files...&gt;</code></td>
+        <td>Trace files to mine rules from.</td>
+      </tr>
+      <tr>
+        <td><code>--format FORMAT</code></td>
+        <td>Output format: <code>dfl</code> (default), <code>json</code>, or <code>summary</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--min-support N</code></td>
+        <td>Minimum support threshold (default: 1).</td>
+      </tr>
+      <tr>
+        <td><code>--min-confidence N</code></td>
+        <td>Minimum confidence threshold (default: 0.5).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Output learned rules as DFL
+hence learn rules plans/*.spl --format dfl
+
+# View mining summary
+hence learn rules plans/*.spl --format summary
+
+# Only high-confidence rules
+hence learn rules plans/*.spl --min-confidence 0.9</code></pre>
+
+  <!-- learn validate-rules -->
+  <h3 id="learn-validate-rules"><code>hence learn validate-rules &lt;traces...&gt; --against &lt;file&gt;</code></h3>
+
+  <p>
+    Compare learned patterns against an existing plan template. Identifies new patterns
+    observed in practice but missing from the template, conflicts between learned and
+    existing rules, and low-confidence patterns that may need defeaters.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence learn validate-rules &lt;traces...&gt; --against &lt;file&gt; [--format FORMAT]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;traces...&gt;</code></td>
+        <td>Completed plan files to learn from.</td>
+      </tr>
+      <tr>
+        <td><code>--against FILE</code></td>
+        <td>Existing rules file to compare against.</td>
+      </tr>
+      <tr>
+        <td><code>--format FORMAT</code></td>
+        <td>Output format: <code>summary</code> (default) or <code>json</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Compare learned rules against a template
+hence learn validate-rules plans/*.spl --against template.spl
+
+# JSON output for tooling
+hence learn validate-rules plans/*.spl --against template.spl --format json</code></pre>
 
   <hr>
 

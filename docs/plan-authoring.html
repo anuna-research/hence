@@ -710,6 +710,46 @@ Meta:
   (and task-auth fast-track-auth)
   ready-auth)</code></pre>
 
+  <!-- ── First-order variables ────────────────────────────── -->
+
+  <h2>First-order variables</h2>
+
+  <p>
+    SPL supports variables with automatic Datalog-style grounding. Variables are written as <code>?x</code>, <code>?y</code>, etc. The reasoner automatically instantiates them against all matching facts in the plan.
+  </p>
+
+  <pre><code class="language-spl">; Relational facts
+(given (parent alice bob))
+(given (parent bob charlie))
+
+; Rule with variables — automatically grounded against matching facts
+(normally r1 (parent ?x ?y) (ancestor ?x ?y))
+(normally r2 (and (parent ?x ?y) (ancestor ?y ?z)) (ancestor ?x ?z))</code></pre>
+
+  <p>
+    When the reasoner encounters a rule with variables, it finds all fact tuples that unify with the rule body and generates one ground instance per binding. In the example above, <code>r1</code> fires twice (for alice→bob and bob→charlie) and <code>r2</code> fires once (deriving alice→charlie via the transitive chain).
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Variable grounding scales with the number of matching facts. For plans with many relational facts, keep rule bodies specific to avoid combinatorial blowup.
+  </div>
+
+  <!-- ── Modular plans ───────────────────────────────────── -->
+
+  <h2>Modular plans</h2>
+
+  <p>
+    Large plans can be split into reusable files using <code>(import ...)</code>. Imported conclusions are available to all rules in the importing file.
+  </p>
+
+  <pre><code class="language-spl">(import "./agents.spl")
+(import "./common-rules.spl")</code></pre>
+
+  <p>
+    This allows separating agent definitions, shared readiness patterns, and domain-specific rules into distinct files while composing them into a single reasoning context. Paths are relative to the importing file.
+  </p>
+
   <!-- ── Adding facts at runtime ────────────────────────────── -->
 
   <h2>Adding facts at runtime</h2>

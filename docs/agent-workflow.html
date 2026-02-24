@@ -497,6 +497,48 @@ hence task assert \
     <code>allTestsAreCurrentlyPassing</code>.
   </div>
 
+  <!-- ── Naming conventions ─────────────────────────────────── -->
+
+  <h2 id="naming-conventions">Naming Conventions for Discoveries</h2>
+
+  <p>
+    Use consistent prefixes so facts are discoverable across agents and easy to reference in
+    downstream rules.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Prefix</th><th>Purpose</th><th>Example</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>discovered-</code></td><td>Findings during execution</td><td><code>discovered-api-deprecated</code></td></tr>
+      <tr><td><code>decided-</code></td><td>Design decisions made</td><td><code>decided-use-redis</code></td></tr>
+      <tr><td><code>blocked-by-</code></td><td>Blockers identified</td><td><code>blocked-by-missing-credentials</code></td></tr>
+      <tr><td><code>requires-</code></td><td>Prerequisites found</td><td><code>requires-api-key</code></td></tr>
+      <tr><td><code>verified-</code></td><td>Validations passed</td><td><code>verified-authentication-works</code></td></tr>
+      <tr><td><code>failed-</code></td><td>Failures observed</td><td><code>failed-integration-test</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="blocker-pattern">Blocker/unblocker pattern</h3>
+
+  <p>
+    Facts (<code>given</code>) cannot be defeated once asserted. To create blockers that can later
+    be unblocked, use an intermediate derived literal:
+  </p>
+
+  <pre><code class="language-spl">; Use intermediate literal that CAN be defeated
+(normally r-has-vulnerability discovered-vulnerability has-active-vulnerability)
+(except d-block has-active-vulnerability (not ready-deploy))
+(except d-unblock verified-fix (not has-active-vulnerability))</code></pre>
+
+  <p>
+    This preserves the discovery (<code>discovered-vulnerability</code>) as a permanent audit trail
+    while allowing its effect on readiness to be defeated when a fix is verified.
+  </p>
+
   <!-- ── Blocking a task ────────────────────────────────────── -->
 
   <h2 id="blocking">Blocking a Task</h2>
@@ -583,8 +625,10 @@ Tasks: 2 backlog, 0 ready, 2 in-progress, 1 blocked, 1 done</code></pre>
   </p>
 
   <p>
-    In practice, concurrent appends on a local filesystem are safe. When using hence.run hosted
-    plans, the remote applies a sequenced log so concurrent writes are ordered without data loss.
+    In practice, concurrent appends on a local filesystem are safe — POSIX guarantees atomic writes
+    up to 4096 bytes when appending to a file, and hence claims are designed to stay well under this
+    limit. When using hence.run hosted plans, the remote applies a sequenced log so concurrent writes
+    are ordered without data loss.
   </p>
 
   <h3 id="agent-assignments">Viewing all agent assignments</h3>
@@ -818,7 +862,8 @@ Tasks: 2 backlog, 0 ready, 1 in-progress, 0 blocked, 2 done</code></pre>
   <p>
     When agents are running on different machines — different developer laptops, cloud VMs, CI
     runners — you need a way to share the plan file without manual copying. hence.run provides
-    hosted plan storage so any agent anywhere can participate in the same plan.
+    hosted plan storage so any agent anywhere can participate in the same plan, supporting up
+    to ~32k simultaneous agents per plan.
   </p>
 
   <h3 id="publishing">Publishing a plan</h3>
@@ -1341,6 +1386,54 @@ hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
     </tbody>
   </table>
   </div>
+
+  <!-- ── Process mining ──────────────────────────────────── -->
+
+  <h2 id="process-mining">Process Mining</h2>
+
+  <p>
+    hence can learn plan patterns from execution history. Process mining extracts event logs from
+    completed plans and discovers rules that explain observed behavior. All mutation commands
+    automatically add timestamps, so completed plans are ready for analysis.
+  </p>
+
+  <h3 id="extract-log">Extracting event logs</h3>
+
+  <p>Convert completed plans into a structured event log:</p>
+
+  <pre><code class="language-bash"># Extract events from multiple plan files
+hence learn extract-log plans/*.spl --format json > events.json
+
+# View summary
+hence learn extract-log plans/*.spl --format summary</code></pre>
+
+  <h3 id="learn-rules">Learning rules</h3>
+
+  <p>Mine defeasible rules from execution traces:</p>
+
+  <pre><code class="language-bash"># Output learned rules as DFL
+hence learn rules plans/*.spl --format dfl
+
+# View mining summary
+hence learn rules plans/*.spl --format summary</code></pre>
+
+  <p>
+    The miner identifies ordering patterns (e.g. "models always completes before crud") and
+    generates defeasible rules with support and confidence scores.
+  </p>
+
+  <h3 id="validate-rules">Validating against existing rules</h3>
+
+  <p>Compare learned patterns against your plan template to find gaps:</p>
+
+  <pre><code class="language-bash">hence learn validate-rules plans/*.spl --against template.spl</code></pre>
+
+  <p>This identifies:</p>
+  <ul>
+    <li><strong>New patterns</strong> — rules observed in practice but missing from the template</li>
+    <li><strong>Conflicts</strong> — learned behavior that contradicts existing rules</li>
+    <li><strong>Low confidence rules</strong> — patterns that vary across traces (may need defeaters)</li>
+  </ul>
 
   <!-- ── Putting it all together ───────────────────────────── -->
 

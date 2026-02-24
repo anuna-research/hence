@@ -528,6 +528,28 @@ for task in board["tasks"]:
 print("&lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;")</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="worktree-provisioning">Worktree file provisioning</h2>
+
+  <p>
+    When <code>hence agent spawn</code> creates an isolated git worktree for an agent, you may
+    need certain files (like <code>.env</code> or shared config) to be available in the worktree.
+    The <code>[worktree.provision]</code> section in <code>config.toml</code> controls which files
+    are symlinked or copied into agent worktrees.
+  </p>
+
+  <pre><code class="language-bash"># In ~/.hence/config.toml or .hence/config.toml
+[worktree.provision]
+files = [
+  { from = ".env", to = ".env", mode = "copy" },
+  { from = "config/shared.toml", to = "config/shared.toml" },  # default: symlink
+]</code></pre>
+
+  <p>
+    Files with <code>mode = "copy"</code> are duplicated into the worktree (useful for secrets
+    that should not be symlinked). The default mode is <code>symlink</code>.
+  </p>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
   <h2 id="quick-reference">Quick reference</h2>
 
   <div class="overflow-x-auto mb-6">
