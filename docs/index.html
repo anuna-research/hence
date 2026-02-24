@@ -69,6 +69,11 @@
         <a href="concepts.html" class="btn btn-outline btn-sm ml-2">Core concepts</a>
       </div>
 
+      <h2>Quick start</h2>
+      <pre><code class="language-bash">curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
+hence plan translate my-spec.md -o plan.spl
+hence agent watch plan.spl --spawn --agent claude</code></pre>
+
       <h2>What is hence?</h2>
       <p>
         <strong>hence</strong> is a coordination layer for multi-agent workflows. You write a plan as a set of logical rules — which tasks exist, when they're ready, and who should do them — and the hence reasoner evaluates those rules to answer questions like "what should I work on next?" or "why is this task blocked?"
@@ -104,30 +109,6 @@
     class sup supStyle
     class plan planStyle</pre>
       </div>
-
-      <h2>Quick start</h2>
-      <pre><code class="language-bash"># Install
-curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
-
-# Translate a markdown spec into a plan (or use: hence plan init project.spl)
-hence plan translate my-spec.md -o project.spl
-
-# Spawn Claude to work the plan autonomously
-hence agent watch my-plan.spl --spawn --agent claude
-
-# Set your agent identity
-export HENCE_AGENT=alice
-
-# See the task board
-hence plan board project.spl
-
-# Find tasks assigned to you
-hence task next project.spl
-
-# Claim a task and do the work
-hence task claim setup project.spl
-# ... do the work ...
-hence task complete setup project.spl</code></pre>
 
       <h2>Documentation</h2>
       <div class="card-grid">
