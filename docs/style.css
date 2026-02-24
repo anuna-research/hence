@@ -280,6 +280,23 @@ a.doc-card p {
   margin: 0 0 1.5rem;
 }
 
+/* ── Architecture diagram (Mermaid) ─────────────────────── */
+
+.arch-mermaid-wrap {
+  background: oklch(var(--b2));
+  border: 1px solid oklch(var(--b3));
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  margin: 0 0 1.5rem;
+  overflow: auto;
+}
+
+.arch-mermaid-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
 /* ── Tables ───────────────────────────────────────────────── */
 
 .table th {

@@ -30,6 +30,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- SPL + Bash syntax highlighter -->
   <script src="spl.js" defer></script>
+  <!-- Mermaid diagram renderer -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
   <!-- Custom styles (code highlighting, prose, etc.) -->
   <link rel="stylesheet" href="style.css">
 </head>
@@ -77,31 +79,31 @@
       <p>Plans are plain text files (<code>.spl</code>) that grow over time as agents assert new facts. Multiple agents can work on the same plan file — or share it via <a href="https://hence.run" target="_blank">hence.run</a> for coordination across machines.</p>
 
       <h2>Architecture</h2>
-      <div class="ascii-diagram">┌─────────────┐  ┌─────────────┐  ┌─────────────┐
-│ LLM Agent   │  │ LLM Agent   │  │ LLM Agent   │
-│ (claude)    │  │ (codex)     │  │ (gemini)    │
-└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
-       │                │                │
-       └────────────────┼────────────────┘
-                        │
-           ┌────────────┴────────────┐
-           │                         │
-           ▼                         ▼
-  ┌─────────────────┐     ┌───────────────────┐
-  │   hence CLI     │     │ hence agent spawn │
-  │ task next/done  │     │ (PTY + worktree)  │
-  │ task claim/     │     └────────┬──────────┘
-  │ assert/complete │              │
-  └────────┬────────┘     ┌────────┴──────────┐
-           │              │  Supervisor +      │
-           │              │  Evaluator roles   │
-           │              └────────────────────┘
-           │
-  ┌────────┴──────────────────────────────────┐
-  │         plan.spl  (plain text)             │
-  │  defeasible rules + accumulated facts      │
-  │  local file  OR  hence.run hosted URL      │
-  └────────────────────────────────────────────┘</div>
+      <div class="arch-mermaid-wrap">
+        <pre class="mermaid" id="arch-mermaid">flowchart TD
+    spawn["hence agent spawn&lt;br&gt;PTY + worktree"]
+    claude["LLM Agent&lt;br&gt;(claude)"]
+    codex["LLM Agent&lt;br&gt;(codex)"]
+    gemini["LLM Agent&lt;br&gt;(gemini)"]
+    sup["Supervisor + Evaluator&lt;br&gt;roles"]
+    cli["hence CLI&lt;br&gt;task next / done&lt;br&gt;task claim / assert / complete"]
+    plan[("plan.spl · plain text&lt;br&gt;defeasible rules + accumulated facts&lt;br&gt;local file · hence.run URL")]
+    spawn -.-> claude &amp; codex &amp; gemini
+    spawn --> sup
+    claude &amp; codex &amp; gemini --> cli
+    cli -.-> spawn
+    cli &amp; sup --> plan
+    classDef agentStyle fill:#6366f1,stroke:#4338ca,color:#fff
+    classDef cliStyle fill:#8b5cf6,stroke:#7c3aed,color:#fff
+    classDef spawnStyle fill:#06b6d4,stroke:#0891b2,color:#fff
+    classDef supStyle fill:#14b8a6,stroke:#0d9488,color:#fff
+    classDef planStyle fill:#1e293b,stroke:#0f172a,color:#e2e8f0
+    class claude,codex,gemini agentStyle
+    class cli cliStyle
+    class spawn spawnStyle
+    class sup supStyle
+    class plan planStyle</pre>
+      </div>
 
       <h2>Quick start</h2>
       <pre><code class="language-bash"># Install
@@ -248,6 +250,17 @@ hence task complete setup project.spl</code></pre>
       var el = document.getElementById(id);
       if (el) el.checked = isDark;
     });
+    // Re-render Mermaid with the new theme
+    var diagramEl = document.getElementById('arch-mermaid');
+    if (diagramEl && window.mermaid) {
+      var src = diagramEl.getAttribute('data-src');
+      if (src) {
+        mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default', securityLevel: 'loose', flowchart: { useMaxWidth: true } });
+        diagramEl.removeAttribute('data-processed');
+        diagramEl.textContent = src;
+        mermaid.run({ nodes: [diagramEl] });
+      }
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function() {
@@ -261,6 +274,14 @@ hence task complete setup project.spl</code></pre>
     document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
       if (a.getAttribute('href') === page) a.classList.add('active');
     });
+    // Initialize Mermaid
+    var diagramEl = document.getElementById('arch-mermaid');
+    if (diagramEl && window.mermaid) {
+      var t = localStorage.getItem('hence-theme') || 'cupcake';
+      diagramEl.setAttribute('data-src', diagramEl.textContent.trim());
+      mermaid.initialize({ startOnLoad: false, theme: t === 'night' ? 'dark' : 'default', securityLevel: 'loose', flowchart: { useMaxWidth: true } });
+      mermaid.run({ nodes: [diagramEl] });
+    }
   });
 </script>
 </body>
