@@ -18,11 +18,16 @@ use tempfile::TempDir;
 /// Create a dummy CLI script in `<dir>/bin/<name>` with the given shell content.
 #[cfg(unix)]
 fn create_dummy_cli(dir: &std::path::Path, name: &str, script: &str) -> std::path::PathBuf {
+    use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     let bin_dir = dir.join("bin");
     std::fs::create_dir_all(&bin_dir).unwrap();
     let path = bin_dir.join(name);
-    std::fs::write(&path, script).unwrap();
+    {
+        let mut f = std::fs::File::create(&path).unwrap();
+        f.write_all(script.as_bytes()).unwrap();
+        f.sync_all().unwrap();
+    }
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path
 }
