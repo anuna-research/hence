@@ -105,14 +105,12 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc</code
     Installing to <code>/usr/local/bin</code> makes hence available system-wide for all users. You may need <code>sudo</code> or appropriate directory permissions.
   </div>
 
-  <h3>Manual installation</h3>
-  <p>If you prefer not to pipe scripts from the internet, or need to install on an air-gapped machine:</p>
-  <ol>
-    <li>Download the archive for your platform from <a href="https://files.anuna.io/hence/latest/" target="_blank">https://files.anuna.io/hence/latest/</a></li>
-    <li>Extract the archive: <code>tar xzf hence-*.tar.gz</code></li>
-    <li>Copy the binary: <code>cp bin/hence ~/.local/bin/hence</code></li>
-    <li>Make the binary executable: <code>chmod +x ~/.local/bin/hence</code></li>
-  </ol>
+  <h3>From source</h3>
+  <p>Requires <a href="https://www.rust-lang.org/tools/install" target="_blank">Rust</a> (stable toolchain).</p>
+  <pre><code class="language-bash">git clone https://codeberg.org/anuna/hence.git
+cd hence
+make install</code></pre>
+  <p>This builds a release binary and installs it to <code>~/.local/bin</code>. Override with <code>make install PREFIX=/usr/local</code>.</p>
 
   <h3>Verify the installation</h3>
   <pre><code class="language-bash">hence --version</code></pre>

@@ -154,6 +154,7 @@ hence agent watch plan.spl --spawn --agent claude</code></pre>
         <li><strong>LLM-first</strong> — <code>hence llm spl</code> outputs the full SPL reference for LLM context windows</li>
         <li><strong>Agent supervision</strong> — <code>hence agent watch --spawn</code> is the supervisor loop; <code>hence agent spawn</code> executes a single task with lease management, liveness monitoring, retries, and evaluation</li>
         <li><strong>P2P coordination</strong> — share plans via <a href="https://hence.run" target="_blank">hence.run</a> or peer-to-peer passphrase for multi-machine workflows</li>
+        <li><strong>Fast reasoning</strong> — the <a href="https://codeberg.org/anuna/spindle-rust" target="_blank">spindle-rust</a> engine evaluates typical plans in under a millisecond; 1000-rule theories resolve in ~2 ms</li>
         <li><strong>Single binary</strong> — no runtime, no daemon required for basic use</li>
         <li><strong>JSON everywhere</strong> — every read command supports <code>--json</code> for scripting and piping</li>
       </ul>
