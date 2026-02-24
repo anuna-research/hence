@@ -793,24 +793,21 @@ Agents:
   <pre><code class="language-bash">$ hence plan board plan.spl --dag
 Legend: * done  o ready  > in-progress  x blocked  - backlog
 
-  [* setup-repo]
-       |
-       v
-  [* add-ci]
-       |
-       v
-  [> refactor-auth]
-       |
-       v
-  [o write-tests]
-       |
-       v
-  [x deploy-staging]
-       |
-       v
-  [- load-testing]
+   [* setup-repo]
+          |
+          +--------------------+
+          v                    v
+     [* add-ci]        [> refactor-auth]
+          |                    |
+          +--------------------+
+          v
+   [- write-tests]
+          |
+          |
+          v
+ [- deploy-staging]
 
-Tasks: 1 backlog, 1 ready, 1 in-progress, 1 blocked, 2 done</code></pre>
+Tasks: 2 backlog, 0 ready, 1 in-progress, 0 blocked, 2 done</code></pre>
 
   <!-- ── hence.run hosted plans ────────────────────────────── -->
 
