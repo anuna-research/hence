@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plugins &amp; Extensibility — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/plugins.html">
+  <meta name="description" content="Extend hence with external commands, custom agent providers, lifecycle hooks, validator plugins, and board formatter plugins.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="Plugins &amp; Extensibility — hence">
+  <meta property="og:description" content="Extend hence with external commands, custom agent providers, lifecycle hooks, validator plugins, and board formatter plugins.">
+  <meta property="og:url" content="https://docs.hence.run/plugins.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Plugins &amp; Extensibility — hence">
+  <meta name="twitter:description" content="Extend hence with external commands, custom agent providers, lifecycle hooks, validator plugins, and board formatter plugins.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>Plugins &amp; Extensibility</h1>
+    <p class="subtitle">Add new commands, providers, hooks, validators, and formatters without modifying hence</p>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="overview">Overview</h2>
+
+  <p>
+    Hence is extensible via a plugin system modelled on git and cargo: place an executable
+    named <code>hence-{name}</code> anywhere in your <code>PATH</code> and it becomes available
+    as <code>hence {name}</code>. No compilation, no manifests, no registration — just an executable.
+  </p>
+
+  <p>There are five extension points:</p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Extension point</th><th>How it works</th><th>Use case</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>External commands</strong></td>
+        <td><code>hence-{name}</code> in PATH</td>
+        <td>New subcommands, custom dashboards, CI integrations</td>
+      </tr>
+      <tr>
+        <td><strong>Custom providers</strong></td>
+        <td><code>~/.config/hence/config.toml</code></td>
+        <td>Register internal LLM endpoints for <code>hence agent spawn/watch</code></td>
+      </tr>
+      <tr>
+        <td><strong>Lifecycle hooks</strong></td>
+        <td>Scripts in <code>~/.config/hence/hooks/</code> or <code>.hence/hooks/</code></td>
+        <td>Slack notifications, metrics, CI triggers on task state changes</td>
+      </tr>
+      <tr>
+        <td><strong>Validator plugins</strong></td>
+        <td>Scripts in <code>~/.config/hence/validators/</code> or <code>.hence/validators/</code></td>
+        <td>Custom plan validation rules, team conventions</td>
+      </tr>
+      <tr>
+        <td><strong>Board formatters</strong></td>
+        <td><code>hence-board-{format}</code> in PATH</td>
+        <td>HTML dashboards, Slack messages, custom kanban views</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    All plugins run in isolated child processes. A crashing or hanging plugin cannot corrupt
+    hence's internal state or plan files.
+  </p>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="external-commands">External commands</h2>
+
+  <h3 id="discovery">Discovery</h3>
+
+  <p>
+    Hence searches your <code>PATH</code> for executables matching the pattern
+    <code>hence-{name}</code> at command dispatch time. Any match becomes available as
+    <code>hence {name}</code>. Built-in commands always take precedence — you cannot shadow
+    <code>hence board</code> or <code>hence task</code>.
+  </p>
+
+  <pre><code class="language-bash"># Create a custom command (any language, any script)
+cat > ~/bin/hence-todo &lt;&lt;'EOF'
+#!/usr/bin/env bash
+# hence-todo: list TODOs in a plan
+hence plan board "$1" --json | jq '[.backlog[]]'
+EOF
+chmod +x ~/bin/hence-todo
+
+# Use it immediately — no registration needed
+hence todo plan.spl</code></pre>
+
+  <h3 id="execution">Execution</h3>
+
+  <p>
+    When you run <code>hence {name} [args...]</code>, hence invokes <code>hence-{name} [args...]</code>
+    with the full argument list passed through verbatim. Stdin, stdout, and stderr are connected
+    to your terminal. The plugin's exit code becomes hence's exit code.
+  </p>
+
+  <p>Hence sets the following environment variables for every external command invocation:</p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Variable</th><th>Value</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>HENCE_AGENT</code></td><td>Current agent name (if set)</td></tr>
+      <tr><td><code>HENCE_PLAN</code></td><td>Path to the plan file (if applicable)</td></tr>
+      <tr><td><code>PATH</code>, <code>HOME</code>, etc.</td><td>Standard environment, inherited unchanged</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="help-integration">Help integration</h3>
+
+  <div class="callout note">
+    <div class="callout-title">Not yet implemented</div>
+    External commands are not currently listed in <code>hence help</code>. Running
+    <code>hence todo --help</code> invokes <code>hence-todo --help</code> correctly, but
+    the "External Commands" section in the main help output is not yet present.
+  </div>
+
+  <p>
+    Once implemented, running <code>hence {name} --help</code> will delegate directly to
+    <code>hence-{name} --help</code>, so your plugin controls its own help text.
+  </p>
+
+  <h3 id="error-handling">Error handling</h3>
+
+  <ul>
+    <li><strong>Command not found</strong> — hence prints <em>"unknown command: NAME. Did you mean …?"</em></li>
+    <li><strong>Not executable</strong> — hence prints a permission error with a fix suggestion (<code>chmod +x</code>)</li>
+    <li><strong>Non-zero exit</strong> — hence propagates the exit code unchanged</li>
+  </ul>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="configuration">Configuration file</h2>
+
+  <p>
+    Hence loads configuration from two locations, merging them with local values overriding global:
+  </p>
+
+  <ol>
+    <li><code>~/.config/hence/config.toml</code> — global, applies to all plans (<code>$XDG_CONFIG_HOME/hence/config.toml</code> if <code>XDG_CONFIG_HOME</code> is set)</li>
+    <li><code>.hence/config.toml</code> — plan-local, checked relative to the working directory</li>
+  </ol>
+
+  <p>Both files use the same TOML schema. The file is optional — hence runs without it.</p>
+
+  <pre><code class="language-toml"># ~/.config/hence/config.toml
+
+[settings]
+hook_timeout = 30           # seconds before killing a hook (default: 30)
+plugin_path = []            # extra directories to search for plugins
+
+# Custom agent providers
+[[providers]]
+id = "myagent"              # used in (meta task-X (provider "myagent"))
+name = "My Custom Agent"    # display name
+cli = "myagent"             # executable name or absolute path
+version_args = ["--version"]         # optional: check version
+auto_approve_flag = "-y"             # optional: non-interactive mode
+initial_prompt_flag = "-p"           # optional: flag for initial prompt
+use_keystroke_injection = false      # optional: default false
+keystroke_delay_ms = 100             # optional: default 100
+
+# Hook configuration
+[hooks]
+post_complete = true        # true = use default name; false = disable this hook
+post_claim = "notify.sh"    # override the hook script name</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Merge semantics</div>
+    Provider lists are merged across global and local config. If both define a provider with the
+    same <code>id</code>, the local definition wins. Scalar settings (like <code>hook_timeout</code>)
+    are overridden by the local value.
+  </div>
+
+  <p>
+    Configuration is validated on load. Syntax errors are reported with file path and
+    line:column. Missing required fields on provider definitions cause an error. Unknown fields
+    produce a warning but do not prevent execution.
+  </p>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="custom-providers">Custom agent providers</h2>
+
+  <p>
+    By default, <code>hence agent spawn</code> and <code>hence agent watch</code> auto-detect
+    available LLM CLI tools (claude, aider, etc.). You can register additional providers —
+    for example, an internal endpoint or a wrapper script — via the config file.
+  </p>
+
+  <pre><code class="language-toml">[[providers]]
+id = "internal-gpt"
+name = "Internal GPT"
+cli = "/opt/internal/llm-cli"
+initial_prompt_flag = "--prompt"
+auto_approve_flag = "--yes"</code></pre>
+
+  <p>
+    Once registered, select the provider per-task in your SPL plan:
+  </p>
+
+  <pre><code class="language-spl">(meta task-deploy
+  (description "Deploy to staging")
+  (acceptance "Deployment passes smoke tests")
+  (provider "internal-gpt"))</code></pre>
+
+  <p>
+    Provider selection order is: task metadata → agent config → auto-detection fallback.
+    If the provider CLI is not found at startup, hence prints
+    <em>"provider 'internal-gpt' CLI '/opt/internal/llm-cli' not found"</em> and exits 1.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Field</th><th>Required</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>id</code></td><td>Yes</td><td>Unique identifier, referenced in <code>(meta task (provider "..."))</code></td></tr>
+      <tr><td><code>name</code></td><td>Yes</td><td>Human-readable display name</td></tr>
+      <tr><td><code>cli</code></td><td>Yes</td><td>Executable name (searched in PATH) or absolute path</td></tr>
+      <tr><td><code>version_args</code></td><td>No</td><td>Args to pass for version check, e.g. <code>["--version"]</code></td></tr>
+      <tr><td><code>auto_approve_flag</code></td><td>No</td><td>Flag for non-interactive / auto-approve mode</td></tr>
+      <tr><td><code>initial_prompt_flag</code></td><td>No</td><td>Flag for passing the initial task prompt</td></tr>
+      <tr><td><code>use_keystroke_injection</code></td><td>No</td><td>Use PTY keystroke injection instead of flags (default: <code>false</code>)</td></tr>
+      <tr><td><code>keystroke_delay_ms</code></td><td>No</td><td>Delay between injected keystrokes in ms (default: <code>100</code>)</td></tr>
+      <tr><td><code>resume_flag</code></td><td>No</td><td>Flag for resuming an interrupted session</td></tr>
+      <tr><td><code>default_args</code></td><td>No</td><td>Array of extra arguments always passed to the provider CLI</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="lifecycle-hooks">Lifecycle hooks</h2>
+
+  <p>
+    Hooks are executable scripts that run automatically after specific task state changes.
+    They are post-commit notifications: the state change happens first, unconditionally.
+    A hook failure does not roll back the operation.
+  </p>
+
+  <h3 id="hook-points">Hook points</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Hook name</th><th>Fires after</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>post-claim</code></td><td><code>hence task claim</code></td></tr>
+      <tr><td><code>post-complete</code></td><td><code>hence task complete</code></td></tr>
+      <tr><td><code>post-block</code></td><td><code>hence task block</code></td></tr>
+      <tr><td><code>post-unblock</code></td><td><code>hence task unblock</code></td></tr>
+      <tr><td><code>post-assert</code></td><td><code>hence task assert</code></td></tr>
+      <tr><td><code>post-plan-complete</code></td><td>All tasks in the plan reach completed state</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="hook-invocation">Invocation</h3>
+
+  <p>
+    Place an executable script at <code>.hence/hooks/{hook-name}</code> (plan-local) or
+    <code>~/.config/hence/hooks/{hook-name}</code> (global). If both exist, <strong>both run</strong>
+    — local first, then global.
+  </p>
+
+  <pre><code class="language-bash"># .hence/hooks/post-complete
+#!/usr/bin/env bash
+# $1 = plan file path, $2 = task name, $3 = agent name
+echo "Task $2 completed by $3 in plan $1"
+curl -s -X POST "$SLACK_WEBHOOK" \
+  -d "{\"text\":\"✅ Task \`$2\` completed by \`$3\`\"}"</code></pre>
+
+  <p>
+    For <code>post-assert</code>, the second argument is the SPL expression that was asserted
+    (not a task name). All hooks also receive these environment variables:
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Variable</th><th>Value</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>HENCE_HOOK</code></td><td>Name of the hook being executed</td></tr>
+      <tr><td><code>HENCE_PLAN</code></td><td>Absolute path to the plan file</td></tr>
+      <tr><td><code>HENCE_TASK</code></td><td>Task name (empty for <code>post-assert</code>)</td></tr>
+      <tr><td><code>HENCE_AGENT</code></td><td>Agent name</td></tr>
+      <tr><td><code>HENCE_EVENT</code></td><td>Event type: <code>claim</code>, <code>complete</code>, <code>block</code>, <code>unblock</code>, <code>assert</code>, <code>plan-complete</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="hook-timeout">Timeout and failure</h3>
+
+  <p>
+    Hooks time out after 30 seconds by default (configurable via <code>hook_timeout</code> in
+    <code>[settings]</code>). On timeout, hence sends SIGTERM then SIGKILL after 5 seconds.
+  </p>
+
+  <p>Hook failure modes and their handling:</p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Condition</th><th>Behaviour</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Hook file not found</td><td>Silently skipped (not an error)</td></tr>
+      <tr><td>Hook not executable</td><td>Warning: <em>"hook 'NAME' is not executable, skipping"</em></td></tr>
+      <tr><td>Hook exits non-zero</td><td>Warning: <em>"hook 'NAME' failed (exit N)"</em></td></tr>
+      <tr><td>Hook times out</td><td>Warning: <em>"hook 'NAME' timed out after Ns"</em></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout tip">
+    <div class="callout-title">Quick setup</div>
+    <pre><code class="language-bash">mkdir -p .hence/hooks
+cat > .hence/hooks/post-complete &lt;&lt;'EOF'
+#!/usr/bin/env bash
+echo "[$HENCE_EVENT] task=$HENCE_TASK agent=$HENCE_AGENT"
+EOF
+chmod +x .hence/hooks/post-complete</code></pre>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="validator-plugins">Validator plugins</h2>
+
+  <p>
+    Custom validators extend <code>hence plan validate</code> with team-specific rules.
+    They are scripts that receive the plan file path and output a JSON array of diagnostics.
+  </p>
+
+  <h3 id="validator-discovery">Discovery and execution</h3>
+
+  <p>
+    Place executable scripts in <code>.hence/validators/</code> (plan-local) or
+    <code>~/.config/hence/validators/</code> (global). <strong>All</strong> scripts in both
+    directories are executed — unlike hooks, there is no name-based matching. Local
+    validators run first.
+  </p>
+
+  <pre><code class="language-bash">#!/usr/bin/env bash
+# .hence/validators/require-descriptions
+# Checks that all tasks have (description "...") in their meta.
+PLAN="$1"
+# Use hence itself to get board JSON, then check descriptions
+hence plan board "$PLAN" --json | python3 -c "
+import json, sys
+tasks = json.load(sys.stdin)
+issues = []
+for status, items in tasks.items():
+    for t in items:
+        if not t.get('meta', {}).get('description'):
+            issues.append({'level': 'warning', 'message': f'task {t[\"name\"]} has no description'})
+print(json.dumps(issues))
+"</code></pre>
+
+  <h3 id="validator-output">Output schema</h3>
+
+  <p>
+    The validator must write a JSON array to stdout. Each element is a diagnostic object:
+  </p>
+
+  <pre><code class="language-json">[
+  {
+    "level": "warning",
+    "message": "task deploy has no description",
+    "line": 42,
+    "rule": "require-descriptions"
+  }
+]</code></pre>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Field</th><th>Required</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>level</code></td><td>Yes</td><td><code>"warning"</code> or <code>"error"</code></td></tr>
+      <tr><td><code>message</code></td><td>Yes</td><td>Human-readable description</td></tr>
+      <tr><td><code>line</code></td><td>No</td><td>Line number in the plan file</td></tr>
+      <tr><td><code>rule</code></td><td>No</td><td>Rule or label reference</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    Diagnostics from each validator are merged with built-in results and prefixed with
+    <code>[validator-name]</code> in the output. With <code>--strict</code>, custom warnings
+    are treated as errors (exit 1).
+  </p>
+
+  <p>
+    Validators also receive <code>HENCE_PLAN</code> (absolute path) and <code>HENCE_STRICT</code>
+    (<code>"true"</code> or <code>"false"</code>) as environment variables.
+  </p>
+
+  <pre><code class="language-bash">hence plan validate plan.spl           # run built-in + custom validators
+hence plan validate plan.spl --strict  # warnings become errors</code></pre>
+
+  <h3 id="validator-failure">Failure modes</h3>
+
+  <ul>
+    <li><strong>Not found</strong> — no custom validation runs (not an error)</li>
+    <li><strong>Not executable</strong> — warning printed, validator skipped</li>
+    <li><strong>Malformed JSON</strong> — warning: <em>"validator 'NAME' output invalid JSON, skipping"</em></li>
+    <li><strong>Timeout</strong> — warning: <em>"validator 'NAME' timed out"</em></li>
+    <li><strong>Non-zero exit with no output</strong> — warning: <em>"validator 'NAME' failed"</em></li>
+  </ul>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="board-formatters">Board formatter plugins</h2>
+
+  <p>
+    <code>hence plan board</code> supports custom output formats via the <code>--format</code> flag.
+    Built-in formats are <code>kanban</code>, <code>tree</code>, <code>dag</code>, and <code>json</code>.
+    Additional formats are discovered as <code>hence-board-{format}</code> executables in PATH.
+  </p>
+
+  <pre><code class="language-bash"># Use a custom HTML formatter
+hence plan board plan.spl --format html
+
+# Internally, hence does:
+hence plan board plan.spl --json | hence-board-html</code></pre>
+
+  <p>
+    The formatter receives the full board JSON on stdin and writes its output to stdout.
+    The JSON schema is the same as <code>hence plan board --json</code>:
+  </p>
+
+  <pre><code class="language-json">{
+  "plan": "path/to/plan.spl",
+  "tasks": [
+    {
+      "name": "auth",
+      "state": "ready",
+      "assigned_to": ["coder"],
+      "meta": { "description": "...", "acceptance": "..." }
+    }
+  ],
+  "conclusions": [ "...", "..." ],
+  "meta": { "title": "My Plan", "status": "active" }
+}</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Stable contract</div>
+    The board JSON schema is a public contract. Hence will not make breaking changes to it
+    without a version bump. Your formatter can rely on the <code>tasks</code>, <code>meta</code>,
+    and <code>conclusions</code> fields being present.
+  </div>
+
+  <p>
+    A non-zero exit from the formatter causes hence to print
+    <em>"formatter 'html' failed (exit N)"</em>. Built-in formats always take precedence —
+    a <code>hence-board-json</code> in PATH will never override the built-in <code>--format json</code>.
+  </p>
+
+  <h3 id="formatter-example">Example: HTML formatter</h3>
+
+  <pre><code class="language-bash">#!/usr/bin/env python3
+# hence-board-html — render board as a simple HTML page
+import json, sys
+
+board = json.load(sys.stdin)
+title = board["meta"].get("title", "hence board")
+print(f"&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;title&gt;{title}&lt;/title&gt;&lt;/head&gt;&lt;body&gt;")
+print(f"&lt;h1&gt;{title}&lt;/h1&gt;&lt;ul&gt;")
+for task in board["tasks"]:
+    state = task["state"]
+    print(f'&lt;li&gt;&lt;b&gt;{task["name"]}&lt;/b&gt; — {state}&lt;/li&gt;')
+print("&lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;")</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="quick-reference">Quick reference</h2>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>What you want</th><th>How to do it</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>New subcommand <code>hence foo</code></td>
+        <td>Create <code>hence-foo</code> executable in PATH</td>
+      </tr>
+      <tr>
+        <td>Custom board format <code>--format csv</code></td>
+        <td>Create <code>hence-board-csv</code> executable in PATH; reads board JSON from stdin</td>
+      </tr>
+      <tr>
+        <td>Run code on task completion</td>
+        <td>Create <code>.hence/hooks/post-complete</code> (executable)</td>
+      </tr>
+      <tr>
+        <td>Run code after entire plan finishes</td>
+        <td>Create <code>.hence/hooks/post-plan-complete</code> (executable)</td>
+      </tr>
+      <tr>
+        <td>Custom validation rules</td>
+        <td>Create <code>.hence/validators/my-rule</code> (executable, outputs JSON diagnostics)</td>
+      </tr>
+      <tr>
+        <td>Register a custom LLM CLI</td>
+        <td>Add <code>[[providers]]</code> entry to <code>~/.config/hence/config.toml</code></td>
+      </tr>
+      <tr>
+        <td>Change hook timeout</td>
+        <td>Set <code>[settings] hook_timeout = N</code> in config.toml</td>
+      </tr>
+      <tr>
+        <td>Add extra plugin search path</td>
+        <td>Set <code>[settings] plugin_path = ["/opt/hence-plugins"]</code> in config.toml</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer footer-center p-4 text-base-content/50 text-xs border-t border-base-300">
+      <div>
+        <p>hence — defeasible logic task coordination &nbsp;·&nbsp;
+           <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener" class="link link-hover">AGPL-3.0</a>
+        </p>
+      </div>
+    </footer>
+
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" class="drawer-overlay" aria-label="Close menu"></label>
+    <div id="sidebar-wrapper">
+
+      <!-- Desktop theme toggle -->
+      <div class="sidebar-theme-toggle">
+        <label class="swap swap-rotate btn btn-ghost btn-xs" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+      </div>
+
+      <!-- nav include -->
+      <nav id="sidebar">
+        <a href="index.html" class="sidebar-logo">
+          <span class="logo-word">hence</span>
+          <span class="logo-tagline">Multi-agent plan coordination</span>
+        </a>
+        <ul>
+          <li class="nav-section">Start here</li>
+          <li><a href="index.html" id="nav-index">Home</a></li>
+          <li><a href="getting-started.html" id="nav-getting-started">Getting Started</a></li>
+          <li><a href="concepts.html" id="nav-concepts">Core Concepts</a></li>
+
+          <li class="nav-section">Guides</li>
+          <li><a href="plan-authoring.html" id="nav-plan-authoring">Writing Plans</a></li>
+          <li><a href="agent-workflow.html" id="nav-agent-workflow">Agent Workflow</a></li>
+          <li><a href="supervision.html" id="nav-supervision">Supervision</a></li>
+          <li><a href="plugins.html" id="nav-plugins" class="active">Plugins</a></li>
+          <li><a href="llm-guide.html" id="nav-llm-guide">LLM Integration</a></li>
+
+          <li class="nav-section">Reference</li>
+          <li><a href="cli-reference.html" id="nav-cli-reference">CLI Reference</a></li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+
+</div><!-- /drawer -->
+
+<script>
+// Theme toggle sync
+(function() {
+  const saved = localStorage.getItem('hence-theme') || 'cupcake';
+  const isDark = saved === 'night';
+  ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.checked = isDark;
+  });
+  function applyTheme(dark) {
+    const t = dark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+  }
+  ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', e => {
+      const dark = e.target.checked;
+      applyTheme(dark);
+      ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(otherId => {
+        if (otherId !== id) {
+          const other = document.getElementById(otherId);
+          if (other) other.checked = dark;
+        }
+      });
+    });
+  });
+})();
+</script>
+
+</body>
+</html>
