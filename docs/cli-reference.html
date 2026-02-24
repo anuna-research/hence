@@ -14,12 +14,12 @@
   <meta property="og:title" content="CLI Reference — hence">
   <meta property="og:description" content="Complete CLI reference for hence: all commands, flags, and examples.">
   <meta property="og:url" content="https://docs.hence.run/cli-reference.html">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="CLI Reference — hence">
   <meta name="twitter:description" content="Complete CLI reference for hence: all commands, flags, and examples.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -171,14 +171,6 @@
         <td>Path to a local <code>.spl</code> plan file, a <code>hence://PASSPHRASE</code> P2P URL, or a <code>https://hence.run/p/TOKEN</code> hosted URL. Overrides the <code>HENCE_PLAN</code> environment variable.</td>
       </tr>
       <tr>
-        <td><code>--no-color</code></td>
-        <td>Disable ANSI color output. Useful when redirecting output to a file or a tool that does not support color codes.</td>
-      </tr>
-      <tr>
-        <td><code>-q, --quiet</code></td>
-        <td>Suppress non-essential output. Only errors and explicit results are printed.</td>
-      </tr>
-      <tr>
         <td><code>-h, --help</code></td>
         <td>Print help text for the command and exit.</td>
       </tr>
@@ -272,7 +264,7 @@ hence plan board         # equivalent to: hence plan board plan.spl</code></pre>
     <tbody>
       <tr>
         <td><code>&lt;file.spl&gt;</code></td>
-        <td>Path where the new plan file will be written. The file must not already exist.</td>
+        <td>Path where the new plan file will be written. If the file already exists, it will be overwritten.</td>
       </tr>
     </tbody>
   </table>
@@ -357,7 +349,7 @@ hence plan validate plan.spl --strict --json</code></pre>
   </p>
 
   <h4>Synopsis</h4>
-  <pre><code class="language-bash">hence plan board &lt;file&gt; [--agent NAME] [-v] [--tree] [--dag] [--json] [--format FORMAT]</code></pre>
+  <pre><code class="language-bash">hence plan board &lt;file&gt; [--agent NAME] [-v] [--tree] [--dag] [--json]</code></pre>
 
   <h4>Flags</h4>
   <div class="overflow-x-auto mb-6">
@@ -385,10 +377,6 @@ hence plan validate plan.spl --strict --json</code></pre>
       <tr>
         <td><code>--json</code></td>
         <td>Emit the board state as structured JSON, suitable for piping into other tools.</td>
-      </tr>
-      <tr>
-        <td><code>--format FORMAT</code></td>
-        <td>Delegate rendering to an external formatter plugin named <code>hence-board-{FORMAT}</code>, which must be on your <code>PATH</code>.</td>
       </tr>
     </tbody>
   </table>
@@ -540,6 +528,12 @@ hence plan info plan.spl
 
 # JSON for scripting
 hence plan info plan.spl --json</code></pre>
+
+  <p>Example output:</p>
+  <pre><code>Plan:    plan.spl
+Title:   User Authentication
+Status:  active
+Created: 2026-02-14</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
   <!-- TASK LIFECYCLE                                                  -->
@@ -1198,10 +1192,9 @@ hence query trace plan.spl | less</code></pre>
   <h3 id="agent-whoami"><code>hence agent whoami [--json]</code></h3>
 
   <p>
-    Display the current agent's identity information. Prints four lines to stdout:
-    the supervisor role identity, the agent identity (using the name from
-    <code>HENCE_AGENT</code> if set, otherwise the Ed25519 short ID), the evaluator
-    role identity, and the libp2p PeerId used for P2P networking.
+    Display the current agent's identity information. Prints the Ed25519 public key
+    and the libp2p PeerId for this installation. The public key is embedded in every
+    <code>(claims ...)</code> block written to plan files.
   </p>
 
   <h4>Synopsis</h4>
@@ -1216,22 +1209,15 @@ hence query trace plan.spl | less</code></pre>
     <tbody>
       <tr>
         <td><code>--json</code></td>
-        <td>Emit identity information as a JSON object with fields: <code>supervisorId</code>, <code>agentId</code>, <code>evaluatorId</code>, <code>peerId</code>, and <code>publicKey</code>.</td>
+        <td>Emit identity information as a JSON object with fields: <code>peerId</code> and <code>publicKey</code>.</td>
       </tr>
     </tbody>
   </table>
   </div>
 
   <h4>Example output</h4>
-  <pre><code>supervisor:ed25519:a1b2c3d4
-agent:alice
-evaluator:ed25519:e5f6g7h8
+  <pre><code>ed25519:xfRAzZFGBqxqh2...
 PeerId: 12D3KooWExamplePeerIdentityString</code></pre>
-
-  <p>
-    If <code>HENCE_AGENT</code> is not set, the agent line shows
-    <code>agent:ed25519:SHORTID</code> instead of the name.
-  </p>
 
   <h4>Examples</h4>
   <pre><code class="language-bash"># Print identity to terminal
@@ -1291,18 +1277,6 @@ hence agent whoami --json</code></pre>
         <td>Maximum token budget for context assembly. The assembler will trim plan context to stay within this limit.</td>
       </tr>
       <tr>
-        <td><code>--lease-ttl DURATION</code></td>
-        <td>Lease time-to-live as an ISO 8601 duration (e.g. <code>PT30M</code> for 30 minutes). The lease is renewed while the agent is active.</td>
-      </tr>
-      <tr>
-        <td><code>--idle-timeout DURATION</code></td>
-        <td>ISO 8601 duration. If the agent produces no output for this long, it is marked stale and the supervisor may intervene.</td>
-      </tr>
-      <tr>
-        <td><code>--timeout DURATION</code></td>
-        <td>ISO 8601 wall-clock timeout for the entire spawn operation. The agent is terminated if it has not finished by this deadline.</td>
-      </tr>
-      <tr>
         <td><code>--trust-plan-checks</code></td>
         <td>Trust <code>evaluate-checks</code> directives from the plan's <code>(meta ...)</code> block when evaluating task completion.</td>
       </tr>
@@ -1336,10 +1310,7 @@ hence agent spawn plan.spl --cleanup --json
 hence agent spawn plan.spl --events - --session my-run
 
 # Inspect the assembled prompt without running the agent
-hence agent spawn plan.spl --dry-run --show-prompt
-
-# Spawn with a 30-minute lease and 2-hour wall-clock timeout
-hence agent spawn plan.spl --lease-ttl PT30M --timeout PT2H</code></pre>
+hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
 
   <div class="callout note">
     <div class="callout-title">Note</div>

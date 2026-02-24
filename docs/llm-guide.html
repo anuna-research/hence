@@ -14,12 +14,12 @@
   <meta property="og:title" content="LLM Integration — hence">
   <meta property="og:description" content="Integrate LLMs with hence. Use Claude, GPT, or any agent to work plans autonomously using the hence CLI.">
   <meta property="og:url" content="https://docs.hence.run/llm-guide.html">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="LLM Integration — hence">
   <meta name="twitter:description" content="Integrate LLMs with hence. Use Claude, GPT, or any agent to work plans autonomously using the hence CLI.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -218,12 +218,13 @@ hence plan board $PLAN
 
 while true; do
   NEXT=$(hence task next $PLAN --json)
-  if [ "$NEXT" = "[]" ] || [ -z "$NEXT" ]; then
+  ACTIONS=$(echo "$NEXT" | jq '.next_actions | length')
+  if [ "$ACTIONS" -eq 0 ] || [ -z "$NEXT" ]; then
     echo "No tasks available. Done."
     break
   fi
 
-  TASK=$(echo "$NEXT" | jq -r '.[0].task')
+  TASK=$(echo "$NEXT" | jq -r '.next_actions[0].task')
   echo "Working on: $TASK"
 
   hence task claim "$TASK" $PLAN
@@ -236,49 +237,42 @@ done</code></pre>
   <!-- 3. PARSE NEXT OUTPUT -->
   <h2 id="parse-next-output">3. Parsing <code>hence task next</code> output</h2>
 
-  <p>Use <code>--json</code> for programmatic parsing. The output is a JSON array of task objects.</p>
+  <p>Use <code>--json</code> for programmatic parsing. The output is a JSON object with a <code>next_actions</code> array.</p>
 
   <pre><code class="language-bash">hence task next plan.spl --json</code></pre>
 
   <h3>JSON schema</h3>
 
-  <pre><code>[
-  {
-    "task": "auth",                        <span class="cmt">// task identifier (use this to claim/complete)</span>
-    "agent": "claude",                     <span class="cmt">// assigned agent name</span>
-    "commands": [                          <span class="cmt">// copy-pasteable shell commands</span>
-      "hence task claim auth plan.spl",
-      "hence task complete auth plan.spl"
-    ]
-  },
-  {
-    "task": "tests",
-    "agent": "claude",
-    "commands": [
-      "hence task claim tests plan.spl",
-      "hence task complete tests plan.spl"
-    ]
-  }
-]</code></pre>
+  <pre><code>{
+  "agent": "claude",
+  "next_actions": [
+    {
+      "agent": "claude",                              <span class="cmt">// assigned agent name</span>
+      "command": "hence task claim task-auth plan.spl", <span class="cmt">// copy-pasteable claim command</span>
+      "literal": "assign-to-auth-claude",             <span class="cmt">// the derived assignment literal</span>
+      "task": "task-auth"                             <span class="cmt">// task identifier</span>
+    }
+  ]
+}</code></pre>
 
   <h3>Extraction examples</h3>
 
   <pre><code class="language-bash"># Get the first task name
-hence task next plan.spl --json | jq -r '.[0].task'
+hence task next plan.spl --json | jq -r '.next_actions[0].task'
 
 # Get all task names as a list
-hence task next plan.spl --json | jq -r '.[].task'
+hence task next plan.spl --json | jq -r '.next_actions[].task'
 
 # Get the claim command for the first task
-hence task next plan.spl --json | jq -r '.[0].commands[0]'
+hence task next plan.spl --json | jq -r '.next_actions[0].command'
 
 # Check if there is any work available
-TASKS=$(hence task next plan.spl --json | jq 'length')
+TASKS=$(hence task next plan.spl --json | jq '.next_actions | length')
 if [ "$TASKS" -gt 0 ]; then echo "Work available"; fi</code></pre>
 
   <div class="callout note">
     <div class="callout-title">Note</div>
-    The <code>task</code> field is the bare identifier (e.g., <code>auth</code>), not the prefixed atom (e.g., <code>task-auth</code>). Pass it directly to <code>hence task claim</code> and <code>hence task complete</code>.
+    The <code>task</code> field is the full task identifier (e.g., <code>task-auth</code>). Pass it directly to <code>hence task claim</code> and <code>hence task complete</code>.
   </div>
 
   <!-- 4. CREATE PLAN -->
@@ -751,18 +745,10 @@ hence query explain ready-auth https://hence.run/p/TOKEN</code></pre>
 
   <p>Every command that accepts a local path also accepts a <code>https://hence.run/p/TOKEN</code> URL. No additional configuration is required beyond authentication (if the plan is private).</p>
 
-  <h3>Authentication</h3>
-
-  <pre><code class="language-bash"># Authenticate with hence.run (one-time setup)
-hence auth login
-
-# Or pass a token via environment variable
-export HENCE_TOKEN=your-token-here</code></pre>
-
   <h3>Sharing a local plan remotely</h3>
 
-  <pre><code class="language-bash"># Push a local plan to hence.run
-hence plan push plan.spl
+  <pre><code class="language-bash"># Publish a local plan to hence.run
+hence remote new plan.spl
 
 # Output: https://hence.run/p/abc123def456
 # Share this URL with other agents</code></pre>
@@ -783,7 +769,7 @@ hence plan push plan.spl
     <tbody>
       <tr>
         <td><code>hence plan board plan.spl --json</code></td>
-        <td>Array of all tasks with status, agent, and metadata</td>
+        <td>Object keyed by status bucket (<code>backlog</code>, <code>ready</code>, <code>in_progress</code>, <code>blocked</code>, <code>done</code>), each containing an array of task objects</td>
       </tr>
       <tr>
         <td><code>hence plan status plan.spl --json</code></td>
@@ -795,7 +781,7 @@ hence plan push plan.spl
       </tr>
       <tr>
         <td><code>hence task next plan.spl --json</code></td>
-        <td>Array of <code>{task, agent, commands}</code> objects</td>
+        <td>Object with <code>{agent, next_actions}</code> where <code>next_actions</code> is an array of <code>{agent, command, literal, task}</code> objects</td>
       </tr>
       <tr>
         <td><code>hence task assign plan.spl --json</code></td>
@@ -814,20 +800,23 @@ hence plan push plan.spl
   <pre><code class="language-bash"># Get plan title
 hence plan info plan.spl --json | jq -r '.title'
 
-# Count ready tasks
-hence plan board plan.spl --json | jq '[.[] | select(.status == "ready")] | length'
+# List all ready tasks
+hence plan board plan.spl --json | jq '.ready[]'
 
-# Get all completed task names
-hence plan board plan.spl --json | jq -r '.[] | select(.status == "completed") | .task'
+# Get all ready task names
+hence plan board plan.spl --json | jq -r '.ready[] | .task'
+
+# Count ready tasks
+hence plan board plan.spl --json | jq '.ready | length'
+
+# List done tasks
+hence plan board plan.spl --json | jq '.done[]'
 
 # Get the agent for the first available task
-hence task next plan.spl --json | jq -r '.[0].agent'
+hence task next plan.spl --json | jq -r '.next_actions[0].agent'
 
 # Extract the claim command for the first task
-hence task next plan.spl --json | jq -r '.[0].commands[0]'
-
-# Check if a specific task is assigned
-hence task assign plan.spl --json | jq '.[] | select(.task == "auth")'</code></pre>
+hence task next plan.spl --json | jq -r '.next_actions[0].command'</code></pre>
 
   <!-- 12. COMMON MISTAKES -->
   <h2 id="common-mistakes">12. Common mistakes to avoid</h2>
@@ -965,7 +954,7 @@ hence session my-session-name --json | jq '.claims'</code></pre>
 
   <p>The complete output of <code>hence llm spl</code> is embedded below. An LLM reading this page already has the full SPL syntax reference in context. No command required.</p>
 
-  <pre><code># SPL (Spindle Lisp) Reference
+  <pre><code># SPL Reference
 
 Spindle Lisp is a LISP-based DSL for defeasible logic. Use `.spl` extension.
 

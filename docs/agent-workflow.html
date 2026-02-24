@@ -14,12 +14,12 @@
   <meta property="og:title" content="Agent Workflow — hence">
   <meta property="og:description" content="How agents claim tasks, assert findings, and coordinate in hence. Covers the full agent loop, identity, P2P sync, and hence.run.">
   <meta property="og:url" content="https://docs.hence.run/agent-workflow.html">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Agent Workflow — hence">
   <meta name="twitter:description" content="How agents claim tasks, assert findings, and coordinate in hence. Covers the full agent loop, identity, P2P sync, and hence.run.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -100,20 +100,18 @@
       agent identity is active. This prints your agent name and, if you have a cryptographic keypair,
       your public key. It is a fast sanity check before you start claiming tasks.
       <pre><code class="language-bash">$ hence agent whoami
-supervisor:ed25519:a3f9b2c1
-agent:alice
-evaluator:ed25519:b4e8f3d2
-PeerId: 12D3KooW...</code></pre>
+ed25519:xfRAzZFGBqxqh2...
+PeerId: 12D3KooWQ2eHs...</code></pre>
     </li>
 
     <li>
       <strong>Read plan metadata</strong> — run <code>hence plan info plan.spl</code> to see high-level
       information about the plan: its title, description, declared agents, and the total number of tasks.
       <pre><code class="language-bash">$ hence plan info plan.spl
-title:    Backend Refactor Sprint
-tasks:    12 declared
-agents:   alice, bob, claude
-source:   plan.spl (local)</code></pre>
+Plan:    plan.spl
+Title:   Backend Refactor Sprint
+Status:  active
+Created: 2026-02-24</code></pre>
     </li>
 
     <li>
@@ -174,7 +172,11 @@ $ hence task assert '(given coverage-above-80)' plan.spl --task write-tests</cod
       the task done. This appends a <code>(completed ...)</code> block to the plan, moves the task to
       DONE, and may unlock downstream tasks that were waiting on this one.
       <pre><code class="language-bash">$ hence task complete write-tests plan.spl
-completed: write-tests (alice)</code></pre>
+Added:
+(claims agent:alice
+  :at "2026-02-24T10:42:17Z"
+  (given completed-write-tests)
+)</code></pre>
     </li>
 
     <li>
@@ -313,19 +315,12 @@ hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
   <h3>Reading the output</h3>
 
   <pre><code class="language-bash">$ hence task next plan.spl
-
-Tasks assigned to alice (2 ready):
-
-  write-tests     [READY]   → hence task claim write-tests plan.spl
-  update-docs     [READY]   → hence task claim update-docs plan.spl
-
-Other ready tasks (not assigned to you):
-
-  api-review      [READY]   assigned to bob</code></pre>
+Next actions for dev:
+  1. task-design @dev — hence task claim task-design plan.spl</code></pre>
 
   <p>
-    Each line in the "assigned to you" section includes a copy-pasteable claim command. You can pipe
-    this into your shell or an LLM's tool loop directly.
+    Each line includes a copy-pasteable claim command. You can pipe this into your shell or an
+    LLM's tool loop directly.
   </p>
 
   <h3>Machine-readable output</h3>
@@ -336,29 +331,23 @@ Other ready tasks (not assigned to you):
 
   <pre><code class="language-bash">$ hence task next plan.spl --json
 {
-  "agent": "alice",
-  "assigned": [
+  "agent": "dev",
+  "next_actions": [
     {
-      "task": "write-tests",
-      "status": "ready",
-      "claim_cmd": "hence task claim write-tests plan.spl"
-    },
-    {
-      "task": "update-docs",
-      "status": "ready",
-      "claim_cmd": "hence task claim update-docs plan.spl"
+      "agent": "dev",
+      "command": "hence task claim task-design plan.spl",
+      "literal": "assign-to-design-dev",
+      "task": "task-design"
     }
-  ],
-  "other_ready": [
-    { "task": "api-review", "assigned_to": "bob" }
   ]
 }</code></pre>
 
   <div class="callout tip">
     <div class="callout-title">Tip</div>
     LLM agent prompts can include: <em>"Run <code>hence task next --json plan.spl</code>, pick the first
-    task from the <code>assigned</code> array, claim it, do the work, and loop."</em> The JSON output
-    makes it trivial to build reliable agentic loops without brittle text parsing.
+    item from the <code>next_actions</code> array, run its <code>command</code> to claim it, do the
+    work, and loop."</em> The JSON output makes it trivial to build reliable agentic loops without
+    brittle text parsing.
   </div>
 
   <!-- ── Claiming a task ────────────────────────────────────── -->
@@ -384,8 +373,12 @@ hence task claim write-tests plan.spl --agent alice</code></pre>
     <code>plan.spl</code>:
   </p>
 
-  <pre><code class="language-spl">;; appended by: hence task claim write-tests plan.spl
-(claims write-tests alice "2026-02-24T14:32:00Z")</code></pre>
+  <pre><code class="language-spl">(claims agent:alice
+  :at "2026-02-24T14:32:00Z"
+  (given claim-v1-write-tests)
+  (normally r-cl-state-v1-write-tests claim-v1-write-tests state-claimed-v1-write-tests)
+  (normally r-cl-chain-v1-write-tests state-claimed-v1-write-tests claimed-write-tests)
+)</code></pre>
 
   <p>
     The reasoner reads this fact on every subsequent evaluation. The derived conclusion

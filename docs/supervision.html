@@ -14,12 +14,12 @@
   <meta property="og:title" content="Supervision — hence">
   <meta property="og:description" content="hence agent supervision: lease-based claims, liveness monitoring, failure propagation, and automatic retries.">
   <meta property="og:url" content="https://docs.hence.run/supervision.html">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Supervision — hence">
   <meta name="twitter:description" content="hence agent supervision: lease-based claims, liveness monitoring, failure propagation, and automatic retries.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -69,9 +69,14 @@
   <h2>What is supervision?</h2>
 
   <p>
-    When you run <code>hence agent spawn plan.spl</code>, hence starts a <strong>supervisor loop</strong>
-    that manages the full lifecycle of an agent executing a task. Rather than simply forking a process
-    and walking away, the supervisor stays alive alongside the agent and handles everything that can go wrong:
+    The primary supervisor loop is <code>hence agent watch plan.spl --spawn --agent claude</code>. It
+    watches the plan continuously and spawns a supervised agent for each task as it becomes ready,
+    driving the entire plan to completion hands-free.
+  </p>
+  <p>
+    <code>hence agent spawn</code> is the one-off primitive: it executes a <strong>single task</strong>
+    with full supervision and exits. The watch loop uses spawn internally for each task it picks up.
+    When supervision is mentioned in this page, it refers to what happens inside a single spawn:
   </p>
 
   <ul>
@@ -187,7 +192,7 @@ hence agent spawn plan.spl --events events.jsonl
 hence agent spawn plan.spl --events -
 
 # Trust acceptance checks embedded in a remote plan
-hence agent spawn https://plan.hence.run/xyz --trust-plan-checks</code></pre>
+hence agent spawn https://hence.run/p/TOKEN --trust-plan-checks</code></pre>
 
   <h3>Task auto-selection</h3>
 
@@ -349,92 +354,20 @@ hence agent spawn https://plan.hence.run/xyz --trust-plan-checks</code></pre>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════ -->
-  <h2>Timeout parameters</h2>
+  <h2>Supervision configuration</h2>
 
   <p>
-    Supervision behaviour is controlled by four timeout parameters. Each can be set at three
-    levels with the following precedence: <strong>plan metadata</strong> overrides
-    <strong>CLI flag</strong> overrides <strong>built-in default</strong>.
+    Supervision behaviour is controlled by timeout and retry parameters that can be
+    configured in the plan's <code>(meta task-NAME ...)</code> block. The <code>max-retries</code>
+    key is supported today; per-task lease and idle-timeout configuration is a planned feature.
   </p>
 
-  <div class="overflow-x-auto mb-6">
-  <table class="table table-zebra table-sm w-full">
-    <thead>
-      <tr>
-        <th>Parameter</th>
-        <th>CLI flag</th>
-        <th>Plan metadata key</th>
-        <th>Default</th>
-        <th>Effect</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><strong>Lease TTL</strong></td>
-        <td><code>--lease-ttl</code></td>
-        <td><code>lease-ttl</code></td>
-        <td>30 min (<code>PT30M</code>)</td>
-        <td>
-          How long each lease heartbeat is valid for. If the supervisor crashes, the lease
-          expires after this duration and the task becomes reclaimable.
-        </td>
-      </tr>
-      <tr>
-        <td><strong>Idle timeout</strong></td>
-        <td><code>--idle-timeout</code></td>
-        <td><code>idle-timeout</code></td>
-        <td>5 min (<code>PT5M</code>)</td>
-        <td>
-          Maximum time the agent can go without producing PTY output or touching the
-          worktree before the supervisor declares it stale.
-        </td>
-      </tr>
-      <tr>
-        <td><strong>Wall-clock timeout</strong></td>
-        <td><code>--timeout</code></td>
-        <td><code>timeout</code></td>
-        <td>60 min (<code>PT60M</code>)</td>
-        <td>
-          Hard upper bound on total agent run time, regardless of activity. Prevents
-          runaway agents from holding a lease indefinitely on tasks that require many
-          small steps.
-        </td>
-      </tr>
-      <tr>
-        <td><strong>Max retries</strong></td>
-        <td>—</td>
-        <td><code>max-retries</code></td>
-        <td>2 (3 total attempts)</td>
-        <td>
-          Number of retry attempts after the initial attempt fails or goes stale. Total
-          attempts = <code>max-retries + 1</code>.
-        </td>
-      </tr>
-    </tbody>
-  </table>
-  </div>
-
-  <h3>Duration format</h3>
-
-  <p>
-    All time-based parameters use <strong>ISO 8601 duration format</strong>. Examples:
-  </p>
-
-  <ul>
-    <li><code>PT5M</code> — 5 minutes</li>
-    <li><code>PT30M</code> — 30 minutes</li>
-    <li><code>PT2H</code> — 2 hours</li>
-    <li><code>PT90S</code> — 90 seconds</li>
-    <li><code>P1DT2H</code> — 1 day and 2 hours</li>
-  </ul>
-
-  <div class="callout warn">
-    <div class="callout-title">Lease TTL vs idle timeout</div>
-    Set <code>lease-ttl</code> longer than <code>idle-timeout</code>. The idle timeout fires
-    first (agent detected as stuck) and the supervisor immediately marks the task stale and
-    retries. The lease TTL only matters if the <em>supervisor itself</em> dies unexpectedly —
-    it bounds how long a dead supervisor's ghost lease blocks the task. A common pattern is
-    <code>idle-timeout = PT5M</code>, <code>lease-ttl = PT30M</code>.
+  <div class="callout note">
+    <div class="callout-title">Liveness leases — planned feature</div>
+    Liveness leases (automatic task reclamation when a supervisor crashes) are not yet
+    implemented. The <code>--lease-ttl</code>, <code>--idle-timeout</code>, and
+    <code>--timeout</code> CLI flags are not available in the current release.
+    Follow the hence changelog for updates.
   </div>
 
   <!-- ═══════════════════════════════════════════════════════ -->
@@ -445,25 +378,25 @@ hence agent spawn https://plan.hence.run/xyz --trust-plan-checks</code></pre>
     using <code>meta</code> directives. These take precedence over any CLI flags:
   </p>
 
-  <pre><code class="language-spl">; Standard task definition
-(task task-deploy
-  (depends-on task-build task-test)
-  (assigned-to "deploy-agent"))
+  <pre><code class="language-spl">; Task definition using correct SPL form
+(given task-deploy)
+(normally r-ready-deploy
+  (and task-deploy completed-test)
+  ready-deploy)
+(normally r-assign-deploy
+  (and ready-deploy agent-ci-available)
+  assign-to-deploy-ci)
 
-; Per-task supervision configuration
+; Per-task metadata (max-retries supported today)
 (meta task-deploy
   (description "Deploy to production")
   (acceptance   "Health checks pass in prod environment")
-  (lease-ttl    "PT1H")
-  (idle-timeout "PT10M")
-  (timeout      "PT2H")
   (max-retries  1))</code></pre>
 
   <p>
-    In this example, the deploy task is allowed up to 2 hours total, with a 10-minute idle
-    window, a 1-hour lease TTL (appropriate if the deploy process has long silent phases like
-    waiting for container health checks), and only 1 retry allowed (2 total attempts) because
-    deploying twice without investigation is risky.
+    In this example, the deploy task depends on <code>completed-test</code> being provable
+    before it becomes ready. Only 1 retry is allowed (2 total attempts) because deploying
+    twice without investigation is risky.
   </p>
 
   <h3>Why per-task config matters</h3>
@@ -475,22 +408,16 @@ hence agent spawn https://plan.hence.run/xyz --trust-plan-checks</code></pre>
     task, per-task metadata lets you tune supervision precisely where it matters.
   </p>
 
-  <pre><code class="language-spl">; Fast task — tight timeouts
+  <pre><code class="language-spl">; Fast task — few retries
 (meta task-lint
-  (idle-timeout "PT1M")
-  (timeout      "PT5M")
   (max-retries  3))
 
-; Integration test — long silent phases expected
+; Integration test — allow more retries
 (meta task-integration-tests
-  (idle-timeout "PT20M")
-  (timeout      "PT90M")
   (max-retries  1))
 
-; Deployment — one careful attempt
+; Deployment — one careful attempt, no retries
 (meta task-deploy
-  (idle-timeout "PT10M")
-  (timeout      "PT2H")
   (max-retries  0))</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════ -->
@@ -554,6 +481,12 @@ hence agent spawn https://plan.hence.run/xyz --trust-plan-checks</code></pre>
     (e.g., encountered an unrecoverable error and asserted a failure fact). Both trigger the
     retry logic, but failure provides a diagnostic reason visible on the board.
   </div>
+
+  <p>
+    An agent can signal explicit failure by asserting a failure fact before exiting:
+  </p>
+  <pre><code class="language-bash"># Assert that a task has failed (the supervisor reads this to trigger retry/propagation)
+hence task assert '(given failed-deploy)' plan.spl</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════ -->
   <h2>Failure propagation</h2>
@@ -696,9 +629,14 @@ $ hence query explain upstream-blocked-test-unit plan.spl</code></pre>
   <h2>Watch mode</h2>
 
   <p>
-    <code>hence agent watch</code> is a longer-running companion to <code>hence agent spawn</code>.
-    Rather than executing a single task, it watches the plan continuously and can spawn
-    agents automatically as tasks become ready.
+    <code>hence agent watch --spawn --agent NAME</code> is the key supervisor loop. It watches the
+    plan continuously and spawns an agent for each task as it becomes ready — running until all tasks
+    are done or a terminal failure occurs. Use it when you want to drive a full plan to completion
+    with a single long-running command.
+  </p>
+  <p>
+    Without <code>--spawn</code>, <code>hence agent watch</code> just observes and emits events —
+    useful for monitoring or building dashboards without triggering automated execution.
   </p>
 
   <pre><code class="language-bash"># Watch a plan — log events to stdout
@@ -711,7 +649,7 @@ hence agent watch plan.spl --spawn --agent claude
 hence agent watch plan.spl --session ci-run-42 --events events.jsonl
 
 # Watch a remote plan
-hence agent watch https://plan.hence.run/xyz --events -</code></pre>
+hence agent watch https://hence.run/p/TOKEN --events -</code></pre>
 
   <h3>What watch mode observes</h3>
 
@@ -861,10 +799,10 @@ hence agent spawn plan.spl --events - | jq 'select(.type == "task_failed")'</cod
   </p>
 
   <pre><code class="language-bash"># Spawn with full trust in the remote plan's evaluation checks
-hence agent spawn https://plan.hence.run/xyz --trust-plan-checks
+hence agent spawn https://hence.run/p/TOKEN --trust-plan-checks
 
 # Without the flag, evaluation is skipped for remote plans
-hence agent spawn https://plan.hence.run/xyz</code></pre>
+hence agent spawn https://hence.run/p/TOKEN</code></pre>
 
   <div class="callout warn">
     <div class="callout-title">Security consideration</div>
@@ -980,14 +918,11 @@ hence agent spawn https://plan.hence.run/xyz</code></pre>
   <!-- ═══════════════════════════════════════════════════════ -->
   <h2>Common patterns and recipes</h2>
 
-  <h3>Single task with custom timeouts</h3>
+  <h3>Single task with a specific agent</h3>
 
-  <pre><code class="language-bash"># Override idle timeout and lease TTL via CLI flags
+  <pre><code class="language-bash"># Spawn a specific task with a specific agent provider
 hence agent spawn plan.spl \
   --task task-integration-tests \
-  --idle-timeout PT20M \
-  --lease-ttl PT45M \
-  --timeout PT2H \
   --agent claude</code></pre>
 
   <h3>CI pipeline: drive a full plan to completion</h3>
@@ -1051,21 +986,6 @@ hence query explain deploy plan.spl</code></pre>
         <td><code>--agent NAME</code></td>
         <td>string</td>
         <td>LLM backend to use (e.g. <code>claude</code>, <code>codex</code>, <code>gemini</code>). Falls back to <code>HENCE_AGENT</code> env var.</td>
-      </tr>
-      <tr>
-        <td><code>--lease-ttl DUR</code></td>
-        <td>ISO 8601</td>
-        <td>Lease heartbeat TTL. Default: <code>PT30M</code>. Overridden by plan metadata.</td>
-      </tr>
-      <tr>
-        <td><code>--idle-timeout DUR</code></td>
-        <td>ISO 8601</td>
-        <td>Max idle before staleness assertion. Default: <code>PT5M</code>. Overridden by plan metadata.</td>
-      </tr>
-      <tr>
-        <td><code>--timeout DUR</code></td>
-        <td>ISO 8601</td>
-        <td>Hard wall-clock limit. Default: <code>PT60M</code>. Overridden by plan metadata.</td>
       </tr>
       <tr>
         <td><code>--cleanup</code></td>

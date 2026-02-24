@@ -14,12 +14,12 @@
   <meta property="og:title" content="Core Concepts — hence">
   <meta property="og:description" content="Understand the core concepts behind hence: defeasible logic, plans, agents, rules, and how the reasoner works.">
   <meta property="og:url" content="https://docs.hence.run/concepts.html">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Core Concepts — hence">
   <meta name="twitter:description" content="Understand the core concepts behind hence: defeasible logic, plans, agents, rules, and how the reasoner works.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -525,28 +525,16 @@ HENCE_AGENT=ops-bot hence task claim deploy-canary plan.spl</code></pre>
   </p>
 
   <pre><code class="language-bash"># Identity is created automatically on first use — no init command needed.
-# Show the current identity lines:
+# Show the current identity:
 hence agent whoami
-# → supervisor:ed25519:a3f9b2c1
-# → agent:ed25519:a3f9b2c1
-# → evaluator:ed25519:b4e8f3d2
-# → PeerId: 12D3KooW...
+# → ed25519:xfRAzZFGBqxqh2...
+# → PeerId: 12D3KooWQ2eHs...
 
-# When HENCE_AGENT is set, the agent line shows the name instead:
+# When HENCE_AGENT is set, it is used as the agent name in claims blocks:
 export HENCE_AGENT=alice
 hence agent whoami
-# → supervisor:ed25519:a3f9b2c1
-# → agent:alice
-# → evaluator:ed25519:b4e8f3d2
-# → PeerId: 12D3KooW...
-
-# Unset to revert to key-based identity:
-unset HENCE_AGENT
-hence agent whoami
-# → supervisor:ed25519:a3f9b2c1
-# → agent:ed25519:a3f9b2c1
-# → evaluator:ed25519:b4e8f3d2
-# → PeerId: 12D3KooW...</code></pre>
+# → ed25519:xfRAzZFGBqxqh2...
+# → PeerId: 12D3KooWQ2eHs...</code></pre>
 
   <div class="callout note">
     <div class="callout-title">Identity in spawned agents</div>
@@ -672,14 +660,11 @@ hence query why-not ready-deploy-canary plan.spl</code></pre>
   <pre><code class="language-bash"># Show all tasks and their current status
 hence plan board plan.spl
 
-# Show all conclusions the reasoner currently supports
-hence query all plan.spl
+# Explain why a specific conclusion holds (with proof trace)
+hence query explain completed-smoke-test plan.spl
 
-# Check a specific conclusion (returns its proof status)
-hence query check completed-smoke-test plan.spl
-
-# List all tasks assigned to the current agent
-HENCE_AGENT=alice hence task list plan.spl</code></pre>
+# Explain why a conclusion does not hold
+hence query why-not ready-deploy-canary plan.spl</code></pre>
 
   <!-- ── Section 7: The four proof states ──────────────────────────── -->
 

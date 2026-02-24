@@ -14,12 +14,12 @@
   <meta property="og:title" content="hence — Multi-agent Plan Coordination">
   <meta property="og:description" content="hence is a CLI for multi-agent task coordination using defeasible logic. Write plans as logical rules, coordinate LLM agents, and track progress automatically.">
   <meta property="og:url" content="https://docs.hence.run/">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="hence — Multi-agent Plan Coordination">
   <meta name="twitter:description" content="hence is a CLI for multi-agent task coordination using defeasible logic. Write plans as logical rules, coordinate LLM agents, and track progress automatically.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -113,7 +113,7 @@ curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
 hence plan translate my-spec.md -o project.spl
 
 # Spawn Claude to work the plan autonomously
-hence watch my-plan.spl --spawn --agent claude
+hence agent watch my-plan.spl --spawn --agent claude
 
 # Set your agent identity
 export HENCE_AGENT=alice
@@ -167,7 +167,7 @@ hence task complete setup project.spl</code></pre>
         <li><strong>Self-documenting plans</strong> — <code>(meta ...)</code> blocks make plans queryable and explainable</li>
         <li><strong>Explainable reasoning</strong> — <code>hence query explain</code> shows exactly why a conclusion was reached</li>
         <li><strong>LLM-first</strong> — <code>hence llm spl</code> outputs the full SPL reference for LLM context windows</li>
-        <li><strong>Agent supervision</strong> — <code>hence agent spawn</code> manages leases, liveness, retries, and evaluation</li>
+        <li><strong>Agent supervision</strong> — <code>hence agent watch --spawn</code> is the supervisor loop; <code>hence agent spawn</code> executes a single task with lease management, liveness monitoring, retries, and evaluation</li>
         <li><strong>P2P coordination</strong> — share plans via <a href="https://hence.run" target="_blank">hence.run</a> or peer-to-peer passphrase for multi-machine workflows</li>
         <li><strong>Single binary</strong> — no runtime, no daemon required for basic use</li>
         <li><strong>JSON everywhere</strong> — every read command supports <code>--json</code> for scripting and piping</li>

@@ -14,12 +14,12 @@
   <meta property="og:title" content="Writing Plans — hence">
   <meta property="og:description" content="SPL syntax reference, metadata conventions, readiness patterns, and best practices for writing hence plans.">
   <meta property="og:url" content="https://docs.hence.run/plan-authoring.html">
-  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
   <!-- Twitter/X -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Writing Plans — hence">
   <meta name="twitter:description" content="SPL syntax reference, metadata conventions, readiness patterns, and best practices for writing hence plans.">
-  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/7a73c0d4-76e0-4a61-6d01-30e708ef6500/public">
 
   <!-- Theme flash prevention (matches hence.run) -->
   <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
@@ -202,6 +202,11 @@ number      = float in [0.0, 1.0]</code></pre>
   <p>Query this block from the command line:</p>
 
   <pre><code class="language-bash">hence plan info auth.spl</code></pre>
+  <p>Output:</p>
+  <pre><code>Plan:    auth.spl
+Title:   User Authentication
+Status:  active
+Created: 2026-02-14</code></pre>
 
   <h3>Standard properties</h3>
 
@@ -725,7 +730,7 @@ hence task assert '(given security-audit-passed-auth)' auth.spl</code></pre>
 
   <div class="callout note">
     <div class="callout-title">Note</div>
-    Claims are append-only. Hence never removes a claim once it is written. If you need to retract a fact, you must edit the file manually or use <code>hence task retract</code> (which appends a retraction record rather than deleting the original claim).
+    Claims are append-only. Hence never removes a claim once it is written. The plan file is a permanent audit trail of all assertions made during the lifetime of a project.
   </div>
 
   <!-- ── Full annotated example ─────────────────────────────── -->
