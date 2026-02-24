@@ -1091,6 +1091,96 @@ hence repl — type :help for commands, :quit to exit
     <code>assume PREMISE</code> to confirm your hypothesis before asserting it for real.
   </div>
 
+  <!-- ── Supervised execution ──────────────────────────────── -->
+
+  <h2>Supervised Execution</h2>
+
+  <p>
+    The manual loop — <code>hence task next</code> → claim → work → assert → complete → repeat —
+    works well for human operators and for LLMs that manage their own tool calls. For fully
+    automated, unattended execution, hence provides two supervised commands that handle the loop
+    for you.
+  </p>
+
+  <h3><code>hence agent watch --spawn --agent NAME</code> — the supervisor loop</h3>
+
+  <p>
+    This is the primary command for running a plan end-to-end without manual intervention.
+    It watches the plan continuously and spawns a supervised agent process for each task as it
+    becomes ready, driving the entire plan to completion.
+  </p>
+
+  <pre><code class="language-bash"># Drive a full plan to completion with Claude
+hence agent watch plan.spl --spawn --agent claude
+
+# Same, with event logging and automatic worktree cleanup
+hence agent watch plan.spl --spawn --agent claude \
+  --cleanup \
+  --events events.jsonl \
+  --session my-run</code></pre>
+
+  <p>
+    The watch loop runs until all tasks are done or a terminal failure occurs. While it runs,
+    it emits status to the terminal and (optionally) NDJSON events to a file for monitoring.
+    Each spawned task gets its own isolated git worktree so concurrent tasks do not interfere.
+  </p>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    This is the command to put in CI. Point it at a plan, set <code>--agent</code> to your LLM
+    backend, add <code>--session "${CI_BUILD_ID}"</code> for log correlation, and walk away.
+    See <a href="supervision.html">Supervision</a> for details on lease management, liveness
+    monitoring, retries, and failure propagation.
+  </div>
+
+  <h3><code>hence agent spawn</code> — one-off task execution</h3>
+
+  <p>
+    <code>hence agent spawn</code> executes a <strong>single task</strong> with full supervision
+    and exits. The watch loop uses it internally for each task it picks up. Use it directly
+    when you want to run one specific task and inspect the result before proceeding.
+  </p>
+
+  <pre><code class="language-bash"># Execute the next available task (auto-selected)
+hence agent spawn plan.spl --agent claude
+
+# Target a specific task
+hence agent spawn plan.spl --task task-deploy --agent claude
+
+# Dry-run: show the assembled prompt without executing
+hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
+
+  <h3>Manual loop vs supervised loop</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Approach</th>
+        <th>Command</th>
+        <th>Best for</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Manual loop</td>
+        <td><code>hence task next</code> → claim → work → complete</td>
+        <td>Human operators; LLMs managing their own tool calls; step-by-step debugging</td>
+      </tr>
+      <tr>
+        <td>One-off spawn</td>
+        <td><code>hence agent spawn plan.spl --agent NAME</code></td>
+        <td>Running a single task automatically; scripted pipelines; testing supervision behaviour</td>
+      </tr>
+      <tr>
+        <td>Supervisor loop</td>
+        <td><code>hence agent watch plan.spl --spawn --agent NAME</code></td>
+        <td>Fully automated, unattended execution; CI; driving an entire plan hands-free</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
   <!-- ── Putting it all together ───────────────────────────── -->
 
   <h2>Putting It All Together</h2>
@@ -1187,6 +1277,14 @@ hence task claim write-tests https://hence.run/p/abc123</code></pre>
       <tr>
         <td><code>hence agent whoami</code></td>
         <td>Print current agent identity and public key</td>
+      </tr>
+      <tr>
+        <td><code>hence agent watch PLAN --spawn --agent NAME</code></td>
+        <td>Supervisor loop — watch and spawn agents for ready tasks until plan is complete</td>
+      </tr>
+      <tr>
+        <td><code>hence agent spawn PLAN --agent NAME</code></td>
+        <td>Execute a single task with full supervision and exit</td>
       </tr>
       <tr>
         <td><code>hence plan info PLAN</code></td>
