@@ -208,10 +208,10 @@ number      = float in [0.0, 1.0]</code></pre>
 
   <pre><code class="language-bash">hence plan info auth.spl</code></pre>
   <p>Output:</p>
-  <pre><code>Plan:    auth.spl
-Title:   User Authentication
-Status:  active
-Created: 2026-02-14</code></pre>
+  <pre><code>Plan:
+  Title: User Authentication
+  Status: active
+  Created: 2026-02-14</code></pre>
 
   <h3>Standard properties</h3>
 
@@ -361,10 +361,13 @@ Created: 2026-02-14</code></pre>
 
   <p>Output:</p>
 
-  <pre><code>task-auth
-  description  Implement JWT authentication with refresh tokens
-  acceptance   Login endpoint returns valid JWT; refresh endpoint works;
-               all auth tests pass</code></pre>
+  <pre><code>Fact: task-auth
+
+Definition: (given task-auth)
+
+Meta:
+  description: Implement JWT authentication with refresh tokens
+  acceptance: Login endpoint returns valid JWT; refresh endpoint works; all auth tests pass</code></pre>
 
   <h3>Metadata properties</h3>
 

@@ -648,13 +648,17 @@ hence query require ready-deploy plan.spl</code></pre>
 hence query explain ready-auth plan.spl
 
 # Example output:
-+d ready-auth
-  via r-ready-auth
-    +D task-auth        (given)
-    +D no-deps-auth     (given)
-  not defeated by any exception</code></pre>
+=== Explanation for: ready-auth ===
 
-  <p>The <code>+d</code> prefix on <code>ready-auth</code> means it is defeasibly (not strictly) provable — it follows from a <code>normally</code> rule and no <code>except</code> rule has defeated it.</p>
+Contributing Sources (1):
+  - unknown:anonymous
+
+Derivation Tree:
+  - ready-auth [via r-ready-auth, from unknown:anonymous]
+    - task-auth [via f2, from unknown:anonymous]
+    - no-deps-auth [via f5, from unknown:anonymous]</code></pre>
+
+  <p>The derivation tree shows which rule fired (<code>r-ready-auth</code>) and which facts it depended on. Each node shows the literal, the rule that derived it (<code>via RULE</code>), and the agent source (<code>from AGENT</code>).</p>
 
   <h3>Using what-if for plan design</h3>
 
