@@ -236,14 +236,13 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc</code
   <pre><code class="language-bash">+--------------+--------------+--------------+--------------+--------------+
 |  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
 +--------------+--------------+--------------+--------------+--------------+
-|implement     |design @dev   |              |              |              |
-|test          |              |              |              |              |
+|              |design @dev   |              |              |              |
 +--------------+--------------+--------------+--------------+--------------+
 
-Tasks: 2 backlog, 1 ready, 0 in-progress, 0 blocked, 0 done</code></pre>
+Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 0 done</code></pre>
 
   <p>
-    The board tells you at a glance: <code>task-design</code> is ready and assigned to <code>dev</code>; <code>task-implement</code> and <code>task-test</code> are in BACKLOG because their prerequisites have not yet completed.
+    The board tells you at a glance: <code>design</code> is ready and assigned to <code>dev</code>. Tasks <code>implement</code> and <code>test</code> have no fired readiness rules yet — their prerequisites haven't completed — so they don't appear on the board until they become actionable.
   </p>
 
   <div class="callout tip">
@@ -295,7 +294,7 @@ PeerId: 12D3KooWQ2eHs...</code></pre>
   <pre><code class="language-bash">hence task next project.spl</code></pre>
   <p>Output (with <code>HENCE_AGENT=dev</code>):</p>
   <pre><code class="language-bash">Next actions for dev:
-  1. task-design @dev — hence task claim task-design project.spl</code></pre>
+  1. design @dev — hence task claim design project.spl --agent dev</code></pre>
 
   <p>
     <code>hence task next</code> does three things in one query:
@@ -325,16 +324,16 @@ PeerId: 12D3KooWQ2eHs...</code></pre>
   <ol class="steps-list">
     <li>
       <strong>Claim the task</strong>
-      <pre><code class="language-bash">hence task claim task-design project.spl</code></pre>
+      <pre><code class="language-bash">hence task claim design project.spl</code></pre>
 
       <p>Output:</p>
-      <pre><code class="language-bash">Added:
-(claims agent:dev
-  :at "2026-02-24T10:15:03Z"
+      <pre><code class="language-bash">Added: (claims agent:dev :at "2026-02-24T10:15:03Z" ...)
   (given claim-v1-design)
   (normally r-cl-state-v1-design claim-v1-design state-claimed-v1-design)
   (normally r-cl-chain-v1-design state-claimed-v1-design claimed-design)
-)</code></pre>
+
+Next actions for dev:
+  (no actions available)</code></pre>
       <p>The plan file now contains that <code>(claims ...)</code> block, and subsequent queries will see <code>claimed-design</code> as a derived conclusion.</p>
     </li>
 
@@ -364,13 +363,12 @@ PeerId: 12D3KooWQ2eHs...</code></pre>
 
     <li>
       <strong>Complete the task</strong>
-      <pre><code class="language-bash">hence task complete task-design project.spl</code></pre>
+      <pre><code class="language-bash">hence task complete design project.spl</code></pre>
       <p>Output:</p>
-      <pre><code class="language-bash">Added:
-(claims agent:dev
-  :at "2026-02-24T10:42:17Z"
-  (given completed-design)
-)</code></pre>
+      <pre><code class="language-bash">Added: (claims agent:dev :at "2026-02-24T10:42:17Z" (given completed-design))
+
+Next actions for dev:
+  1. implement @dev — hence task claim implement project.spl --agent dev</code></pre>
       <p>The plan file gains that <code>(claims ...)</code> block, and <code>completed-design</code> is immediately provable by the reasoner.</p>
     </li>
 
@@ -381,13 +379,12 @@ PeerId: 12D3KooWQ2eHs...</code></pre>
       <pre><code class="language-bash">+--------------+--------------+--------------+--------------+--------------+
 |  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
 +--------------+--------------+--------------+--------------+--------------+
-|              |task-implement|              |              |task-design   |
-|              |@dev          |              |              |              |
+|              |implement @dev|              |              |design        |
 +--------------+--------------+--------------+--------------+--------------+
 
 Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 1 done</code></pre>
       <p>
-        Completing <code>task-design</code> caused <code>completed-design</code> to become provable. The reasoner re-evaluated the readiness rule for <code>task-implement</code> — its guard is now satisfied — and promoted it to READY.
+        Completing <code>design</code> caused <code>completed-design</code> to become provable. The reasoner re-evaluated the readiness rule for <code>implement</code> — its guard is now satisfied — and promoted it to READY.
       </p>
     </li>
   </ol>
@@ -402,10 +399,10 @@ Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 1 done</code></pre>
   <pre><code class="language-bash">hence task next project.spl</code></pre>
   <p>Output:</p>
   <pre><code class="language-bash">Next actions for dev:
-  1. task-implement @dev — hence task claim task-implement project.spl</code></pre>
+  1. implement @dev — hence task claim implement project.spl --agent dev</code></pre>
 
   <p>
-    The reasoner re-evaluated all readiness rules after <code>completed-design</code> became provable and found <code>task-implement</code> is now assignable. You get a copy-pasteable claim command immediately.
+    The reasoner re-evaluated all readiness rules after <code>completed-design</code> became provable and found <code>implement</code> is now assignable. You get a copy-pasteable claim command immediately.
   </p>
 
   <p>
@@ -422,20 +419,29 @@ Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 1 done</code></pre>
   <h3>Why is a task ready?</h3>
   <pre><code class="language-bash">hence query explain ready-design project.spl</code></pre>
   <p>Output:</p>
-  <pre><code class="language-bash">+D ready-design
-  +d r-ready-design
-    +D task-design
-    +D no-deps-design</code></pre>
+  <pre><code class="language-bash">=== Explanation for: ready-design ===
+
+Contributing Sources (1):
+  - unknown:anonymous
+
+Derivation Tree:
+  - ready-design [via r-ready-design, from unknown:anonymous]
+    - task-design [via f2, from unknown:anonymous]
+    - no-deps-design [via f5, from unknown:anonymous]</code></pre>
 
   <p>
-    The proof uses the standard defeasible-logic notation: <code>+D</code> means definitely provable, <code>+d</code> means defeasibly provable. The explanation traces which rule fired and which atoms it depended on. For a task with a dependency guard:
+    The explanation shows contributing sources and a derivation tree: which rule fired (<code>r-ready-design</code>) and which atoms it depended on (<code>task-design</code>, <code>no-deps-design</code>). For a task with a dependency guard:
   </p>
   <pre><code class="language-bash">hence query explain ready-implement project.spl</code></pre>
   <p>Output after design is complete:</p>
-  <pre><code class="language-bash">+D ready-implement
-  +d r-ready-implement
-    +D task-implement
-    +D completed-design</code></pre>
+  <pre><code class="language-bash">=== Explanation for: ready-implement ===
+
+Contributing Sources (1):
+  - unknown:anonymous
+
+Derivation Tree:
+  - ready-implement [via r-ready-implement, from unknown:anonymous]
+    - completed-design [via f15, from unknown:anonymous]</code></pre>
 
   <h3>Why is a task not ready yet?</h3>
   <p>
@@ -443,10 +449,34 @@ Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 1 done</code></pre>
   </p>
   <pre><code class="language-bash">hence query why-not ready-implement project.spl</code></pre>
   <p>Output (before design is complete):</p>
-  <pre><code class="language-bash">-D ready-implement
-  applicable: r-ready-implement
-  not defeated, but:
-    -D completed-design (precondition not established)</code></pre>
+  <pre><code class="language-bash">===============================================================
+Why not: ready-implement
+===============================================================
+
+To prove +∂ ready-implement, these conditions must hold:
+
+(1) Definitely provable (+Δ): [FAIL]
+    Not definitely provable
+
+  -> Checking defeasible proof path...
+
+(2) Negation not definitely provable (-Δ ¬q): [PASS]
+    No strict rule derives ¬ready-implement
+
+(3) Applicable rule exists: [FAIL]
+    Rules exist but none are applicable (missing prerequisites)
+
+    Rules for this literal:
+      [FAIL] r-ready-implement: [r-ready-implement] completed-design => ready-implement
+        Missing:
+          * completed-design
+
+
+========= FAILURE POINT =========
+Rules exist but prerequisites are not satisfied.
+
+========= SUGGESTIONS =========
+  1. Prove or assert 'completed-design' to enable rule</code></pre>
 
   <div class="callout tip">
     <div class="callout-title">Tip</div>
@@ -512,14 +542,14 @@ Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 1 done</code></pre>
     <li>
       <strong>Initialise and inspect</strong>
       <pre><code class="language-bash">hence plan board minimal.spl</code></pre>
-      <p>Expected: <code>task-design</code> READY, <code>task-implement</code> BLOCKED.</p>
+      <p>Expected: <code>design</code> READY (assigned to <code>dev</code>); <code>implement</code> not yet shown (prerequisite incomplete).</p>
     </li>
 
     <li>
       <strong>Claim and work on design</strong>
       <pre><code class="language-bash">export HENCE_AGENT=dev
-hence task next   minimal.spl    # → task-design
-hence task claim  task-design minimal.spl</code></pre>
+hence task next   minimal.spl    # → design
+hence task claim  design minimal.spl</code></pre>
     </li>
 
     <li>
@@ -535,12 +565,12 @@ hence task claim  task-design minimal.spl</code></pre>
 
     <li>
       <strong>Complete design</strong>
-      <pre><code class="language-bash">hence task complete task-design minimal.spl</code></pre>
+      <pre><code class="language-bash">hence task complete design minimal.spl</code></pre>
     </li>
 
     <li>
       <strong>See implement is now ready</strong>
-      <pre><code class="language-bash">hence task next minimal.spl    # → task-implement</code></pre>
+      <pre><code class="language-bash">hence task next minimal.spl    # → implement</code></pre>
     </li>
 
     <li>
@@ -551,10 +581,10 @@ hence task claim  task-design minimal.spl</code></pre>
 
     <li>
       <strong>Claim, implement, and complete</strong>
-      <pre><code class="language-bash">hence task claim    task-implement minimal.spl
+      <pre><code class="language-bash">hence task claim    implement minimal.spl
 # ... do the implementation work ...
 hence task assert '(given tests-passing)' minimal.spl
-hence task complete task-implement minimal.spl</code></pre>
+hence task complete implement minimal.spl</code></pre>
     </li>
 
     <li>
@@ -564,8 +594,8 @@ hence task complete task-implement minimal.spl</code></pre>
       <pre><code class="language-bash">+--------------+--------------+--------------+--------------+--------------+
 |  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
 +--------------+--------------+--------------+--------------+--------------+
-|              |              |              |              |task-implement|
-|              |              |              |              |task-design   |
+|              |              |              |              |implement     |
+|              |              |              |              |design        |
 +--------------+--------------+--------------+--------------+--------------+
 
 Tasks: 0 backlog, 0 ready, 0 in-progress, 0 blocked, 2 done</code></pre>

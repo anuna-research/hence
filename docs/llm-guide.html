@@ -247,10 +247,10 @@ done</code></pre>
   "agent": "claude",
   "next_actions": [
     {
-      "agent": "claude",                              <span class="cmt">// assigned agent name</span>
-      "command": "hence task claim task-auth plan.spl", <span class="cmt">// copy-pasteable claim command</span>
-      "literal": "assign-to-auth-claude",             <span class="cmt">// the derived assignment literal</span>
-      "task": "task-auth"                             <span class="cmt">// task identifier</span>
+      "agent": "claude",                                          <span class="cmt">// assigned agent name</span>
+      "command": "hence task claim auth plan.spl --agent claude", <span class="cmt">// copy-pasteable claim command</span>
+      "literal": "assign-to-auth-claude",                        <span class="cmt">// the derived assignment literal</span>
+      "task": "auth"                                             <span class="cmt">// task identifier (task- prefix stripped)</span>
     }
   ]
 }</code></pre>
@@ -272,7 +272,7 @@ if [ "$TASKS" -gt 0 ]; then echo "Work available"; fi</code></pre>
 
   <div class="callout note">
     <div class="callout-title">Note</div>
-    The <code>task</code> field is the full task identifier (e.g., <code>task-auth</code>). Pass it directly to <code>hence task claim</code> and <code>hence task complete</code>.
+    The <code>task</code> field is the task identifier with the <code>task-</code> prefix stripped (e.g., a plan fact <code>task-auth</code> appears as <code>"task": "auth"</code>). Pass it directly to <code>hence task claim</code> and <code>hence task complete</code>.
   </div>
 
   <!-- 4. CREATE PLAN -->

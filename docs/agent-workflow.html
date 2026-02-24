@@ -108,10 +108,10 @@ PeerId: 12D3KooWQ2eHs...</code></pre>
       <strong>Read plan metadata</strong> — run <code>hence plan info plan.spl</code> to see high-level
       information about the plan: its title, description, declared agents, and the total number of tasks.
       <pre><code class="language-bash">$ hence plan info plan.spl
-Plan:    plan.spl
-Title:   Backend Refactor Sprint
-Status:  active
-Created: 2026-02-24</code></pre>
+Plan:
+  Title: Backend Refactor Sprint
+  Status: active
+  Created: 2026-02-24</code></pre>
     </li>
 
     <li>
@@ -172,11 +172,7 @@ $ hence task assert '(given coverage-above-80)' plan.spl --task write-tests</cod
       the task done. This appends a <code>(completed ...)</code> block to the plan, moves the task to
       DONE, and may unlock downstream tasks that were waiting on this one.
       <pre><code class="language-bash">$ hence task complete write-tests plan.spl
-Added:
-(claims agent:alice
-  :at "2026-02-24T10:42:17Z"
-  (given completed-write-tests)
-)</code></pre>
+Added: (claims agent:alice :at "2026-02-24T10:42:17Z" (given completed-write-tests))</code></pre>
     </li>
 
     <li>
@@ -316,7 +312,7 @@ hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
 
   <pre><code class="language-bash">$ hence task next plan.spl
 Next actions for dev:
-  1. task-design @dev — hence task claim task-design plan.spl</code></pre>
+  1. design @dev — hence task claim design plan.spl --agent dev</code></pre>
 
   <p>
     Each line includes a copy-pasteable claim command. You can pipe this into your shell or an
@@ -335,9 +331,9 @@ Next actions for dev:
   "next_actions": [
     {
       "agent": "dev",
-      "command": "hence task claim task-design plan.spl",
+      "command": "hence task claim design plan.spl --agent dev",
       "literal": "assign-to-design-dev",
-      "task": "task-design"
+      "task": "design"
     }
   ]
 }</code></pre>
@@ -594,16 +590,15 @@ Tasks: 2 backlog, 0 ready, 2 in-progress, 1 blocked, 1 done</code></pre>
   <pre><code class="language-bash"># See every task's current assignment across all agents
 hence task assign plan.spl
 
-refactor-auth    → alice       (in progress)
-api-review       → bob         (in progress)
-write-tests      → claude      (in progress)
-update-docs      → alice       (ready, unassigned)
-deploy-staging   → (unassigned) (blocked)</code></pre>
+Assignments for alice:
+  +d assign-to-refactor-auth-alice
+  +d assign-to-write-tests-alice
+  +d assign-to-update-docs-alice</code></pre>
 
   <p>
-    <code>hence task assign</code> shows the full derived assignment picture: who is working on what,
-    what is ready but unclaimed, and what is blocked. Use this as your coordination dashboard when
-    running a team of agents.
+    <code>hence task assign</code> lists all derived <code>assign-to-TASK-AGENT</code> conclusions
+    currently provable for the active agent. Use <code>hence plan board</code> for the full
+    multi-agent coordination view including in-progress, blocked, and done states.
   </p>
 
   <h3 id="board-visibility">Board-level visibility</h3>
@@ -712,13 +707,20 @@ hence plan board plan.spl --json</code></pre>
   <p>The <code>--tree</code> flag renders a hierarchy useful for seeing at a glance which tasks unlock which:</p>
 
   <pre><code class="language-bash">$ hence plan board plan.spl --tree
+Legend: * done  o ready  > in-progress  x blocked  - backlog
 
-setup-repo         [DONE]
-└── add-ci         [DONE]
-    └── refactor-auth  [IN PROGRESS]
-        └── write-tests    [READY]
-            └── deploy-staging  [BLOCKED]
-                └── load-testing    [BACKLOG]</code></pre>
+project
+|-- * setup-repo
+|   +-- * add-ci
+|       +-- > @alice refactor-auth
+|           +-- o @alice write-tests
+|               +-- x deploy-staging
+|                   +-- - load-testing
++-- * add-ci
+    +-- > @alice refactor-auth
+        +-- o @alice write-tests (-> see above)
+
+Tasks: 1 backlog, 1 ready, 1 in-progress, 1 blocked, 2 done</code></pre>
 
   <!-- ── Viewing plan status ────────────────────────────────── -->
 
@@ -739,21 +741,25 @@ setup-repo         [DONE]
 
   <pre><code class="language-bash">$ hence plan status plan.spl
 
-Derived conclusions:
+Definite conclusions:
+  +D task-setup-repo
+  +D task-add-ci
+  +D task-refactor-auth
+  +D task-write-tests
+  +D completed-setup-repo
+  +D completed-add-ci
+  +D agent-alice-available
+  ...
 
-  task-setup-repo
-  task-add-ci
-  task-refactor-auth
-  task-write-tests
-  task-deploy-staging
-  task-load-testing
-  completed-setup-repo
-  completed-add-ci
-  in-progress-refactor-auth
-  claims-refactor-auth-alice
-  ready-write-tests
-  assign-to-write-tests-alice
-  blocked-deploy-staging
+Defeasible conclusions:
+  +d task-setup-repo
+  +d task-add-ci
+  +d completed-setup-repo
+  +d completed-add-ci
+  +d ready-write-tests
+  +d assign-to-write-tests-alice
+  +d state-claimed-v1-refactor-auth
+  +d claimed-refactor-auth
   ... (and so on)</code></pre>
 
   <h3 id="plan-summary-cmd"><code>hence plan summary</code></h3>
@@ -766,15 +772,16 @@ Derived conclusions:
   <pre><code class="language-bash">$ hence plan summary plan.spl
 
 Plan: Backend Refactor Sprint
+Status: active
+Created: 2026-02-24
+
 Progress: 2/6 tasks done (33%)
+  Backlog: 1 | Ready: 0 | In Progress: 3 | Blocked: 1 | Done: 2
 
-  Done:         2  (setup-repo, add-ci)
-  In Progress:  3  (refactor-auth, api-review, write-tests)
-  Ready:        0
-  Blocked:      1  (deploy-staging)
-  Backlog:      1  (load-testing)
-
-Active agents: alice, bob, claude</code></pre>
+Agents:
+  alice: 2 done
+  bob: 0 done
+  claude: 0 done</code></pre>
 
   <h3 id="board-dag"><code>hence plan board --dag</code></h3>
 
@@ -784,10 +791,26 @@ Active agents: alice, bob, claude</code></pre>
   </p>
 
   <pre><code class="language-bash">$ hence plan board plan.spl --dag
+Legend: * done  o ready  > in-progress  x blocked  - backlog
 
-setup-repo ──→ add-ci ──→ refactor-auth ──→ write-tests ──→ deploy-staging ──→ load-testing
-                    ╲                     ╱
-                     ──→ api-review ─────</code></pre>
+  [* setup-repo]
+       |
+       v
+  [* add-ci]
+       |
+       v
+  [> refactor-auth]
+       |
+       v
+  [o write-tests]
+       |
+       v
+  [x deploy-staging]
+       |
+       v
+  [- load-testing]
+
+Tasks: 1 backlog, 1 ready, 1 in-progress, 1 blocked, 2 done</code></pre>
 
   <!-- ── hence.run hosted plans ────────────────────────────── -->
 
@@ -804,12 +827,16 @@ setup-repo ──→ add-ci ──→ refactor-auth ──→ write-tests ──
   <pre><code class="language-bash"># Publish your local plan to hence.run
 hence remote new plan.spl
 
-Published: https://hence.run/p/abc123
-Share this URL with other agents.</code></pre>
+Uploaded 12 claims
+append: https://hence.run/p/TOKEN...  (share with agents)
+read:   https://hence.run/p/TOKEN...  (share with viewers)
+admin:  https://hence.run/p/TOKEN...  (keep private)</code></pre>
 
   <p>
-    The returned URL is the canonical identifier for the plan. All commands that accept a local
-    <code>.spl</code> path also accept a <code>https://hence.run/p/TOKEN</code> URL:
+    Three URLs are returned: the <strong>append</strong> URL for agents that will write to the plan,
+    the <strong>read</strong> URL for viewers, and the <strong>admin</strong> URL to keep private.
+    Share the append URL with agents. All commands that accept a local <code>.spl</code> path also
+    accept a <code>https://hence.run/p/TOKEN</code> URL:
   </p>
 
   <pre><code class="language-bash"># Another agent on a different machine — same commands, remote URL
@@ -841,8 +868,11 @@ hence remote cp local.spl https://hence.run/p/TOKEN</code></pre>
   <pre><code class="language-bash"># List all remote plans you've interacted with
 hence remote ls
 
-  https://hence.run/p/abc123   Backend Refactor Sprint    (last synced: 2 min ago)
-  https://hence.run/p/def456   Frontend Migration          (last synced: 1 hour ago)</code></pre>
+TYPE    LOCATOR                                    FORMS  PEERS  LAST SYNCED
+----------------------------------------------------------------------------------------
+remote  hence.run/p/TOKEN...                           -      -  2 min ago
+remote  hence.run/p/TOKEN...                           -      -  1 hour ago
+p2p     word-word-word-word                            0      0  never</code></pre>
 
   <div class="callout tip">
     <div class="callout-title">Tip</div>
@@ -946,12 +976,12 @@ hence remote ls
 hence task next abandon-ability-able-about
 Joining plan... done (47 forms, 3 peers)
 Next actions for dev:
-  1. task-auth @dev — hence task claim task-auth abandon-ability-able-about
+  1. auth @dev — hence task claim auth abandon-ability-able-about --agent dev
 
 # Subsequent use — resolves from cache, incremental sync only
 hence task next abandon-ability-able-about
 Next actions for dev:
-  1. task-auth @dev — hence task claim task-auth abandon-ability-able-about
+  1. auth @dev — hence task claim auth abandon-ability-able-about --agent dev
 (synced with 3 peers)</code></pre>
 
   <h3 id="plan-locators">Plan locators and the <code>hence://</code> URI scheme</h3>

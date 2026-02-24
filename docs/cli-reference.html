@@ -490,9 +490,15 @@ hence plan status plan.spl --at 2026-01-15T10:00:00Z</code></pre>
 hence plan summary plan.spl --json</code></pre>
 
   <p>Example output:</p>
-  <pre><code>Plan: My Feature (v1.0)
-Tasks:  8 total  |  2 done  |  1 in-progress  |  3 ready  |  2 backlog
-Progress: 25% complete</code></pre>
+  <pre><code>Plan: My Feature
+Status: active
+Created: 2026-01-15
+
+Progress: 2/8 tasks done (25%)
+  Backlog: 2 | Ready: 3 | In Progress: 1 | Blocked: 0 | Done: 2
+
+Agents:
+  alice: 2 done</code></pre>
 
   <!-- plan info -->
   <h3 id="plan-info"><code>hence plan info &lt;file&gt; [--json]</code></h3>
@@ -530,10 +536,10 @@ hence plan info plan.spl
 hence plan info plan.spl --json</code></pre>
 
   <p>Example output:</p>
-  <pre><code>Plan:    plan.spl
-Title:   User Authentication
-Status:  active
-Created: 2026-02-14</code></pre>
+  <pre><code>Plan:
+  Title: User Authentication
+  Status: active
+  Created: 2026-02-14</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
   <!-- TASK LIFECYCLE                                                  -->
@@ -908,12 +914,11 @@ hence task assert '(normally r-new (and ready-x agent-y-available) assign-to-x-y
   <h3 id="query-explain"><code>hence query explain &lt;literal&gt; &lt;file&gt; [--json]</code></h3>
 
   <p>
-    Show the full proof tree for a given conclusion. Explains step-by-step why
+    Show the derivation tree for a given conclusion. Explains step-by-step why
     the reasoner considers a literal to be true, tracing back through each rule
-    and supporting fact. Proof nodes are annotated with provability markers:
-    <code>+D</code> means <em>definitely</em> provable (strict proof),
-    <code>+d</code> means <em>defeasibly</em> provable (could be defeated by a
-    stronger rule), and <code>-D</code> / <code>-d</code> indicate unprovability.
+    and supporting fact. Output includes the contributing sources (which agents
+    asserted the relevant facts) and a derivation tree showing which rule fired
+    and which premises it depended on.
   </p>
 
   <h4>Synopsis</h4>
@@ -942,20 +947,14 @@ hence task assert '(normally r-new (and ready-x agent-y-available) assign-to-x-y
   </table>
   </div>
 
-  <h4>Proof notation</h4>
-  <div class="overflow-x-auto mb-6">
-  <table class="table table-zebra table-sm w-full">
-    <thead>
-      <tr><th>Marker</th><th>Meaning</th></tr>
-    </thead>
-    <tbody>
-      <tr><td><code>+D</code></td><td>Definitely provable (strict, cannot be defeated)</td></tr>
-      <tr><td><code>+d</code></td><td>Defeasibly provable (holds unless defeated by a stronger rule)</td></tr>
-      <tr><td><code>-D</code></td><td>Definitely not provable</td></tr>
-      <tr><td><code>-d</code></td><td>Defeasibly not provable</td></tr>
-    </tbody>
-  </table>
-  </div>
+  <h4>Output format</h4>
+  <p>
+    Output includes a <strong>Contributing Sources</strong> section listing which agents provided
+    the supporting facts, and a <strong>Derivation Tree</strong> showing the rule chain. Each node
+    shows the literal, the rule that derived it (<code>via RULE</code>), and the agent source
+    (<code>from AGENT</code>). The <code>hence query why-not</code> command provides the
+    complementary diagnostic for literals that are <em>not</em> provable.
+  </p>
 
   <h4>Examples</h4>
   <pre><code class="language-bash"># Why is "ready-auth" true?
