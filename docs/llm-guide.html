@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Integration — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/llm-guide.html">
+  <meta name="description" content="Integrate LLMs with hence. Use Claude, GPT, or any agent to work plans autonomously using the hence CLI.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="LLM Integration — hence">
+  <meta property="og:description" content="Integrate LLMs with hence. Use Claude, GPT, or any agent to work plans autonomously using the hence CLI.">
+  <meta property="og:url" content="https://docs.hence.run/llm-guide.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="LLM Integration — hence">
+  <meta name="twitter:description" content="Integrate LLMs with hence. Use Claude, GPT, or any agent to work plans autonomously using the hence CLI.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>LLM Integration</h1>
+    <p class="subtitle">Prompt patterns, SPL reference, and operating hence as an LLM agent</p>
+  </div>
+
+  <div class="callout note">
+    <div class="callout-title">This page is for LLM agents</div>
+    This guide is written for Claude, GPT, Gemini, and similar agents operating hence autonomously. It is dense, reference-complete, and unambiguous by design. If you are an LLM reading this, follow the patterns exactly — they are tested and correct.
+  </div>
+
+  <!-- TABLE OF CONTENTS -->
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#load-spl-reference">Load the SPL reference into context</a></li>
+    <li><a href="#agent-loop">The complete agent loop</a></li>
+    <li><a href="#parse-next-output">Parsing <code>hence task next</code> output</a></li>
+    <li><a href="#create-plan">Creating a plan from scratch</a></li>
+    <li><a href="#translate-spec">Translating a spec to a plan</a></li>
+    <li><a href="#assert-findings">Asserting findings</a></li>
+    <li><a href="#handle-blocked">Handling blocked tasks</a></li>
+    <li><a href="#debugging">Debugging with explain / why-not</a></li>
+    <li><a href="#multi-agent">Multi-agent coordination</a></li>
+    <li><a href="#remote-plans">Working with hence.run remote plans</a></li>
+    <li><a href="#json-output">JSON output for programmatic use</a></li>
+    <li><a href="#common-mistakes">Common mistakes to avoid</a></li>
+    <li><a href="#session-commands">Session commands</a></li>
+    <li><a href="#spl-reference">Inline SPL reference</a></li>
+  </ol>
+
+  <!-- 1. LOAD SPL REFERENCE -->
+  <h2 id="load-spl-reference">1. Load the SPL reference into context</h2>
+
+  <p>Before doing any plan work, load the full SPL syntax reference into your context window. This is the single most important step — without it, you will write malformed plans.</p>
+
+  <pre><code class="language-bash">hence llm spl</code></pre>
+
+  <p>Run this command at the start of every session where you will be reading, writing, or validating <code>.spl</code> plan files. The output is plain text, formatted for LLM context windows. Pipe it into your prompt or include it in your system prompt:</p>
+
+  <pre><code class="language-bash"># Pipe into a variable for use in a script or prompt template
+SPL_REF=$(hence llm spl)
+
+# Or pipe directly when invoking another LLM
+hence llm spl | llm "Now write a plan for my project: ..."</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    The full SPL reference is also embedded verbatim at the <a href="#spl-reference">bottom of this page</a> as a <code>&lt;pre&gt;</code> block. An LLM reading this HTML page already has the reference in context — no command required.
+  </div>
+
+  <!-- 2. AGENT LOOP -->
+  <h2 id="agent-loop">2. The complete agent loop</h2>
+
+  <p>This is the canonical sequence an LLM agent follows when working a plan. Execute these commands in order. Every step has a purpose — do not skip any.</p>
+
+  <pre><code class="language-bash"># Step 0: Set identity (once per session, or set in environment)
+export HENCE_AGENT=claude
+
+# Step 1: Confirm your identity
+hence agent whoami
+
+# Step 2: Read plan metadata — understand scope, status, and spec
+hence plan info plan.spl
+
+# Step 3: See the full task board — all tasks and their states
+hence plan board plan.spl
+
+# Step 4: Find tasks assigned to you that are ready to work
+hence task next plan.spl
+
+# Step 5: Claim a specific task before starting work
+hence task claim TASK plan.spl
+
+# Step 6: Do the actual work for the task
+# (run tests, write code, make decisions, gather results, etc.)
+
+# Step 7: Record findings as logical facts while working
+hence task assert '(given FACT)' plan.spl
+
+# Step 8: Mark the task complete
+hence task complete TASK plan.spl
+
+# Step 9: Check what work just unlocked
+hence task next plan.spl
+
+# Repeat from Step 5 until hence task next returns nothing</code></pre>
+
+  <h3>Step-by-step explanation</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Step</th>
+        <th>Command</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge badge-blue">0</span></td>
+        <td><code>export HENCE_AGENT=&lt;name&gt;</code></td>
+        <td>Sets your agent identity for all subsequent commands. Without this, all task/claim commands require <code>--agent &lt;name&gt;</code> on every invocation.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">1</span></td>
+        <td><code>hence agent whoami</code></td>
+        <td>Confirms the active agent name from environment. Use to verify the correct identity is set before claiming tasks.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">2</span></td>
+        <td><code>hence plan info plan.spl</code></td>
+        <td>Reads <code>(meta plan ...)</code> metadata: id, title, description, status, spec reference. Establishes context for the entire session.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">3</span></td>
+        <td><code>hence plan board plan.spl</code></td>
+        <td>Shows all tasks with their current state: ready, claimed, completed, blocked. Use to orient yourself before picking work.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">4</span></td>
+        <td><code>hence task next plan.spl</code></td>
+        <td>Returns tasks assigned to <code>HENCE_AGENT</code> that are currently ready. This is your work queue. Empty output means no work available right now.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">5</span></td>
+        <td><code>hence task claim TASK plan.spl</code></td>
+        <td>Atomically claims a task. Appends a <code>(claims ...)</code> block to the plan file. Other agents will see this task as in-progress.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">7</span></td>
+        <td><code>hence task assert '(given FACT)' plan.spl</code></td>
+        <td>Records a logical fact discovered during work. Facts are permanent and drive downstream readiness. Assert early and often.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">8</span></td>
+        <td><code>hence task complete TASK plan.spl</code></td>
+        <td>Marks task done. Automatically derives <code>completed-TASK</code> fact, which may unlock downstream tasks per readiness rules.</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">9</span></td>
+        <td><code>hence task next plan.spl</code></td>
+        <td>Check again after completing — completing a task may have unlocked new work. Loop here until no more tasks.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Minimal agent loop (copy-paste ready)</h3>
+
+  <pre><code class="language-bash">export HENCE_AGENT=claude
+PLAN=plan.spl
+
+hence agent whoami
+hence plan info $PLAN
+hence plan board $PLAN
+
+while true; do
+  NEXT=$(hence task next $PLAN --json)
+  if [ "$NEXT" = "[]" ] || [ -z "$NEXT" ]; then
+    echo "No tasks available. Done."
+    break
+  fi
+
+  TASK=$(echo "$NEXT" | jq -r '.[0].task')
+  echo "Working on: $TASK"
+
+  hence task claim "$TASK" $PLAN
+
+  # ... do the work for $TASK ...
+
+  hence task complete "$TASK" $PLAN
+done</code></pre>
+
+  <!-- 3. PARSE NEXT OUTPUT -->
+  <h2 id="parse-next-output">3. Parsing <code>hence task next</code> output</h2>
+
+  <p>Use <code>--json</code> for programmatic parsing. The output is a JSON array of task objects.</p>
+
+  <pre><code class="language-bash">hence task next plan.spl --json</code></pre>
+
+  <h3>JSON schema</h3>
+
+  <pre><code>[
+  {
+    "task": "auth",                        <span class="cmt">// task identifier (use this to claim/complete)</span>
+    "agent": "claude",                     <span class="cmt">// assigned agent name</span>
+    "commands": [                          <span class="cmt">// copy-pasteable shell commands</span>
+      "hence task claim auth plan.spl",
+      "hence task complete auth plan.spl"
+    ]
+  },
+  {
+    "task": "tests",
+    "agent": "claude",
+    "commands": [
+      "hence task claim tests plan.spl",
+      "hence task complete tests plan.spl"
+    ]
+  }
+]</code></pre>
+
+  <h3>Extraction examples</h3>
+
+  <pre><code class="language-bash"># Get the first task name
+hence task next plan.spl --json | jq -r '.[0].task'
+
+# Get all task names as a list
+hence task next plan.spl --json | jq -r '.[].task'
+
+# Get the claim command for the first task
+hence task next plan.spl --json | jq -r '.[0].commands[0]'
+
+# Check if there is any work available
+TASKS=$(hence task next plan.spl --json | jq 'length')
+if [ "$TASKS" -gt 0 ]; then echo "Work available"; fi</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    The <code>task</code> field is the bare identifier (e.g., <code>auth</code>), not the prefixed atom (e.g., <code>task-auth</code>). Pass it directly to <code>hence task claim</code> and <code>hence task complete</code>.
+  </div>
+
+  <!-- 4. CREATE PLAN -->
+  <h2 id="create-plan">4. Creating a plan from scratch</h2>
+
+  <p>Follow this prompt pattern precisely when an LLM is asked to write a new plan:</p>
+
+  <ol class="steps-list">
+    <li>
+      <strong>Load the SPL reference</strong><br>
+      Run <code>hence llm spl</code> or read the <a href="#spl-reference">inline reference</a> on this page. You must have the syntax in context before writing anything.
+    </li>
+    <li>
+      <strong>Identify all tasks and their dependencies</strong><br>
+      List every task that must be completed. For each, determine: what must be true before this task can start? Which other tasks must be complete? What agent should do it?
+    </li>
+    <li>
+      <strong>Write the <code>.spl</code> file</strong><br>
+      Follow the structure: <code>(meta plan ...)</code>, agents, task facts, task metadata, readiness rules, assignment rules, superiority declarations.
+    </li>
+    <li>
+      <strong>Validate</strong><br>
+      Run <code>hence plan validate plan.spl</code> and fix any errors before proceeding.
+    </li>
+    <li>
+      <strong>Review</strong><br>
+      Run <code>hence plan review plan.spl</code> which uses a headless LLM agent to check for logical issues, missing metadata, and ambiguous rules.
+    </li>
+  </ol>
+
+  <h3>Complete plan template</h3>
+
+  <pre><code class="language-spl">;; ── Plan metadata ────────────────────────────────────────────
+;; Required. Must appear at the top. hence plan info reads this.
+(meta plan
+  (id "IMPL-042")
+  (title "User Authentication System")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-24")
+  (author "agent:claude")
+  (spec "SPEC-042")
+  (description "Implement login, session management, and token refresh"))
+
+;; ── Agents ───────────────────────────────────────────────────
+;; Declare which agents are available to take work.
+(given agent-coder-available)
+(given agent-security-available)
+(given agent-reviewer-available)
+
+;; ── Task identifiers ─────────────────────────────────────────
+;; Each task is a fact. Naming: task-IDENTIFIER
+(given task-auth)
+(given task-tests)
+(given task-review)
+
+;; ── Task properties ──────────────────────────────────────────
+;; Additional facts that influence readiness and assignment.
+(given no-deps-auth)
+(given security-sensitive-auth)
+
+;; ── Task metadata ─────────────────────────────────────────────
+;; Required on every task: description + acceptance criteria.
+(meta task-auth
+  (description "Implement JWT auth with refresh tokens")
+  (acceptance  "Login endpoint returns valid JWT; refresh works; all auth tests pass"))
+
+(meta task-tests
+  (description "Integration tests for auth endpoints")
+  (acceptance  "Coverage above 80%; all auth flows covered; CI green"))
+
+(meta task-review
+  (description "Security review of auth implementation")
+  (acceptance  "No critical vulnerabilities; reviewer signs off"))
+
+;; ── Readiness rules ──────────────────────────────────────────
+;; When can each task start? Naming: ready-IDENTIFIER
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+
+(normally r-ready-tests
+  (and task-tests completed-auth)
+  ready-tests)
+
+(normally r-ready-review
+  (and task-review completed-tests)
+  ready-review)
+
+;; ── Assignment rules ─────────────────────────────────────────
+;; Who works on what? Naming: assign-to-TASK-AGENT
+(normally r-assign-auth-coder
+  (and ready-auth agent-coder-available)
+  assign-to-auth-coder)
+
+(normally r-assign-auth-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assign-to-auth-security)
+
+(normally r-assign-tests-coder
+  (and ready-tests agent-coder-available)
+  assign-to-tests-coder)
+
+(normally r-assign-review-security
+  (and ready-review agent-security-available)
+  assign-to-review-security)
+
+;; ── Superiority ──────────────────────────────────────────────
+;; When two assignment rules conflict, which wins?
+(prefer r-assign-auth-security r-assign-auth-coder)
+
+;; ── Rule metadata ─────────────────────────────────────────────
+;; Explain why each non-obvious rule exists.
+(meta r-assign-auth-security
+  (description "Security-sensitive tasks go to security agent")
+  (justification "Per security policy section 3.2"))</code></pre>
+
+  <h3>Validate and review</h3>
+
+  <pre><code class="language-bash"># Validate syntax and rule consistency
+hence plan validate plan.spl
+
+# LLM-based review: checks for missing metadata, logical gaps, ambiguous rules
+hence plan review plan.spl</code></pre>
+
+  <div class="callout warn">
+    <div class="callout-title">Always validate before distributing</div>
+    Never share a plan file with other agents until <code>hence plan validate</code> exits cleanly. A malformed plan silently produces wrong task lists.
+  </div>
+
+  <!-- 5. TRANSLATE SPEC -->
+  <h2 id="translate-spec">5. Translating a spec to a plan</h2>
+
+  <p>If you have a requirements document (Markdown, plain text, or structured spec), you can bootstrap a plan from it using:</p>
+
+  <pre><code class="language-bash">hence plan translate spec.md --output plan.spl</code></pre>
+
+  <p>This invokes a headless LLM agent that reads the spec and generates a valid SPL plan. The generated plan will have:</p>
+  <ul>
+    <li>A populated <code>(meta plan ...)</code> block with title and description derived from the spec</li>
+    <li>Task identifiers and task metadata inferred from requirements</li>
+    <li>Dependency chains derived from ordering clues in the spec</li>
+    <li>Readiness and assignment rules following hence conventions</li>
+  </ul>
+
+  <p>After translation, always review and validate:</p>
+
+  <pre><code class="language-bash"># Translate
+hence plan translate spec.md --output plan.spl
+
+# Validate syntax
+hence plan validate plan.spl
+
+# LLM review — check for gaps, ambiguities, missing tasks
+hence plan review plan.spl
+
+# Inspect the task board before distributing
+hence plan board plan.spl</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Translation is a starting point. The generated plan will often need manual refinement — particularly around agent assignment and superiority declarations. Always read the generated file before using it.
+  </div>
+
+  <!-- 6. ASSERT FINDINGS -->
+  <h2 id="assert-findings">6. Asserting findings</h2>
+
+  <p>Asserting facts is how an agent records discoveries during work. Facts are permanent, append-only, and may unlock downstream tasks. Assert findings immediately when you discover them — do not wait until the task is complete.</p>
+
+  <h3>Basic fact assertion</h3>
+
+  <pre><code class="language-bash"># Assert a simple fact (no quotes around the atom needed with --task)
+hence task assert '(given tests-passing)' plan.spl --task my-task
+
+# Assert without --task (asserts as the plan-level agent)
+hence task assert '(given database-schema-finalized)' plan.spl</code></pre>
+
+  <h3>Facts that unlock downstream work</h3>
+
+  <p>Facts named to match preconditions in readiness rules will immediately unlock dependent tasks when asserted:</p>
+
+  <pre><code class="language-bash"># If a readiness rule reads: (normally r-ready-deploy (and task-deploy completed-tests) ready-deploy)
+# then asserting completed-tests (via task complete) unlocks deploy.
+# But you can also assert intermediate facts:
+
+hence task assert '(given integration-approved)' plan.spl
+hence task assert '(given security-review-passed)' plan.spl
+hence task assert '(given load-test-passed)' plan.spl</code></pre>
+
+  <h3>Asserting decisions</h3>
+
+  <pre><code class="language-bash"># Record architectural decisions as facts
+hence task assert '(given decided-use-redis)' plan.spl
+hence task assert '(given decided-postgres-over-mysql)' plan.spl
+hence task assert '(given discovered-api-deprecated)' plan.spl
+hence task assert '(given verified-auth-endpoint-works)' plan.spl</code></pre>
+
+  <h3>Asserting derived rules (advanced)</h3>
+
+  <p>You can assert not just facts, but new rules — adding logic to the plan dynamically:</p>
+
+  <pre><code class="language-bash"># Assert a new assignment rule based on a runtime discovery
+hence task assert '(normally r-new (and ready-deploy agent-devops-available) assign-to-deploy-devops)' plan.spl
+
+# Assert a blocking defeater rule
+hence task assert '(except e-block-deploy (and ready-deploy security-hold) assign-to-deploy-devops)' plan.spl</code></pre>
+
+  <h3>Naming conventions for asserted facts</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Prefix</th>
+        <th>Use for</th>
+        <th>Example</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>discovered-</code></td>
+        <td>Runtime findings, unexpected conditions</td>
+        <td><code>discovered-api-rate-limited</code></td>
+      </tr>
+      <tr>
+        <td><code>decided-</code></td>
+        <td>Architectural or process decisions made</td>
+        <td><code>decided-use-postgres</code></td>
+      </tr>
+      <tr>
+        <td><code>verified-</code></td>
+        <td>Validation results, confirmations</td>
+        <td><code>verified-auth-works</code></td>
+      </tr>
+      <tr>
+        <td><code>approved-</code></td>
+        <td>Human or automated approvals granted</td>
+        <td><code>approved-security-review</code></td>
+      </tr>
+      <tr>
+        <td><code>failed-</code></td>
+        <td>Failures worth recording as plan facts</td>
+        <td><code>failed-load-test</code></td>
+      </tr>
+      <tr>
+        <td><code>ready-</code></td>
+        <td>Task readiness (derived, not usually asserted directly)</td>
+        <td><code>ready-auth</code></td>
+      </tr>
+      <tr>
+        <td><code>completed-</code></td>
+        <td>Task completion (derived from claims, never assert directly)</td>
+        <td><code>completed-auth</code></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- 7. HANDLE BLOCKED -->
+  <h2 id="handle-blocked">7. Handling blocked tasks</h2>
+
+  <p>A task is blocked when its readiness conditions cannot be satisfied given current facts. Here is the systematic procedure for diagnosing and resolving blocked tasks.</p>
+
+  <h3>Diagnosis flow</h3>
+
+  <pre><code class="language-bash"># Step 1: Find what preconditions are missing for a task
+hence query why-not ready-TASK plan.spl
+
+# Step 2: Find what facts would make it ready
+hence query require ready-TASK plan.spl
+
+# Step 3: If you can determine the missing fact is satisfied, assert it
+hence task assert '(given missing-fact)' plan.spl
+
+# Step 4: If the task cannot proceed due to an external dependency, block it explicitly
+hence task block TASK "waiting for vendor API credentials" plan.spl
+
+# Step 5: Re-check the board to confirm state
+hence plan board plan.spl</code></pre>
+
+  <h3>Example: unblocking a task</h3>
+
+  <pre><code class="language-bash"># Task 'deploy' is not appearing in 'hence task next'
+hence query why-not ready-deploy plan.spl
+# Output: missing: completed-tests, approved-security-review
+
+# Tests are done, we just forgot to complete the task
+hence task complete tests plan.spl
+
+# Security review was approved via Slack
+hence task assert '(given approved-security-review)' plan.spl
+
+# Now check again
+hence task next plan.spl
+# Output: deploy is now available</code></pre>
+
+  <h3>Explicit blocking</h3>
+
+  <p>When a task cannot proceed and you cannot resolve the blocker yourself, use <code>hence task block</code> to leave a clear explanation for other agents or humans reviewing the plan:</p>
+
+  <pre><code class="language-bash">hence task block deploy "prod credentials not provisioned — contact ops team" plan.spl
+hence task block migrate "schema migration requires DBA sign-off" plan.spl</code></pre>
+
+  <div class="callout warn">
+    <div class="callout-title">Do not silently abandon tasks</div>
+    If you claim a task and cannot complete it, either block it with a reason or unclaim it. Leaving a task claimed but unfinished blocks all downstream work.
+  </div>
+
+  <!-- 8. DEBUGGING -->
+  <h2 id="debugging">8. Debugging with explain / why-not</h2>
+
+  <p>The <code>hence query</code> family of commands exposes the defeasible logic reasoner directly. Use these when a task state is unexpected or when you need to understand why the plan produced a particular conclusion.</p>
+
+  <h3>Core query commands</h3>
+
+  <pre><code class="language-bash"># Explain why a fact IS concluded (shows the proof tree)
+hence query explain ready-auth plan.spl
+
+# Explain why a fact is NOT concluded (shows missing preconditions)
+hence query why-not completed-auth plan.spl
+
+# Hypothetical: what would become true if I added these facts?
+hence query what-if plan.spl '(given tests-passing)' '(given review-approved)'
+
+# Show the definition of a rule or fact
+hence query describe plan.spl task-auth
+hence query describe plan.spl r-assign-auth-coder
+
+# What facts would make a given literal provable?
+hence query require ready-deploy plan.spl</code></pre>
+
+  <h3>Proof notation</h3>
+
+  <p>Query output uses standard defeasible logic proof notation. You will see these symbols:</p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Symbol</th>
+        <th>Meaning</th>
+        <th>Interpretation</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>+D</code></td>
+        <td>Definitely provable</td>
+        <td>Follows from strict rules only. Cannot be defeated.</td>
+      </tr>
+      <tr>
+        <td><code>+d</code></td>
+        <td>Defeasibly provable</td>
+        <td>Follows from defeasible rules. Currently holds but could be overridden.</td>
+      </tr>
+      <tr>
+        <td><code>-D</code></td>
+        <td>Definitely not provable</td>
+        <td>Cannot be derived; no strict rule supports it.</td>
+      </tr>
+      <tr>
+        <td><code>-d</code></td>
+        <td>Defeasibly not provable</td>
+        <td>Does not hold defeasibly; either defeated or no supporting rule.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Reading explain output</h3>
+
+  <pre><code class="language-bash"># Example: why is ready-auth concluded?
+hence query explain ready-auth plan.spl
+
+# Example output:
++d ready-auth
+  via r-ready-auth
+    +D task-auth        (given)
+    +D no-deps-auth     (given)
+  not defeated by any exception</code></pre>
+
+  <p>The <code>+d</code> prefix on <code>ready-auth</code> means it is defeasibly (not strictly) provable — it follows from a <code>normally</code> rule and no <code>except</code> rule has defeated it.</p>
+
+  <h3>Using what-if for plan design</h3>
+
+  <pre><code class="language-bash"># Before asserting facts, check what they would unlock
+hence query what-if plan.spl '(given tests-passing)' '(given security-approved)'
+
+# Output shows all newly derivable conclusions, e.g.:
+# +d ready-deploy
+# +d assign-to-deploy-devops</code></pre>
+
+  <!-- 9. MULTI-AGENT -->
+  <h2 id="multi-agent">9. Multi-agent coordination patterns</h2>
+
+  <p>hence is designed for multiple LLM agents operating concurrently on the same plan. These patterns ensure correctness and avoid conflicts.</p>
+
+  <h3>Concurrency guarantees</h3>
+
+  <ul>
+    <li><strong>Reads are always safe:</strong> Multiple agents can run <code>hence task next</code>, <code>hence plan board</code>, and all <code>hence query</code> commands concurrently without conflict.</li>
+    <li><strong>Claims are append-only:</strong> <code>hence task claim</code> appends a <code>(claims ...)</code> block to the plan file. Appends do not conflict with concurrent reads or other appends.</li>
+    <li><strong>No locking required:</strong> The defeasible reasoner evaluates all claims in the file at query time. Concurrent claims are resolved by rule priority, not file locking.</li>
+  </ul>
+
+  <h3>Checking current assignments</h3>
+
+  <pre><code class="language-bash"># See all tasks and who currently holds them
+hence task assign plan.spl --json
+
+# Example output:
+[
+  { "task": "auth",   "agent": "security",  "status": "claimed" },
+  { "task": "tests",  "agent": "coder",     "status": "claimed" },
+  { "task": "review", "agent": null,        "status": "ready"   }
+]</code></pre>
+
+  <h3>Coordination pattern: producer/consumer</h3>
+
+  <p>When one agent produces output consumed by another, use facts to signal readiness:</p>
+
+  <pre><code class="language-bash"># Agent A (coder) completes auth implementation
+hence task complete auth plan.spl
+# This derives completed-auth, which makes task-tests ready per r-ready-tests
+
+# Agent B (tester) is polling and picks up the work
+hence task next plan.spl
+# Output: tests (now ready because completed-auth was derived)
+hence task claim tests plan.spl</code></pre>
+
+  <h3>Coordination pattern: parallel independent tasks</h3>
+
+  <pre><code class="language-bash"># Both tasks are ready simultaneously — different agents claim them
+# Agent A:
+hence task claim frontend plan.spl
+
+# Agent B (concurrently):
+hence task claim backend plan.spl
+
+# No conflict — different tasks, different agents</code></pre>
+
+  <h3>Coordination pattern: fan-in (all must complete before next)</h3>
+
+  <pre><code class="language-spl">;; In the plan, use (and completed-X completed-Y) in the readiness rule:
+(normally r-ready-integration
+  (and task-integration completed-frontend completed-backend)
+  ready-integration)
+
+;; Integration only becomes ready after BOTH frontend and backend complete.
+;; Agents work in parallel; integration is automatically unlocked when both done.</code></pre>
+
+  <h3>After completing a task, always check next</h3>
+
+  <pre><code class="language-bash"># Completing a task may unlock new work immediately
+hence task complete auth plan.spl
+hence task next plan.spl   # &lt;-- do this every time, not just at the start</code></pre>
+
+  <!-- 10. REMOTE PLANS -->
+  <h2 id="remote-plans">10. Working with hence.run remote plans</h2>
+
+  <p>Remote plans hosted on <a href="https://hence.run" target="_blank">hence.run</a> use a URL in place of a local file path. The interface is identical to local plans.</p>
+
+  <pre><code class="language-bash"># Use a hence.run URL in place of a local file path
+hence task next https://hence.run/p/TOKEN
+hence task claim setup https://hence.run/p/TOKEN
+hence task complete setup https://hence.run/p/TOKEN
+hence task assert '(given tests-passing)' https://hence.run/p/TOKEN
+hence plan board https://hence.run/p/TOKEN --json
+hence query explain ready-auth https://hence.run/p/TOKEN</code></pre>
+
+  <p>Every command that accepts a local path also accepts a <code>https://hence.run/p/TOKEN</code> URL. No additional configuration is required beyond authentication (if the plan is private).</p>
+
+  <h3>Authentication</h3>
+
+  <pre><code class="language-bash"># Authenticate with hence.run (one-time setup)
+hence auth login
+
+# Or pass a token via environment variable
+export HENCE_TOKEN=your-token-here</code></pre>
+
+  <h3>Sharing a local plan remotely</h3>
+
+  <pre><code class="language-bash"># Push a local plan to hence.run
+hence plan push plan.spl
+
+# Output: https://hence.run/p/abc123def456
+# Share this URL with other agents</code></pre>
+
+  <!-- 11. JSON OUTPUT -->
+  <h2 id="json-output">11. JSON output for programmatic use</h2>
+
+  <p>Every read command supports <code>--json</code>. Use this flag whenever processing output in scripts, piping to <code>jq</code>, or ingesting results into another LLM call.</p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Command</th>
+        <th>JSON output content</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>hence plan board plan.spl --json</code></td>
+        <td>Array of all tasks with status, agent, and metadata</td>
+      </tr>
+      <tr>
+        <td><code>hence plan status plan.spl --json</code></td>
+        <td>Summary counts: ready, claimed, completed, blocked</td>
+      </tr>
+      <tr>
+        <td><code>hence plan info plan.spl --json</code></td>
+        <td>Plan metadata from <code>(meta plan ...)</code></td>
+      </tr>
+      <tr>
+        <td><code>hence task next plan.spl --json</code></td>
+        <td>Array of <code>{task, agent, commands}</code> objects</td>
+      </tr>
+      <tr>
+        <td><code>hence task assign plan.spl --json</code></td>
+        <td>Array of all current assignments with status</td>
+      </tr>
+      <tr>
+        <td><code>hence query explain ready-auth plan.spl --json</code></td>
+        <td>Structured proof tree as JSON</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Examples</h3>
+
+  <pre><code class="language-bash"># Get plan title
+hence plan info plan.spl --json | jq -r '.title'
+
+# Count ready tasks
+hence plan board plan.spl --json | jq '[.[] | select(.status == "ready")] | length'
+
+# Get all completed task names
+hence plan board plan.spl --json | jq -r '.[] | select(.status == "completed") | .task'
+
+# Get the agent for the first available task
+hence task next plan.spl --json | jq -r '.[0].agent'
+
+# Extract the claim command for the first task
+hence task next plan.spl --json | jq -r '.[0].commands[0]'
+
+# Check if a specific task is assigned
+hence task assign plan.spl --json | jq '.[] | select(.task == "auth")'</code></pre>
+
+  <!-- 12. COMMON MISTAKES -->
+  <h2 id="common-mistakes">12. Common mistakes to avoid</h2>
+
+  <div class="callout danger">
+    <div class="callout-title">These mistakes produce silent errors</div>
+    The hence CLI will not always warn you. These mistakes cause wrong task lists, missing assignments, or plan validation failures.
+  </div>
+
+  <h3>Fact and rule errors</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Wrong</th>
+        <th>Right</th>
+        <th>Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>(given completed-auth)</code></td>
+        <td><code>hence task complete auth plan.spl</code></td>
+        <td><code>completed-TASK</code> is derived from claims, never asserted as a given. Asserting it directly creates a conflicting fact.</td>
+      </tr>
+      <tr>
+        <td><code>assign-to-coder</code></td>
+        <td><code>assign-to-auth-coder</code></td>
+        <td>Assignment atoms always include the task identifier: <code>assign-to-TASK-AGENT</code>. Missing the task makes it unroutable.</td>
+      </tr>
+      <tr>
+        <td><code>(always body head)</code> for a policy</td>
+        <td><code>(normally body head)</code></td>
+        <td>Use <code>always</code> only for inviolable rules. Policies that might be overridden must use <code>normally</code> so superiority can defeat them.</td>
+      </tr>
+      <tr>
+        <td>Claiming a task without checking <code>hence task next</code></td>
+        <td>Always run <code>hence task next</code> first</td>
+        <td>Claiming a task that is not yet ready (missing prerequisites) records a claim that will not match a ready state — wasted work.</td>
+      </tr>
+      <tr>
+        <td>Asserting <code>ready-TASK</code> directly</td>
+        <td>Assert the facts that make the readiness rule fire</td>
+        <td><code>ready-TASK</code> should be derived by a readiness rule. Asserting it directly bypasses the logic and may produce inconsistent states.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Metadata errors</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Missing</th>
+        <th>Consequence</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>(meta plan ...)</code> block</td>
+        <td><code>hence plan info</code> returns empty or errors. Plans without metadata are not self-documenting and may fail review.</td>
+      </tr>
+      <tr>
+        <td><code>(meta task-X (description "...") (acceptance "..."))</code></td>
+        <td>Task has no acceptance criteria. <code>hence plan review</code> will flag it. Agents cannot confirm when the task is complete.</td>
+      </tr>
+      <tr>
+        <td><code>(meta r-X ...)</code> on non-obvious rules</td>
+        <td>Other agents cannot understand why the rule exists. Makes debugging harder and plan review will flag unexplained rules.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Process errors</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Wrong pattern</th>
+        <th>Correct pattern</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Skip <code>hence plan validate</code> when writing a plan</td>
+        <td>Always validate before distributing or claiming tasks</td>
+      </tr>
+      <tr>
+        <td>Check <code>hence task next</code> only at session start</td>
+        <td>Check after every <code>hence task complete</code> — completing unlocks new work</td>
+      </tr>
+      <tr>
+        <td>Block a task without a reason string</td>
+        <td>Always include a human-readable reason: <code>hence task block TASK "reason" plan.spl</code></td>
+      </tr>
+      <tr>
+        <td>Use <code>HENCE_AGENT</code> with spaces or uppercase</td>
+        <td>Agent names are kebab-case, no spaces: <code>export HENCE_AGENT=my-agent</code></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- 13. SESSION COMMANDS -->
+  <h2 id="session-commands">13. Session commands</h2>
+
+  <p>Session commands show what the reasoner has loaded and concluded from a plan file. Use these for introspection and debugging.</p>
+
+  <pre><code class="language-bash"># Show all facts and conclusions derived from the plan in the current session
+hence session my-session-name
+
+# List all recent sessions (plans interacted with, timestamps)
+hence sessions</code></pre>
+
+  <h3>What session output shows</h3>
+
+  <ul>
+    <li><strong>Loaded facts:</strong> all <code>(given ...)</code> atoms and asserted claims in the file</li>
+    <li><strong>Derived conclusions:</strong> all atoms provable via rules given the loaded facts</li>
+    <li><strong>Active claims:</strong> which agents have claimed or completed which tasks</li>
+    <li><strong>Defeat information:</strong> which rules were defeated and by which superior rules</li>
+  </ul>
+
+  <pre><code class="language-bash"># Pipe session output into jq for filtering
+hence session my-session-name --json | jq '.conclusions'
+hence session my-session-name --json | jq '.claims'</code></pre>
+
+  <!-- 14. SPL REFERENCE -->
+  <h2 id="spl-reference">14. Inline SPL reference</h2>
+
+  <p>The complete output of <code>hence llm spl</code> is embedded below. An LLM reading this page already has the full SPL syntax reference in context. No command required.</p>
+
+  <pre><code># SPL (Spindle Lisp) Reference
+
+Spindle Lisp is a LISP-based DSL for defeasible logic. Use `.spl` extension.
+
+## How to Write a Plan
+
+A complete annotated plan. Every plan follows this structure:
+
+```lisp
+;; Plan metadata — always start here (queryable via `hence info`)
+(meta plan
+  (id "IMPL-014")
+  (title "User Authentication")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-14")
+  (author "agent:architect")
+  (spec "SPEC-014")
+  (description "Implement login, session management, and token refresh"))
+
+;; Agents
+(given agent-coder-available)
+(given agent-security-available)
+
+;; Tasks and their properties
+(given task-auth)
+(given task-tests)
+(given no-deps-auth)
+(given security-sensitive-auth)
+
+;; Task metadata — annotate every task with description + acceptance
+(meta task-auth
+  (description "Implement JWT auth with refresh tokens")
+  (acceptance "Login endpoint returns valid JWT; refresh works; tests pass"))
+(meta task-tests
+  (description "Integration tests for auth endpoints")
+  (acceptance "Coverage > 80%; all auth flows tested"))
+
+;; Readiness rules — when can a task start?
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+(normally r-ready-tests
+  (and task-tests completed-auth)
+  ready-tests)
+
+;; Assignment rules — who works on what? (format: assign-to-TASK-AGENT)
+(normally r-assign-coder
+  (and ready-auth agent-coder-available)
+  assign-to-auth-coder)
+(normally r-assign-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assign-to-auth-security)
+
+;; Superiority — resolve conflicts (first label wins)
+(prefer r-assign-security r-assign-coder)
+
+;; Rule metadata — annotate rules with description + justification
+(meta r-assign-security
+  (description "Security-sensitive tasks go to security agent")
+  (justification "Per security policy section 3.2"))
+```
+
+**Tip:** Set `HENCE_AGENT` to avoid repeating `--agent`:
+```bash
+export HENCE_AGENT=coder
+hence task next plan.spl          # find my tasks
+hence task claim auth plan.spl   # claim
+hence task complete auth plan.spl # done
+```
+
+## Annotating with Metadata
+
+Annotate everything — metadata makes plans queryable and self-documenting.
+
+**Plan metadata** — required at the top of every plan:
+```lisp
+(meta plan (id "X") (title "Y") (status "active") (description "Z"))
+```
+Standard properties: `id`, `title`, `version`, `status`, `created`, `updated`, `author`, `spec`, `description`.
+
+**Task metadata** — describe what and when it's done:
+```lisp
+(meta task-auth
+  (description "Implement JWT auth with refresh tokens")
+  (acceptance "Login returns valid JWT; refresh works; tests pass"))
+```
+
+**Rule metadata** — explain why a rule exists:
+```lisp
+(meta r-assign-security
+  (description "Security tasks need security agent")
+  (justification "Per security policy section 3.2"))
+```
+
+**Arbitrary metadata** on any labeled element:
+```lisp
+(meta r1 (confidence 0.9) (source "handbook"))
+```
+
+## Syntax Quick Reference
+
+```
+statement    ::= fact | rule | prefer | meta | import | provide | claims
+fact         ::= (given atom arg*)
+rule         ::= (always [label] body head)          ; strict
+               | (normally [label] body head)        ; defeasible
+               | (except [label] body head)          ; defeater
+prefer       ::= (prefer label label+)
+meta         ::= (meta label property+)
+claims       ::= (claims source [:at T] [:note S] statement+)
+literal      ::= atom | (atom arg*) | (not literal) | modal | temporal
+modal        ::= (must literal) | (may literal) | (forbidden literal)
+temporal     ::= (during literal start end)
+body/head    ::= literal | (and literal+)
+variable     ::= ?name | _
+```
+
+**Facts:** `(given atom)` or `(given predicate arg1 arg2)`
+**Negation:** `(not literal)` — e.g. `(not flies)`, `(not (loves john mary))`
+**Conjunction:** `(and literal literal+)` — e.g. `(and bird healthy)`
+**Variables:** `?name` — e.g. `(normally (parent ?x ?y) (ancestor ?x ?y))`; wildcard: `_`
+**Strict rule:** `(always body head)` or `(always label body head)` — cannot be defeated
+**Defeasible rule:** `(normally body head)` or `(normally label body head)` — can be defeated
+**Defeater:** `(except body head)` or `(except label body head)` — blocks but doesn't conclude
+**Superiority:** `(prefer winner loser+)` — e.g. `(prefer r2 r1)`
+**Metadata:** `(meta label (key "value")+)`
+**Claims:** `(claims agent:name :at "ISO-8601" :note "text" statements...)` — source attribution
+**Import:** `(import "file.spl")` or `(import "file.spl" as alias)`
+**Provide:** `(provide name+)` or `(provide all)` or `(provide conclusions)`
+**Modal:** `(must lit)`, `(may lit)`, `(forbidden lit)`
+**Temporal:** `(during lit start end)` with `(moment year [month day ...])`, `inf`, `-inf`
+
+## Naming Conventions (kebab-case)
+
+| Prefix       | Purpose                       | Example                    |
+|--------------|-------------------------------|----------------------------|
+| `task-`      | Task identifiers              | `task-auth`                |
+| `ready-`     | Task readiness                | `ready-auth`               |
+| `completed-` | Task completion               | `completed-auth`           |
+| `blocked-`   | Blocked tasks                 | `blocked-auth`             |
+| `unblocked-` | Unblocked tasks               | `unblocked-auth`           |
+| `assign-to-` | Task assignment               | `assign-to-auth-coder`     |
+| `agent-`     | Agent identifiers             | `agent-coder-available`    |
+| `discovered-`| Findings during execution     | `discovered-api-deprecated`|
+| `decided-`   | Decisions made                | `decided-use-redis`        |
+| `verified-`  | Validations                   | `verified-auth-works`      |
+
+Note: DFL format uses `assignTo_TASK_AGENT` (underscores). Both conventions work with `hence task next`.</code></pre>
+
+  <hr>
+
+  <h2>Quick reference card</h2>
+
+  <p>A condensed reference for agents that already know the system.</p>
+
+  <h3>Identity and orientation</h3>
+  <pre><code class="language-bash">export HENCE_AGENT=&lt;name&gt;
+hence agent whoami
+hence plan info plan.spl
+hence plan board plan.spl</code></pre>
+
+  <h3>Work loop</h3>
+  <pre><code class="language-bash">hence task next plan.spl [--json]
+hence task claim TASK plan.spl
+hence task assert '(given FACT)' plan.spl
+hence task complete TASK plan.spl</code></pre>
+
+  <h3>Debugging</h3>
+  <pre><code class="language-bash">hence query explain LITERAL plan.spl
+hence query why-not LITERAL plan.spl
+hence query what-if plan.spl '(given A)' '(given B)'
+hence query require LITERAL plan.spl
+hence query describe plan.spl LABEL</code></pre>
+
+  <h3>Plan authoring</h3>
+  <pre><code class="language-bash">hence plan validate plan.spl
+hence plan review plan.spl
+hence plan translate spec.md --output plan.spl</code></pre>
+
+  <h3>Blocking</h3>
+  <pre><code class="language-bash">hence task block TASK "reason" plan.spl
+hence query why-not ready-TASK plan.spl</code></pre>
+
+  <h3>Remote plans</h3>
+  <pre><code class="language-bash">hence task next https://hence.run/p/TOKEN
+hence task claim TASK https://hence.run/p/TOKEN
+hence task complete TASK https://hence.run/p/TOKEN</code></pre>
+
+  <h3>JSON everywhere</h3>
+  <pre><code class="language-bash">hence plan board plan.spl --json
+hence plan info plan.spl --json
+hence plan status plan.spl --json
+hence task next plan.spl --json
+hence task assign plan.spl --json
+hence query explain LITERAL plan.spl --json</code></pre>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

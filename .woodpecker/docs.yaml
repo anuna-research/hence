@@ -1,0 +1,17 @@
+when:
+  - event: push
+    branch: main
+    paths:
+      - docs/**
+
+steps:
+  - name: deploy-docs
+    image: node:20-alpine
+    environment:
+      CF_API_TOKEN:
+        from_secret: cf_api_token
+      CF_ACCOUNT_ID:
+        from_secret: cf_account_id
+    commands:
+      - npm install -g wrangler
+      - wrangler pages deploy docs --project-name=hence-docs --branch=main

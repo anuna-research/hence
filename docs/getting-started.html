@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Getting Started — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/getting-started.html">
+  <meta name="description" content="Install hence and run your first multi-agent plan in minutes. Step-by-step guide to writing plans, claiming tasks, and coordinating agents.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="Getting Started — hence">
+  <meta property="og:description" content="Install hence and run your first multi-agent plan in minutes. Step-by-step guide to writing plans, claiming tasks, and coordinating agents.">
+  <meta property="og:url" content="https://docs.hence.run/getting-started.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Getting Started — hence">
+  <meta name="twitter:description" content="Install hence and run your first multi-agent plan in minutes. Step-by-step guide to writing plans, claiming tasks, and coordinating agents.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>Getting Started</h1>
+    <p class="subtitle">Install hence and complete your first task lifecycle</p>
+  </div>
+
+  <p>
+    This guide walks you from a fresh machine to a working two-agent task cycle. By the end you will have installed hence, written a minimal plan, claimed a task, asserted findings, and seen the reasoner explain its conclusions.
+  </p>
+  <p>
+    The full cycle takes about ten minutes. You do not need any external services — everything runs locally against a plain <code>.spl</code> file.
+  </p>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>1. Installation</h2>
+
+  <h3>One-line installer</h3>
+  <p>
+    The recommended method fetches and runs the official install script, which detects your platform, downloads the correct archive, and installs the binary plus its Prolog library tree.
+  </p>
+  <pre><code class="language-bash">curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash</code></pre>
+
+  <p>By default the script installs to:</p>
+  <ul>
+    <li><code>~/.local/bin/hence</code> — the executable</li>
+    <li><code>~/.local/lib/plt/</code> — the bundled Prolog library (do not move this separately)</li>
+  </ul>
+
+  <p>Make sure <code>~/.local/bin</code> is on your <code>PATH</code>. If it is not already, add it to your shell profile:</p>
+  <pre><code class="language-bash"># bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+
+# zsh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc</code></pre>
+
+  <h3>Custom install location</h3>
+  <p>
+    Pass <code>INSTALL_DIR</code> and <code>LIB_DIR</code> to override the defaults. The binary and library must be installed together — the binary locates the Prolog runtime relative to its own path.
+  </p>
+  <pre><code class="language-bash">INSTALL_DIR=/usr/local/bin LIB_DIR=/usr/local/lib \
+  curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Installing to <code>/usr/local/bin</code> makes hence available system-wide for all users. You may need <code>sudo</code> or appropriate directory permissions.
+  </div>
+
+  <h3>Manual installation</h3>
+  <p>If you prefer not to pipe scripts from the internet, or need to install on an air-gapped machine:</p>
+  <ol>
+    <li>Download the archive for your platform from <a href="https://files.anuna.io/hence/latest/" target="_blank">https://files.anuna.io/hence/latest/</a></li>
+    <li>Extract the archive: <code>tar xzf hence-*.tar.gz</code></li>
+    <li>Copy the contents, preserving the directory structure:
+      <pre><code class="language-bash">cp bin/hence ~/.local/bin/hence
+cp -r lib/plt ~/.local/lib/plt</code></pre>
+    </li>
+    <li>Make the binary executable: <code>chmod +x ~/.local/bin/hence</code></li>
+  </ol>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    The <code>lib/plt/</code> tree contains the compiled Prolog runtime that hence uses for defeasible reasoning. The binary expects to find it at a fixed path relative to itself. If you move the binary, move <code>lib/plt/</code> with it, keeping the same relative offset.
+  </div>
+
+  <h3>Verify the installation</h3>
+  <pre><code class="language-bash">hence --version</code></pre>
+  <p>You should see output like:</p>
+  <pre><code class="language-bash">hence 0.4.1</code></pre>
+  <p>If the command is not found, confirm that the install directory is on your <code>PATH</code> and that you have opened a new shell session or sourced your profile.</p>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>2. Your first plan</h2>
+
+  <p>
+    A <strong>plan</strong> is a plain-text <code>.spl</code> file containing defeasible rules that describe your project's tasks, when they are ready, and who should perform them. The hence reasoner evaluates these rules on demand — there is no running daemon, no database, and no sync step. Every query reads the file fresh.
+  </p>
+
+  <h3>Initialize a template</h3>
+  <pre><code class="language-bash">hence plan init project.spl</code></pre>
+
+  <p>This writes a starter template to <code>project.spl</code>. Open it in any editor — it looks like this:</p>
+
+  <pre><code class="language-spl">; =============================================================================
+; Project
+; =============================================================================
+
+(meta plan
+  (title "Project")
+  (status "active")
+  (created "2026-02-24"))
+
+; --- AGENTS ---
+; Set HENCE_AGENT env var or use --agent flag with lifecycle commands
+(given agent-dev-available)
+
+; --- TASKS ---
+(given task-design)
+(given task-implement)
+(given task-test)
+
+; --- TASK METADATA ---
+(meta task-design
+  (description "Design phase — define architecture and approach")
+  (acceptance "Design document reviewed and approved"))
+(meta task-implement
+  (description "Implement the design")
+  (acceptance "Code complete, builds cleanly, unit tests pass"))
+(meta task-test
+  (description "Integration and end-to-end testing")
+  (acceptance "All tests pass, no critical issues"))
+
+; --- DEPENDENCIES ---
+; design has no dependencies
+(given no-deps-design)
+
+; --- READINESS RULES ---
+; design is ready immediately
+(normally r-ready-design
+  (and task-design no-deps-design)
+  ready-design)
+
+; implement is ready after design is completed
+(normally r-ready-implement
+  completed-design
+  ready-implement)
+
+; test is ready after implement is completed
+(normally r-ready-test
+  completed-implement
+  ready-test)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-design
+  (and ready-design agent-dev-available)
+  assign-to-design-dev)
+
+(normally r-assign-implement
+  (and ready-implement agent-dev-available)
+  assign-to-implement-dev)
+
+(normally r-assign-test
+  (and ready-test agent-dev-available)
+  assign-to-test-dev)</code></pre>
+
+  <h3>What the template contains</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Section</th>
+        <th>What it does</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>(meta ...)</code></td>
+        <td>Attaches human-readable metadata to the plan or to individual tasks. Used by <code>hence plan board</code> and by LLM context injection.</td>
+      </tr>
+      <tr>
+        <td><code>(given agent-NAME-available)</code></td>
+        <td>Declares an agent availability fact that the reasoner knows about. Used in assignment rules to match against the active agent.</td>
+      </tr>
+      <tr>
+        <td><code>(given task-NAME)</code></td>
+        <td>Declares a task name using kebab-case convention. Tasks are opaque identifiers; all meaning comes from the rules that reference them.</td>
+      </tr>
+      <tr>
+        <td><code>(normally LABEL CONDITION CONCLUSION)</code></td>
+        <td>A defeasible rule with a label, a premise condition, and a conclusion fact. More specific rules can defeat it.</td>
+      </tr>
+      <tr>
+        <td><code>assign-to-TASK-AGENT</code></td>
+        <td>The derived fact that drives <code>hence task next</code> output — when this fact holds, the task is shown as assigned to the named agent.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>View the task board</h3>
+  <p>The board command renders a kanban-style view of all tasks and their current states:</p>
+  <pre><code class="language-bash">hence plan board project.spl</code></pre>
+  <p>With a fresh plan (no facts asserted yet) it looks like this:</p>
+  <pre><code class="language-bash">+--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|implement     |design @dev   |              |              |              |
+|test          |              |              |              |              |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 2 backlog, 1 ready, 0 in-progress, 0 blocked, 0 done</code></pre>
+
+  <p>
+    The board tells you at a glance: <code>task-design</code> is ready and assigned to <code>dev</code>; <code>task-implement</code> and <code>task-test</code> are in BACKLOG because their prerequisites have not yet completed.
+  </p>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Run <code>hence plan board project.spl --json</code> to get machine-readable output you can pipe into other tools or embed in an LLM context window.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>3. Set your identity</h2>
+
+  <p>
+    hence does not have a login system. Your identity is an environment variable. The reasoner uses it to filter tasks assigned to you and to sign any facts you assert.
+  </p>
+
+  <pre><code class="language-bash">export HENCE_AGENT=alice</code></pre>
+
+  <p>
+    To make this permanent, add it to your shell profile (<code>~/.bashrc</code>, <code>~/.zshrc</code>, etc.).
+  </p>
+
+  <h3>Cryptographic identity</h3>
+  <p>
+    Simple name-based identity works fine for local single-user use, but hence also supports cryptographic agent identifiers. Each agent has an Ed25519 keypair; the public key is embedded in fact assertions so that any reader can verify who wrote what.
+  </p>
+  <pre><code class="language-bash">hence agent whoami</code></pre>
+  <p>Output:</p>
+  <pre><code class="language-bash">supervisor:ed25519:a3f9b2c1
+agent:alice
+evaluator:ed25519:b4e8f3d2
+PeerId: 12D3KooW...</code></pre>
+
+  <p>
+    The first time you run <code>hence agent whoami</code>, hence generates a keypair for the current <code>HENCE_AGENT</code> name and stores it in <code>~/.local/share/hence/keys/</code>. Subsequent runs load the existing key.
+  </p>
+  <p>
+    When multiple agents share a plan via <a href="https://hence.run" target="_blank">hence.run</a>, facts are stored in the canonical <strong><code>agent:PUBKEY</code></strong> format — the human-readable name followed by a colon and the hex-encoded Ed25519 public key. This means you can have two agents both named <code>alice</code> on different machines without collision; the public keys distinguish them.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    For local single-file workflows you do not need to think about public keys. The <code>HENCE_AGENT</code> name is used directly in assignment rules, and <code>hence task next</code> matches on the name. Cryptographic signing becomes relevant when you share a plan over hence.run and need tamper-evident attribution.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>4. Find your tasks</h2>
+
+  <p>
+    With your identity set, ask the reasoner what you should work on:
+  </p>
+
+  <pre><code class="language-bash">hence task next project.spl</code></pre>
+  <p>Output (with <code>HENCE_AGENT=alice</code>):</p>
+  <pre><code class="language-bash">task:   setup
+label:  Environment setup
+status: ready
+reason: normally (ready setup) — no defeaters active</code></pre>
+
+  <p>
+    <code>hence task next</code> does three things in one query:
+  </p>
+  <ol>
+    <li>Evaluates all <code>(ready T)</code> conclusions under defeasible logic</li>
+    <li>Filters to tasks where <code>(assigned T alice)</code> holds</li>
+    <li>Excludes tasks that are already <code>(done T)</code> or <code>(in-progress T)</code></li>
+  </ol>
+
+  <p>
+    The word <em>assigned</em> here is derived — the plan's <code>(normally (assigned setup alice))</code> rule fired with no defeaters, so the reasoner concluded the assignment. You do not query a database; you query the logical consequences of the rules and accumulated facts in the <code>.spl</code> file.
+  </p>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Run <code>hence task next project.spl --all</code> to see tasks ready for any agent, not just yourself. Useful when coordinating across a team or debugging why a task is not surfacing.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>5. Claim and complete a task</h2>
+
+  <p>
+    Claiming a task records a <code>(claimed setup alice)</code> fact in the plan file. Other agents querying the same plan will see it as in-progress. This is how concurrent agents avoid stepping on each other's work.
+  </p>
+
+  <ol class="steps-list">
+    <li>
+      <strong>Claim the task</strong>
+      <pre><code class="language-bash">hence task claim setup project.spl</code></pre>
+      <p>Output:</p>
+      <pre><code class="language-bash">claimed: setup
+by:      alice
+at:      2026-02-24T10:15:03Z</code></pre>
+      <p>The plan file now contains:</p>
+      <pre><code class="language-spl">(given claimed setup alice "2026-02-24T10:15:03Z")</code></pre>
+    </li>
+
+    <li>
+      <strong>Do the actual work</strong>
+      <p>This is the step that varies — write code, run a script, gather data, call an API. hence does not supervise what you do between claim and complete. For supervised LLM agent execution, see <a href="supervision.html">Supervision</a>.</p>
+    </li>
+
+    <li>
+      <strong>Assert findings</strong>
+      <p>
+        While working, you may discover facts that other tasks depend on. Record them with <code>hence task assert</code>. The argument is a valid SPL fact expression:
+      </p>
+      <pre><code class="language-bash">hence task assert '(given found-something)' project.spl</code></pre>
+      <p>You can assert multiple facts in one call:</p>
+      <pre><code class="language-bash">hence task assert \
+  '(given dependency-version "2.3.1")' \
+  '(given env-validated)' \
+  project.spl</code></pre>
+      <p>These facts are appended to the plan file as <code>given</code> clauses and are immediately visible to any subsequent query — whether made by you, another agent, or an LLM reasoning about the plan state.</p>
+
+      <div class="callout tip">
+        <div class="callout-title">Tip</div>
+        Assertions are the primary output channel for agents. If a later task's readiness rule references <code>(given env-validated)</code>, asserting it here is what unblocks that task. Think of assertions as structured findings, not just log messages.
+      </div>
+    </li>
+
+    <li>
+      <strong>Complete the task</strong>
+      <pre><code class="language-bash">hence task complete setup project.spl</code></pre>
+      <p>Output:</p>
+      <pre><code class="language-bash">completed: setup
+by:        alice
+at:        2026-02-24T10:42:17Z</code></pre>
+      <p>The plan file gains:</p>
+      <pre><code class="language-spl">(given done setup alice "2026-02-24T10:42:17Z")</code></pre>
+    </li>
+
+    <li>
+      <strong>Check the board again</strong>
+      <pre><code class="language-bash">hence plan board project.spl</code></pre>
+      <p>The board now reflects the updated state:</p>
+      <pre><code class="language-bash">+--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|              |review @bob   |              |              |setup         |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 0 backlog, 1 ready, 0 in-progress, 0 blocked, 1 done</code></pre>
+      <p>
+        Completing <code>setup</code> asserted <code>(done setup ...)</code>. The reasoner re-evaluated the readiness rule for <code>review</code> — its guard <code>(done setup)</code> is now satisfied — and promoted it to READY.
+      </p>
+    </li>
+  </ol>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>6. Check what unlocked</h2>
+
+  <p>
+    After completing a task, run <code>hence task next</code> again (this time as <code>bob</code>) to see what became available:
+  </p>
+
+  <pre><code class="language-bash">HENCE_AGENT=bob hence task next project.spl</code></pre>
+  <p>Output:</p>
+  <pre><code class="language-bash">task:   review
+label:  Review findings
+status: ready
+reason: normally (ready review) if (done setup) — guard satisfied</code></pre>
+
+  <p>
+    The <code>reason</code> field is the defeasible rule that fired. It includes the guard condition that was satisfied and confirms no defeater overrode the conclusion. This is the same information you get from <code>hence query explain</code>, surfaced inline for convenience.
+  </p>
+
+  <p>
+    If you were running a multi-agent system, <code>bob</code>'s agent loop would be polling <code>hence task next</code> on a schedule. As soon as <code>alice</code> completes <code>setup</code>, the next poll by <code>bob</code> returns <code>review</code> — no message passing, no pub/sub, no coordinator process. The plan file is the shared state, and the reasoner is the coordinator.
+  </p>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>7. Explain a conclusion</h2>
+
+  <p>
+    hence can explain why any conclusion holds or does not hold. This is useful for debugging plans, for building operator UIs, and for giving LLMs grounded context about the current plan state.
+  </p>
+
+  <h3>Why is a task ready?</h3>
+  <pre><code class="language-bash">hence query explain ready-setup project.spl</code></pre>
+  <p>Output:</p>
+  <pre><code class="language-bash">Conclusion: (ready setup)
+Status:     HOLDS
+
+Derivation:
+  Rule:     (normally (ready setup))
+  Defeaters: none
+  Therefore: (ready setup) holds by default</code></pre>
+
+  <p>
+    The explanation traces the defeasible derivation. For a task with a guard:
+  </p>
+  <pre><code class="language-bash">hence query explain ready-review project.spl</code></pre>
+  <p>Output after setup is complete:</p>
+  <pre><code class="language-bash">Conclusion: (ready review)
+Status:     HOLDS
+
+Derivation:
+  Rule:     (normally (ready review) if (done setup))
+  Guard:    (done setup)
+    ↳ (given done setup alice "2026-02-24T10:42:17Z") — fact in plan
+  Defeaters: none
+  Therefore: (ready review) holds</code></pre>
+
+  <h3>Why is a task not ready yet?</h3>
+  <p>
+    <code>hence query why-not</code> explains why a conclusion does <em>not</em> hold — which guards are unsatisfied, which defeaters are active, or which rules are simply absent.
+  </p>
+  <pre><code class="language-bash">hence query why-not ready-review project.spl</code></pre>
+  <p>Output (before setup is complete):</p>
+  <pre><code class="language-bash">Conclusion: (ready review)
+Status:     DOES NOT HOLD
+
+Analysis:
+  Rule:     (normally (ready review) if (done setup))
+  Guard:    (done setup)
+    ↳ no matching fact or derived conclusion found
+  Result:   guard unsatisfied — rule does not fire
+
+  No other rules conclude (ready review).
+  Conclusion cannot be derived.</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    <code>hence query why-not</code> is your first stop when a task is stuck on BLOCKED and you are not sure why. It gives you the exact missing fact or unsatisfied condition rather than leaving you to trace through the rules manually.
+  </div>
+
+  <p>Both explain and why-not support <code>--json</code> for machine-readable output, and both work on any derived predicate in your plan — not just readiness. You can explain assignment conclusions, custom domain predicates, or any other rule head.</p>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>8. Minimal working example</h2>
+
+  <p>
+    Here is a complete self-contained plan for a two-task setup-then-review cycle. Copy it to a file and work through the full lifecycle shown below.
+  </p>
+
+  <h3>The plan file</h3>
+  <pre><code class="language-spl">; minimal.spl — a complete two-task plan
+
+; ── Meta ──────────────────────────────────────────────────────────
+(meta plan-name   "Minimal Example")
+(meta description "Setup followed by review. Demonstrates the full task lifecycle.")
+(meta version     "1.0.0")
+
+; ── Agents ────────────────────────────────────────────────────────
+(given agent alice)
+(given agent bob)
+
+; ── Tasks ─────────────────────────────────────────────────────────
+(given task setup)
+  (meta task setup label       "Environment setup")
+  (meta task setup description "Install dependencies and verify the environment is healthy.")
+
+(given task review)
+  (meta task review label       "Review findings")
+  (meta task review description "Review what setup produced and approve or flag for rework.")
+
+; ── Readiness ─────────────────────────────────────────────────────
+; setup is immediately ready — no prerequisites
+(normally (ready setup))
+
+; review is ready only after setup is marked done AND env-validated was asserted
+(normally (ready review)
+  if (done setup)
+  and (given env-validated))
+
+; ── Assignment ────────────────────────────────────────────────────
+(normally (assigned setup  alice))
+(normally (assigned review bob))</code></pre>
+
+  <h3>Full lifecycle walkthrough</h3>
+
+  <ol class="steps-list">
+    <li>
+      <strong>Initialise and inspect</strong>
+      <pre><code class="language-bash">hence plan board minimal.spl</code></pre>
+      <p>Expected: <code>setup</code> READY, <code>review</code> BLOCKED.</p>
+    </li>
+
+    <li>
+      <strong>Alice claims and works on setup</strong>
+      <pre><code class="language-bash">export HENCE_AGENT=alice
+hence task next   minimal.spl    # → setup
+hence task claim  setup minimal.spl</code></pre>
+    </li>
+
+    <li>
+      <strong>Alice asserts her findings</strong>
+      <p>After verifying the environment, alice records the key fact that <code>review</code>'s readiness rule depends on:</p>
+      <pre><code class="language-bash">hence task assert '(given env-validated)' minimal.spl</code></pre>
+      <p>She can also record richer structured findings:</p>
+      <pre><code class="language-bash">hence task assert \
+  '(given node-version "20.11.0")' \
+  '(given all-deps-installed)' \
+  minimal.spl</code></pre>
+    </li>
+
+    <li>
+      <strong>Alice completes setup</strong>
+      <pre><code class="language-bash">hence task complete setup minimal.spl</code></pre>
+    </li>
+
+    <li>
+      <strong>Bob sees review is now ready</strong>
+      <pre><code class="language-bash">export HENCE_AGENT=bob
+hence task next minimal.spl    # → review</code></pre>
+    </li>
+
+    <li>
+      <strong>Bob explains why review is ready</strong>
+      <pre><code class="language-bash">hence query explain ready-review minimal.spl</code></pre>
+      <p>The explanation traces both guard conditions: <code>(done setup)</code> satisfied by alice's completion fact, and <code>(given env-validated)</code> satisfied by alice's assertion.</p>
+    </li>
+
+    <li>
+      <strong>Bob claims, does the review, and completes</strong>
+      <pre><code class="language-bash">hence task claim    review minimal.spl
+# ... conduct the review ...
+hence task assert '(given review-approved)' minimal.spl
+hence task complete review minimal.spl</code></pre>
+    </li>
+
+    <li>
+      <strong>Final board state</strong>
+      <pre><code class="language-bash">hence plan board minimal.spl</code></pre>
+      <p>Expected output:</p>
+      <pre><code class="language-bash">+--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|              |              |              |              |review        |
+|              |              |              |              |setup         |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 0 backlog, 0 ready, 0 in-progress, 0 blocked, 2 done</code></pre>
+      <p>Both tasks done. The plan is complete.</p>
+    </li>
+  </ol>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    The <code>.spl</code> file after the full lifecycle is a complete audit trail. Every claim, assertion, and completion is a timestamped <code>given</code> fact. You can replay the history, diff two versions of a plan file, or feed the entire file to an LLM as context using <code>hence llm context minimal.spl</code>.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <h2>What's next</h2>
+
+  <div class="card-grid">
+    <a href="concepts.html" class="doc-card">
+      <h3>Core Concepts</h3>
+      <p>Understand defeasible logic, how rules interact, and the semantics behind ready, assigned, and done.</p>
+    </a>
+    <a href="plan-authoring.html" class="doc-card">
+      <h3>Writing Plans</h3>
+      <p>Learn the full SPL syntax: guards, defeaters, prefer, meta blocks, and complex multi-agent assignment policies.</p>
+    </a>
+    <a href="agent-workflow.html" class="doc-card">
+      <h3>Agent Workflow</h3>
+      <p>The standard agent loop for LLMs, concurrent agent coordination patterns, and using hence.run for multi-machine plans.</p>
+    </a>
+    <a href="supervision.html" class="doc-card">
+      <h3>Supervision</h3>
+      <p>Spawn supervised agents with lease-based liveness, automatic failure propagation, and evaluator roles.</p>
+    </a>
+    <a href="cli-reference.html" class="doc-card">
+      <h3>CLI Reference</h3>
+      <p>Every command and flag. Covers hence plan, task, agent, query, llm, and more.</p>
+    </a>
+  </div>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

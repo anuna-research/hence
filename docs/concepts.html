@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Core Concepts — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/concepts.html">
+  <meta name="description" content="Understand the core concepts behind hence: defeasible logic, plans, agents, rules, and how the reasoner works.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="Core Concepts — hence">
+  <meta property="og:description" content="Understand the core concepts behind hence: defeasible logic, plans, agents, rules, and how the reasoner works.">
+  <meta property="og:url" content="https://docs.hence.run/concepts.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Core Concepts — hence">
+  <meta name="twitter:description" content="Understand the core concepts behind hence: defeasible logic, plans, agents, rules, and how the reasoner works.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>Core Concepts</h1>
+    <p class="subtitle">Defeasible logic, plans, agents, and how the reasoner works</p>
+  </div>
+
+  <!-- ── Section 1: What is hence ───────────────────────────────── -->
+
+  <h2>What is hence?</h2>
+
+  <p>
+    <strong>hence</strong> is a CLI tool that evaluates <em>defeasible logic plans</em> to coordinate
+    work across multiple autonomous agents. You write a plan — a text file describing tasks, their
+    dependencies, readiness conditions, and assignment rules — and hence evaluates that plan to answer
+    questions like "what should I work on next?" or "why is task X still blocked?"
+  </p>
+
+  <p>
+    The key insight is that <strong>coordination logic lives in the plan file, not in agent code</strong>.
+    Each agent is a simple loop: ask hence what to do, do it, record findings, repeat. The plan file
+    accumulates facts as agents work, and the reasoner re-evaluates the full program on every query.
+    There is no central server, no shared mutable state beyond the file itself, and no orchestrator
+    process that must stay alive.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Why logic, not a workflow engine?</div>
+    <p>
+      Most workflow engines model tasks as nodes in a DAG with explicit edges. This works for
+      predictable pipelines, but real agent workflows involve exceptions, overrides, and context-sensitive
+      routing. Defeasible logic lets you express <em>defaults with exceptions</em> directly:
+      "normally, the frontend agent handles UI tasks — unless the task is marked security-sensitive,
+      in which case the security agent takes it." Adding a new exception means adding one rule, not
+      rewiring a graph.
+    </p>
+  </div>
+
+  <h3>The SPL file format</h3>
+
+  <p>
+    Plans are written in <strong>SPL</strong> (<a href="https://codeberg.org/anuna/spindle-rust" target="_blank" rel="noopener">Spindle Lisp</a>), a Lisp-style syntax that maps
+    directly onto defeasible logic constructs. Files conventionally use the <code>.spl</code>
+    extension. SPL is human-readable, diff-friendly, and designed so that LLM agents can both read
+    and append to plans without special tooling.
+  </p>
+
+  <pre><code class="language-spl">; A minimal plan with one task
+(given task-setup)
+(given task-build)
+(given task-deploy)
+
+(given depends-build-on-setup)
+(given depends-deploy-on-build)
+
+(normally r-assign-setup
+  (task-setup)
+  (assigned-setup-to-alice))</code></pre>
+
+  <!-- ── Section 2: Defeasible Logic Primer ─────────────────────── -->
+
+  <h2>Defeasible logic primer</h2>
+
+  <p>
+    Defeasible logic is a form of non-monotonic reasoning that handles <em>defaults and exceptions</em>,
+    formalised by <a href="https://dl.acm.org/doi/10.5555/186124.186131" target="_blank" rel="noopener">Donald Nute</a> (1994).
+    In classical (strict) logic, a conclusion that follows from the premises is final. In defeasible
+    logic, a conclusion can be <em>defeated</em> by a conflicting rule that has higher priority. This
+    makes it possible to express "normally X is true, except when Y."
+  </p>
+
+  <p>
+    Most task coordination is written imperatively — scripts, state machines, orchestrators that
+    sequence steps explicitly. Defeasible logic is declarative: you describe <em>what is true under
+    what conditions</em>, and the reasoner works out the consequences. This means you can add a new
+    exception or override without rewriting the existing rules — you just state what takes priority.
+  </p>
+
+  <p>
+    Rules fire when their conditions match, more specific rules override general ones, and
+    the reasoner computes a stable set of conclusions from the full program. hence builds on
+    <a href="https://doi.org/10.1007/978-3-642-04985-9_29" target="_blank" rel="noopener">SPINdle</a>, a defeasible
+    reasoning engine created by Ho-Pun Lam and Guido Governatori at NICTA,
+    reimplemented in Rust as <a href="https://codeberg.org/anuna/spindle-rust" target="_blank" rel="noopener">spindle-rust</a>.
+  </p>
+
+  <h3><code>(given ...)</code> — unconditional facts</h3>
+
+  <p>
+    A <code>given</code> form asserts a fact that is unconditionally true. It has no conditions and
+    cannot be defeated. Use <code>given</code> for declarations: tasks exist, agents exist,
+    dependencies hold, configuration values are set.
+  </p>
+
+  <pre><code class="language-spl">; Declare that these tasks exist in the plan
+(given task-provision-db)
+(given task-run-migrations)
+(given task-deploy-api)
+
+; Declare a dependency: run-migrations requires provision-db to be complete first
+(given depends-run-migrations-on-provision-db)
+
+; Declare that the "ops" agent exists
+(given agent-ops)</code></pre>
+
+  <p>
+    Facts asserted with <code>given</code> are said to be <strong>definitely true</strong>. They
+    contribute to the strongest possible proof status and are never retracted by other rules. Think
+    of them as your axioms.
+  </p>
+
+  <h3><code>(normally LABEL CONDITION CONCLUSION)</code> — defeasible rules</h3>
+
+  <p>
+    A <code>normally</code> form expresses a defeasible rule: "if <em>condition</em> holds, then
+    normally conclude <em>conclusion</em>." The label is a unique name for the rule used by
+    <code>prefer</code> to establish priorities.
+  </p>
+
+  <pre><code class="language-spl">; Normally, if a task exists and is ready, the default agent is assigned to it
+(normally r-default-assign
+  (task-NAME ready-NAME)
+  (assigned-NAME-to-default-agent))
+
+; Normally, a task is ready if all its dependencies are complete
+(normally r-ready-no-deps
+  (task-NAME)
+  (ready-NAME))
+
+; Normally, a task with a dependency is NOT ready until that dependency completes
+(normally r-blocked-by-dep
+  (depends-NAME-on-DEP)
+  (~ready-NAME))    ; ~ means "not"
+
+; But if the dependency IS complete, the blocking rule is defeated
+(normally r-dep-done-unblocks
+  (depends-NAME-on-DEP completed-DEP)
+  (ready-NAME))
+
+(prefer r-dep-done-unblocks r-blocked-by-dep)</code></pre>
+
+  <div class="callout note" style="margin-top: 1.5rem;">
+    <div class="callout-title">Conditions are conjunctions</div>
+    <p>
+      The condition list in a <code>normally</code> form is a conjunction — all listed facts must
+      hold for the rule to fire. There is no built-in disjunction; express OR logic by writing
+      multiple rules, each with one branch.
+    </p>
+  </div>
+
+  <h3><code>(prefer RULE-A RULE-B)</code> — resolving conflicts</h3>
+
+  <p>
+    When two defeasible rules produce conflicting conclusions, the reasoner needs to know which one
+    wins. <code>prefer</code> says that <em>RULE-A defeats RULE-B</em> when they conflict. Without a
+    <code>prefer</code>, conflicting rules leave the contested conclusion in an undecided state —
+    neither provably true nor provably false.
+  </p>
+
+  <pre><code class="language-spl">; General rule: ops agent handles all deployment tasks
+(normally r-ops-deploys
+  (task-NAME deployment-task-NAME)
+  (assigned-NAME-to-ops))
+
+; Exception: if the task is flagged production-critical, senior-ops takes it
+(normally r-senior-ops-critical
+  (task-NAME deployment-task-NAME production-critical-NAME)
+  (assigned-NAME-to-senior-ops))
+
+; r-senior-ops-critical is more specific, so it should win when both apply
+(prefer r-senior-ops-critical r-ops-deploys)</code></pre>
+
+  <p>
+    Priority is <em>not transitive by default</em> in many defeasible systems, but hence follows
+    standard defeasibility: if A is preferred over B, and B conflicts with A, then A's conclusion
+    stands and B's conclusion is defeated. Explicit <code>prefer</code> declarations make the
+    priority structure visible in the plan file itself, which aids explainability.
+  </p>
+
+  <h3>How this differs from strict logic</h3>
+
+  <p>
+    In classical predicate logic, once you prove something, it stays proven. Adding new premises can
+    only add more conclusions, never remove them — this is called <em>monotonicity</em>. Defeasible
+    logic is <strong>non-monotonic</strong>: adding a new fact or rule can defeat a previously
+    supported conclusion.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Property</th>
+        <th>Strict (classical) logic</th>
+        <th>Defeasible logic</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Rule strength</td>
+        <td>All rules are equally strong</td>
+        <td>Rules have priorities; specific beats general</td>
+      </tr>
+      <tr>
+        <td>Monotonicity</td>
+        <td>New facts never retract conclusions</td>
+        <td>New facts can defeat existing conclusions</td>
+      </tr>
+      <tr>
+        <td>Conflicts</td>
+        <td>Two rules with opposite conclusions = contradiction</td>
+        <td>Higher-priority rule wins; lower is defeated</td>
+      </tr>
+      <tr>
+        <td>Defaults</td>
+        <td>Not expressible; must enumerate all cases</td>
+        <td>First-class: <code>normally</code> is a default</td>
+      </tr>
+      <tr>
+        <td>Exceptions</td>
+        <td>Must be baked into every rule explicitly</td>
+        <td>Add a higher-priority rule; existing rules unchanged</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    The practical consequence for plan authoring: you can write a general policy and then add
+    exceptions incrementally. A plan that starts with "every task is assigned to the default agent"
+    can grow to have fine-grained routing rules without touching the original rule.
+  </p>
+
+  <h3>The open-world assumption</h3>
+
+  <p>
+    hence operates under the <strong>open-world assumption</strong> (OWA). This means: if a fact is
+    not present in the plan, that does not mean it is false — it means the truth value of that fact
+    is simply <em>unknown</em>. This is distinct from the closed-world assumption (CWA) used by most
+    databases, where absence of a record means the value is false.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Why open-world matters for agents</div>
+    <p>
+      An agent working on a task may not have recorded its findings yet. Under a closed-world
+      assumption, the absence of <code>completed-task-X</code> would definitively mean X is not
+      complete. Under OWA, it just means the reasoner doesn't have that information. The plan can
+      distinguish "definitely not complete" (via an explicit negation rule) from "completion status
+      unknown" (no relevant fact present). This prevents false conclusions from incomplete data.
+    </p>
+  </div>
+
+  <p>
+    In practice: to make a conclusion hold, you need a rule that fires. To make it definitely not
+    hold, you need a rule that concludes its negation. Silence is not negation.
+  </p>
+
+  <!-- ── Section 3: Plans as logical programs ───────────────────── -->
+
+  <h2>Plans as logical programs</h2>
+
+  <p>
+    A <code>.spl</code> file is a <strong>logical program</strong>: a set of facts and rules that
+    collectively describe the state of a project and the policies governing agent behaviour. Plans
+    are append-only in practice — agents add new fact blocks as they work, and the reasoner
+    re-evaluates the complete program from scratch on every query.
+  </p>
+
+  <h3>Anatomy of a plan file</h3>
+
+  <pre><code class="language-spl">; ── Metadata (optional but recommended) ────────────────────────────
+(meta plan-name "Deploy v2.3 to production")
+(meta plan-version "1")
+(meta plan-author "alice")
+
+; ── Task declarations ───────────────────────────────────────────────
+(given task-smoke-test)
+(given task-db-backup)
+(given task-deploy-canary)
+(given task-monitor-canary)
+(given task-full-rollout)
+
+; ── Dependencies ────────────────────────────────────────────────────
+(given depends-deploy-canary-on-db-backup)
+(given depends-deploy-canary-on-smoke-test)
+(given depends-monitor-canary-on-deploy-canary)
+(given depends-full-rollout-on-monitor-canary)
+
+; ── Assignment rules ────────────────────────────────────────────────
+(normally r-qa-smoke-test
+  (task-smoke-test)
+  (assigned-smoke-test-to-qa))
+
+(normally r-ops-backup
+  (task-db-backup)
+  (assigned-db-backup-to-ops))
+
+(normally r-ops-canary
+  (task-deploy-canary)
+  (assigned-deploy-canary-to-ops))
+
+; ── Agent findings (appended by agents as they work) ────────────────
+(claims agent:qa
+  :at "2026-02-24T09:00:00Z"
+  (given completed-smoke-test)
+  (given finding-smoke-test-all-green))
+
+(claims agent:ops
+  :at "2026-02-24T09:15:00Z"
+  (given completed-db-backup)
+  (given finding-db-backup-size-42gb))</code></pre>
+
+  <h3>How facts accumulate</h3>
+
+  <p>
+    When an agent completes a task, it appends a <code>(claims ...)</code> block to the plan file.
+    This block asserts one or more facts — typically <code>completed-TASK</code> plus any relevant
+    findings the agent discovered. These facts immediately become available to the reasoner, so
+    subsequent queries reflect the updated state.
+  </p>
+
+  <pre><code class="language-spl">; Agent "ops" appends this block after completing the canary deployment
+(claims agent:ops
+  :at "2026-02-24T10:30:00Z"
+  (given completed-deploy-canary)
+  (given finding-canary-version-2.3.1)
+  (given finding-canary-endpoint-https://api-canary.example.com))</code></pre>
+
+  <p>
+    Claims blocks are identified by the claiming agent's name. The reasoner treats facts from
+    claims blocks as defeasible assertions from that agent — structurally equivalent to
+    <code>normally</code> rules with no conditions. This means claims can be overridden if
+    conflicting, higher-priority information is present.
+  </p>
+
+  <h3>Stateless evaluation</h3>
+
+  <p>
+    The reasoner has no persistent state. Every time you run a hence command, it reads the plan
+    file from disk, evaluates the full logical program, and returns the result. There is no cache,
+    no running process, no database. The <code>.spl</code> file <em>is</em> the state.
+  </p>
+
+  <p>
+    This design has important consequences:
+  </p>
+  <ul>
+    <li>
+      <strong>Reproducibility</strong> — given the same file, hence always produces the same answer.
+      You can audit any point in the plan's history by checking out the file at an earlier commit.
+    </li>
+    <li>
+      <strong>No coordination overhead</strong> — agents don't need to talk to a server between
+      commands. They just read and append to a file, which can be a local path, a shared network
+      mount, or a hence.run URL.
+    </li>
+    <li>
+      <strong>Simplicity</strong> — debugging is straightforward. If something is concluded
+      unexpectedly, run <code>hence query explain</code> and inspect the proof. The full program is
+      always visible in the file.
+    </li>
+  </ul>
+
+  <!-- ── Section 4: Tasks and Agents ───────────────────────────────── -->
+
+  <h2>Tasks and agents</h2>
+
+  <h3>What is a task?</h3>
+
+  <p>
+    A <strong>task</strong> is a named unit of work declared with <code>(given task-NAME)</code>.
+    The name is a symbol — typically kebab-case — that identifies the task throughout the plan.
+    Tasks are not structured records; they are simply atoms that other rules can reference.
+  </p>
+
+  <pre><code class="language-spl">; Three tasks, each a bare fact
+(given task-audit-dependencies)
+(given task-patch-vulnerabilities)
+(given task-write-security-report)</code></pre>
+
+  <p>
+    By convention, tasks can carry additional metadata as separate facts, using a naming pattern
+    of <code>ATTRIBUTE-TASKNAME</code>:
+  </p>
+
+  <pre><code class="language-spl">; Metadata facts for the patch task
+(given priority-high-patch-vulnerabilities)
+(given security-sensitive-patch-vulnerabilities)
+(given estimated-hours-8-patch-vulnerabilities)</code></pre>
+
+  <h3>What is an agent?</h3>
+
+  <p>
+    An <strong>agent</strong> is any process that runs hence commands. It has an <em>identity</em>
+    — a name string or an Ed25519 public key — and can claim tasks, assert findings, and complete
+    tasks. Agents are not declared in the plan; they emerge from the claims they make and the
+    assignments the plan's rules produce.
+  </p>
+
+  <p>
+    In a small team workflow, agent identities are simple strings like <code>"alice"</code> or
+    <code>"ops-bot"</code>. For cryptographically verified workflows (using
+    <code>hence agent whoami</code>), the identity is derived from an Ed25519 key pair stored
+    locally, and claims are signed so the reasoner can verify authorship.
+  </p>
+
+  <h3>Claimed and completed conclusions</h3>
+
+  <p>
+    When a plan's rules or an agent's claims assert <code>claimed-TASK</code> or
+    <code>completed-TASK</code>, the reasoner derives these as conclusions. You do not assert
+    these directly as <code>given</code> facts — instead, they flow from <code>(claims ...)</code>
+    blocks or from rules that fire when an agent calls <code>hence task claim</code> or
+    <code>hence task complete</code>.
+  </p>
+
+  <pre><code class="language-spl">; When the CLI appends a claim block, this is what it looks like
+(claims agent:alice
+  :at "2026-02-24T10:00:00Z"
+  (given claimed-audit-dependencies))   ; agent has claimed the task
+
+; Later, when the agent finishes:
+(claims agent:alice
+  :at "2026-02-24T11:45:00Z"
+  (given completed-audit-dependencies)  ; task is done
+  (given finding-audit-found-12-cves))   ; agent finding, available to later rules</code></pre>
+
+  <p>
+    Plan rules can reference <code>completed-TASK</code> in their conditions, creating a natural
+    dependency chain: a downstream task becomes ready when its upstream tasks are completed.
+  </p>
+
+  <pre><code class="language-spl">; patch-vulnerabilities is only ready once audit-dependencies is done
+(normally r-patch-ready
+  (task-patch-vulnerabilities
+   completed-audit-dependencies)
+  (ready-patch-vulnerabilities))</code></pre>
+
+  <!-- ── Section 5: Agent identity ─────────────────────────────────── -->
+
+  <h2>Agent identity and the HENCE_AGENT variable</h2>
+
+  <p>
+    Every hence command that modifies a plan (claim, complete, assert) needs to know <em>who is
+    acting</em>. hence resolves agent identity from the <code>HENCE_AGENT</code> environment
+    variable. If it is not set, hence falls back to a key-based identity derived from the local
+    Ed25519 key pair.
+  </p>
+
+  <h3>Setting a simple string identity</h3>
+
+  <pre><code class="language-bash"># Use a human-readable name for casual or single-agent use
+export HENCE_AGENT=alice
+
+# Or set it inline for a single command
+HENCE_AGENT=ops-bot hence task claim deploy-canary plan.spl</code></pre>
+
+  <h3>Key-based identity with <code>hence agent whoami</code></h3>
+
+  <p>
+    For multi-agent workflows where you want verifiable authorship, hence automatically creates
+    an Ed25519 key pair on first use. The public key becomes the agent's canonical identity, and
+    claims blocks are signed with the private key. No initialisation command is needed.
+  </p>
+
+  <pre><code class="language-bash"># Identity is created automatically on first use — no init command needed.
+# Show the current identity lines:
+hence agent whoami
+# → supervisor:ed25519:a3f9b2c1
+# → agent:ed25519:a3f9b2c1
+# → evaluator:ed25519:b4e8f3d2
+# → PeerId: 12D3KooW...
+
+# When HENCE_AGENT is set, the agent line shows the name instead:
+export HENCE_AGENT=alice
+hence agent whoami
+# → supervisor:ed25519:a3f9b2c1
+# → agent:alice
+# → evaluator:ed25519:b4e8f3d2
+# → PeerId: 12D3KooW...
+
+# Unset to revert to key-based identity:
+unset HENCE_AGENT
+hence agent whoami
+# → supervisor:ed25519:a3f9b2c1
+# → agent:ed25519:a3f9b2c1
+# → evaluator:ed25519:b4e8f3d2
+# → PeerId: 12D3KooW...</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Identity in spawned agents</div>
+    <p>
+      When using <code>hence agent spawn</code> to launch a supervised sub-agent, the spawn
+      mechanism creates a derived identity for each spawned instance, scoped to the task it is
+      working on. This ensures that claims from spawned agents are attributable and distinct from
+      the supervisor's own claims.
+    </p>
+  </div>
+
+  <h3>How identity flows into the plan</h3>
+
+  <p>
+    When an agent asserts a claim, hence wraps it in a <code>(claims AGENT-NAME ...)</code> block
+    and appends it to the file. Assignment rules reference this name explicitly:
+  </p>
+
+  <pre><code class="language-spl">; This rule fires only when the agent identity is "security-bot"
+(normally r-security-bot-gets-sensitive
+  (task-NAME security-sensitive-NAME)
+  (assigned-NAME-to-security-bot))
+
+; The agent checks if it has an assignment:
+; # $ HENCE_AGENT=security-bot hence task next plan.spl
+; # → task-patch-vulnerabilities</code></pre>
+
+  <!-- ── Section 6: Plan queries ───────────────────────────────────── -->
+
+  <h2>Plan queries</h2>
+
+  <p>
+    Once a plan is loaded, you interact with it through <strong>queries</strong> — commands that
+    ask the reasoner to evaluate specific conclusions and report the results. Queries are always
+    read-only; they never modify the plan file.
+  </p>
+
+  <h3><code>hence task next</code> — what should I work on?</h3>
+
+  <p>
+    The most common query is asking hence what task the current agent should work on. hence
+    evaluates which tasks are assigned to the current agent's identity and are in a ready state
+    (all dependencies complete, not already claimed).
+  </p>
+
+  <pre><code class="language-bash"># What should alice work on?
+HENCE_AGENT=alice hence task next plan.spl
+# → task-write-security-report
+
+# Machine-readable output for scripting
+HENCE_AGENT=alice hence task next plan.spl --json
+# → {
+#      "next_actions": [
+#        {
+#          "task": "write-security-report",
+#          "agent": "alice",
+#          "literal": "assign-to-write-security-report-alice",
+#          "command": "hence task claim write-security-report plan.spl --agent alice"
+#        }
+#      ]
+#    }</code></pre>
+
+  <p>
+    If no tasks are currently available for the agent — because all assigned tasks are either
+    blocked, already claimed by another agent, or completed — hence returns an appropriate
+    message and exits with a non-zero status code, which agent loops can use to detect idle state.
+  </p>
+
+  <h3><code>hence query explain</code> — why was this concluded?</h3>
+
+  <p>
+    When you want to understand <em>why</em> the reasoner reached a particular conclusion, use
+    <code>hence query explain</code>. It prints a proof tree showing which rules fired, which
+    facts they depended on, and the proof status of each node.
+  </p>
+
+  <pre><code class="language-bash"># Why is task-patch-vulnerabilities assigned to security-bot?
+hence query explain assigned-patch-vulnerabilities-to-security-bot plan.spl</code></pre>
+
+  <pre><code class="language-spl">; Example explain output (simplified)
++d assigned-patch-vulnerabilities-to-security-bot
+   via r-security-bot-gets-sensitive
+   requires:
+     +D task-patch-vulnerabilities          ; given fact
+     +D security-sensitive-patch-vulnerabilities  ; given fact
+   not defeated by:
+     r-ops-deploys                           ; lower priority, defeated</code></pre>
+
+  <p>
+    The proof tree is particularly useful when agent behaviour seems surprising. Rather than
+    reading the full plan file and reasoning manually, you can ask hence to show its work.
+  </p>
+
+  <h3><code>hence query why-not</code> — why is this NOT concluded?</h3>
+
+  <p>
+    The complement of <code>explain</code> is <code>why-not</code>: given a conclusion that you
+    expected to hold, why does the reasoner not support it? This is invaluable for debugging
+    blocked tasks and missing assignments.
+  </p>
+
+  <pre><code class="language-bash"># Why isn't deploy-canary ready yet?
+hence query why-not ready-deploy-canary plan.spl</code></pre>
+
+  <pre><code class="language-spl">; Example why-not output (simplified)
+-d ready-deploy-canary
+   would require rule r-canary-ready to fire, but:
+     missing: completed-db-backup
+       ; no claims block has asserted completed-db-backup
+     missing: completed-smoke-test
+       ; no claims block has asserted completed-smoke-test
+   defeated by: r-blocked-by-dep
+     depends-deploy-canary-on-db-backup holds  ; given fact
+     depends-deploy-canary-on-smoke-test holds  ; given fact</code></pre>
+
+  <p>
+    The <code>why-not</code> output tells you exactly what is missing: which facts need to exist
+    for the conclusion to be reached, and which rules are currently defeating it.
+  </p>
+
+  <h3>Other useful queries</h3>
+
+  <pre><code class="language-bash"># Show all tasks and their current status
+hence plan board plan.spl
+
+# Show all conclusions the reasoner currently supports
+hence query all plan.spl
+
+# Check a specific conclusion (returns its proof status)
+hence query check completed-smoke-test plan.spl
+
+# List all tasks assigned to the current agent
+HENCE_AGENT=alice hence task list plan.spl</code></pre>
+
+  <!-- ── Section 7: The four proof states ──────────────────────────── -->
+
+  <h2>The four proof states</h2>
+
+  <p>
+    Every conclusion in hence has one of four proof statuses, borrowed from the formal semantics
+    of defeasible logic as defined by Governatori, Maher, Antoniou, and Billington. Understanding
+    these states helps you interpret query output and reason about plan correctness.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Symbol</th>
+        <th>Name</th>
+        <th>Meaning</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>+D</code></td>
+        <td>Definitely provable</td>
+        <td>
+          The conclusion follows from strict facts or inference chains using only
+          <code>given</code> assertions. Cannot be defeated. This is the strongest possible status.
+        </td>
+      </tr>
+      <tr>
+        <td><code>+d</code></td>
+        <td>Defeasibly provable</td>
+        <td>
+          The conclusion is supported by at least one <code>normally</code> rule that fires and is
+          not defeated by any conflicting, higher-priority rule. This is the typical status for
+          agent assignments and task readiness.
+        </td>
+      </tr>
+      <tr>
+        <td><code>-D</code></td>
+        <td>Definitely not provable</td>
+        <td>
+          The conclusion cannot be reached even through strict inference. It may still be defeasibly
+          provable if a <code>normally</code> rule supports it, but there is no strict chain.
+        </td>
+      </tr>
+      <tr>
+        <td><code>-d</code></td>
+        <td>Defeasibly not provable</td>
+        <td>
+          The conclusion is not supported by any undefeated defeasible rule. Either no rules
+          conclude it, all rules that do are defeated, or the required conditions are absent.
+          This is the "not happening" state.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    In everyday use, the distinction that matters most is between <code>+d</code> (the thing is
+    happening — a task is assigned, is ready, is complete) and <code>-d</code> (the thing is not
+    happening — a task is not ready, not assigned, not complete). The <code>+D</code> / <code>-D</code>
+    split tells you whether the strict-logic part of the program is involved, which is relevant for
+    debugging but less important for routine agent operation.
+  </p>
+
+  <h3>Reading status in command output</h3>
+
+  <p>
+    Most hence output commands prefix conclusions with their proof status:
+  </p>
+
+  <pre><code class="language-spl">; hence plan board plan.spl — example output
++D  task-smoke-test              ; exists (given)
++d  ready-smoke-test             ; no deps, default ready rule fired
++d  assigned-smoke-test-to-qa    ; assignment rule fired
++d  claimed-smoke-test           ; claimed by qa (from claims block)
++d  completed-smoke-test         ; qa asserted completion
+
++D  task-deploy-canary           ; exists (given)
+-d  ready-deploy-canary          ; blocked: db-backup not yet complete
+-d  assigned-deploy-canary-to-ops ; no assignment until ready</code></pre>
+
+  <h3>Proof status and the open-world assumption, revisited</h3>
+
+  <p>
+    The four states make the open-world assumption concrete. Consider a fact like
+    <code>completed-db-backup</code>:
+  </p>
+
+  <ul>
+    <li>
+      If a claims block asserts it: status is <code>+d</code> — the agent says it's done, and
+      nothing defeats that claim.
+    </li>
+    <li>
+      If no claims block mentions it, and no rule concludes it: status is <code>-D</code> and
+      <code>-d</code> — there is no proof at any level. Not false; just unknown.
+    </li>
+    <li>
+      If a rule explicitly concludes <code>~completed-db-backup</code> (its negation) and nothing
+      defeats that rule: the negation is <code>+d</code>, meaning the reasoner has a positive reason
+      to believe the task is not complete.
+    </li>
+  </ul>
+
+  <p>
+    This matters when writing readiness rules that depend on upstream completion: a task remains
+    blocked until the completion fact actually appears in the plan, not merely because the fact
+    is absent. The default blocking rule fires on the dependency fact; the unblocking rule fires
+    when completion is proven.
+  </p>
+
+  <!-- ── Section 8: Putting it all together ────────────────────────── -->
+
+  <h2>Putting it all together</h2>
+
+  <p>
+    Here is a complete, annotated plan showing how all the concepts interact. Two agents — a QA
+    agent and an ops agent — coordinate a deployment using hence.
+  </p>
+
+  <pre><code class="language-spl">; deploy-v3.spl — complete annotated plan
+
+; ── Plan metadata ───────────────────────────────────────────────────
+(meta plan-name "Deploy service v3.0")
+(meta plan-version "2")
+
+; ── Tasks ───────────────────────────────────────────────────────────
+(given task-run-tests)
+(given task-build-image)
+(given task-push-image)
+(given task-deploy-staging)
+(given task-approve-staging)
+(given task-deploy-prod)
+
+; ── Dependencies ────────────────────────────────────────────────────
+(given depends-build-image-on-run-tests)
+(given depends-push-image-on-build-image)
+(given depends-deploy-staging-on-push-image)
+(given depends-approve-staging-on-deploy-staging)
+(given depends-deploy-prod-on-approve-staging)
+
+; ── Readiness rules ─────────────────────────────────────────────────
+
+; A task with no dependencies is ready immediately
+(normally r-ready-no-deps
+  (task-NAME)
+  (ready-NAME))
+
+; A dependency blocks readiness by default
+(normally r-dep-blocks
+  (depends-NAME-on-DEP)
+  (~ready-NAME))
+
+; A completed dependency unblocks the dependant
+(normally r-dep-done-unblocks
+  (depends-NAME-on-DEP completed-DEP)
+  (ready-NAME))
+
+; Specific unblocking beats general blocking
+(prefer r-dep-done-unblocks r-dep-blocks)
+
+; ── Assignment rules ────────────────────────────────────────────────
+(normally r-qa-tests
+  (task-run-tests ready-run-tests)
+  (assigned-run-tests-to-qa))
+
+(normally r-ops-build
+  (task-build-image ready-build-image)
+  (assigned-build-image-to-ops))
+
+(normally r-ops-push
+  (task-push-image ready-push-image)
+  (assigned-push-image-to-ops))
+
+(normally r-ops-staging
+  (task-deploy-staging ready-deploy-staging)
+  (assigned-deploy-staging-to-ops))
+
+(normally r-qa-approve
+  (task-approve-staging ready-approve-staging)
+  (assigned-approve-staging-to-qa))
+
+(normally r-ops-prod
+  (task-deploy-prod ready-deploy-prod)
+  (assigned-deploy-prod-to-ops))
+
+; ── Findings appended by agents ──────────────────────────────────────
+
+(claims agent:qa
+  :at "2026-02-24T08:00:00Z"
+  (given completed-run-tests)
+  (given finding-tests-passed-312-of-312))
+
+(claims agent:ops
+  :at "2026-02-24T08:30:00Z"
+  (given completed-build-image)
+  (given finding-image-digest-sha256:aabbcc))
+
+(claims agent:ops
+  :at "2026-02-24T08:45:00Z"
+  (given completed-push-image)
+  (given finding-image-tag-v3.0.0))</code></pre>
+
+  <p>
+    At this point in the plan's history, <code>deploy-staging</code> is ready and assigned to ops,
+    while <code>approve-staging</code> and <code>deploy-prod</code> are still blocked. Running
+    <code>HENCE_AGENT=ops hence task next deploy-v3.spl</code> would return
+    <code>task-deploy-staging</code>.
+  </p>
+
+  <div class="ascii-diagram">State after QA and ops have completed their first tasks:
+
+  task-run-tests        [+d completed]  ─┐
+  task-build-image      [+d completed]  ─┤─→ task-push-image     [+d completed] ─┐
+                                                                                   │
+                                         ┌─────────────────────────────────────────┘
+                                         │
+                                         ▼
+                                  task-deploy-staging   [+d ready, assigned ops]
+                                         │
+                                         ▼ (blocked until deploy-staging completes)
+                                  task-approve-staging  [-d ready]
+                                         │
+                                         ▼ (blocked)
+                                  task-deploy-prod      [-d ready]</div>
+
+  <h2>Next steps</h2>
+
+  <p>
+    You now have the conceptual foundation for working with hence. The remaining documentation
+    covers practical application of these ideas:
+  </p>
+
+  <div class="card-grid">
+    <a href="plan-authoring.html" class="doc-card">
+      <h3>Writing Plans</h3>
+      <p>SPL syntax reference, metadata conventions, readiness patterns, and testing plans locally.</p>
+    </a>
+    <a href="agent-workflow.html" class="doc-card">
+      <h3>Agent Workflow</h3>
+      <p>The standard agent loop, multi-agent coordination patterns, and using hence.run.</p>
+    </a>
+    <a href="supervision.html" class="doc-card">
+      <h3>Supervision</h3>
+      <p>Spawning agents, lease management, liveness checking, and failure propagation.</p>
+    </a>
+    <a href="cli-reference.html" class="doc-card">
+      <h3>CLI Reference</h3>
+      <p>Every command and flag documented with examples.</p>
+    </a>
+  </div>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

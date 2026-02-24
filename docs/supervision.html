@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Supervision — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/supervision.html">
+  <meta name="description" content="hence agent supervision: lease-based claims, liveness monitoring, failure propagation, and automatic retries.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="Supervision — hence">
+  <meta property="og:description" content="hence agent supervision: lease-based claims, liveness monitoring, failure propagation, and automatic retries.">
+  <meta property="og:url" content="https://docs.hence.run/supervision.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Supervision — hence">
+  <meta name="twitter:description" content="hence agent supervision: lease-based claims, liveness monitoring, failure propagation, and automatic retries.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>Supervision</h1>
+    <p class="subtitle">Lease-based claims, liveness monitoring, retries, and failure propagation</p>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>What is supervision?</h2>
+
+  <p>
+    When you run <code>hence agent spawn plan.spl</code>, hence starts a <strong>supervisor loop</strong>
+    that manages the full lifecycle of an agent executing a task. Rather than simply forking a process
+    and walking away, the supervisor stays alive alongside the agent and handles everything that can go wrong:
+  </p>
+
+  <ul>
+    <li><strong>Lease acquisition and renewal</strong> — the supervisor claims the task under a time-bounded lease and keeps renewing it as long as the agent is alive.</li>
+    <li><strong>Liveness monitoring</strong> — the supervisor watches PTY output and worktree file changes to determine whether the agent is making progress.</li>
+    <li><strong>Idle detection</strong> — if the agent goes quiet for too long, the supervisor marks the claim stale so another agent can take over.</li>
+    <li><strong>Retries</strong> — failed or stale attempts are retried automatically up to a configurable limit, each in a fresh git worktree.</li>
+    <li><strong>Evaluation</strong> — after completion an evaluator role assesses output quality and correctness.</li>
+    <li><strong>Failure propagation</strong> — when a task definitively fails, all downstream dependents are automatically marked as blocked, transitively.</li>
+  </ul>
+
+  <p>
+    The result is a fully automated, fault-tolerant task execution loop. You spawn an agent and walk away;
+    hence handles crashes, hangs, and cascading failures without any manual intervention.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Design principle</div>
+    Supervision is built on hence's defeasible logic engine. Lease claims, staleness assertions, and
+    failure conclusions are all ordinary plan facts that can be inspected with <code>hence plan board</code>
+    or queried via <code>hence query why-not</code>. Nothing happens outside the plan's reasoning model.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>The three roles</h2>
+
+  <p>
+    Each supervised execution involves three distinct logical identities. A single process may hold
+    all three at different points in time, but they have separate public-key prefixes in the plan
+    so their assertions are distinguishable and independently auditable.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Role</th>
+        <th>Identity format</th>
+        <th>Responsibility</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge badge-blue">Supervisor</span></td>
+        <td><code>supervisor:ed25519:SHORTID</code></td>
+        <td>
+          Holds the task lease. Monitors agent liveness by observing PTY output and worktree
+          changes. Renews the lease on each heartbeat cycle. If the agent goes idle beyond the
+          idle timeout, asserts a <code>stale-vN-TASK</code> fact that defeats the active claim
+          via defeasible superiority. Also coordinates retries and failure propagation.
+        </td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-green">Agent</span></td>
+        <td><code>agent:ed25519:SHORTID</code> (or <code>agent:NAME</code> when <code>HENCE_AGENT</code> is set)</td>
+        <td>
+          Performs the actual task work inside a git worktree — an isolated copy of the
+          repository. The agent reads the plan to understand what to do but <strong>does not
+          write to the plan directly</strong>; all plan mutations (claims, completions, findings)
+          are submitted through the supervisor. This keeps the plan's reasoning model consistent
+          even if the agent crashes mid-write.
+        </td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-purple">Evaluator</span></td>
+        <td><code>evaluator:ed25519:SHORTID</code></td>
+        <td>
+          Runs after the agent reports completion. Assesses output quality and correctness
+          against the task's acceptance criteria. If evaluation fails, the supervisor can
+          trigger a retry rather than accepting a low-quality result. Evaluator findings are
+          recorded as plan facts and visible on the board.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout note">
+    <div class="callout-title">Identity separation</div>
+    The three-role split matters for multi-agent scenarios where a separate supervisor process
+    oversees a remote agent. The supervisor's <code>ed25519</code> key prefix lets the plan
+    distinguish "the supervisor for attempt 2 of task deploy" from "the agent doing the work"
+    — enabling fine-grained defeasible reasoning about whose assertions should win in a conflict.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Basic spawn usage</h2>
+
+  <p>
+    The entry point for supervised execution is <code>hence agent spawn</code>. In its simplest
+    form, you hand it a plan file and it takes care of the rest:
+  </p>
+
+  <pre><code class="language-bash"># Spawn an agent on the next available task (auto-selected)
+hence agent spawn plan.spl
+
+# Target a specific task
+hence agent spawn plan.spl --task mytask
+
+# Specify which LLM backend to use
+hence agent spawn plan.spl --agent claude --task mytask
+
+# Remove the worktree after the run completes
+hence agent spawn plan.spl --cleanup
+
+# Emit the final result as JSON (useful in scripts)
+hence agent spawn plan.spl --json
+
+# Stream NDJSON events to a file while running
+hence agent spawn plan.spl --events events.jsonl
+
+# Stream NDJSON events to stdout
+hence agent spawn plan.spl --events -
+
+# Trust acceptance checks embedded in a remote plan
+hence agent spawn https://plan.hence.run/xyz --trust-plan-checks</code></pre>
+
+  <h3>Task auto-selection</h3>
+
+  <p>
+    When <code>--task</code> is omitted, <code>hence agent spawn</code> calls the same logic as
+    <code>hence task next</code> to pick the highest-priority unclaimed task assigned to (or
+    compatible with) the current agent identity. If no task is available, the command exits
+    immediately with a non-zero status so scripts can detect a no-op.
+  </p>
+
+  <h3>Git worktrees</h3>
+
+  <p>
+    The agent runs inside a <strong>git worktree</strong> — a parallel checkout of the repository
+    at a separate filesystem path. This provides:
+  </p>
+
+  <ul>
+    <li><strong>Isolation</strong> — the agent's file changes do not affect the main worktree or other concurrently-running agents.</li>
+    <li><strong>Rollback</strong> — if the agent fails, the worktree can be discarded without leaving the main repo in a dirty state.</li>
+    <li><strong>Auditability</strong> — the worktree path is recorded in the plan, so you can inspect exactly what the agent produced before it was merged.</li>
+  </ul>
+
+  <p>
+    By default the worktree is left on disk after the run so you can inspect or manually merge
+    the results. Pass <code>--cleanup</code> to delete it automatically on success.
+  </p>
+
+  <div class="callout warn">
+    <div class="callout-title">Worktree accumulation</div>
+    If you run many agents without <code>--cleanup</code>, worktrees accumulate on disk.
+    Use <code>git worktree list</code> to see them and <code>git worktree remove</code> to
+    prune old ones. A future release will add <code>hence agent prune-worktrees</code>.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Lease-based claims</h2>
+
+  <p>
+    Task ownership in hence is expressed through <strong>lease-based claims</strong>. Rather than
+    writing a permanent "I own this task" assertion, the supervisor writes a claim that is only
+    valid within a time window:
+  </p>
+
+  <pre><code class="language-spl">; Illustrative schematic — the actual generated claims block looks like:
+(claims supervisor:ed25519:a3f9b2c1
+  :at "2026-02-24T10:00:00Z"
+  ...)</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Lease representation</div>
+    Lease claims are written by the supervisor as <code>claims</code> blocks with a timestamp
+    and a duration. The <code>during</code>/<code>now</code>/<code>PT30M</code> notation above
+    is a schematic illustration of the temporal binding; the actual SPL written to the plan uses
+    the <code>claims</code> form shown above.
+  </div>
+
+  <p>
+    The lease binds the claim to a temporal interval. At
+    <code>reference_time=now</code> the claim is active; once <code>PT30M</code> (30 minutes)
+    elapses without renewal, it automatically expires. This means:
+  </p>
+
+  <ul>
+    <li>If the supervisor process crashes, its lease expires on its own — no manual cleanup required.</li>
+    <li>Once the lease expires, another agent can claim the task cleanly without any coordination.</li>
+    <li>The supervisor renews the lease on each heartbeat cycle while the agent is alive.</li>
+  </ul>
+
+  <h3>How renewal works</h3>
+
+  <p>
+    On each heartbeat tick (default: every 60 seconds), the supervisor writes a fresh
+    <code>during</code> fact that extends the lease window forward. The old fact remains in the
+    plan but is superseded by the newer one — hence's defeasible reasoning selects the most
+    recent valid claim when evaluating plan state.
+  </p>
+
+  <p>
+    If the supervisor itself hangs (e.g., due to a system suspend), the heartbeat stops, the
+    most recent lease expires, and the task becomes available again. When the supervisor resumes
+    it will find the task unclaimed and attempt to re-acquire it before resuming agent work.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">No external lock server required</div>
+    Lease expiry is evaluated lazily by the hence reasoner whenever any agent queries the plan.
+    There is no background daemon, no lock file, and no external coordination service. The plan
+    file itself is the single source of truth.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Liveness monitoring</h2>
+
+  <p>
+    The supervisor monitors agent liveness <strong>passively</strong> — without any cooperation
+    from the agent process. It observes two signal sources:
+  </p>
+
+  <ul>
+    <li>
+      <strong>PTY output</strong> — the agent runs under a pseudo-terminal. The supervisor reads
+      the PTY stream and timestamps each byte of output. As long as output is flowing, the agent
+      is considered alive.
+    </li>
+    <li>
+      <strong>Worktree file changes</strong> — the supervisor watches the agent's git worktree
+      for filesystem modifications (writes, creates, deletes). File activity is treated as a
+      liveness signal even if the agent's PTY output has gone quiet (e.g., the agent is running
+      a long silent computation or waiting for a subprocess).
+    </li>
+  </ul>
+
+  <p>
+    The supervisor tracks the <em>last activity timestamp</em> as <code>max(last_pty_output, last_fs_change)</code>.
+    If this timestamp is older than the configured <strong>idle timeout</strong>, the supervisor
+    concludes the agent is stuck and asserts a staleness fact.
+  </p>
+
+  <h3>Staleness assertion</h3>
+
+  <p>
+    When idle timeout fires, the supervisor writes a versioned stale assertion to the plan:
+  </p>
+
+  <pre><code class="language-spl">; The supervisor writes a claims block recording the staleness observation.
+; The reasoner then derives the stale-vN-TASK conclusion from those claims:
+(claims supervisor:ed25519:a3f9b2c1
+  :at "2026-02-24T10:05:00Z"
+  ...)
+
+; Derived conclusion (not a bare fact — inferred by the reasoner):
+;   stale-v1-deploy  ← derived from the supervisor's claims
+;
+; This defeats the active claim via defeasible superiority:
+(prefer (stale-v1-deploy) (claimed "deploy"))</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Staleness conclusions are derived, not bare facts</div>
+    <code>stale-vN-TASK</code> is a conclusion the reasoner derives from the claims the
+    supervisor writes — it is not a bare top-level fact asserted directly. This means you
+    can inspect the reasoning chain with <code>hence query why-not</code> to see exactly
+    which supervisor claims led to the staleness conclusion.
+  </div>
+
+  <p>
+    Because defeasible logic allows more specific rules to override less specific ones, the
+    <code>stale-v1-deploy</code> conclusion wins over the active <code>claimed</code> fact
+    without needing to delete or retract it. The task reverts to unclaimed status and — if
+    retries remain — the supervisor spawns a fresh agent in a new worktree.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">No agent cooperation required</div>
+    The agent does not need to implement heartbeats, check-ins, or any protocol with the
+    supervisor. Liveness is inferred entirely from external observations. This means
+    supervision works with any agent implementation — including agents that are completely
+    unaware of the hence supervision layer.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Timeout parameters</h2>
+
+  <p>
+    Supervision behaviour is controlled by four timeout parameters. Each can be set at three
+    levels with the following precedence: <strong>plan metadata</strong> overrides
+    <strong>CLI flag</strong> overrides <strong>built-in default</strong>.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Parameter</th>
+        <th>CLI flag</th>
+        <th>Plan metadata key</th>
+        <th>Default</th>
+        <th>Effect</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Lease TTL</strong></td>
+        <td><code>--lease-ttl</code></td>
+        <td><code>lease-ttl</code></td>
+        <td>30 min (<code>PT30M</code>)</td>
+        <td>
+          How long each lease heartbeat is valid for. If the supervisor crashes, the lease
+          expires after this duration and the task becomes reclaimable.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Idle timeout</strong></td>
+        <td><code>--idle-timeout</code></td>
+        <td><code>idle-timeout</code></td>
+        <td>5 min (<code>PT5M</code>)</td>
+        <td>
+          Maximum time the agent can go without producing PTY output or touching the
+          worktree before the supervisor declares it stale.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Wall-clock timeout</strong></td>
+        <td><code>--timeout</code></td>
+        <td><code>timeout</code></td>
+        <td>60 min (<code>PT60M</code>)</td>
+        <td>
+          Hard upper bound on total agent run time, regardless of activity. Prevents
+          runaway agents from holding a lease indefinitely on tasks that require many
+          small steps.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Max retries</strong></td>
+        <td>—</td>
+        <td><code>max-retries</code></td>
+        <td>2 (3 total attempts)</td>
+        <td>
+          Number of retry attempts after the initial attempt fails or goes stale. Total
+          attempts = <code>max-retries + 1</code>.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Duration format</h3>
+
+  <p>
+    All time-based parameters use <strong>ISO 8601 duration format</strong>. Examples:
+  </p>
+
+  <ul>
+    <li><code>PT5M</code> — 5 minutes</li>
+    <li><code>PT30M</code> — 30 minutes</li>
+    <li><code>PT2H</code> — 2 hours</li>
+    <li><code>PT90S</code> — 90 seconds</li>
+    <li><code>P1DT2H</code> — 1 day and 2 hours</li>
+  </ul>
+
+  <div class="callout warn">
+    <div class="callout-title">Lease TTL vs idle timeout</div>
+    Set <code>lease-ttl</code> longer than <code>idle-timeout</code>. The idle timeout fires
+    first (agent detected as stuck) and the supervisor immediately marks the task stale and
+    retries. The lease TTL only matters if the <em>supervisor itself</em> dies unexpectedly —
+    it bounds how long a dead supervisor's ghost lease blocks the task. A common pattern is
+    <code>idle-timeout = PT5M</code>, <code>lease-ttl = PT30M</code>.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Per-task supervision config</h2>
+
+  <p>
+    You can configure supervision parameters on a per-task basis directly in the plan file
+    using <code>meta</code> directives. These take precedence over any CLI flags:
+  </p>
+
+  <pre><code class="language-spl">; Standard task definition
+(task task-deploy
+  (depends-on task-build task-test)
+  (assigned-to "deploy-agent"))
+
+; Per-task supervision configuration
+(meta task-deploy
+  (description "Deploy to production")
+  (acceptance   "Health checks pass in prod environment")
+  (lease-ttl    "PT1H")
+  (idle-timeout "PT10M")
+  (timeout      "PT2H")
+  (max-retries  1))</code></pre>
+
+  <p>
+    In this example, the deploy task is allowed up to 2 hours total, with a 10-minute idle
+    window, a 1-hour lease TTL (appropriate if the deploy process has long silent phases like
+    waiting for container health checks), and only 1 retry allowed (2 total attempts) because
+    deploying twice without investigation is risky.
+  </p>
+
+  <h3>Why per-task config matters</h3>
+
+  <p>
+    Different tasks have vastly different runtime profiles. A code-generation task might produce
+    output continuously for 5 minutes; a long-running integration test suite might take 45 minutes
+    of mostly-silent execution. Rather than inflating global timeouts to accommodate the slowest
+    task, per-task metadata lets you tune supervision precisely where it matters.
+  </p>
+
+  <pre><code class="language-spl">; Fast task — tight timeouts
+(meta task-lint
+  (idle-timeout "PT1M")
+  (timeout      "PT5M")
+  (max-retries  3))
+
+; Integration test — long silent phases expected
+(meta task-integration-tests
+  (idle-timeout "PT20M")
+  (timeout      "PT90M")
+  (max-retries  1))
+
+; Deployment — one careful attempt
+(meta task-deploy
+  (idle-timeout "PT10M")
+  (timeout      "PT2H")
+  (max-retries  0))</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Retry logic</h2>
+
+  <p>
+    When an agent attempt fails (due to idle timeout, wall-clock timeout, or an explicit
+    failure assertion), the supervisor checks whether any retries remain and — if so —
+    spawns a fresh agent in a brand-new git worktree.
+  </p>
+
+  <h3>Attempt counting</h3>
+
+  <p>
+    The relationship between <code>max-retries</code> and total attempts is:
+  </p>
+
+  <pre><code class="language-bash">total_attempts = max_retries + 1
+
+; max-retries 0  →  1 attempt  (no retries)
+; max-retries 1  →  2 attempts (1 retry)
+; max-retries 2  →  3 attempts (2 retries, the default)</code></pre>
+
+  <p>
+    Each attempt increments the stale version counter in the staleness assertions, making the
+    history legible in the plan and on the board:
+  </p>
+
+  <pre><code class="language-bash">; Attempt 1 went stale — reasoner derives this conclusion from supervisor claims:
+;   stale-v1-deploy  (derived)
+
+; Attempt 2 also went stale:
+;   stale-v2-deploy  (derived)
+
+; Attempt 3 failed explicitly — supervisor writes a claims block, reasoner derives:
+;   failed-deploy    (derived)
+
+; No more retries — terminal state asserted by the supervisor:
+(permanently-failed-deploy)</code></pre>
+
+  <h3>Fresh worktrees on retry</h3>
+
+  <p>
+    Each retry spawns the agent in a <strong>completely fresh git worktree</strong>, checked out
+    from the same base commit as the original attempt. The previous attempt's worktree is left
+    intact (unless <code>--cleanup</code> was passed) so you can inspect what went wrong.
+  </p>
+
+  <p>
+    This means retries start from a clean slate — any partial work or corrupted state from the
+    previous attempt does not carry over. If you want to carry state between retries, use plan
+    facts: the agent can assert intermediate results to the plan, and subsequent attempts can
+    read them.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Stale vs failed</div>
+    <strong>Stale</strong> means the agent went quiet (idle timeout or wall-clock timeout fired).
+    The work may have been in progress — perhaps the agent simply got stuck or hung.
+    <strong>Failed</strong> means the agent explicitly concluded it could not complete the task
+    (e.g., encountered an unrecoverable error and asserted a failure fact). Both trigger the
+    retry logic, but failure provides a diagnostic reason visible on the board.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Failure propagation</h2>
+
+  <p>
+    When a task exhausts all retries and enters the <code>permanently-failed</code> state, hence
+    automatically propagates this failure to all downstream dependents. This prevents
+    agents from indefinitely waiting on tasks that will never complete.
+  </p>
+
+  <h3>Upstream-blocked</h3>
+
+  <p>
+    For each task that <em>directly or transitively</em> depends on a permanently-failed task,
+    the reasoner concludes <code>upstream-blocked-TASK</code>:
+  </p>
+
+  <pre><code class="language-bash">; task-build permanently failed
+(permanently-failed-task-build)
+
+; task-test depends on task-build → gets blocked
+(upstream-blocked-task-test
+  (because task-build permanently-failed))
+
+; task-deploy depends on task-test → also gets blocked
+(upstream-blocked-task-deploy
+  (because task-test upstream-blocked
+           root-cause task-build))</code></pre>
+
+  <h3>Transitive propagation</h3>
+
+  <p>
+    Propagation is fully transitive. Consider a dependency chain:
+  </p>
+
+  <div class="ascii-diagram">task-setup ──→ task-build ──→ task-test ──→ task-deploy ──→ task-release
+                     ↑
+               permanently-failed</div>
+
+  <p>
+    If <code>task-build</code> permanently fails, hence concludes:
+  </p>
+
+  <ul>
+    <li><code>upstream-blocked-task-test</code> (direct dependent)</li>
+    <li><code>upstream-blocked-task-deploy</code> (transitive, via task-test)</li>
+    <li><code>upstream-blocked-task-release</code> (transitive, via task-deploy)</li>
+  </ul>
+
+  <p>
+    <code>task-setup</code> is not affected because it is an <em>upstream</em> dependency of
+    <code>task-build</code>, not a downstream one.
+  </p>
+
+  <h3>Diamond dependencies</h3>
+
+  <p>
+    Propagation handles diamond-shaped dependency graphs correctly. If two tasks both depend on
+    the same failed task, both are blocked:
+  </p>
+
+  <div class="ascii-diagram">             task-build
+            /           \
+    task-test-unit   task-test-int
+            \           /
+            task-package</div>
+
+  <p>
+    If <code>task-build</code> fails, all three downstream tasks
+    (<code>task-test-unit</code>, <code>task-test-int</code>, <code>task-package</code>) are
+    marked <code>upstream-blocked</code>, and the board shows the root cause for each.
+  </p>
+
+  <h3>Permanent failure vs staleness</h3>
+
+  <p>
+    Only <code>permanently-failed</code> tasks propagate downstream blocks. Intermediate failures
+    and stale states trigger retries first. Propagation fires only after all retries are exhausted,
+    when the task truly cannot proceed:
+  </p>
+
+  <pre><code class="language-bash">; State machine per attempt:
+;   claimed → stale  → retry (if retries remain)
+;   claimed → failed → retry (if retries remain)
+;   claimed → completed ✓
+;
+; After all retries exhausted:
+;   → permanently-failed → propagate upstream-blocked downstream</code></pre>
+
+  <div class="callout warn">
+    <div class="callout-title">Unblocking a permanently-failed task</div>
+    <code>permanently-failed</code> is a terminal state that the reasoner does not automatically
+    reverse. To retry after manual intervention, assert a
+    <code>(override-permanently-failed-TASK)</code> fact with a higher defeasible priority than
+    the failure conclusion. This is an intentional safeguard — automatic retry of a task that
+    has already exhausted retries would create infinite loops.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Board and status integration</h2>
+
+  <p>
+    <code>hence plan board plan.spl</code> surfaces supervision state alongside regular task
+    status. Each task row shows:
+  </p>
+
+  <ul>
+    <li><strong>Attempt N of M</strong> — current attempt number and total allowed.</li>
+    <li><strong>Stale/timeout history</strong> — which version numbers have already been stale (e.g., <code>stale-v1</code>, <code>stale-v2</code>).</li>
+    <li><strong>Active lease status</strong> — whether the current supervisor's lease is valid, and how much time remains before it expires.</li>
+    <li><strong>Upstream-blocked reason</strong> — which dependency failed (and why) when a task is blocked.</li>
+    <li><strong>Evaluator verdict</strong> — post-completion quality assessment from the evaluator role.</li>
+  </ul>
+
+  <pre><code class="language-bash">$ hence plan board plan.spl
++--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|test-unit     |              |docs @claude  |              |setup         |
+|test-int      |              |              |              |              |
+|package       |              |              |              |              |
+|deploy        |              |              |              |              |
+|release       |              |              |              |              |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 5 backlog, 0 ready, 1 in-progress, 0 blocked, 1 done
+
+# build permanently-failed; test-unit, test-int, package, deploy, release
+# are upstream-blocked. Inspect with:
+$ hence query why-not ready-test-unit plan.spl
+$ hence query explain upstream-blocked-test-unit plan.spl</code></pre>
+
+  <p>
+    You can query a specific task's supervision history in more detail with
+    <code>hence query why-not TASKID plan.spl</code>, which prints the full defeasible derivation
+    chain explaining why the task is in its current state.
+  </p>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Watch mode</h2>
+
+  <p>
+    <code>hence agent watch</code> is a longer-running companion to <code>hence agent spawn</code>.
+    Rather than executing a single task, it watches the plan continuously and can spawn
+    agents automatically as tasks become ready.
+  </p>
+
+  <pre><code class="language-bash"># Watch a plan — log events to stdout
+hence agent watch plan.spl --events -
+
+# Watch and spawn agents for ready tasks
+hence agent watch plan.spl --spawn --agent claude
+
+# Tag emitted events with a session name
+hence agent watch plan.spl --session ci-run-42 --events events.jsonl
+
+# Watch a remote plan
+hence agent watch https://plan.hence.run/xyz --events -</code></pre>
+
+  <h3>What watch mode observes</h3>
+
+  <p>
+    The watcher polls the plan at a configurable interval and emits NDJSON events whenever:
+  </p>
+
+  <ul>
+    <li>A task transitions from blocked/pending to ready (all dependencies satisfied).</li>
+    <li>A task is claimed, completed, or failed.</li>
+    <li>A lease is renewed or expires.</li>
+    <li>A staleness event fires.</li>
+    <li>A new <code>upstream-blocked</code> conclusion is derived.</li>
+  </ul>
+
+  <p>
+    With <code>--spawn</code>, the watcher spawns a new agent process for each task that
+    becomes ready, up to a configurable concurrency limit. This lets you drive an entire plan
+    to completion with a single long-running command.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Session tagging</div>
+    The <code>--session NAME</code> flag embeds a session identifier in every emitted event.
+    This is useful when multiple watch processes run concurrently (e.g., in CI) and you want
+    to correlate events from the same run in a centralized event log.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>NDJSON event streaming</h2>
+
+  <p>
+    Both <code>hence agent spawn</code> and <code>hence agent watch</code> can emit
+    <strong>newline-delimited JSON</strong> (NDJSON) events in real time. Use this for
+    CI integration, dashboards, alerting, or audit logs.
+  </p>
+
+  <pre><code class="language-bash"># Write events to a file
+hence agent spawn plan.spl --events events.jsonl
+
+# Stream events to stdout (pipe-friendly)
+hence agent spawn plan.spl --events -
+
+# Process events in real time with jq
+hence agent spawn plan.spl --events - | jq 'select(.type == "task_failed")'</code></pre>
+
+  <h3>Event types</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Event type</th>
+        <th>When emitted</th>
+        <th>Key fields</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>task_claimed</code></td>
+        <td>Supervisor successfully acquires a lease on a task.</td>
+        <td><code>task</code>, <code>agent</code>, <code>attempt</code>, <code>lease_expires</code></td>
+      </tr>
+      <tr>
+        <td><code>lease_renewed</code></td>
+        <td>Supervisor writes a fresh heartbeat fact extending the lease.</td>
+        <td><code>task</code>, <code>supervisor</code>, <code>lease_expires</code></td>
+      </tr>
+      <tr>
+        <td><code>liveness_check</code></td>
+        <td>Each liveness observation cycle (PTY + fs activity sampled).</td>
+        <td><code>task</code>, <code>last_pty_output</code>, <code>last_fs_change</code>, <code>idle_for_secs</code></td>
+      </tr>
+      <tr>
+        <td><code>stale_detected</code></td>
+        <td>Idle timeout fires; supervisor asserts <code>stale-vN-TASK</code>.</td>
+        <td><code>task</code>, <code>stale_version</code>, <code>idle_for_secs</code>, <code>retries_remaining</code></td>
+      </tr>
+      <tr>
+        <td><code>task_completed</code></td>
+        <td>Agent asserts completion and evaluator (if any) passes.</td>
+        <td><code>task</code>, <code>agent</code>, <code>attempt</code>, <code>duration_secs</code></td>
+      </tr>
+      <tr>
+        <td><code>task_failed</code></td>
+        <td>Agent explicitly fails or retries exhausted.</td>
+        <td><code>task</code>, <code>reason</code>, <code>attempt</code>, <code>retries_remaining</code>, <code>permanent</code></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Example event stream</h3>
+
+  <pre><code class="language-bash">{"type":"task_claimed","task":"deploy","agent":"agent:ed25519:a3f9b2","attempt":1,"lease_expires":"2026-02-24T14:30:00Z"}
+{"type":"liveness_check","task":"deploy","last_pty_output":"2026-02-24T14:01:23Z","idle_for_secs":0}
+{"type":"lease_renewed","task":"deploy","supervisor":"supervisor:ed25519:a3f9b2","lease_expires":"2026-02-24T15:01:23Z"}
+{"type":"liveness_check","task":"deploy","last_pty_output":"2026-02-24T14:04:55Z","idle_for_secs":147}
+{"type":"stale_detected","task":"deploy","stale_version":1,"idle_for_secs":300,"retries_remaining":2}
+{"type":"task_claimed","task":"deploy","agent":"agent:ed25519:b9e120","attempt":2,"lease_expires":"2026-02-24T15:10:00Z"}
+{"type":"task_completed","task":"deploy","agent":"agent:ed25519:b9e120","attempt":2,"duration_secs":432}</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Trust and evaluation</h2>
+
+  <h3>The evaluator role</h3>
+
+  <p>
+    After an agent reports a task complete, the supervisor can optionally run an
+    <strong>evaluator</strong> to assess the quality and correctness of the output. The
+    evaluator identity (<code>evaluator:ed25519:SHORTID</code>) is separate from the agent
+    identity so its verdicts are distinguishable in the plan.
+  </p>
+
+  <p>
+    The evaluator reads the task's <code>acceptance</code> criteria from the plan metadata
+    and examines the agent's worktree output. It asserts one of:
+  </p>
+
+  <ul>
+    <li><code>(evaluation-passed TASKID)</code> — output meets acceptance criteria; task is considered complete.</li>
+    <li><code>(evaluation-failed TASKID REASON)</code> — output does not meet criteria; supervisor triggers a retry if any remain.</li>
+  </ul>
+
+  <pre><code class="language-spl">; Acceptance criteria in plan metadata
+(meta task-api-impl
+  (acceptance "All endpoint tests pass. OpenAPI spec is valid. No TODO comments remain."))
+
+; Evaluator records its verdict
+(evaluation-passed "task-api-impl")
+
+; Or, if it finds problems:
+(evaluation-failed "task-api-impl"
+  (reason "3 endpoint tests failing. /users POST returns 500."))</code></pre>
+
+  <h3>The --trust-plan-checks flag</h3>
+
+  <p>
+    When working with remote plans fetched from <code>hence.run</code> or another URL, the plan
+    may embed acceptance checks and evaluation logic authored by a third party. By default,
+    hence does not automatically trust and execute embedded checks from remote plans.
+  </p>
+
+  <p>
+    Pass <code>--trust-plan-checks</code> to opt in to executing the plan's embedded evaluation
+    logic:
+  </p>
+
+  <pre><code class="language-bash"># Spawn with full trust in the remote plan's evaluation checks
+hence agent spawn https://plan.hence.run/xyz --trust-plan-checks
+
+# Without the flag, evaluation is skipped for remote plans
+hence agent spawn https://plan.hence.run/xyz</code></pre>
+
+  <div class="callout warn">
+    <div class="callout-title">Security consideration</div>
+    <code>--trust-plan-checks</code> allows the plan to specify evaluation logic that will be
+    executed on your machine. Only use this flag with plans from sources you control or trust.
+    For local plans (<code>.spl</code> files on disk), trust is granted implicitly.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Supervision lifecycle: end-to-end</h2>
+
+  <p>
+    Putting it all together, here is the complete lifecycle of a supervised task execution:
+  </p>
+
+  <ol class="steps-list">
+    <li>
+      <strong>Task selection</strong> — the supervisor calls <code>hence task next</code> logic
+      to find the highest-priority unclaimed task compatible with the current agent. If
+      <code>--task</code> is specified, that task is used directly.
+    </li>
+    <li>
+      <strong>Lease acquisition</strong> — the supervisor writes a <code>during</code>-bounded
+      claim fact to the plan. If the claim fails (another agent already holds a valid lease),
+      the supervisor backs off and tries again after a random jitter delay.
+    </li>
+    <li>
+      <strong>Worktree creation</strong> — a fresh <code>git worktree</code> is created at a
+      temporary path. The agent will do all its file work within this isolated checkout.
+    </li>
+    <li>
+      <strong>Agent launch</strong> — the agent process is started under a PTY. The supervisor
+      records the agent's PID and begins monitoring PTY output and worktree filesystem changes.
+    </li>
+    <li>
+      <strong>Heartbeat loop</strong> — on each tick the supervisor: (a) checks liveness,
+      (b) renews the lease, (c) checks wall-clock timeout, (d) emits a <code>liveness_check</code>
+      event if streaming is enabled.
+    </li>
+    <li>
+      <strong>Idle check</strong> — if <code>last_activity &lt; now - idle_timeout</code>, the
+      supervisor asserts <code>stale-vN-TASK</code> and terminates the agent process. If retries
+      remain, the loop restarts from step 3 with a fresh worktree.
+    </li>
+    <li>
+      <strong>Wall-clock check</strong> — if total elapsed time exceeds <code>timeout</code>,
+      the supervisor asserts a timeout failure and terminates the agent. Retries apply here too.
+    </li>
+    <li>
+      <strong>Completion</strong> — if the agent asserts a <code>completed-TASK</code> fact, the
+      supervisor starts the evaluator role. If evaluation passes, the supervisor emits a
+      <code>task_completed</code> event and exits. If evaluation fails, retries apply.
+    </li>
+    <li>
+      <strong>Permanent failure</strong> — after all retries are exhausted without completion,
+      the supervisor asserts <code>permanently-failed-TASK</code>. The reasoner then propagates
+      <code>upstream-blocked</code> to all downstream dependents.
+    </li>
+    <li>
+      <strong>Cleanup</strong> — if <code>--cleanup</code> was passed, the worktree(s) from
+      successful or failed attempts are removed. Otherwise they are left for inspection.
+    </li>
+  </ol>
+
+  <div class="ascii-diagram">hence agent spawn plan.spl
+         │
+         ▼
+  ┌─────────────┐     claim fails (race)
+  │ Acquire     │────────────────────────→ back off + retry
+  │ lease       │
+  └──────┬──────┘
+         │ claim succeeds
+         ▼
+  ┌─────────────┐
+  │ Create git  │
+  │ worktree    │
+  └──────┬──────┘
+         │
+         ▼
+  ┌─────────────┐
+  │ Launch      │◄─────────────────────────────────────────┐
+  │ agent (PTY) │                                          │
+  └──────┬──────┘                                          │
+         │                                                 │
+         ▼                                                 │
+  ┌─────────────────────────────────────┐                  │
+  │         Heartbeat loop              │                  │
+  │                                     │                  │
+  │  ┌──────────────────────────────┐   │                  │
+  │  │ Check liveness               │   │                  │
+  │  │ Renew lease                  │   │                  │
+  │  │ Check idle / wall-clock      │   │                  │
+  │  └──────────────────────────────┘   │                  │
+  │                                     │                  │
+  │  idle timeout ──→ stale-vN  ────────┼──── retry? ──────┘
+  │  wall-clock   ──→ timeout   ────────┤
+  │  agent exits  ──→ check result ─────┤
+  └─────────────────────────────────────┘
+         │
+         │ agent reports done
+         ▼
+  ┌─────────────┐    eval fails
+  │ Run         │──────────────────────────→ retry?
+  │ evaluator   │
+  └──────┬──────┘
+         │ eval passes
+         ▼
+  ┌─────────────┐
+  │ completed   │    permanently-failed
+  │             │──────────────────────────→ propagate upstream-blocked downstream
+  └─────────────┘</div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Common patterns and recipes</h2>
+
+  <h3>Single task with custom timeouts</h3>
+
+  <pre><code class="language-bash"># Override idle timeout and lease TTL via CLI flags
+hence agent spawn plan.spl \
+  --task task-integration-tests \
+  --idle-timeout PT20M \
+  --lease-ttl PT45M \
+  --timeout PT2H \
+  --agent claude</code></pre>
+
+  <h3>CI pipeline: drive a full plan to completion</h3>
+
+  <pre><code class="language-bash"># In CI: watch and spawn agents until all tasks complete or fail
+hence agent watch plan.spl \
+  --spawn \
+  --agent claude \
+  --session "ci-${CI_BUILD_ID}" \
+  --events "ci-events-${CI_BUILD_ID}.jsonl" \
+  --cleanup</code></pre>
+
+  <h3>Inspect the event log after a run</h3>
+
+  <pre><code class="language-bash"># Count events by type
+jq -r .type events.jsonl | sort | uniq -c | sort -rn
+
+# Show only stale and failure events
+jq 'select(.type | test("stale|fail"))' events.jsonl
+
+# Compute total duration per task
+jq 'select(.type == "task_completed") | {task, duration_secs}' events.jsonl</code></pre>
+
+  <h3>Manually override a permanently-failed task</h3>
+
+  <pre><code class="language-spl">; Add this to the plan after fixing the root cause
+; This defeats the permanently-failed conclusion so the task can be retried
+(prefer
+  (cleared-deploy)
+  (permanently-failed-deploy))
+
+(cleared-deploy)</code></pre>
+
+  <h3>Audit who held each lease</h3>
+
+  <pre><code class="language-bash">; The plan retains the full history of lease facts as ordinary SPL assertions
+; Use hence plan status to inspect current task state, or hence query explain
+; for a full defeasible derivation of the current conclusions
+hence plan status plan.spl
+hence query explain deploy plan.spl</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Reference: spawn flags</h2>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Flag</th>
+        <th>Type</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--task ID</code></td>
+        <td>string</td>
+        <td>Target task ID. If omitted, auto-selects via <code>hence task next</code> logic.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>string</td>
+        <td>LLM backend to use (e.g. <code>claude</code>, <code>codex</code>, <code>gemini</code>). Falls back to <code>HENCE_AGENT</code> env var.</td>
+      </tr>
+      <tr>
+        <td><code>--lease-ttl DUR</code></td>
+        <td>ISO 8601</td>
+        <td>Lease heartbeat TTL. Default: <code>PT30M</code>. Overridden by plan metadata.</td>
+      </tr>
+      <tr>
+        <td><code>--idle-timeout DUR</code></td>
+        <td>ISO 8601</td>
+        <td>Max idle before staleness assertion. Default: <code>PT5M</code>. Overridden by plan metadata.</td>
+      </tr>
+      <tr>
+        <td><code>--timeout DUR</code></td>
+        <td>ISO 8601</td>
+        <td>Hard wall-clock limit. Default: <code>PT60M</code>. Overridden by plan metadata.</td>
+      </tr>
+      <tr>
+        <td><code>--cleanup</code></td>
+        <td>flag</td>
+        <td>Remove the git worktree after the run completes (success or failure).</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>flag</td>
+        <td>Emit final result as a JSON object to stdout instead of human-readable text.</td>
+      </tr>
+      <tr>
+        <td><code>--events PATH</code></td>
+        <td>path or <code>-</code></td>
+        <td>Stream NDJSON supervision events to a file or stdout (<code>-</code>).</td>
+      </tr>
+      <tr>
+        <td><code>--session NAME</code></td>
+        <td>string</td>
+        <td>Tag all emitted events with this session name for log correlation.</td>
+      </tr>
+      <tr>
+        <td><code>--trust-plan-checks</code></td>
+        <td>flag</td>
+        <td>Execute evaluation logic embedded in remote plans. Required for remote plan acceptance checks.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr>
+
+  <p class="muted">
+    See also:
+    <a href="agent-workflow.html">Agent Workflow</a> for how agents interact with plans manually,
+    <a href="plan-authoring.html">Writing Plans</a> for <code>meta</code> directive syntax,
+    and <a href="cli-reference.html">CLI Reference</a> for the full flag listing.
+  </p>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

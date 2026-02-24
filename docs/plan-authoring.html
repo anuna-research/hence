@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Writing Plans — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/plan-authoring.html">
+  <meta name="description" content="SPL syntax reference, metadata conventions, readiness patterns, and best practices for writing hence plans.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="Writing Plans — hence">
+  <meta property="og:description" content="SPL syntax reference, metadata conventions, readiness patterns, and best practices for writing hence plans.">
+  <meta property="og:url" content="https://docs.hence.run/plan-authoring.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Writing Plans — hence">
+  <meta name="twitter:description" content="SPL syntax reference, metadata conventions, readiness patterns, and best practices for writing hence plans.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>Writing Plans</h1>
+    <p class="subtitle">SPL syntax, metadata, rules, and best practices</p>
+  </div>
+
+  <!-- ── Introduction ───────────────────────────────────────── -->
+
+  <p>
+    A <strong>plan file</strong> (<code>.spl</code>) is the single source of truth for a multi-agent workflow. It declares what tasks exist, which agents are available, when tasks become ready, and which agent should handle each one. The hence reasoner evaluates these declarations on every query, so the plan's answers are always up to date with the current set of facts.
+  </p>
+  <p>
+    SPL (<a href="https://codeberg.org/anuna/spindle-rust" target="_blank" rel="noopener">Spindle Lisp</a>) is a small, readable dialect of defeasible logic from the Spindle project. You write rules that say "normally, if these conditions hold, conclude this." When multiple rules conflict, you use <code>prefer</code> to say which one wins. The result is expressive routing policies that stay legible even as they grow in complexity.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    SPL files are plain text. You can open them in any editor, commit them to git, diff them, and read them with <code>cat</code>. The format is intentionally simple so that LLMs can read and write valid plans without special tooling.
+  </div>
+
+  <!-- ── Grammar reference ──────────────────────────────────── -->
+
+  <h2>Grammar reference</h2>
+
+  <p>
+    The complete SPL grammar in EBNF notation. This is the canonical form as
+    defined in the Spindle Lisp parser.
+  </p>
+
+  <pre><code class="language-ebnf">theory      = statement*
+statement   = fact | rule | prefer | meta
+            | claims | trusts | decays | threshold
+
+; Core
+fact        = "(given" literal ")"
+rule        = "(" keyword label? body head ")"
+keyword     = "always" | "normally" | "except"
+prefer      = "(prefer" label+ ")"
+meta        = "(meta" label property* ")"
+
+; Trust
+claims      = "(claims" source claims-meta* statement* ")"
+claims-meta = ":at" atom | ":sig" atom | ":id" atom | ":note" atom
+trusts      = "(trusts" source number ")"
+decays      = "(decays" source decay-model number ")"
+decay-model = "exponential" | "linear" | "step"
+threshold   = "(threshold" name number ")"
+
+; Temporal
+time-expr   = "(moment" rfc3339-string ")" | integer | "inf" | "-inf"
+during      = "(during" literal time-expr time-expr ")"
+
+; Literals
+literal     = atom | "(" atom arg* ")" | "(not" literal ")"
+            | during | modal
+modal       = "(" modal-op literal ")"
+modal-op    = "must" | "may" | "forbidden"
+body        = literal | "(and" literal+ ")"
+atom        = identifier | variable
+variable    = "?" identifier
+source      = atom
+number      = float in [0.0, 1.0]</code></pre>
+
+  <p>
+    Labels on rules are optional — the reasoner auto-generates them (prefix <code>r</code> for
+    <code>normally</code>, <code>s</code> for <code>always</code>, <code>d</code> for
+    <code>except</code>). Explicit labels are recommended when you use <code>prefer</code>
+    or <code>meta</code> to reference a rule by name.
+  </p>
+
+  <!-- ── Plan structure overview ────────────────────────────── -->
+
+  <h2>Plan structure overview</h2>
+
+  <p>
+    Every plan file is made up of a small set of building blocks. They can appear in any order, but the conventional layout below makes plans easy to scan:
+  </p>
+
+  <div class="ascii-diagram"><span class="cmt">; ── 1. Plan metadata ──────────────────────────────────────────</span>
+(meta plan ...)
+
+<span class="cmt">; ── 2. Agent availability facts ──────────────────────────────</span>
+(given agent-coder-available)
+(given agent-reviewer-available)
+
+<span class="cmt">; ── 3. Task existence facts ───────────────────────────────────</span>
+(given task-auth)
+(given task-tests)
+
+<span class="cmt">; ── 4. Task metadata ──────────────────────────────────────────</span>
+(meta task-auth ...)
+(meta task-tests ...)
+
+<span class="cmt">; ── 5. Dependency facts ───────────────────────────────────────</span>
+(given no-deps-auth)       <span class="cmt">; auth has no prerequisites</span>
+                           <span class="cmt">; completed-auth is derived by the engine</span>
+
+<span class="cmt">; ── 6. Arbitrary task-property facts ─────────────────────────</span>
+(given security-sensitive-auth)
+
+<span class="cmt">; ── 7. Readiness rules ────────────────────────────────────────</span>
+(normally r-ready-auth ...)
+(normally r-ready-tests ...)
+
+<span class="cmt">; ── 8. Assignment rules ───────────────────────────────────────</span>
+(normally r-assign-auth-coder ...)
+(normally r-assign-auth-security ...)
+
+<span class="cmt">; ── 9. Superiority declarations ───────────────────────────────</span>
+(prefer r-assign-auth-security r-assign-auth-coder)
+
+<span class="cmt">; ── 10. Rule metadata ─────────────────────────────────────────</span>
+(meta r-assign-auth-security ...)
+
+<span class="cmt">; ── 11. Runtime-asserted facts (appended by hence) ───────────</span>
+(claims ...)</div>
+
+  <p>
+    The sections below cover each building block in detail, followed by a complete annotated example.
+  </p>
+
+  <!-- ── Plan metadata block ────────────────────────────────── -->
+
+  <h2>Plan metadata block</h2>
+
+  <p>
+    Every plan should start with a <code>(meta plan ...)</code> block. This block is not evaluated as logic — it is structured documentation that hence tools can query directly. The <code>hence plan info</code> command reads it to display a human-readable summary of the plan.
+  </p>
+
+  <pre><code class="language-spl">(meta plan
+  (id     "IMPL-014")
+  (title  "User Authentication")
+  (version "1.0.0")
+  (status  "active")
+  (created "2026-02-14")
+  (updated "2026-02-20")
+  (author  "agent:architect")
+  (spec    "SPEC-014")
+  (description "Implement login, session management, and token refresh"))</code></pre>
+
+  <p>Query this block from the command line:</p>
+
+  <pre><code class="language-bash">hence plan info auth.spl</code></pre>
+
+  <h3>Standard properties</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Property</th>
+        <th>Required</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>id</code></td>
+        <td><span class="badge badge-red">required</span></td>
+        <td>Unique plan identifier, e.g. <code>"IMPL-014"</code>. Used in log output and cross-references.</td>
+      </tr>
+      <tr>
+        <td><code>title</code></td>
+        <td><span class="badge badge-red">required</span></td>
+        <td>Short human-readable name for the plan.</td>
+      </tr>
+      <tr>
+        <td><code>description</code></td>
+        <td><span class="badge badge-red">required</span></td>
+        <td>One or two sentences describing what this plan delivers. Shown in <code>hence plan info</code>.</td>
+      </tr>
+      <tr>
+        <td><code>version</code></td>
+        <td><span class="badge badge-blue">recommended</span></td>
+        <td>Semver string. Bump when the plan's structure changes significantly.</td>
+      </tr>
+      <tr>
+        <td><code>status</code></td>
+        <td><span class="badge badge-blue">recommended</span></td>
+        <td>Lifecycle state: <code>"draft"</code>, <code>"active"</code>, <code>"paused"</code>, <code>"done"</code>.</td>
+      </tr>
+      <tr>
+        <td><code>created</code></td>
+        <td><span class="badge badge-blue">recommended</span></td>
+        <td>ISO 8601 date the plan was first authored.</td>
+      </tr>
+      <tr>
+        <td><code>updated</code></td>
+        <td><span class="badge badge-blue">recommended</span></td>
+        <td>ISO 8601 date of the last structural edit.</td>
+      </tr>
+      <tr>
+        <td><code>author</code></td>
+        <td><span class="badge badge-blue">recommended</span></td>
+        <td>Who wrote the plan. Use <code>"agent:name"</code> for agent-generated plans or a human name.</td>
+      </tr>
+      <tr>
+        <td><code>spec</code></td>
+        <td><span class="badge badge-green">optional</span></td>
+        <td>Reference to an upstream specification document (e.g. a SPEC id or URL).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ── Declaring agents ───────────────────────────────────── -->
+
+  <h2>Declaring agents</h2>
+
+  <p>
+    An agent is declared available by asserting a fact of the form <code>agent-NAME-available</code>. This fact is what readiness and assignment rules test against — if the fact is present, the agent can be assigned work; if it is absent, no assignment rule that depends on it will fire.
+  </p>
+
+  <pre><code class="language-spl">; These facts say which agents are currently available to take work.
+(given agent-coder-available)
+(given agent-reviewer-available)
+(given agent-security-available)
+(given agent-ops-available)</code></pre>
+
+  <h3>Naming convention</h3>
+
+  <p>
+    The naming pattern <code>agent-NAME-available</code> is a convention enforced by hence's query commands. <code>NAME</code> must be a valid kebab-case identifier — lowercase letters, digits, and hyphens. Examples:
+  </p>
+
+  <ul>
+    <li><code>agent-coder-available</code></li>
+    <li><code>agent-senior-reviewer-available</code></li>
+    <li><code>agent-ml-ops-available</code></li>
+  </ul>
+
+  <p>
+    The agent name used in the fact must match the value of the <code>HENCE_AGENT</code> environment variable (or the <code>--agent</code> flag) when agents invoke hence commands. Hence uses this match to route assignments correctly.
+  </p>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    You can remove an agent from the pool at runtime by retracting the availability fact — or by simply not asserting it in the first place. Tasks that require that agent will remain unassigned until the fact is present.
+  </div>
+
+  <!-- ── Declaring tasks ────────────────────────────────────── -->
+
+  <h2>Declaring tasks</h2>
+
+  <p>
+    A task is declared by asserting a fact of the form <code>task-NAME</code>. This tells the reasoner that the task exists and should participate in readiness and assignment evaluation.
+  </p>
+
+  <pre><code class="language-spl">; Declare four tasks for the authentication plan.
+(given task-design)
+(given task-auth)
+(given task-tests)
+(given task-review)</code></pre>
+
+  <h3>Naming convention</h3>
+
+  <p>
+    Task names are kebab-case identifiers. Keep them short and descriptive. The name becomes part of every rule name, fact name, and CLI argument that references the task, so brevity pays off. Avoid abbreviations that lose meaning outside context.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Good</th><th>Avoid</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>task-auth</code></td><td><code>task-a</code> (too short)</td></tr>
+      <tr><td><code>task-db-migration</code></td><td><code>task-database-migration-step-one</code> (too long)</td></tr>
+      <tr><td><code>task-review</code></td><td><code>task-ReviewCode</code> (wrong case)</td></tr>
+      <tr><td><code>task-deploy-prod</code></td><td><code>task_deploy_prod</code> (underscores not supported)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ── Task metadata ──────────────────────────────────────── -->
+
+  <h2>Task metadata</h2>
+
+  <p>
+    Like the plan itself, every task should have a <code>(meta task-NAME ...)</code> block. This block carries the human-readable description and acceptance criteria for the task. The hence query tool surfaces this information to agents at runtime.
+  </p>
+
+  <pre><code class="language-spl">(meta task-auth
+  (description  "Implement JWT authentication with refresh tokens")
+  (acceptance   "Login endpoint returns valid JWT; refresh endpoint works; all auth tests pass"))</code></pre>
+
+  <p>Query task metadata from the command line:</p>
+
+  <pre><code class="language-bash">hence query describe auth.spl task-auth</code></pre>
+
+  <p>Output:</p>
+
+  <pre><code>task-auth
+  description  Implement JWT authentication with refresh tokens
+  acceptance   Login endpoint returns valid JWT; refresh endpoint works;
+               all auth tests pass</code></pre>
+
+  <h3>Metadata properties</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Property</th>
+        <th>Required</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>description</code></td>
+        <td><span class="badge badge-red">required</span></td>
+        <td>What the task involves. Written for the agent that will execute it.</td>
+      </tr>
+      <tr>
+        <td><code>acceptance</code></td>
+        <td><span class="badge badge-red">required</span></td>
+        <td>Measurable criteria that define done. Agents check these before calling <code>hence task complete</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Write acceptance criteria as a checklist of verifiable conditions, not vague statements like "works correctly." An agent (or LLM) should be able to read the acceptance string and determine whether the task is actually done without any other context.
+  </div>
+
+  <!-- ── Dependency facts ───────────────────────────────────── -->
+
+  <h2>Dependency facts</h2>
+
+  <p>
+    Hence models task sequencing through two kinds of facts: <strong>no-deps</strong> facts, which you assert manually to declare that a task has no prerequisites, and <strong>completed</strong> facts, which the engine derives automatically when a task is marked done.
+  </p>
+
+  <h3>No-prerequisite tasks</h3>
+
+  <p>
+    For tasks that can start immediately (no blocking predecessors), assert a <code>no-deps-NAME</code> fact:
+  </p>
+
+  <pre><code class="language-spl">; Design has no prerequisites — it can start right away.
+(given no-deps-design)
+
+; Auth also has no prerequisites (design is a soft input, not a hard dep).
+(given no-deps-auth)</code></pre>
+
+  <p>
+    The <code>no-deps-NAME</code> fact is what you test in the readiness rule for that task. Think of it as saying "I declare this task unblocked."
+  </p>
+
+  <h3>Derived completion facts</h3>
+
+  <p>
+    When an agent completes a task with <code>hence task complete NAME plan.spl</code>, the engine derives the fact <code>completed-NAME</code>. Downstream readiness rules test for this fact to sequence work:
+  </p>
+
+  <pre><code class="language-spl">; You do NOT assert completed-* manually.
+; The engine derives it when the task is marked done.
+; You reference it in readiness rules for dependent tasks:
+
+(normally r-ready-tests
+  (and task-tests completed-auth)
+  ready-tests)
+
+(normally r-ready-review
+  (and task-review completed-tests)
+  ready-review)</code></pre>
+
+  <p>
+    This gives you a simple, composable way to express arbitrary dependency graphs without a separate dependency-declaration syntax.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    A task with multiple predecessors just <code>and</code>s all the completion facts together in its readiness rule. There is no limit on the number of conditions in an <code>and</code> expression.
+  </div>
+
+  <!-- ── Readiness rules ────────────────────────────────────── -->
+
+  <h2>Readiness rules</h2>
+
+  <p>
+    A readiness rule derives a <code>ready-NAME</code> fact when all the conditions for a task to begin are satisfied. Once <code>ready-NAME</code> is derived, assignment rules can fire and the task will appear in agent task queues.
+  </p>
+
+  <h3>Basic readiness rule</h3>
+
+  <pre><code class="language-spl">; A task with no prerequisites: ready as soon as it exists.
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)</code></pre>
+
+  <p>
+    The form is: <code>(normally RULE-NAME CONDITIONS CONCLUSION)</code>.
+  </p>
+  <ul>
+    <li><strong>RULE-NAME</strong> — a unique identifier for this rule, used in <code>prefer</code> declarations and <code>meta</code> blocks.</li>
+    <li><strong>CONDITIONS</strong> — an <code>(and ...)</code> expression of facts that must all hold.</li>
+    <li><strong>CONCLUSION</strong> — the fact to derive when the conditions are satisfied.</li>
+  </ul>
+
+  <h3>Sequential dependency</h3>
+
+  <pre><code class="language-spl">; Tests are ready only after auth is complete.
+(normally r-ready-tests
+  (and task-tests completed-auth)
+  ready-tests)
+
+; Review is ready only after tests pass.
+(normally r-ready-review
+  (and task-review completed-tests)
+  ready-review)</code></pre>
+
+  <h3>Multi-predecessor dependency</h3>
+
+  <p>
+    When a task depends on multiple predecessors, list all completion facts in a single <code>and</code>:
+  </p>
+
+  <pre><code class="language-spl">; Deploy is ready only after both review and integration-tests are complete.
+(normally r-ready-deploy
+  (and task-deploy completed-review completed-integration-tests)
+  ready-deploy)</code></pre>
+
+  <h3>Readiness gated by a custom fact</h3>
+
+  <p>
+    You can also gate readiness on arbitrary domain facts. For example, a deployment task might only become ready once an environment-provisioned flag is asserted:
+  </p>
+
+  <pre><code class="language-spl">; Deploy is ready only after review completes AND staging env is provisioned.
+(normally r-ready-deploy
+  (and task-deploy completed-review env-staging-provisioned)
+  ready-deploy)</code></pre>
+
+  <p>
+    The fact <code>env-staging-provisioned</code> can be asserted by a human, by a CI system, or by another agent using <code>hence task assert</code>.
+  </p>
+
+  <!-- ── Assignment rules ───────────────────────────────────── -->
+
+  <h2>Assignment rules</h2>
+
+  <p>
+    Assignment rules derive facts of the form <code>assign-to-TASK-AGENT</code>. When hence evaluates the plan for a given agent and task, it checks whether this fact is derived to determine if that agent is assigned.
+  </p>
+
+  <h3>Basic assignment rule</h3>
+
+  <pre><code class="language-spl">; Assign auth task to coder if auth is ready and coder is available.
+(normally r-assign-auth-coder
+  (and ready-auth agent-coder-available)
+  assign-to-auth-coder)</code></pre>
+
+  <h3>Conditional assignment (skill routing)</h3>
+
+  <p>
+    A more specific rule can route a task to a specialist agent when a certain property holds:
+  </p>
+
+  <pre><code class="language-spl">; If auth is also marked security-sensitive, prefer the security agent.
+(normally r-assign-auth-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assign-to-auth-security)</code></pre>
+
+  <p>
+    Without a superiority declaration, both rules can fire simultaneously and the task appears assigned to both agents. Use <code>prefer</code> to resolve this conflict — see the <a href="#superiority">Superiority section</a> below.
+  </p>
+
+  <h3>Assignment naming convention</h3>
+
+  <p>
+    Assignment rule names follow the pattern <code>r-assign-TASK-AGENT</code>, and the derived fact follows <code>assign-to-TASK-AGENT</code>. This is a convention enforced by hence's query engine when resolving <code>hence task next</code> and <code>hence plan board</code> output.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Component</th><th>Example</th><th>Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Rule name</td><td><code>r-assign-auth-coder</code></td><td>The rule that assigns auth to coder</td></tr>
+      <tr><td>Derived fact</td><td><code>assign-to-auth-coder</code></td><td>Auth is assigned to coder</td></tr>
+      <tr><td>Task part</td><td><code>auth</code></td><td>Must match the task's declared name (<code>task-auth</code>)</td></tr>
+      <tr><td>Agent part</td><td><code>coder</code></td><td>Must match the agent availability fact (<code>agent-coder-available</code>)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ── Superiority / conflict resolution ─────────────────── -->
+
+  <h2 id="superiority">Superiority and conflict resolution</h2>
+
+  <p>
+    In defeasible logic, two rules that derive conflicting conclusions are said to be in conflict. Hence uses a <strong>superiority relation</strong> — declared with <code>prefer</code> — to resolve conflicts without requiring you to add negation conditions to every rule.
+  </p>
+
+  <h3>Basic prefer declaration</h3>
+
+  <pre><code class="language-spl">; When both assignment rules fire, security agent wins over coder.
+(prefer r-assign-auth-security r-assign-auth-coder)</code></pre>
+
+  <p>
+    This reads: "rule <code>r-assign-auth-security</code> is superior to rule <code>r-assign-auth-coder</code>." When both rules fire, the inferior rule is defeated and its conclusion is not derived. The auth task will be assigned only to the security agent.
+  </p>
+
+  <h3>When to use prefer</h3>
+
+  <ul>
+    <li><strong>Skill-based routing</strong> — a specialist rule beats a generalist rule for sensitive work.</li>
+    <li><strong>Priority overrides</strong> — a high-priority assignment rule beats a normal one.</li>
+    <li><strong>Environment-specific routing</strong> — a production rule beats a default rule when the prod fact is present.</li>
+    <li><strong>Temporary overrides</strong> — assert a new fact at runtime to enable a new rule that has superiority over the default.</li>
+  </ul>
+
+  <h3>Chained superiority</h3>
+
+  <p>
+    You can declare multiple preference relationships. Superiority is not automatically transitive, so if you need A &gt; B &gt; C, declare both:
+  </p>
+
+  <pre><code class="language-spl">(prefer r-assign-auth-lead   r-assign-auth-security)
+(prefer r-assign-auth-security r-assign-auth-coder)</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Prefer <code>prefer</code> over adding negation conditions (<code>not security-sensitive-auth</code>) to inferior rules. Negation-based routing makes rules harder to read and creates maintenance burden as conditions multiply. A superiority declaration is a single line that clearly expresses intent.
+  </div>
+
+  <!-- ── Rule metadata ──────────────────────────────────────── -->
+
+  <h2>Rule metadata</h2>
+
+  <p>
+    Rules, like tasks and the plan itself, can carry a <code>(meta RULE-NAME ...)</code> block. This is especially valuable for non-obvious routing decisions — it lets you explain why a rule exists and point to the policy document that mandates it.
+  </p>
+
+  <pre><code class="language-spl">(meta r-assign-auth-security
+  (description  "Security-sensitive tasks must go to the security agent")
+  (justification "Per security policy section 3.2: all auth work requires security review"))
+
+(meta r-assign-auth-coder
+  (description  "Default: assign auth task to the coder agent")
+  (justification "Fallback routing when no special conditions apply"))</code></pre>
+
+  <p>Query rule metadata:</p>
+
+  <pre><code class="language-bash">hence query describe auth.spl r-assign-auth-security</code></pre>
+
+  <h3>Supported metadata properties</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Property</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>description</code></td>
+        <td>What the rule does in plain English.</td>
+      </tr>
+      <tr>
+        <td><code>justification</code></td>
+        <td>Why the rule exists — policy reference, rationale, or architectural decision.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ── Arbitrary facts for task properties ───────────────── -->
+
+  <h2>Arbitrary facts for task properties</h2>
+
+  <p>
+    SPL has no built-in concept of task attributes or tags. Instead, you simply declare additional facts and reference them in rule conditions. This is intentionally open-ended: any identifier that doesn't collide with the reserved patterns (<code>task-*</code>, <code>agent-*-available</code>, <code>ready-*</code>, <code>assign-to-*</code>, <code>completed-*</code>, <code>no-deps-*</code>) can be used as a task property fact.
+  </p>
+
+  <pre><code class="language-spl">; Task properties are just named facts.
+(given security-sensitive-auth)
+(given high-priority-deploy)
+(given requires-prod-access-deploy)
+(given requires-migration-review-db-migration)
+(given experimental-feature-ml-inference)</code></pre>
+
+  <p>
+    Reference them in any rule condition:
+  </p>
+
+  <pre><code class="language-spl">; High-priority deploy always goes to ops, never to the default coder.
+(normally r-assign-deploy-ops-priority
+  (and ready-deploy high-priority-deploy agent-ops-available)
+  assign-to-deploy-ops)
+
+(prefer r-assign-deploy-ops-priority r-assign-deploy-coder)</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Property facts are also useful for readiness gating. For example, a task tagged <code>requires-approval-deploy</code> might only become ready once a human asserts <code>approval-granted-deploy</code> at runtime.
+  </div>
+
+  <!-- ── The (and ...) conjunction ─────────────────────────── -->
+
+  <h2>The <code>(and ...)</code> conjunction</h2>
+
+  <p>
+    The body of every <code>normally</code> rule is an <code>(and ...)</code> expression — a conjunction of facts that must all be present for the rule to fire. The <code>and</code> form takes two or more fact identifiers.
+  </p>
+
+  <pre><code class="language-spl">; Two-condition conjunction
+(normally r-ready-auth
+  (and task-auth no-deps-auth)
+  ready-auth)
+
+; Three-condition conjunction
+(normally r-assign-auth-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assign-to-auth-security)
+
+; Four-condition conjunction (multi-predecessor + property gate)
+(normally r-ready-deploy
+  (and task-deploy completed-review completed-tests env-staging-approved)
+  ready-deploy)</code></pre>
+
+  <p>
+    There is no <code>or</code> form. If you need a task to become ready through multiple paths, write one readiness rule per path. Each rule derives the same <code>ready-NAME</code> conclusion:
+  </p>
+
+  <pre><code class="language-spl">; Task can start if either design is done OR a fast-track fact is asserted.
+(normally r-ready-auth-after-design
+  (and task-auth completed-design)
+  ready-auth)
+
+(normally r-ready-auth-fast-track
+  (and task-auth fast-track-auth)
+  ready-auth)</code></pre>
+
+  <!-- ── Adding facts at runtime ────────────────────────────── -->
+
+  <h2>Adding facts at runtime</h2>
+
+  <p>
+    Agents and humans can assert new facts into a plan file without editing it manually. The <code>hence task assert</code> command appends a <code>(claims ...)</code> block to the file, recording who asserted the fact and when.
+  </p>
+
+  <pre><code class="language-bash"># Assert that the staging environment is approved for deployment
+hence task assert '(given env-staging-approved)' deploy.spl
+
+# Assert a priority escalation mid-project
+hence task assert '(given high-priority-deploy)' deploy.spl
+
+# Any agent can assert completion of custom conditions
+hence task assert '(given security-audit-passed-auth)' auth.spl</code></pre>
+
+  <p>After running the first command, the file gains a new block at the end:</p>
+
+  <pre><code class="language-spl">(claims agent:ops :at "2026-02-20T14:32:11Z"
+  (given env-staging-approved))</code></pre>
+
+  <p>
+    Claims blocks are semantically identical to <code>given</code> facts declared in the static plan. The reasoner sees them as part of the current fact database. Multiple claims can accumulate in a file over the lifetime of a project.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Claims are append-only. Hence never removes a claim once it is written. If you need to retract a fact, you must edit the file manually or use <code>hence task retract</code> (which appends a retraction record rather than deleting the original claim).
+  </div>
+
+  <!-- ── Full annotated example ─────────────────────────────── -->
+
+  <h2>Full annotated example</h2>
+
+  <p>
+    The following is a complete plan for a four-task project: design → implement → review → deploy. It uses four agents (architect, coder, reviewer, ops), demonstrates superiority, includes metadata on every task and rule, and shows a priority escalation fact.
+  </p>
+
+  <pre><code class="language-spl">; ════════════════════════════════════════════════════════════
+; auth-service.spl — User Authentication Service
+; ════════════════════════════════════════════════════════════
+
+; ── Plan metadata ────────────────────────────────────────────
+
+(meta plan
+  (id          "IMPL-014")
+  (title       "User Authentication Service")
+  (version     "1.0.0")
+  (status      "active")
+  (created     "2026-02-14")
+  (author      "agent:architect")
+  (spec        "SPEC-014")
+  (description "Implement login, session management, and JWT token refresh"))
+
+; ── Agent availability ───────────────────────────────────────
+
+(given agent-architect-available)
+(given agent-coder-available)
+(given agent-reviewer-available)
+(given agent-ops-available)
+
+; ── Task existence ───────────────────────────────────────────
+
+(given task-design)
+(given task-implement)
+(given task-review)
+(given task-deploy)
+
+; ── Task metadata ────────────────────────────────────────────
+
+(meta task-design
+  (description "Design the auth service API: endpoints, token format, session model")
+  (acceptance  "API spec doc written; JWT claims defined; session lifecycle documented; architect sign-off"))
+
+(meta task-implement
+  (description "Implement JWT auth, refresh tokens, and session management endpoints")
+  (acceptance  "POST /login returns signed JWT; POST /refresh works; POST /logout invalidates session; unit tests pass"))
+
+(meta task-review
+  (description "Security review of authentication implementation")
+  (acceptance  "No critical findings; token signing uses approved algorithm; secrets not logged; review sign-off committed"))
+
+(meta task-deploy
+  (description "Deploy auth service to production with blue-green cutover")
+  (acceptance  "Service healthy in prod; smoke tests pass; rollback plan documented; on-call notified"))
+
+; ── Dependency facts ─────────────────────────────────────────
+
+(given no-deps-design)    ; design starts immediately
+; implement depends on completed-design  (derived by engine)
+; review    depends on completed-implement
+; deploy    depends on completed-review
+
+; ── Arbitrary task-property facts ────────────────────────────
+
+(given security-sensitive-implement) ; implementation touches auth — security agent preferred
+(given security-sensitive-review)    ; review must also go to security agent
+(given requires-prod-access-deploy)  ; deploy needs ops agent with prod credentials
+
+; NOTE: high-priority-deploy is NOT asserted here.
+; It can be asserted at runtime via: hence task assert '(given high-priority-deploy)' auth-service.spl
+
+; ── Readiness rules ──────────────────────────────────────────
+
+(normally r-ready-design
+  (and task-design no-deps-design)
+  ready-design)
+
+(normally r-ready-implement
+  (and task-implement completed-design)
+  ready-implement)
+
+(normally r-ready-review
+  (and task-review completed-implement)
+  ready-review)
+
+(normally r-ready-deploy
+  (and task-deploy completed-review)
+  ready-deploy)
+
+; ── Assignment rules — design ─────────────────────────────────
+
+(normally r-assign-design-architect
+  (and ready-design agent-architect-available)
+  assign-to-design-architect)
+
+; ── Assignment rules — implement ──────────────────────────────
+
+; Default: coder handles implementation.
+(normally r-assign-implement-coder
+  (and ready-implement agent-coder-available)
+  assign-to-implement-coder)
+
+; Security-sensitive override: security agent handles it instead.
+(normally r-assign-implement-security
+  (and ready-implement security-sensitive-implement agent-reviewer-available)
+  assign-to-implement-reviewer)
+
+(prefer r-assign-implement-security r-assign-implement-coder)
+
+; ── Assignment rules — review ─────────────────────────────────
+
+; Default: reviewer handles review.
+(normally r-assign-review-reviewer
+  (and ready-review agent-reviewer-available)
+  assign-to-review-reviewer)
+
+; Security-sensitive review must additionally involve coder for context.
+; (Both can be assigned; no prefer needed here — parallel work is fine.)
+
+; ── Assignment rules — deploy ─────────────────────────────────
+
+; Default: ops handles deployment.
+(normally r-assign-deploy-ops
+  (and ready-deploy agent-ops-available)
+  assign-to-deploy-ops)
+
+; High-priority override: if escalated, ops gets it AND coder is notified.
+(normally r-assign-deploy-ops-priority
+  (and ready-deploy high-priority-deploy agent-ops-available)
+  assign-to-deploy-ops)
+
+; (Same conclusion — ensures ops gets it even without the priority fact.)
+; The priority fact can gate other rules, e.g. skip canary and go direct.
+
+; ── Superiority declarations ──────────────────────────────────
+
+(prefer r-assign-implement-security r-assign-implement-coder)
+
+; ── Rule metadata ─────────────────────────────────────────────
+
+(meta r-ready-design
+  (description  "Design task is always unblocked at plan start")
+  (justification "Design has no upstream dependencies; it is the root of the plan DAG"))
+
+(meta r-ready-implement
+  (description  "Implementation is unblocked once design is approved")
+  (justification "Coders need a finalized API spec before writing auth logic"))
+
+(meta r-ready-review
+  (description  "Security review is unblocked once implementation is complete")
+  (justification "Review cannot start without working code to inspect"))
+
+(meta r-ready-deploy
+  (description  "Deploy is unblocked once security review passes")
+  (justification "No auth code ships to production without security sign-off"))
+
+(meta r-assign-design-architect
+  (description  "Architect owns the design task")
+  (justification "API design decisions require system-level context held by the architect"))
+
+(meta r-assign-implement-coder
+  (description  "Default assignment: coder implements the auth endpoints")
+  (justification "Fallback routing for implementation when no sensitivity flag is set"))
+
+(meta r-assign-implement-security
+  (description  "Security-sensitive implementation goes to the reviewer agent")
+  (justification "Per SPEC-014 §4: all auth endpoint code must be written by a security-cleared agent"))
+
+(meta r-assign-review-reviewer
+  (description  "Reviewer agent conducts the security review")
+  (justification "Code review for auth requires security expertise"))
+
+(meta r-assign-deploy-ops
+  (description  "Ops agent handles production deployment")
+  (justification "Ops holds production credentials and owns the deployment runbook"))</code></pre>
+
+  <h3>What the reasoner derives</h3>
+
+  <p>
+    Given the facts above (before any tasks are completed), the reasoner produces this task board:
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Task</th><th>Ready?</th><th>Assigned to</th><th>Blocked by</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>design</code></td>
+        <td><span class="badge badge-green">ready</span></td>
+        <td><code>architect</code></td>
+        <td>—</td>
+      </tr>
+      <tr>
+        <td><code>implement</code></td>
+        <td><span class="badge badge-orange">blocked</span></td>
+        <td>—</td>
+        <td><code>completed-design</code> not yet derived</td>
+      </tr>
+      <tr>
+        <td><code>review</code></td>
+        <td><span class="badge badge-orange">blocked</span></td>
+        <td>—</td>
+        <td><code>completed-implement</code> not yet derived</td>
+      </tr>
+      <tr>
+        <td><code>deploy</code></td>
+        <td><span class="badge badge-orange">blocked</span></td>
+        <td>—</td>
+        <td><code>completed-review</code> not yet derived</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    Once the architect completes design (<code>hence task complete design auth-service.spl</code>), the engine derives <code>completed-design</code>, which makes <code>r-ready-implement</code> fire, deriving <code>ready-implement</code>, which makes <code>r-assign-implement-security</code> fire (since <code>security-sensitive-implement</code> is present), which defeats <code>r-assign-implement-coder</code> via the superiority declaration.
+  </p>
+
+  <!-- ── Runtime escalation example ────────────────────────── -->
+
+  <h3>Runtime escalation example</h3>
+
+  <p>
+    To escalate the deploy task mid-project, assert the priority fact at runtime:
+  </p>
+
+  <pre><code class="language-bash">hence task assert '(given high-priority-deploy)' auth-service.spl</code></pre>
+
+  <p>The file grows a claims block:</p>
+
+  <pre><code class="language-spl">(claims agent:ops :at "2026-02-20T16:01:45Z"
+  (given high-priority-deploy))</code></pre>
+
+  <p>
+    On the next evaluation, the reasoner sees <code>high-priority-deploy</code> and can use it in any rule that tests for it — for example, a rule that skips the canary deployment step when the priority flag is set.
+  </p>
+
+  <!-- ── Best practices ─────────────────────────────────────── -->
+
+  <h2>Best practices</h2>
+
+  <h3>1. Always include a plan metadata block</h3>
+  <p>
+    Every plan file must have a <code>(meta plan ...)</code> block with at minimum <code>id</code>, <code>title</code>, and <code>description</code>. This information is surfaced by <code>hence plan info</code>, indexed by hence.run, and used by LLM agents to understand what they are working on without reading the full file.
+  </p>
+
+  <h3>2. Add description and acceptance to every task</h3>
+  <p>
+    A task without a <code>(meta task-NAME ...)</code> block is opaque. An agent claiming the task has no way to know what done looks like. Always write an acceptance string that is concrete, checkable, and unambiguous. If you cannot write it, the task is not well-defined enough to be worked.
+  </p>
+
+  <h3>3. Name rules descriptively</h3>
+  <p>
+    Follow the conventions: <code>r-ready-TASK</code> for readiness rules, <code>r-assign-TASK-AGENT</code> for assignment rules. This makes the file scannable and enables hence's query commands to parse rule names correctly. Avoid generic names like <code>rule1</code> or <code>assign-default</code>.
+  </p>
+
+  <h3>4. Use prefer instead of complex negation</h3>
+  <p>
+    Do not write guards like <code>(and ready-auth (not security-sensitive-auth) agent-coder-available)</code>. Instead, write a positive general rule and a more specific rule that wins via <code>prefer</code>. This keeps conditions shorter, avoids double-negation bugs, and makes the policy intent explicit.
+  </p>
+
+  <pre><code class="language-spl">; Bad — negation guards couple rules together
+(normally r-assign-auth-coder
+  (and ready-auth not-security-sensitive-auth agent-coder-available)
+  assign-to-auth-coder)
+
+; Good — independent rules, prefer resolves conflict
+(normally r-assign-auth-coder
+  (and ready-auth agent-coder-available)
+  assign-to-auth-coder)
+
+(normally r-assign-auth-security
+  (and ready-auth security-sensitive-auth agent-security-available)
+  assign-to-auth-security)
+
+(prefer r-assign-auth-security r-assign-auth-coder)</code></pre>
+
+  <h3>5. Keep readiness conditions positive</h3>
+  <p>
+    Readiness rules should test for the presence of facts, not the absence of problems. Instead of "task is ready when no blocker exists," write "task is ready when approval is granted" and assert the approval fact when it happens. Positive conditions are easier to trace and debug with <code>hence query explain</code>.
+  </p>
+
+  <h3>6. Use no-deps for root tasks explicitly</h3>
+  <p>
+    Every root task (one with no predecessors) needs a <code>(given no-deps-NAME)</code> fact. Without it, the readiness rule has no way to fire since it always needs at least one condition beyond the bare task existence fact. This is a common source of "why isn't my task ready?" confusion.
+  </p>
+
+  <h3>7. Validate before running agents</h3>
+  <p>
+    Before spawning agents against a new or modified plan, run the validator:
+  </p>
+  <pre><code class="language-bash">hence plan validate auth-service.spl</code></pre>
+  <p>
+    The validator checks for: unreferenced task names in rules, missing <code>no-deps</code> facts for apparent root tasks, malformed <code>prefer</code> references, and duplicate rule names.
+  </p>
+
+  <h3>8. Keep the plan file in version control</h3>
+  <p>
+    A plan file is a living document. Commit it to git alongside the code it coordinates. The accumulation of <code>(claims ...)</code> blocks gives you a full audit trail of what was asserted, by whom, and when. Do not regenerate the plan from scratch — append to it.
+  </p>
+
+  <h3>9. One plan per coherent unit of work</h3>
+  <p>
+    A plan works best when it represents a single coherent deliverable. If you find yourself writing more than eight or ten tasks, consider whether the work should be split into separate plans. Each plan gets its own <code>id</code>, and plans can reference each other through custom facts (e.g., <code>(given upstream-IMPL-013-complete)</code>).
+  </p>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Run <code>hence plan board auth-service.spl</code> after editing the plan to see the current task board. This is the fastest way to check that your rules are firing as expected before agents are involved.
+  </div>
+
+  <!-- ── Quick reference ────────────────────────────────────── -->
+
+  <h2>Quick reference</h2>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Construct</th><th>Syntax</th><th>Purpose</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Plan metadata</td>
+        <td><code>(meta plan (id "...") (title "...") ...)</code></td>
+        <td>Human-readable plan info, queried by <code>hence plan info</code></td>
+      </tr>
+      <tr>
+        <td>Agent availability</td>
+        <td><code>(given agent-NAME-available)</code></td>
+        <td>Declares an agent is in the pool</td>
+      </tr>
+      <tr>
+        <td>Task existence</td>
+        <td><code>(given task-NAME)</code></td>
+        <td>Declares a task in the plan</td>
+      </tr>
+      <tr>
+        <td>Task metadata</td>
+        <td><code>(meta task-NAME (description "...") (acceptance "..."))</code></td>
+        <td>Queried by <code>hence query describe</code></td>
+      </tr>
+      <tr>
+        <td>Root task flag</td>
+        <td><code>(given no-deps-NAME)</code></td>
+        <td>Marks task as having no prerequisites</td>
+      </tr>
+      <tr>
+        <td>Completion fact</td>
+        <td><code>completed-NAME</code></td>
+        <td>Derived by engine when task is marked done; used in downstream readiness rules</td>
+      </tr>
+      <tr>
+        <td>Task property</td>
+        <td><code>(given PROPERTY-NAME)</code></td>
+        <td>Arbitrary fact used in rule conditions for routing</td>
+      </tr>
+      <tr>
+        <td>Readiness rule</td>
+        <td><code>(normally r-ready-NAME (and ...) ready-NAME)</code></td>
+        <td>Derives <code>ready-NAME</code> when conditions hold</td>
+      </tr>
+      <tr>
+        <td>Assignment rule</td>
+        <td><code>(normally r-assign-TASK-AGENT (and ...) assign-to-TASK-AGENT)</code></td>
+        <td>Derives assignment fact for an agent</td>
+      </tr>
+      <tr>
+        <td>Superiority</td>
+        <td><code>(prefer RULE-A RULE-B)</code></td>
+        <td>RULE-A defeats RULE-B when both fire</td>
+      </tr>
+      <tr>
+        <td>Rule metadata</td>
+        <td><code>(meta RULE-NAME (description "...") (justification "..."))</code></td>
+        <td>Explains the rule's intent and policy basis</td>
+      </tr>
+      <tr>
+        <td>Runtime fact</td>
+        <td><code>hence task assert '(given FACT)' plan.spl</code></td>
+        <td>Appends a <code>(claims ...)</code> block to the file</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ── Related pages ──────────────────────────────────────── -->
+
+  <h2>Related pages</h2>
+
+  <div class="card-grid">
+    <a href="concepts.html" class="doc-card">
+      <h3>Core Concepts</h3>
+      <p>Defeasible logic fundamentals, how the reasoner works, and what superiority means formally.</p>
+    </a>
+    <a href="agent-workflow.html" class="doc-card">
+      <h3>Agent Workflow</h3>
+      <p>The standard agent loop: claim, work, assert, complete. Multi-agent coordination patterns.</p>
+    </a>
+    <a href="supervision.html" class="doc-card">
+      <h3>Supervision</h3>
+      <p>Lease-based liveness, failure propagation, and how the supervisor interacts with plan facts.</p>
+    </a>
+    <a href="cli-reference.html" class="doc-card">
+      <h3>CLI Reference</h3>
+      <p>Every hence command with full flag documentation and output examples.</p>
+    </a>
+  </div>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

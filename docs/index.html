@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>hence — Multi-agent Plan Coordination</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/">
+  <meta name="description" content="hence is a CLI for multi-agent task coordination using defeasible logic. Write plans as logical rules, coordinate LLM agents, and track progress automatically.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="hence — Multi-agent Plan Coordination">
+  <meta property="og:description" content="hence is a CLI for multi-agent task coordination using defeasible logic. Write plans as logical rules, coordinate LLM agents, and track progress automatically.">
+  <meta property="og:url" content="https://docs.hence.run/">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="hence — Multi-agent Plan Coordination">
+  <meta name="twitter:description" content="hence is a CLI for multi-agent task coordination using defeasible logic. Write plans as logical rules, coordinate LLM agents, and track progress automatically.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+      <div class="hero-section">
+        <h1><span>hence</span></h1>
+        <p>A CLI for multi-agent LLM task coordination using defeasible logic. Multiple agents query the same plan, claim tasks, record findings, and drive work to completion — locally or across machines.</p>
+        <a href="getting-started.html" class="btn btn-primary btn-sm">Get started</a>
+        <a href="concepts.html" class="btn btn-outline btn-sm ml-2">Core concepts</a>
+      </div>
+
+      <h2>What is hence?</h2>
+      <p>
+        <strong>hence</strong> is a coordination layer for multi-agent workflows. You write a plan as a set of logical rules — which tasks exist, when they're ready, and who should do them — and the hence reasoner evaluates those rules to answer questions like "what should I work on next?" or "why is this task blocked?"
+      </p>
+      <p>
+        The underlying logic is <strong>defeasible</strong>: rules can be overridden by more specific rules. This lets you express nuanced policies ("normally the coder does this, but if it's security-sensitive, the security agent takes it") without complex imperative code.
+      </p>
+      <p>Plans are plain text files (<code>.spl</code>) that grow over time as agents assert new facts. Multiple agents can work on the same plan file — or share it via <a href="https://hence.run" target="_blank">hence.run</a> for coordination across machines.</p>
+
+      <h2>Architecture</h2>
+      <div class="ascii-diagram">┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│ LLM Agent   │  │ LLM Agent   │  │ LLM Agent   │
+│ (claude)    │  │ (codex)     │  │ (gemini)    │
+└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
+       │                │                │
+       └────────────────┼────────────────┘
+                        │
+           ┌────────────┴────────────┐
+           │                         │
+           ▼                         ▼
+  ┌─────────────────┐     ┌───────────────────┐
+  │   hence CLI     │     │ hence agent spawn │
+  │ task next/done  │     │ (PTY + worktree)  │
+  │ task claim/     │     └────────┬──────────┘
+  │ assert/complete │              │
+  └────────┬────────┘     ┌────────┴──────────┐
+           │              │  Supervisor +      │
+           │              │  Evaluator roles   │
+           │              └────────────────────┘
+           │
+  ┌────────┴──────────────────────────────────┐
+  │         plan.spl  (plain text)             │
+  │  defeasible rules + accumulated facts      │
+  │  local file  OR  hence.run hosted URL      │
+  └────────────────────────────────────────────┘</div>
+
+      <h2>Quick start</h2>
+      <pre><code class="language-bash"># Install
+curl -fsSL https://files.anuna.io/hence/latest/install.sh | bash
+
+# Translate a markdown spec into a plan (or use: hence plan init project.spl)
+hence plan translate my-spec.md -o project.spl
+
+# Spawn Claude to work the plan autonomously
+hence watch my-plan.spl --spawn --agent claude
+
+# Set your agent identity
+export HENCE_AGENT=alice
+
+# See the task board
+hence plan board project.spl
+
+# Find tasks assigned to you
+hence task next project.spl
+
+# Claim a task and do the work
+hence task claim setup project.spl
+# ... do the work ...
+hence task complete setup project.spl</code></pre>
+
+      <h2>Documentation</h2>
+      <div class="card-grid">
+        <a href="getting-started.html" class="doc-card">
+          <h3>Getting Started</h3>
+          <p>Install hence and complete your first task lifecycle end-to-end.</p>
+        </a>
+        <a href="concepts.html" class="doc-card">
+          <h3>Core Concepts</h3>
+          <p>Defeasible logic, plans, tasks, agents, and the reasoner explained.</p>
+        </a>
+        <a href="plan-authoring.html" class="doc-card">
+          <h3>Writing Plans</h3>
+          <p>SPL syntax, metadata, readiness rules, assignments, and best practices.</p>
+        </a>
+        <a href="agent-workflow.html" class="doc-card">
+          <h3>Agent Workflow</h3>
+          <p>The standard agent loop, multi-agent coordination, and hence.run.</p>
+        </a>
+        <a href="supervision.html" class="doc-card">
+          <h3>Supervision</h3>
+          <p>Spawn-based supervision, lease claims, liveness, and failure handling.</p>
+        </a>
+        <a href="llm-guide.html" class="doc-card">
+          <h3>LLM Integration</h3>
+          <p>Prompt patterns, SPL reference, and operating hence as an LLM agent.</p>
+        </a>
+        <a href="cli-reference.html" class="doc-card">
+          <h3>CLI Reference</h3>
+          <p>Every command, flag, and option with examples.</p>
+        </a>
+      </div>
+
+      <h2>Key features</h2>
+      <ul>
+        <li><strong>Defeasible logic</strong> — rules can be overridden by more specific rules; no imperative glue code</li>
+        <li><strong>Self-documenting plans</strong> — <code>(meta ...)</code> blocks make plans queryable and explainable</li>
+        <li><strong>Explainable reasoning</strong> — <code>hence query explain</code> shows exactly why a conclusion was reached</li>
+        <li><strong>LLM-first</strong> — <code>hence llm spl</code> outputs the full SPL reference for LLM context windows</li>
+        <li><strong>Agent supervision</strong> — <code>hence agent spawn</code> manages leases, liveness, retries, and evaluation</li>
+        <li><strong>P2P coordination</strong> — share plans via <a href="https://hence.run" target="_blank">hence.run</a> or peer-to-peer passphrase for multi-machine workflows</li>
+        <li><strong>Single binary</strong> — no runtime, no daemon required for basic use</li>
+        <li><strong>JSON everywhere</strong> — every read command supports <code>--json</code> for scripting and piping</li>
+      </ul>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CLI Reference — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/cli-reference.html">
+  <meta name="description" content="Complete CLI reference for hence: all commands, flags, and examples.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="CLI Reference — hence">
+  <meta property="og:description" content="Complete CLI reference for hence: all commands, flags, and examples.">
+  <meta property="og:url" content="https://docs.hence.run/cli-reference.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="CLI Reference — hence">
+  <meta name="twitter:description" content="Complete CLI reference for hence: all commands, flags, and examples.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>CLI Reference</h1>
+    <p class="subtitle">Every command, flag, and option with examples</p>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- TABLE OF CONTENTS                                               -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="toc">Table of Contents</h2>
+
+  <ul>
+    <li><a href="#global-options">Global Options</a></li>
+    <li><a href="#env-vars">Environment Variables</a></li>
+    <li><a href="#setup">Setup</a>
+      <ul>
+        <li><a href="#plan-init"><code>hence plan init</code></a></li>
+        <li><a href="#plan-validate"><code>hence plan validate</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#plan-views">Plan Views</a>
+      <ul>
+        <li><a href="#plan-board"><code>hence plan board</code></a></li>
+        <li><a href="#plan-status"><code>hence plan status</code></a></li>
+        <li><a href="#plan-summary"><code>hence plan summary</code></a></li>
+        <li><a href="#plan-info"><code>hence plan info</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#task-lifecycle">Task Lifecycle</a>
+      <ul>
+        <li><a href="#task-next"><code>hence task next</code></a></li>
+        <li><a href="#task-assign"><code>hence task assign</code></a></li>
+        <li><a href="#task-claim"><code>hence task claim</code></a></li>
+        <li><a href="#task-unclaim"><code>hence task unclaim</code></a></li>
+        <li><a href="#task-complete"><code>hence task complete</code></a></li>
+        <li><a href="#task-block"><code>hence task block</code></a></li>
+        <li><a href="#task-unblock"><code>hence task unblock</code></a></li>
+        <li><a href="#task-assert"><code>hence task assert</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#query">Query &amp; Explanation</a>
+      <ul>
+        <li><a href="#query-explain"><code>hence query explain</code></a></li>
+        <li><a href="#query-why-not"><code>hence query why-not</code></a></li>
+        <li><a href="#query-require"><code>hence query require</code></a></li>
+        <li><a href="#query-what-if"><code>hence query what-if</code></a></li>
+        <li><a href="#query-describe"><code>hence query describe</code></a></li>
+        <li><a href="#query-trace"><code>hence query trace</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#agent-management">Agent Management</a>
+      <ul>
+        <li><a href="#agent-whoami"><code>hence agent whoami</code></a></li>
+        <li><a href="#agent-spawn"><code>hence agent spawn</code></a></li>
+        <li><a href="#agent-watch"><code>hence agent watch</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#remote">Remote Plans (hence.run)</a>
+      <ul>
+        <li><a href="#remote-new"><code>hence remote new</code></a></li>
+        <li><a href="#remote-cp"><code>hence remote cp</code></a></li>
+        <li><a href="#remote-ls"><code>hence remote ls</code></a></li>
+        <li><a href="#remote-rm"><code>hence remote rm</code></a></li>
+        <li><a href="#remote-serve"><code>hence remote serve</code></a></li>
+        <li><a href="#remote-forget"><code>hence remote forget</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#utility">Utility</a>
+      <ul>
+        <li><a href="#llm"><code>hence llm</code></a></li>
+        <li><a href="#plan-translate"><code>hence plan translate</code></a></li>
+        <li><a href="#plan-review"><code>hence plan review</code></a></li>
+        <li><a href="#repl"><code>hence repl</code></a></li>
+        <li><a href="#session"><code>hence session</code></a></li>
+        <li><a href="#sessions"><code>hence sessions</code></a></li>
+        <li><a href="#completions"><code>hence completions</code></a></li>
+        <li><a href="#skill-install"><code>hence skill install</code></a></li>
+      </ul>
+    </li>
+  </ul>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- GLOBAL OPTIONS                                                  -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="global-options">Global Options</h2>
+
+  <p>
+    These flags are accepted by every <code>hence</code> command. They can appear
+    before or after the subcommand. Values set via flags take precedence over
+    environment variables.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Flag</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--agent AGENT</code></td>
+        <td>Agent name to act as. Overrides the <code>HENCE_AGENT</code> environment variable.</td>
+      </tr>
+      <tr>
+        <td><code>-f, --file FILE</code></td>
+        <td>Path to a local <code>.spl</code> plan file, a <code>hence://PASSPHRASE</code> P2P URL, or a <code>https://hence.run/p/TOKEN</code> hosted URL. Overrides the <code>HENCE_PLAN</code> environment variable.</td>
+      </tr>
+      <tr>
+        <td><code>--no-color</code></td>
+        <td>Disable ANSI color output. Useful when redirecting output to a file or a tool that does not support color codes.</td>
+      </tr>
+      <tr>
+        <td><code>-q, --quiet</code></td>
+        <td>Suppress non-essential output. Only errors and explicit results are printed.</td>
+      </tr>
+      <tr>
+        <td><code>-h, --help</code></td>
+        <td>Print help text for the command and exit.</td>
+      </tr>
+      <tr>
+        <td><code>-V, --version</code></td>
+        <td>Print the installed <code>hence</code> version and exit.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ENVIRONMENT VARIABLES                                           -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="env-vars">Environment Variables</h2>
+
+  <p>
+    Environment variables provide defaults that apply across your shell session.
+    They are convenient for interactive use and in CI pipelines where specifying
+    flags on every command would be repetitive.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Variable</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>HENCE_AGENT</code></td>
+        <td>
+          Default agent name used by all commands that accept <code>--agent</code>.
+          Set this in your shell profile to avoid repeating <code>--agent</code> on
+          every invocation.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_PLAN</code></td>
+        <td>
+          Default plan file (local path, <code>hence://PASSPHRASE</code> P2P URL,
+          or <code>https://hence.run/p/TOKEN</code> hosted URL) used by all commands
+          that accept a plan argument. Useful when you are working in a single plan
+          for an extended session.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <pre><code class="language-bash"># Set once, omit from every command
+export HENCE_AGENT=alice
+export HENCE_PLAN=plan.spl
+
+hence task next          # equivalent to: hence task next plan.spl --agent alice
+hence plan board         # equivalent to: hence plan board plan.spl</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- SETUP                                                           -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="setup">Setup</h2>
+
+  <p>
+    Commands for creating and validating plan files before any agents start working.
+  </p>
+
+  <!-- plan init -->
+  <h3 id="plan-init"><code>hence plan init &lt;file.spl&gt;</code></h3>
+
+  <p>
+    Create a new plan file from a template. The generated <code>.spl</code> file
+    contains a skeleton with all mandatory sections filled in with placeholder
+    values: a <code>(meta plan ...)</code> block, an <code>(agents ...)</code>
+    block, a sample task with readiness rules, and default assignment rules. Open
+    the file and replace the placeholders to describe your actual project.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan init &lt;file.spl&gt;</code></pre>
+
+  <h4>Arguments</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;file.spl&gt;</code></td>
+        <td>Path where the new plan file will be written. The file must not already exist.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash">hence plan init project.spl
+hence plan init ~/work/my-feature/plan.spl</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    After running <code>plan init</code>, open the file and replace the placeholder
+    agent names, task IDs, and task descriptions before sharing it with your team.
+  </div>
+
+  <!-- plan validate -->
+  <h3 id="plan-validate"><code>hence plan validate &lt;file&gt; [--strict] [--json]</code></h3>
+
+  <p>
+    Parse and type-check a plan file, reporting all errors and warnings. The
+    validator checks for syntax errors, undefined task references in dependency
+    edges, duplicate IDs, unreachable tasks, and other structural problems.
+    Use this command in CI before merging changes to a plan.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan validate &lt;file&gt; [--strict] [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;file&gt;</code></td>
+        <td>Path to the <code>.spl</code> plan file to validate.</td>
+      </tr>
+      <tr>
+        <td><code>--strict</code></td>
+        <td>Treat warnings as errors. The command exits with a non-zero code if any warning is found, making it safe for use as a CI gate.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit results as a JSON array of diagnostic objects instead of human-readable text.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Basic validation — shows errors and warnings
+hence plan validate plan.spl
+
+# Fail on any warning (good for CI)
+hence plan validate plan.spl --strict
+
+# Machine-readable output for tooling
+hence plan validate plan.spl --strict --json</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PLAN VIEWS                                                      -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="plan-views">Plan Views</h2>
+
+  <p>
+    Read-only commands that render different projections of a plan's current state.
+    None of these commands modify the plan file.
+  </p>
+
+  <!-- plan board -->
+  <h3 id="plan-board"><code>hence plan board &lt;file&gt; [OPTIONS]</code></h3>
+
+  <p>
+    Render a Kanban-style task board in the terminal. Tasks are organised into
+    five columns: <strong>BACKLOG</strong> (not yet ready), <strong>READY</strong>
+    (assignable), <strong>IN PROGRESS</strong> (claimed), <strong>BLOCKED</strong>,
+    and <strong>DONE</strong>. This is the primary day-to-day view for humans
+    monitoring a running plan.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan board &lt;file&gt; [--agent NAME] [-v] [--tree] [--dag] [--json] [--format FORMAT]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Filter the board to show only tasks assigned to or claimable by <code>NAME</code>.</td>
+      </tr>
+      <tr>
+        <td><code>-v</code></td>
+        <td>Verbose mode. Includes task descriptions and dependency annotations beneath each task card.</td>
+      </tr>
+      <tr>
+        <td><code>--tree</code></td>
+        <td>Render the board as an indented dependency tree rather than columns.</td>
+      </tr>
+      <tr>
+        <td><code>--dag</code></td>
+        <td>Render the board as a directed acyclic graph (DAG) representation of task dependencies.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the board state as structured JSON, suitable for piping into other tools.</td>
+      </tr>
+      <tr>
+        <td><code>--format FORMAT</code></td>
+        <td>Delegate rendering to an external formatter plugin named <code>hence-board-{FORMAT}</code>, which must be on your <code>PATH</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Default Kanban board
+hence plan board plan.spl
+
+# Verbose board with descriptions
+hence plan board plan.spl -v
+
+# Show only alice's tasks
+hence plan board plan.spl --agent alice
+
+# Dependency tree view
+hence plan board plan.spl --tree
+
+# DAG view
+hence plan board plan.spl --dag
+
+# Machine-readable JSON for scripting
+hence plan board plan.spl --agent alice --json</code></pre>
+
+  <!-- plan status -->
+  <h3 id="plan-status"><code>hence plan status &lt;file&gt; [OPTIONS]</code></h3>
+
+  <p>
+    Display every fact and rule conclusion currently provable by the defeasible
+    reasoner. This is the authoritative low-level view of what the reasoner
+    "knows" about a plan at a given moment. Useful for debugging unexpected board
+    states — if a task is not appearing as READY, <code>plan status</code> will
+    show you exactly which conclusions are present and which are absent.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan status &lt;file&gt; [--json] [--trust] [--at TIME] [--policy FILE]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit all conclusions as a JSON array.</td>
+      </tr>
+      <tr>
+        <td><code>--trust</code></td>
+        <td>Show trust weights alongside each conclusion.</td>
+      </tr>
+      <tr>
+        <td><code>--at TIME</code></td>
+        <td>Reason as-of a specific point in time (ISO 8601, e.g. <code>2026-01-15T10:00:00Z</code>). Useful for auditing historical plan states.</td>
+      </tr>
+      <tr>
+        <td><code>--policy FILE</code></td>
+        <td>Path to a trust policy file to apply when evaluating conclusions.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># List all derived conclusions
+hence plan status plan.spl
+
+# Machine-readable output
+hence plan status plan.spl --json
+
+# Show trust weights
+hence plan status plan.spl --trust
+
+# Reason as-of a historical point in time
+hence plan status plan.spl --at 2026-01-15T10:00:00Z</code></pre>
+
+  <!-- plan summary -->
+  <h3 id="plan-summary"><code>hence plan summary &lt;file&gt; [--json]</code></h3>
+
+  <p>
+    Print a compact progress overview for the plan. Shows total task count, a
+    breakdown of tasks by state (BACKLOG / READY / IN PROGRESS / BLOCKED / DONE),
+    and an overall completion percentage. Intended for quick status checks and
+    dashboard integrations.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan summary &lt;file&gt; [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the summary as a JSON object.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash">hence plan summary plan.spl
+
+# Machine-readable summary
+hence plan summary plan.spl --json</code></pre>
+
+  <p>Example output:</p>
+  <pre><code>Plan: My Feature (v1.0)
+Tasks:  8 total  |  2 done  |  1 in-progress  |  3 ready  |  2 backlog
+Progress: 25% complete</code></pre>
+
+  <!-- plan info -->
+  <h3 id="plan-info"><code>hence plan info &lt;file&gt; [--json]</code></h3>
+
+  <p>
+    Show the plan's metadata as declared in its <code>(meta plan ...)</code> block.
+    Displays the plan's id, title, version, status, description, and author fields.
+    Use this to quickly confirm which plan version you are working with, or to
+    extract metadata programmatically.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan info &lt;file&gt; [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the metadata as a JSON object.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Human-readable metadata
+hence plan info plan.spl
+
+# JSON for scripting
+hence plan info plan.spl --json</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- TASK LIFECYCLE                                                  -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="task-lifecycle">Task Lifecycle</h2>
+
+  <p>
+    Commands that advance tasks through their states: from READY through IN
+    PROGRESS to DONE (or BLOCKED). All write commands append a timestamped
+    <code>(claims ...)</code> block to the plan file — they never edit existing
+    lines, preserving a full audit trail.
+  </p>
+
+  <!-- task next -->
+  <h3 id="task-next"><code>hence task next &lt;file&gt; [--agent NAME] [--json]</code></h3>
+
+  <p>
+    Show the next available actions for the current agent. Queries the reasoner
+    for all tasks that are READY and assigned to the agent, then prints them with
+    copy-pasteable <code>hence task claim</code> commands so you can proceed
+    immediately. This is the recommended starting point at the beginning of each
+    work session.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task next &lt;file&gt; [--agent NAME] [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Show next tasks for <code>NAME</code> rather than the agent set by <code>HENCE_AGENT</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit available tasks as a JSON array.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Set your agent identity once
+export HENCE_AGENT=alice
+
+# See what to work on next
+hence task next plan.spl
+
+# Check tasks for a different agent
+hence task next plan.spl --agent bob
+
+# JSON output for automation
+hence task next plan.spl --json</code></pre>
+
+  <!-- task assign -->
+  <h3 id="task-assign"><code>hence task assign [file] [--json]</code></h3>
+
+  <p>
+    Display all agent-to-task assignment conclusions currently derived by the
+    reasoner. Lists every <code>assign-to-TASK-AGENT</code> fact that is currently
+    provable.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task assign [file] [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit assignments as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># All current assignments
+hence task assign plan.spl
+
+# Assignments as JSON
+hence task assign plan.spl --json</code></pre>
+
+  <!-- task claim -->
+  <h3 id="task-claim"><code>hence task claim &lt;task&gt; [file] [--agent NAME] [--force]</code></h3>
+
+  <p>
+    Claim a task, marking it as IN PROGRESS. Appends a timestamped
+    <code>(claims ...)</code> block to the plan file containing a
+    <code>(given claimed-TASK)</code> assertion, signed with the agent's identity.
+    A task must be in the READY state before it can be claimed. Claiming is
+    idempotent — claiming an already-claimed task by the same agent is a no-op.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task claim &lt;task&gt; [file] [--agent NAME] [--force]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;task&gt;</code></td>
+        <td>The task ID to claim (as declared in the plan).</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file to update. Defaults to <code>HENCE_PLAN</code> if set.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Claim the task on behalf of <code>NAME</code>. Defaults to <code>HENCE_AGENT</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--force</code></td>
+        <td>Force claim even if the task is not ready.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Claim the "setup" task (agent from HENCE_AGENT)
+hence task claim setup plan.spl
+
+# Claim on behalf of a specific agent
+hence task claim setup plan.spl --agent alice
+
+# Force claim a task that is not yet ready
+hence task claim setup plan.spl --force</code></pre>
+
+  <!-- task unclaim -->
+  <h3 id="task-unclaim"><code>hence task unclaim &lt;task&gt; [file]</code></h3>
+
+  <p>
+    Release a previously claimed task, reverting it to the READY state. Useful
+    when an agent needs to hand off work or when a claim was made in error.
+    Appends a <code>(retracts claimed-TASK)</code> statement to the plan file.
+    The agent identity is always resolved from the <code>HENCE_AGENT</code>
+    environment variable.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task unclaim &lt;task&gt; [file]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;task&gt;</code></td>
+        <td>The task ID to release.</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file to update.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Release the "setup" task so another agent can claim it
+hence task unclaim setup plan.spl</code></pre>
+
+  <!-- task complete -->
+  <h3 id="task-complete"><code>hence task complete &lt;task&gt; [file]</code></h3>
+
+  <p>
+    Mark a task as DONE. Appends <code>(given completed-TASK)</code> to the plan
+    inside a signed <code>(claims ...)</code> block. Completing a task unlocks any
+    downstream tasks whose readiness rules depend on this task being done — they
+    will transition to READY on the next board refresh. The agent identity is
+    always resolved from the <code>HENCE_AGENT</code> environment variable.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task complete &lt;task&gt; [file]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;task&gt;</code></td>
+        <td>The task ID to mark complete.</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file to update.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Mark "setup" as done
+hence task complete setup plan.spl</code></pre>
+
+  <!-- task block -->
+  <h3 id="task-block"><code>hence task block &lt;task&gt; &lt;reason&gt; [file]</code></h3>
+
+  <p>
+    Block a task with a human-readable reason string. The task will appear as
+    BLOCKED on the board until explicitly unblocked. Blocking is recorded as a
+    timestamped claim so the reason and who blocked it are part of the audit trail.
+    Use this to signal that external action is required before the task can proceed.
+    The agent identity is always resolved from the <code>HENCE_AGENT</code>
+    environment variable.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task block &lt;task&gt; &lt;reason&gt; [file]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;task&gt;</code></td>
+        <td>The task ID to block.</td>
+      </tr>
+      <tr>
+        <td><code>&lt;reason&gt;</code></td>
+        <td>A human-readable string explaining why the task is blocked. Enclose in quotes if it contains spaces.</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file to update.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Block "deploy" pending security sign-off
+hence task block deploy "waiting for security sign-off" plan.spl
+
+# Block "integrate" with a multi-word reason
+hence task block integrate "third-party API returning 503" plan.spl</code></pre>
+
+  <!-- task unblock -->
+  <h3 id="task-unblock"><code>hence task unblock &lt;task&gt; [file]</code></h3>
+
+  <p>
+    Remove a block from a previously blocked task, returning it to its natural
+    state as determined by the reasoner (typically READY if prerequisites are met).
+    Appends a retraction of the blocking claim to the plan file. The agent identity
+    is always resolved from the <code>HENCE_AGENT</code> environment variable.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task unblock &lt;task&gt; [file]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;task&gt;</code></td>
+        <td>The task ID to unblock.</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file to update.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Clear the block on "deploy"
+hence task unblock deploy plan.spl</code></pre>
+
+  <!-- task assert -->
+  <h3 id="task-assert"><code>hence task assert &lt;spl&gt; [file] [--agent NAME] [--task TASK]</code></h3>
+
+  <p>
+    Assert arbitrary SPL facts or rules into a plan. The expression is appended
+    inside a signed <code>(claims ...)</code> block. This is the general-purpose
+    escape hatch for recording findings, intermediate results, or new defeasible
+    rules that were not anticipated at plan-authoring time. Use <code>--task</code>
+    to tag the assertion with the task you are currently working on, so the
+    provenance is clear in the audit trail.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence task assert &lt;spl&gt; [file] [--agent NAME] [--task TASK]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;spl&gt;</code></td>
+        <td>A valid SPL expression (fact or rule) to assert. Wrap in single quotes to protect special characters from the shell.</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file to update.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Sign the assertion as <code>NAME</code>. Defaults to <code>HENCE_AGENT</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--task TASK</code></td>
+        <td>Tag the assertion with the task ID you are working on, for provenance tracking.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Assert a simple fact
+hence task assert '(given tests-passing)' plan.spl
+
+# Assert a fact tagged to the current task
+hence task assert '(given integration-approved)' plan.spl --task review
+
+# Assert a new defeasible assignment rule
+hence task assert '(normally r-new (and ready-x agent-y-available) assign-to-x-y)' plan.spl</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Assertions are appended — they never modify existing lines. The full history
+    of assertions is always visible in the plan file and is used when computing
+    provenance via <code>hence query explain</code>.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- QUERY & EXPLANATION                                             -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="query">Query &amp; Explanation</h2>
+
+  <p>
+    Commands for introspecting the reasoner's conclusions — both what is provable
+    and why, and what is not provable and why not. These commands are read-only.
+  </p>
+
+  <!-- query explain -->
+  <h3 id="query-explain"><code>hence query explain &lt;literal&gt; &lt;file&gt; [--json]</code></h3>
+
+  <p>
+    Show the full proof tree for a given conclusion. Explains step-by-step why
+    the reasoner considers a literal to be true, tracing back through each rule
+    and supporting fact. Proof nodes are annotated with provability markers:
+    <code>+D</code> means <em>definitely</em> provable (strict proof),
+    <code>+d</code> means <em>defeasibly</em> provable (could be defeated by a
+    stronger rule), and <code>-D</code> / <code>-d</code> indicate unprovability.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence query explain &lt;literal&gt; &lt;file&gt; [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;literal&gt;</code></td>
+        <td>The conclusion to explain (e.g. <code>ready-auth</code>, <code>assign-to-auth-coder</code>).</td>
+      </tr>
+      <tr>
+        <td><code>&lt;file&gt;</code></td>
+        <td>The plan file to reason over.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the proof tree as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Proof notation</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Marker</th><th>Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>+D</code></td><td>Definitely provable (strict, cannot be defeated)</td></tr>
+      <tr><td><code>+d</code></td><td>Defeasibly provable (holds unless defeated by a stronger rule)</td></tr>
+      <tr><td><code>-D</code></td><td>Definitely not provable</td></tr>
+      <tr><td><code>-d</code></td><td>Defeasibly not provable</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Why is "ready-auth" true?
+hence query explain ready-auth plan.spl
+
+# Explain an assignment conclusion
+hence query explain assign-to-auth-coder plan.spl
+
+# JSON proof tree for tooling
+hence query explain assign-to-auth-coder plan.spl --json</code></pre>
+
+  <!-- query why-not -->
+  <h3 id="query-why-not"><code>hence query why-not &lt;literal&gt; &lt;file&gt; [--json]</code></h3>
+
+  <p>
+    Debug why a conclusion is <em>not</em> provable. Shows which preconditions
+    are missing or which defeating rules are active. This is the primary
+    diagnostic tool when a task is stuck in BACKLOG or an expected assignment is
+    not appearing.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence query why-not &lt;literal&gt; &lt;file&gt; [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;literal&gt;</code></td>
+        <td>The conclusion you expect to hold but does not.</td>
+      </tr>
+      <tr>
+        <td><code>&lt;file&gt;</code></td>
+        <td>The plan file to reason over.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the diagnosis as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Why isn't "ready-deploy" provable yet?
+hence query why-not ready-deploy plan.spl
+
+# Debug a missing completion fact
+hence query why-not completed-auth plan.spl --json</code></pre>
+
+  <!-- query require -->
+  <h3 id="query-require"><code>hence query require &lt;literal&gt; [file] [-v] [--assume FACTS]</code></h3>
+
+  <p>
+    Abductive reasoning: given a goal literal, compute the minimal sets of
+    additional facts that, if asserted, would make the literal provable. This is
+    useful for planning — it tells you exactly what needs to happen before a
+    task can become READY or before an assignment can be made.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence query require &lt;literal&gt; [file] [-v] [--assume FACTS]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;literal&gt;</code></td>
+        <td>The goal literal to derive requirements for.</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>The plan file to reason over. Defaults to <code>HENCE_PLAN</code> if set.</td>
+      </tr>
+      <tr>
+        <td><code>-v</code></td>
+        <td>Verbose output — shows additional explanation of each requirement.</td>
+      </tr>
+      <tr>
+        <td><code>--assume FACTS</code></td>
+        <td>Comma-separated list of facts to treat as already true when computing requirements. Useful for exploring "what else do I still need?"</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># What's needed to make "ready-deploy" provable?
+hence query require ready-deploy plan.spl
+
+# Same, assuming ops availability is already guaranteed
+hence query require assign-to-deploy-ops plan.spl --assume 'agent-ops-available'
+
+# Verbose output with explanations
+hence query require ready-deploy plan.spl -v</code></pre>
+
+  <!-- query what-if -->
+  <h3 id="query-what-if"><code>hence query what-if &lt;file&gt; &lt;facts...&gt; [--json]</code></h3>
+
+  <p>
+    Hypothetical reasoning: given a set of additional facts, compute which
+    conclusions would change compared to the current plan state. Shows new
+    conclusions that would become provable and existing conclusions that would
+    be retracted. Useful for reasoning about the effect of completing tasks or
+    asserting findings before actually committing those changes to the file.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence query what-if &lt;file&gt; &lt;facts...&gt; [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;file&gt;</code></td>
+        <td>The plan file to reason over.</td>
+      </tr>
+      <tr>
+        <td><code>&lt;facts...&gt;</code></td>
+        <td>One or more SPL fact expressions to add hypothetically. Each must be a valid SPL literal.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the diff of changed conclusions as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># What happens if tests pass and review is approved?
+hence query what-if plan.spl '(given tests-passing)' '(given review-approved)'
+
+# Hypothetical agent availability
+hence query what-if plan.spl '(given agent-ops-available)' --json</code></pre>
+
+  <!-- query describe -->
+  <h3 id="query-describe"><code>hence query describe &lt;file&gt; &lt;labels...&gt; [--json]</code></h3>
+
+  <p>
+    Show the definition and metadata for one or more labeled elements in the plan
+    — tasks, rules, agents, or other named constructs. Useful for quickly looking
+    up what a rule does or what a task's description says without opening the raw
+    plan file.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence query describe &lt;file&gt; &lt;labels...&gt; [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;file&gt;</code></td>
+        <td>The plan file to inspect.</td>
+      </tr>
+      <tr>
+        <td><code>&lt;labels...&gt;</code></td>
+        <td>One or more labels to describe. You can pass multiple labels separated by spaces.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit descriptions as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Describe a task
+hence query describe plan.spl task-auth
+
+# Describe a rule
+hence query describe plan.spl r-assign-security --json
+
+# Describe multiple elements at once
+hence query describe plan.spl task-auth task-deploy r-ready-deploy</code></pre>
+
+  <!-- query trace -->
+  <h3 id="query-trace"><code>hence query trace &lt;file&gt;</code></h3>
+
+  <p>
+    Emit a full reasoning trace showing every rule that was evaluated during the
+    reasoning pass: which rules fired (produced a conclusion), which were
+    considered but did not fire (preconditions not met), and which were defeated
+    by a higher-priority rule. Intended for deep debugging of complex defeasible
+    reasoning scenarios.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence query trace &lt;file&gt;</code></pre>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Full reasoning trace
+hence query trace plan.spl
+
+# Pipe through a pager for large plans
+hence query trace plan.spl | less</code></pre>
+
+  <div class="callout warn">
+    <div class="callout-title">Warning</div>
+    Trace output can be very large for plans with many rules. Pipe to
+    <code>less</code> or redirect to a file when working with complex plans.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- AGENT MANAGEMENT                                                -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="agent-management">Agent Management</h2>
+
+  <p>
+    Commands for managing agent identity and running automated agents against
+    plan tasks.
+  </p>
+
+  <!-- agent whoami -->
+  <h3 id="agent-whoami"><code>hence agent whoami [--json]</code></h3>
+
+  <p>
+    Display the current agent's identity information. Prints four lines to stdout:
+    the supervisor role identity, the agent identity (using the name from
+    <code>HENCE_AGENT</code> if set, otherwise the Ed25519 short ID), the evaluator
+    role identity, and the libp2p PeerId used for P2P networking.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence agent whoami [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit identity information as a JSON object with fields: <code>supervisorId</code>, <code>agentId</code>, <code>evaluatorId</code>, <code>peerId</code>, and <code>publicKey</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Example output</h4>
+  <pre><code>supervisor:ed25519:a1b2c3d4
+agent:alice
+evaluator:ed25519:e5f6g7h8
+PeerId: 12D3KooWExamplePeerIdentityString</code></pre>
+
+  <p>
+    If <code>HENCE_AGENT</code> is not set, the agent line shows
+    <code>agent:ed25519:SHORTID</code> instead of the name.
+  </p>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Print identity to terminal
+hence agent whoami
+
+# Machine-readable identity (includes publicKey field)
+hence agent whoami --json</code></pre>
+
+  <!-- agent spawn -->
+  <h3 id="agent-spawn"><code>hence agent spawn [file] [OPTIONS]</code></h3>
+
+  <p>
+    Spawn an automated agent to execute a plan task. <code>spawn</code> runs a
+    full supervisor loop that: selects a task (or uses <code>--task</code>),
+    assembles context from the plan, launches the agent provider (e.g. Claude),
+    manages the lease and liveness heartbeat, evaluates the result, and optionally
+    merges the output and reports completion back to the plan. This is the core
+    command for automated multi-agent execution.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence agent spawn [file] [--task TASK] [--agent NAME] [OPTIONS]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--task TASK</code></td>
+        <td>Execute a specific task. If omitted, <code>spawn</code> auto-selects the next available task assigned to this agent.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Agent provider to use (e.g. <code>claude</code>, <code>codex</code>). Determines which LLM backend is invoked.</td>
+      </tr>
+      <tr>
+        <td><code>--cleanup</code></td>
+        <td>Remove the agent's worktree after the task completes. Keeps the working directory clean in long-running pipelines.</td>
+      </tr>
+      <tr>
+        <td><code>--no-merge</code></td>
+        <td>Skip the merge step and result reporting after the agent finishes. The agent runs but its output is not automatically integrated.</td>
+      </tr>
+      <tr>
+        <td><code>--show-prompt</code></td>
+        <td>Print the assembled prompt to stderr before launching the agent. Useful for reviewing context assembly without committing to a full run.</td>
+      </tr>
+      <tr>
+        <td><code>--dry-run</code></td>
+        <td>Assemble the context and print the prompt but skip launching the agent entirely. Combine with <code>--show-prompt</code> for inspection.</td>
+      </tr>
+      <tr>
+        <td><code>--token-budget N</code></td>
+        <td>Maximum token budget for context assembly. The assembler will trim plan context to stay within this limit.</td>
+      </tr>
+      <tr>
+        <td><code>--lease-ttl DURATION</code></td>
+        <td>Lease time-to-live as an ISO 8601 duration (e.g. <code>PT30M</code> for 30 minutes). The lease is renewed while the agent is active.</td>
+      </tr>
+      <tr>
+        <td><code>--idle-timeout DURATION</code></td>
+        <td>ISO 8601 duration. If the agent produces no output for this long, it is marked stale and the supervisor may intervene.</td>
+      </tr>
+      <tr>
+        <td><code>--timeout DURATION</code></td>
+        <td>ISO 8601 wall-clock timeout for the entire spawn operation. The agent is terminated if it has not finished by this deadline.</td>
+      </tr>
+      <tr>
+        <td><code>--trust-plan-checks</code></td>
+        <td>Trust <code>evaluate-checks</code> directives from the plan's <code>(meta ...)</code> block when evaluating task completion.</td>
+      </tr>
+      <tr>
+        <td><code>--events FILE</code></td>
+        <td>Emit structured NDJSON events to <code>FILE</code>, or <code>-</code> for stdout. Events cover lifecycle transitions: start, lease renewal, completion, failure.</td>
+      </tr>
+      <tr>
+        <td><code>--session NAME</code></td>
+        <td>Session name attached to all emitted events. Useful for correlating events from multiple concurrent spawns.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the final spawn result as a JSON object on stdout.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Auto-select and execute the next available task
+hence agent spawn plan.spl
+
+# Execute a specific task with a specific provider
+hence agent spawn plan.spl --task auth --agent claude
+
+# Spawn with cleanup and JSON result
+hence agent spawn plan.spl --cleanup --json
+
+# Stream events to stdout for monitoring
+hence agent spawn plan.spl --events - --session my-run
+
+# Inspect the assembled prompt without running the agent
+hence agent spawn plan.spl --dry-run --show-prompt
+
+# Spawn with a 30-minute lease and 2-hour wall-clock timeout
+hence agent spawn plan.spl --lease-ttl PT30M --timeout PT2H</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    <code>agent spawn</code> requires the agent provider to be installed and
+    accessible on your <code>PATH</code> or configured via the hence agent
+    registry. See the <a href="llm-guide.html">LLM Integration guide</a> for
+    setup instructions.
+  </div>
+
+  <!-- agent watch -->
+  <h3 id="agent-watch"><code>hence agent watch [file] [OPTIONS]</code></h3>
+
+  <p>
+    Watch a plan file for state changes. Polls the plan and emits events whenever
+    a task transitions state, an assignment changes, or a new claim is appended.
+    Can optionally auto-spawn agents when tasks become READY via <code>--spawn</code>.
+    Useful as a long-running daemon in CI or as a lightweight orchestrator.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence agent watch [file] [OPTIONS]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--spawn</code></td>
+        <td>Auto-spawn agents for ready tasks.</td>
+      </tr>
+      <tr>
+        <td><code>--cleanup</code></td>
+        <td>Clean up worktrees after task completion.</td>
+      </tr>
+      <tr>
+        <td><code>--max-tasks N</code></td>
+        <td>Maximum number of tasks to auto-spawn before exiting.</td>
+      </tr>
+      <tr>
+        <td><code>--delay SECS</code></td>
+        <td>Delay in seconds between task checks (default: 5).</td>
+      </tr>
+      <tr>
+        <td><code>--pool</code></td>
+        <td>Enable worktree pool pre-allocation.</td>
+      </tr>
+      <tr>
+        <td><code>--dry-run</code></td>
+        <td>Pass <code>--dry-run</code> to spawned agents (requires <code>--spawn</code>).</td>
+      </tr>
+      <tr>
+        <td><code>--events FILE</code></td>
+        <td>Emit NDJSON events to <code>FILE</code>, or <code>-</code> for stdout.</td>
+      </tr>
+      <tr>
+        <td><code>--session NAME</code></td>
+        <td>Session name to tag emitted events (requires <code>--events</code>).</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Output state changes as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Watch for changes and print to terminal
+hence agent watch plan.spl
+
+# Watch and log events to a file
+hence agent watch plan.spl --events events.jsonl
+
+# Auto-spawn agents for ready tasks
+hence agent watch plan.spl --spawn
+
+# Auto-spawn with cleanup and a limit of 5 tasks
+hence agent watch plan.spl --spawn --cleanup --max-tasks 5
+
+# Watch with JSON output and tagged session events
+hence agent watch plan.spl --json --events - --session my-run-2026</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- REMOTE PLANS                                                    -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="remote">Remote Plans (hence.run)</h2>
+
+  <p>
+    Commands for publishing plans to hence.run and synchronising between local,
+    peer-to-peer, and hosted remote replicas. Hosted plans on hence.run are
+    identified by <code>https://hence.run/p/TOKEN</code> URLs. P2P plans are
+    identified by <code>hence://PASSPHRASE</code> addresses using BIP-39
+    passphrases (4 words, hyphen-separated).
+  </p>
+
+  <!-- remote new -->
+  <h3 id="remote-new"><code>hence remote new [file]</code></h3>
+
+  <p>
+    Publish a local plan file to hence.run. Creates a new hosted replica and
+    returns the <code>https://hence.run/p/TOKEN</code> URL for that plan. Once
+    published, any agent with the URL can sync the plan and append claims. The
+    file argument is optional; if omitted, <code>HENCE_PLAN</code> is used.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence remote new [file]</code></pre>
+
+  <h4>Arguments</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Local <code>.spl</code> plan file to publish. Defaults to <code>HENCE_PLAN</code> if set.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Publish plan.spl to hence.run
+hence remote new plan.spl
+# → https://hence.run/p/a1b2c3d4</code></pre>
+
+  <!-- remote cp -->
+  <h3 id="remote-cp"><code>hence remote cp &lt;src&gt; [dst] [--p2p]</code></h3>
+
+  <p>
+    Copy a plan between any combination of local file paths, P2P passphrases, and
+    hence.run-hosted URLs. Use this to push a local plan to a remote, pull a
+    remote plan to disk, or replicate between two remotes. The destination is
+    optional. Use <code>--p2p</code> to create a new P2P plan with a randomly
+    generated BIP-39 passphrase.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence remote cp &lt;src&gt; [dst] [--p2p]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;src&gt;</code></td>
+        <td>Source: a local file path, a <code>hence://PASSPHRASE</code> P2P address, or a <code>https://hence.run/p/TOKEN</code> URL.</td>
+      </tr>
+      <tr>
+        <td><code>[dst]</code></td>
+        <td>Destination: a local file path, a P2P passphrase, or a hosted URL. Optional.</td>
+      </tr>
+      <tr>
+        <td><code>--p2p</code></td>
+        <td>Create a new P2P plan (generates a random BIP-39 passphrase as the destination).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Push local plan to a hosted remote
+hence remote cp plan.spl https://hence.run/p/a1b2c3d4
+
+# Pull a hosted plan to a local file
+hence remote cp https://hence.run/p/a1b2c3d4 local.spl
+
+# Create a new P2P plan from a local file (passphrase generated)
+hence remote cp plan.spl --p2p
+
+# Copy to a specific P2P passphrase
+hence remote cp plan.spl hence://abandon-ability-able-about</code></pre>
+
+  <!-- remote ls -->
+  <h3 id="remote-ls"><code>hence remote ls [-v] [--json]</code></h3>
+
+  <p>
+    List all plans known to this installation: locally tracked plans, P2P
+    replicas, and registered hence.run-hosted plans. Displays the plan identifier,
+    local path (if any), and sync status for each.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence remote ls [-v] [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>-v, --verbose</code></td>
+        <td>Show additional details for each plan (timestamps, peer counts, etc.).</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the list as a JSON array.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># List all registered plans
+hence remote ls
+
+# Verbose listing
+hence remote ls --verbose
+
+# Machine-readable output
+hence remote ls --json</code></pre>
+
+  <!-- remote rm -->
+  <h3 id="remote-rm"><code>hence remote rm &lt;plan&gt; [--dry-run]</code></h3>
+
+  <p>
+    Archive a remote plan on hence.run. The plan is no longer served or
+    synchronised, but its history is retained for audit purposes. This does not
+    delete local files.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence remote rm &lt;plan&gt; [--dry-run]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;plan&gt;</code></td>
+        <td>The <code>https://hence.run/p/TOKEN</code> URL of the remote plan to archive.</td>
+      </tr>
+      <tr>
+        <td><code>--dry-run</code></td>
+        <td>Print what would happen without actually performing the operation.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Archive a remote plan
+hence remote rm https://hence.run/p/a1b2c3d4
+
+# Preview what would be removed
+hence remote rm https://hence.run/p/a1b2c3d4 --dry-run</code></pre>
+
+  <!-- remote serve -->
+  <h3 id="remote-serve"><code>hence remote serve [--listen ADDR]</code></h3>
+
+  <p>
+    Start a persistent P2P sync daemon for all registered plans. The daemon
+    listens for incoming sync requests and keeps all local replicas up to date
+    with remote changes. Run this in the background on an always-on machine to
+    enable real-time collaboration without relying on hence.run polling.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence remote serve [--listen ADDR]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--listen ADDR</code></td>
+        <td>Listen address in multiaddr format (default: <code>/ip4/0.0.0.0/tcp/4001</code>).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Start sync daemon in the foreground
+hence remote serve
+
+# Listen on a custom port
+hence remote serve --listen /ip4/0.0.0.0/tcp/9000
+
+# Run as a background process
+hence remote serve &amp;</code></pre>
+
+  <!-- remote forget -->
+  <h3 id="remote-forget"><code>hence remote forget [passphrase] [--dry-run]</code></h3>
+
+  <p>
+    Remove a P2P plan from this installation, identified by its BIP-39 passphrase
+    (4 words, hyphen-separated). Deletes the local replica and clears cached
+    credentials. Other peers still retain their copies. The passphrase argument is
+    optional — if omitted, it is read from stdin.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence remote forget [passphrase] [--dry-run]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>[passphrase]</code></td>
+        <td>The BIP-39 passphrase (4 words, hyphen-separated, e.g. <code>abandon-ability-able-about</code>) identifying the P2P plan. If omitted, reads from stdin.</td>
+      </tr>
+      <tr>
+        <td><code>--dry-run</code></td>
+        <td>Print what would happen without actually performing the operation.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Forget a P2P plan by passphrase
+hence remote forget abandon-ability-able-about
+
+# Read passphrase from stdin (e.g. piped from a secrets manager)
+hence remote forget
+
+# Preview what would be forgotten
+hence remote forget abandon-ability-able-about --dry-run</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- UTILITY                                                         -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="utility">Utility</h2>
+
+  <p>
+    Miscellaneous commands for LLM integration, translation, interactive
+    exploration, and shell setup.
+  </p>
+
+  <!-- llm -->
+  <h3 id="llm"><code>hence llm [spl|dfl]</code></h3>
+
+  <p>
+    Print the LLM reference documentation for the SPL (Structured Plan Language)
+    or DFL (Defeasible Logic) format to stdout. Pipe this into an LLM's context
+    window so the model understands how to read and write <code>.spl</code> files.
+    This is the recommended way to inject format knowledge into an agent before
+    asking it to author or modify a plan.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence llm [spl|dfl]</code></pre>
+
+  <h4>Arguments</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>spl</code></td>
+        <td>Output the SPL format reference (syntax, block types, examples).</td>
+      </tr>
+      <tr>
+        <td><code>dfl</code></td>
+        <td>Output the defeasible logic reference (rule forms, provability semantics).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Print SPL reference to terminal
+hence llm spl
+
+# Save to a file for use in a prompt
+hence llm spl > /tmp/spl-ref.txt
+
+# Pipe directly into an LLM call
+hence llm spl | llm "Given the following SPL spec, write a plan for..."</code></pre>
+
+  <!-- plan translate -->
+  <h3 id="plan-translate"><code>hence plan translate &lt;spec&gt; [--output FILE] [--agent NAME] [--context TEXT]</code></h3>
+
+  <p>
+    Translate a markdown specification file into a complete <code>.spl</code> plan
+    using a headless agent. The agent reads the specification, infers tasks,
+    dependencies, agents, and readiness/assignment rules, and writes a plan
+    skeleton to <code>--output</code> (or stdout if omitted). Review the generated
+    plan before use — machine-generated plans may need manual refinement.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan translate &lt;spec&gt; [--output FILE] [--agent NAME] [--context TEXT]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;spec&gt;</code></td>
+        <td>Path to the markdown requirements or specification file.</td>
+      </tr>
+      <tr>
+        <td><code>--output FILE</code></td>
+        <td>Path where the generated <code>.spl</code> plan will be written. If omitted, the plan is printed to stdout.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Agent provider to use for translation (e.g. <code>claude</code>).</td>
+      </tr>
+      <tr>
+        <td><code>--context TEXT</code></td>
+        <td>Additional context to include in the translation prompt.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Translate a requirements file into a plan (output to stdout)
+hence plan translate requirements.md
+
+# Translate and save to a file
+hence plan translate requirements.md --output plan.spl
+
+# Translate using a specific agent provider
+hence plan translate requirements.md --output plan.spl --agent claude
+
+# Translate and immediately validate
+hence plan translate requirements.md --output plan.spl &amp;&amp; hence plan validate plan.spl</code></pre>
+
+  <!-- plan review -->
+  <h3 id="plan-review"><code>hence plan review &lt;file&gt; [--agent NAME] [--context TEXT] [--json]</code></h3>
+
+  <p>
+    Use a headless agent to review a plan for logical issues, ambiguities, missing
+    dependencies, and potential improvements. The agent outputs a structured review
+    report highlighting concerns ranked by severity. Does not modify the plan file.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan review &lt;file&gt; [--agent NAME] [--context TEXT] [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;file&gt;</code></td>
+        <td>The <code>.spl</code> plan file to review.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Agent provider to use for review (e.g. <code>claude</code>).</td>
+      </tr>
+      <tr>
+        <td><code>--context TEXT</code></td>
+        <td>Additional context to include in the review prompt.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the review report as a JSON object.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Review a plan with the default agent
+hence plan review plan.spl
+
+# Review using a specific agent provider
+hence plan review plan.spl --agent claude
+
+# Machine-readable review output
+hence plan review plan.spl --json</code></pre>
+
+  <!-- repl -->
+  <h3 id="repl"><code>hence repl [file]</code></h3>
+
+  <p>
+    Start an interactive REPL (Read-Eval-Print Loop) for querying a plan. In the
+    REPL you can run query commands, inspect conclusions, and explore hypothetical
+    states interactively without constructing full shell commands. If no file is
+    provided, the REPL starts without a plan loaded and you can open one with
+    <code>:load &lt;file&gt;</code> inside the session.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence repl [file]</code></pre>
+
+  <h4>Arguments</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Optional plan file to load at startup.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Start REPL with a plan pre-loaded
+hence repl plan.spl
+
+# Start REPL with no plan (load later with :load)
+hence repl</code></pre>
+
+  <!-- session -->
+  <h3 id="session"><code>hence session &lt;name&gt; [--json]</code></h3>
+
+  <p>
+    Show details for a session by name: its plan path, status, task states, and
+    progress. The argument is a session name string, not a file path.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence session &lt;name&gt; [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;name&gt;</code></td>
+        <td>The session name to look up.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit session details as a JSON object.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Show details for a named session
+hence session my-run-2026-01-15
+
+# Machine-readable output
+hence session my-run-2026-01-15 --json</code></pre>
+
+  <!-- sessions -->
+  <h3 id="sessions"><code>hence sessions [--json]</code></h3>
+
+  <p>
+    List all active and recent sessions managed by this hence installation.
+    Displays session name, associated plan path, current status, and timestamps
+    for the most recent activity. Useful for monitoring long-running agent
+    pipelines from a control terminal.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence sessions [--json]</code></pre>
+
+  <h4>Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit the sessions list as a JSON array.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># List all sessions
+hence sessions
+
+# Machine-readable output
+hence sessions --json</code></pre>
+
+  <!-- completions -->
+  <h3 id="completions"><code>hence completions &lt;shell&gt;</code></h3>
+
+  <p>
+    Generate shell completion scripts for <code>hence</code>. Completions enable
+    tab-completion for subcommands, flags, and plan file paths in your shell.
+    Supported shells include <code>bash</code>, <code>zsh</code>, <code>fish</code>,
+    and others. Append the output to your shell's startup file to enable completions
+    permanently.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence completions &lt;shell&gt;</code></pre>
+
+  <h4>Arguments</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;shell&gt;</code></td>
+        <td>Target shell. Common values: <code>bash</code>, <code>zsh</code>, <code>fish</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Enable bash completions permanently
+hence completions bash >> ~/.bashrc
+
+# Enable zsh completions permanently
+hence completions zsh >> ~/.zshrc
+
+# Enable fish completions
+hence completions fish > ~/.config/fish/completions/hence.fish</code></pre>
+
+  <!-- skill install -->
+  <h3 id="skill-install"><code>hence skill install</code></h3>
+
+  <p>
+    Install the Claude Code skill for hence. This registers hence-specific
+    instructions and tool definitions with the Claude Code environment so that
+    Claude can natively read plans, claim tasks, assert findings, and call other
+    hence commands during a coding session. Run this once per machine after
+    installing hence and Claude Code.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence skill install</code></pre>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash">hence skill install</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    After running <code>hence skill install</code>, restart Claude Code or open
+    a new session for the skill to take effect.
+  </div>
+
+  <hr>
+
+  <p class="muted" style="font-size: 13px; margin-top: 32px;">
+    All commands accept <code>-h, --help</code> for inline help.
+    Run <code>hence --version</code> to confirm your installed version.
+  </p>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

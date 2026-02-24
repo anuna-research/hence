@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Workflow — hence</title>
+  <link rel="icon" type="image/svg+xml" href="https://hence.run/favicon.svg">
+  <link rel="canonical" href="https://docs.hence.run/agent-workflow.html">
+  <meta name="description" content="How agents claim tasks, assert findings, and coordinate in hence. Covers the full agent loop, identity, P2P sync, and hence.run.">
+  <meta name="author" content="Anuna Research">
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="hence docs">
+  <meta property="og:title" content="Agent Workflow — hence">
+  <meta property="og:description" content="How agents claim tasks, assert findings, and coordinate in hence. Covers the full agent loop, identity, P2P sync, and hence.run.">
+  <meta property="og:url" content="https://docs.hence.run/agent-workflow.html">
+  <meta property="og:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+  <!-- Twitter/X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Agent Workflow — hence">
+  <meta name="twitter:description" content="How agents claim tasks, assert findings, and coordinate in hence. Covers the full agent loop, identity, P2P sync, and hence.run.">
+  <meta name="twitter:image" content="https://imagedelivery.net/O-SJhBv1S1zUZFvTxrBOhQ/b5e45706-6a5c-44dd-3664-2f11a6323c00/public">
+
+  <!-- Theme flash prevention (matches hence.run) -->
+  <script>(function(){var t=localStorage.getItem('hence-theme')||'cupcake';document.documentElement.setAttribute('data-theme',t);})()</script>
+
+  <!-- DaisyUI (includes cupcake + night themes + all components) -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css" rel="stylesheet" />
+  <!-- Tailwind CSS utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SPL + Bash syntax highlighter -->
+  <script src="spl.js" defer></script>
+  <!-- Custom styles (code highlighting, prose, etc.) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-base-100 text-base-content">
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+
+  <!-- ── Page content ───────────────────────────────────────── -->
+  <div class="drawer-content flex flex-col min-h-screen">
+
+    <!-- Mobile top bar -->
+    <div class="navbar bg-base-100 border-b border-base-300 lg:hidden sticky top-0 z-30 shadow-sm px-3 min-h-12">
+      <label for="nav-drawer" class="btn btn-ghost btn-sm" aria-label="Open menu">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+        </svg>
+      </label>
+      <a href="index.html" class="font-bold text-base ml-1 no-underline">hence</a>
+      <div class="flex-1"></div>
+      <label class="swap swap-rotate btn btn-ghost btn-sm" title="Toggle theme">
+        <input type="checkbox" id="theme-toggle-mobile" />
+        <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+        <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+      </label>
+    </div>
+
+    <!-- Main content -->
+    <main class="flex-1 p-8 md:p-10">
+
+  <div class="page-header">
+    <h1>Agent Workflow</h1>
+    <p class="subtitle">The standard agent loop, multi-agent coordination, and hosted plans</p>
+  </div>
+
+  <!-- ── Overview ──────────────────────────────────────────── -->
+
+  <p>
+    Every agent — human-operated, LLM-driven, or automated — interacts with hence through the same
+    set of CLI commands. The workflow is intentionally simple: read the plan, find your tasks, claim
+    them, do the work, assert what you learned, and mark them done. The hence reasoner handles all
+    the logic about what is ready, who should work on what, and what the current state of the project is.
+  </p>
+  <p>
+    This guide walks through the full lifecycle, from setting your identity to coordinating across
+    multiple machines with hence.run hosted plans.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    All examples assume you have <code>hence</code> installed and a plan file named <code>plan.spl</code>
+    in your current directory. See <a href="getting-started.html">Getting Started</a> to create your
+    first plan, or <a href="plan-authoring.html">Writing Plans</a> to understand the plan format.
+  </div>
+
+  <!-- ── The Standard Agent Loop ───────────────────────────── -->
+
+  <h2>The Standard Agent Loop</h2>
+
+  <p>
+    Every agent session follows the same repeating cycle. Whether you are an LLM processing tasks
+    autonomously or a human checking in on a project, these are the steps:
+  </p>
+
+  <ol class="steps-list">
+    <li>
+      <strong>Establish your identity</strong> — run <code>hence agent whoami</code> to confirm which
+      agent identity is active. This prints your agent name and, if you have a cryptographic keypair,
+      your public key. It is a fast sanity check before you start claiming tasks.
+      <pre><code class="language-bash">$ hence agent whoami
+supervisor:ed25519:a3f9b2c1
+agent:alice
+evaluator:ed25519:b4e8f3d2
+PeerId: 12D3KooW...</code></pre>
+    </li>
+
+    <li>
+      <strong>Read plan metadata</strong> — run <code>hence plan info plan.spl</code> to see high-level
+      information about the plan: its title, description, declared agents, and the total number of tasks.
+      <pre><code class="language-bash">$ hence plan info plan.spl
+title:    Backend Refactor Sprint
+tasks:    12 declared
+agents:   alice, bob, claude
+source:   plan.spl (local)</code></pre>
+    </li>
+
+    <li>
+      <strong>View the full task board</strong> — run <code>hence plan board plan.spl</code> to see
+      all tasks and their current status across every kanban column. This gives you the complete picture
+      before narrowing down to your own work.
+      <pre><code class="language-bash">$ hence plan board plan.spl
++--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|loadtest      |write-tests ..|api @alice    |deploy        |setup         |
+|tests         |update-docs ..|api-review @b.|              |add-ci        |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 2 backlog, 2 ready, 2 in-progress, 1 blocked, 2 done</code></pre>
+    </li>
+
+    <li>
+      <strong>Find your assigned tasks</strong> — run <code>hence task next plan.spl</code> to see
+      which tasks the plan's rules assign to <em>you specifically</em>. This filters the READY column
+      to only show tasks where the derived fact <code>assign-to-TASK-AGENT</code> matches your identity.
+      The output includes ready-to-paste claim commands.
+      <pre><code class="language-bash">$ hence task next plan.spl
+Next actions for alice:
+  1. write-tests @alice — hence task claim write-tests plan.spl --agent alice
+  2. update-docs @alice — hence task claim update-docs plan.spl --agent alice</code></pre>
+    </li>
+
+    <li>
+      <strong>Claim a task</strong> — run <code>hence task claim TASK plan.spl</code> to take
+      ownership of a task. This appends a <code>(claims ...)</code> block to the plan file and moves
+      the task to IN PROGRESS on the board.
+      <pre><code class="language-bash">$ hence task claim write-tests plan.spl
+Added: (claims agent:alice :at "2026-02-24T09:00:00Z" ...)
+  (given claim-v1-write-tests)
+  ...
+
+Next actions for alice:
+  (no actions available)</code></pre>
+    </li>
+
+    <li>
+      <strong>Do the work</strong> — execute whatever the task requires: write code, run a command,
+      call an API, review a document. hence does not prescribe what "the work" looks like — it only
+      tracks the task lifecycle around it.
+    </li>
+
+    <li>
+      <strong>Assert findings</strong> — as you work, use <code>hence task assert</code> to record
+      facts or rules that other agents and the plan's logic can build on. This is how agents
+      communicate discoveries to each other without out-of-band channels.
+      <pre><code class="language-bash">$ hence task assert '(given tests-passing)' plan.spl
+$ hence task assert '(given coverage-above-80)' plan.spl --task write-tests</code></pre>
+    </li>
+
+    <li>
+      <strong>Complete the task</strong> — run <code>hence task complete TASK plan.spl</code> to mark
+      the task done. This appends a <code>(completed ...)</code> block to the plan, moves the task to
+      DONE, and may unlock downstream tasks that were waiting on this one.
+      <pre><code class="language-bash">$ hence task complete write-tests plan.spl
+completed: write-tests (alice)</code></pre>
+    </li>
+
+    <li>
+      <strong>Back to step 4</strong> — run <code>hence task next plan.spl</code> again to find
+      your next assignment. Newly unlocked tasks will now appear in the list.
+    </li>
+  </ol>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    For LLM agents, steps 4–9 can be wrapped in a tight poll loop. Run <code>hence task next --json plan.spl</code>,
+    parse the output, claim and process each task, then loop. The <code>--json</code> flag on most commands
+    produces machine-readable output suitable for programmatic handling.
+  </div>
+
+  <!-- ── HENCE_AGENT ────────────────────────────────────────── -->
+
+  <h2>The <code>HENCE_AGENT</code> Environment Variable</h2>
+
+  <p>
+    All hence commands that act on behalf of an agent — claiming, completing, asserting — need to know
+    <em>which</em> agent is performing the action. The cleanest way to provide this is via the
+    <code>HENCE_AGENT</code> environment variable, set once at the top of your session.
+  </p>
+
+  <pre><code class="language-bash"># Set once for the session — all commands inherit it
+export HENCE_AGENT=alice
+
+# Now claim, complete, and assert all tag actions as "alice"
+hence task claim refactor-auth plan.spl
+hence task assert '(given auth-refactor-done)' plan.spl
+hence task complete refactor-auth plan.spl</code></pre>
+
+  <p>
+    If you need to override the environment variable for a single command, use the <code>--agent</code>
+    flag:
+  </p>
+
+  <pre><code class="language-bash"># Override for a single command
+hence task claim deploy-staging plan.spl --agent devops-bot</code></pre>
+
+  <h3>Why agent identity matters</h3>
+
+  <p>
+    Agent identity is how the plan's assignment logic targets the right agents. When a plan rule says:
+  </p>
+
+  <pre><code class="language-spl">normally assign-to-write-tests-alice
+  given task-write-tests
+  given agent-alice</code></pre>
+
+  <p>
+    The reasoner fires this rule when <code>agent-alice</code> is a known fact. That fact comes from
+    the <code>HENCE_AGENT</code> value you export. Without it, <code>hence task next</code> would not
+    know which assignments to show you.
+  </p>
+
+  <p>
+    Agent identity also appears in the audit trail recorded in the plan file. Every <code>(claims ...)</code>,
+    <code>(completed ...)</code>, and <code>(asserted-by ...)</code> block references the agent name
+    so the board can accurately show who has claimed what.
+  </p>
+
+  <h3>Agent name formats</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Format</th>
+        <th>Example</th>
+        <th>When to use</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Simple name</td>
+        <td><code>alice</code></td>
+        <td>Informal projects, trusted local environments</td>
+      </tr>
+      <tr>
+        <td>Role name</td>
+        <td><code>coder</code>, <code>reviewer</code>, <code>devops</code></td>
+        <td>Role-based assignment rather than person-specific</td>
+      </tr>
+      <tr>
+        <td>Model name</td>
+        <td><code>claude</code>, <code>codex</code>, <code>gemini</code></td>
+        <td>LLM agents acting as first-class participants</td>
+      </tr>
+      <tr>
+        <td>Qualified key</td>
+        <td><code>agent:ed25519:AAAA...4rXQ</code></td>
+        <td>Cryptographically verified identity across machines</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Simple names are perfectly fine for single-machine or trusted environments. Cryptographic
+    identities (<code>agent:PUBKEY</code>) become useful when plans are shared via hence.run and
+    you want verifiable attribution across untrusted participants.
+  </div>
+
+  <!-- ── Understanding task next output ────────────────────── -->
+
+  <h2>Understanding <code>hence task next</code> Output</h2>
+
+  <p>
+    <code>hence task next</code> is your primary entry point into the work queue. It evaluates the
+    plan's rules against the current set of facts and returns only the tasks that are both READY and
+    assigned to the active agent.
+  </p>
+
+  <h3>What "assigned" means</h3>
+
+  <p>
+    A task is considered assigned to you when the reasoner derives the fact
+    <code>assign-to-TASK-AGENT</code> — for example, <code>assign-to-write-tests-alice</code>. Plan
+    authors write rules that produce these conclusions. A typical rule looks like this:
+  </p>
+
+  <pre><code class="language-spl">normally assign-to-write-tests-alice
+  given task-write-tests
+  given agent-alice
+  given tests-not-yet-written</code></pre>
+
+  <p>
+    The reasoner fires this rule when all three conditions hold. If a more specific rule defeats it —
+    for example, a rule saying a senior reviewer must do the tests first — the assignment may shift.
+    Defeasibility means you always see the <em>current best conclusion</em>, not just static assignment.
+  </p>
+
+  <h3>Reading the output</h3>
+
+  <pre><code class="language-bash">$ hence task next plan.spl
+
+Tasks assigned to alice (2 ready):
+
+  write-tests     [READY]   → hence task claim write-tests plan.spl
+  update-docs     [READY]   → hence task claim update-docs plan.spl
+
+Other ready tasks (not assigned to you):
+
+  api-review      [READY]   assigned to bob</code></pre>
+
+  <p>
+    Each line in the "assigned to you" section includes a copy-pasteable claim command. You can pipe
+    this into your shell or an LLM's tool loop directly.
+  </p>
+
+  <h3>Machine-readable output</h3>
+
+  <p>
+    For programmatic use, pass <code>--json</code> to get structured output:
+  </p>
+
+  <pre><code class="language-bash">$ hence task next plan.spl --json
+{
+  "agent": "alice",
+  "assigned": [
+    {
+      "task": "write-tests",
+      "status": "ready",
+      "claim_cmd": "hence task claim write-tests plan.spl"
+    },
+    {
+      "task": "update-docs",
+      "status": "ready",
+      "claim_cmd": "hence task claim update-docs plan.spl"
+    }
+  ],
+  "other_ready": [
+    { "task": "api-review", "assigned_to": "bob" }
+  ]
+}</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    LLM agent prompts can include: <em>"Run <code>hence task next --json plan.spl</code>, pick the first
+    task from the <code>assigned</code> array, claim it, do the work, and loop."</em> The JSON output
+    makes it trivial to build reliable agentic loops without brittle text parsing.
+  </div>
+
+  <!-- ── Claiming a task ────────────────────────────────────── -->
+
+  <h2>Claiming a Task</h2>
+
+  <p>
+    Claiming signals to other agents and the board that you are actively working on a task. It moves
+    the task from READY to IN PROGRESS and records your agent identity in the plan file.
+  </p>
+
+  <pre><code class="language-bash"># Claim a task
+hence task claim write-tests plan.spl
+
+# Claim as a specific agent (overrides HENCE_AGENT)
+hence task claim write-tests plan.spl --agent alice</code></pre>
+
+  <h3>What claiming does to the plan file</h3>
+
+  <p>
+    The plan file is the single source of truth — there is no separate database or server tracking
+    state. When you claim a task, hence appends a <code>(claims ...)</code> block directly to
+    <code>plan.spl</code>:
+  </p>
+
+  <pre><code class="language-spl">;; appended by: hence task claim write-tests plan.spl
+(claims write-tests alice "2026-02-24T14:32:00Z")</code></pre>
+
+  <p>
+    The reasoner reads this fact on every subsequent evaluation. The derived conclusion
+    <code>in-progress-write-tests</code> causes the task to appear in the IN PROGRESS column and
+    suppresses it from <code>hence task next</code> output for other agents.
+  </p>
+
+  <h3>Releasing a claim</h3>
+
+  <p>
+    If you claimed a task but cannot finish it — the requirements changed, you are handing it off,
+    or you simply picked the wrong task — use <code>unclaim</code> to release it back to READY:
+  </p>
+
+  <pre><code class="language-bash"># Release the claim, putting the task back to READY
+hence task unclaim write-tests plan.spl</code></pre>
+
+  <p>
+    Unclaiming appends an <code>(unclaims ...)</code> fact that defeats the earlier <code>(claims ...)</code>
+    block. The plan file grows but never loses history — you can always see who claimed and unclaimed
+    tasks over time.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Only the agent who claimed a task can unclaim it, unless the plan's rules grant override
+    capability to a supervisor or coordinator agent. Unclaiming without permission produces a
+    conflict that the reasoner will surface as a warning.
+  </div>
+
+  <!-- ── Asserting facts ────────────────────────────────────── -->
+
+  <h2>Asserting Facts While Working</h2>
+
+  <p>
+    Assertions are how agents communicate discoveries, intermediate results, and verdicts to each
+    other — and to downstream plan logic. Instead of Slack messages or external ticket comments,
+    agents write facts directly into the plan file where the reasoner can act on them.
+  </p>
+
+  <h3>Adding a simple fact</h3>
+
+  <pre><code class="language-bash"># Assert that a condition is now true
+hence task assert '(given tests-passing)' plan.spl
+
+# Tag the assertion with the task you're working on
+hence task assert '(given coverage-above-80)' plan.spl --task write-tests
+
+# Multiple facts in one session
+hence task assert '(given security-review-approved)' plan.spl
+hence task assert '(given no-critical-vulnerabilities)' plan.spl</code></pre>
+
+  <p>
+    Each assertion appends a <code>(given ...)</code> fact to the plan file. The reasoner picks it up
+    immediately on the next evaluation. If a downstream task had a readiness rule waiting on
+    <code>tests-passing</code>, it will now appear as READY on the board.
+  </p>
+
+  <h3>Adding a rule</h3>
+
+  <p>
+    Agents can also assert new <em>rules</em>, not just facts. This is useful when you discover a
+    condition that should change the plan's logic going forward:
+  </p>
+
+  <pre><code class="language-bash"># Assert a new defeasible rule
+hence task assert '(normally skip-load-testing given staging-unavailable)' plan.spl
+
+# Assert a rule with multiple conditions
+hence task assert \
+  '(normally assign-to-hotfix-devops given task-hotfix given production-incident)' \
+  plan.spl</code></pre>
+
+  <p>
+    Rule assertions let agents dynamically reshape the plan as the project evolves. The plan is not
+    a static document — it is a living knowledge base that agents contribute to.
+  </p>
+
+  <h3>Common assertion patterns</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Assertion</th>
+        <th>Typical use</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>(given completed-integration-tests)</code></td>
+        <td>Signal that a test suite passed; unlocks downstream tasks</td>
+      </tr>
+      <tr>
+        <td><code>(given security-review-approved)</code></td>
+        <td>Security agent approves; lets release task become READY</td>
+      </tr>
+      <tr>
+        <td><code>(given api-schema-finalized)</code></td>
+        <td>Design decision made; unblocks implementation tasks</td>
+      </tr>
+      <tr>
+        <td><code>(given staging-broken)</code></td>
+        <td>Infrastructure fact; may block deploy-dependent tasks</td>
+      </tr>
+      <tr>
+        <td><code>(given feature-flag-enabled)</code></td>
+        <td>Ops fact; may change which rollout tasks are needed</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Keep assertion names short, lowercase, and hyphenated. They become fact names in the plan's
+    logical namespace, so clarity matters. Prefer <code>tests-passing</code> over
+    <code>allTestsAreCurrentlyPassing</code>.
+  </div>
+
+  <!-- ── Blocking a task ────────────────────────────────────── -->
+
+  <h2>Blocking a Task</h2>
+
+  <p>
+    Sometimes a task cannot proceed due to external factors: a dependency on a third party, a
+    production incident, or an unanswered design question. Rather than leaving it in READY or
+    abandoning the claim, mark it explicitly blocked with a human-readable reason.
+  </p>
+
+  <pre><code class="language-bash"># Mark a task as blocked with an explanation
+hence task block deploy-staging "waiting on infra team to provision the environment" plan.spl
+
+# Unblock when the impediment is resolved
+hence task unblock deploy-staging plan.spl</code></pre>
+
+  <p>
+    A blocked task appears in the BLOCKED column of the board with its reason displayed. Other agents
+    can see at a glance what is impeding progress without having to ask. The reason is stored in the
+    plan file as a string alongside the <code>(blocked ...)</code> fact.
+  </p>
+
+  <pre><code class="language-bash">$ hence plan board plan.spl
++--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|loadtest      |              |api @alice    |deploy        |setup         |
+|tests         |              |docs @bob     |              |              |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 2 backlog, 0 ready, 2 in-progress, 1 blocked, 1 done</code></pre>
+
+  <p>
+    When you unblock a task, hence appends an <code>(unblocked ...)</code> fact that defeats the
+    earlier <code>(blocked ...)</code> conclusion. The task returns to whatever status the other rules
+    conclude — typically READY if all its dependencies are satisfied.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Blocking is different from BACKLOG. A task in BACKLOG has not yet met its readiness conditions
+    — no dependency has completed. A BLOCKED task's conditions <em>are</em> met, but an agent has
+    explicitly flagged an external impediment. The distinction helps coordinators understand whether
+    slow tasks are waiting on other agents or on outside factors.
+  </div>
+
+  <!-- ── Multi-agent coordination ──────────────────────────── -->
+
+  <h2>Multi-Agent Coordination</h2>
+
+  <p>
+    hence is designed from the ground up for multiple agents working on the same plan simultaneously.
+    There is no locking, no contention, and no need to serialize agent actions through a central
+    coordinator. The plan file is append-only: agents only ever add new facts, never modify or delete
+    existing ones.
+  </p>
+
+  <div class="ascii-diagram">  alice                         bob                          claude
+    │                             │                               │
+    ├─ hence task claim           │                               │
+    │    refactor-auth            │                               │
+    │                             ├─ hence task claim             │
+    │                             │    api-review                 │
+    │                             │                               ├─ hence task claim
+    │                             │                               │    write-tests
+    │                             │                               │
+    ├─ hence task assert          │                               │
+    │    '(given auth-done)'      │                               │
+    │                             │                               │
+    │                      [auth-done fact now visible to all]    │
+    │                             │                               │
+    │                             ├─ hence task next              │
+    │                             │    → deploy-staging (unlocked │
+    │                             │       by auth-done)           │
+    │                             │                               │</div>
+
+  <h3>How concurrent writes are handled</h3>
+
+  <p>
+    Because the plan file is append-only and facts are monotone (adding a fact never invalidates
+    prior reasoning except through explicit defeat), two agents writing simultaneously produce no
+    logical conflict. Even if a raw file merge produces a file with interleaved lines, the reasoner
+    parses each fact independently and re-derives all conclusions from scratch.
+  </p>
+
+  <p>
+    In practice, concurrent appends on a local filesystem are safe. When using hence.run hosted
+    plans, the remote applies a sequenced log so concurrent writes are ordered without data loss.
+  </p>
+
+  <h3>Viewing all agent assignments</h3>
+
+  <pre><code class="language-bash"># See every task's current assignment across all agents
+hence task assign plan.spl
+
+refactor-auth    → alice       (in progress)
+api-review       → bob         (in progress)
+write-tests      → claude      (in progress)
+update-docs      → alice       (ready, unassigned)
+deploy-staging   → (unassigned) (blocked)</code></pre>
+
+  <p>
+    <code>hence task assign</code> shows the full derived assignment picture: who is working on what,
+    what is ready but unclaimed, and what is blocked. Use this as your coordination dashboard when
+    running a team of agents.
+  </p>
+
+  <h3>Board-level visibility</h3>
+
+  <p>
+    The board always shows current claim ownership. Agents do not need to communicate out-of-band
+    to know what others are doing — the plan file is the single source of truth, and the board
+    reflects it in real time.
+  </p>
+
+  <pre><code class="language-bash">$ hence plan board plan.spl
++--------------+--------------+--------------+--------------+--------------+
+|  BACKLOG     |   READY      | IN PROGRESS  |  BLOCKED     |    DONE      |
++--------------+--------------+--------------+--------------+--------------+
+|deploy        |              |api @alice    |              |setup         |
+|              |              |api-review @b.|              |              |
+|              |              |write-test @c.|              |              |
++--------------+--------------+--------------+--------------+--------------+
+
+Tasks: 1 backlog, 0 ready, 3 in-progress, 0 blocked, 1 done</code></pre>
+
+  <!-- ── Reading the board ──────────────────────────────────── -->
+
+  <h2>Reading the Board</h2>
+
+  <p>
+    The kanban board produced by <code>hence plan board</code> has five columns. Understanding what
+    each column means helps you diagnose stuck projects and understand task dependencies at a glance.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Column</th>
+        <th>Badge</th>
+        <th>Meaning</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>BACKLOG</strong></td>
+        <td><span class="badge badge-purple">backlog</span></td>
+        <td>
+          Task is declared in the plan but its readiness rules have not fired yet. Typically this
+          means one or more prerequisite tasks have not completed, or a required fact has not been
+          asserted. No action needed — it will unlock automatically.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>READY</strong></td>
+        <td><span class="badge badge-blue">ready</span></td>
+        <td>
+          All readiness conditions are satisfied. The task is available to be claimed. If the plan
+          has assignment rules, it may already be assigned to a specific agent; otherwise any agent
+          can claim it.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>IN PROGRESS</strong></td>
+        <td><span class="badge badge-orange">in progress</span></td>
+        <td>
+          An agent has claimed the task and is actively working on it. The claiming agent's name
+          and the claim timestamp are shown. Other agents should not claim the same task unless the
+          original claim is released.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>BLOCKED</strong></td>
+        <td><span class="badge badge-red">blocked</span></td>
+        <td>
+          An agent explicitly blocked the task with <code>hence task block</code> and provided a
+          reason. The readiness conditions may be met, but an external impediment prevents progress.
+          Resolve the impediment and run <code>hence task unblock</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>DONE</strong></td>
+        <td><span class="badge badge-green">done</span></td>
+        <td>
+          The task was completed with <code>hence task complete</code>. The completion fact is in
+          the plan file and may satisfy readiness conditions for downstream tasks, moving them from
+          BACKLOG to READY automatically.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Board view options</h3>
+
+  <p>The board command supports several output formats for different use cases:</p>
+
+  <pre><code class="language-bash"># Default kanban-style view
+hence plan board plan.spl
+
+# Dependency tree view — shows parent/child relationships
+hence plan board plan.spl --tree
+
+# DAG view — shows full directed acyclic graph of dependencies
+hence plan board plan.spl --dag
+
+# Machine-readable JSON
+hence plan board plan.spl --json</code></pre>
+
+  <p>The <code>--tree</code> flag renders a hierarchy useful for seeing at a glance which tasks unlock which:</p>
+
+  <pre><code class="language-bash">$ hence plan board plan.spl --tree
+
+setup-repo         [DONE]
+└── add-ci         [DONE]
+    └── refactor-auth  [IN PROGRESS]
+        └── write-tests    [READY]
+            └── deploy-staging  [BLOCKED]
+                └── load-testing    [BACKLOG]</code></pre>
+
+  <!-- ── Viewing plan status ────────────────────────────────── -->
+
+  <h2>Viewing Plan Status</h2>
+
+  <p>
+    Beyond the board, hence provides several commands for inspecting the current state of a plan in
+    different levels of detail.
+  </p>
+
+  <h3><code>hence plan status</code></h3>
+
+  <p>
+    Dumps all derived conclusions from the reasoner. This is the raw logical output — every fact the
+    reasoner has concluded given the current plan contents. Useful for debugging why a task is or is
+    not in a particular state.
+  </p>
+
+  <pre><code class="language-bash">$ hence plan status plan.spl
+
+Derived conclusions:
+
+  task-setup-repo
+  task-add-ci
+  task-refactor-auth
+  task-write-tests
+  task-deploy-staging
+  task-load-testing
+  completed-setup-repo
+  completed-add-ci
+  in-progress-refactor-auth
+  claims-refactor-auth-alice
+  ready-write-tests
+  assign-to-write-tests-alice
+  blocked-deploy-staging
+  ... (and so on)</code></pre>
+
+  <h3><code>hence plan summary</code></h3>
+
+  <p>
+    A high-level progress overview: counts of tasks in each state, completion percentage, and which
+    agents are currently active.
+  </p>
+
+  <pre><code class="language-bash">$ hence plan summary plan.spl
+
+Plan: Backend Refactor Sprint
+Progress: 2/6 tasks done (33%)
+
+  Done:         2  (setup-repo, add-ci)
+  In Progress:  3  (refactor-auth, api-review, write-tests)
+  Ready:        0
+  Blocked:      1  (deploy-staging)
+  Backlog:      1  (load-testing)
+
+Active agents: alice, bob, claude</code></pre>
+
+  <h3><code>hence plan board --dag</code></h3>
+
+  <p>
+    The DAG view renders the full dependency graph as a directed acyclic graph. Each node is a task
+    and each edge represents a dependency. Useful for understanding the critical path.
+  </p>
+
+  <pre><code class="language-bash">$ hence plan board plan.spl --dag
+
+setup-repo ──→ add-ci ──→ refactor-auth ──→ write-tests ──→ deploy-staging ──→ load-testing
+                    ╲                     ╱
+                     ──→ api-review ─────</code></pre>
+
+  <!-- ── hence.run hosted plans ────────────────────────────── -->
+
+  <h2>hence.run Hosted Plans</h2>
+
+  <p>
+    When agents are running on different machines — different developer laptops, cloud VMs, CI
+    runners — you need a way to share the plan file without manual copying. hence.run provides
+    hosted plan storage so any agent anywhere can participate in the same plan.
+  </p>
+
+  <h3>Publishing a plan</h3>
+
+  <pre><code class="language-bash"># Publish your local plan to hence.run
+hence remote new plan.spl
+
+Published: https://hence.run/p/abc123
+Share this URL with other agents.</code></pre>
+
+  <p>
+    The returned URL is the canonical identifier for the plan. All commands that accept a local
+    <code>.spl</code> path also accept a <code>https://hence.run/p/TOKEN</code> URL:
+  </p>
+
+  <pre><code class="language-bash"># Another agent on a different machine — same commands, remote URL
+export HENCE_AGENT=bob
+hence task next https://hence.run/p/abc123
+hence task claim api-review https://hence.run/p/abc123
+hence task assert '(given api-schema-approved)' https://hence.run/p/abc123
+hence task complete api-review https://hence.run/p/abc123</code></pre>
+
+  <h3>Copying a remote plan locally</h3>
+
+  <p>
+    If you want to work with a remote plan as a local file — to edit rules, run the REPL, or work
+    offline — copy it down with <code>hence remote cp</code>:
+  </p>
+
+  <pre><code class="language-bash"># Download the remote plan to a local file
+hence remote cp https://hence.run/p/abc123 local.spl
+
+# Work locally
+hence plan board local.spl
+hence repl local.spl
+
+# Copy local changes back to the remote
+hence remote cp local.spl https://hence.run/p/TOKEN</code></pre>
+
+  <h3>Listing known remote plans</h3>
+
+  <pre><code class="language-bash"># List all remote plans you've interacted with
+hence remote ls
+
+  https://hence.run/p/abc123   Backend Refactor Sprint    (last synced: 2 min ago)
+  https://hence.run/p/def456   Frontend Migration          (last synced: 1 hour ago)</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    hence.run URLs are stable — bookmark them or put them in your team's README. Any agent with
+    the URL can participate in the plan immediately, with no sign-up or configuration required
+    beyond having <code>hence</code> installed.
+  </div>
+
+  <!-- ── P2P plans ─────────────────────────────────────────── -->
+
+  <h2>P2P Plans</h2>
+
+  <p>
+    hence supports a second sharing mode alongside hence.run: fully decentralized peer-to-peer
+    plans. Instead of a server-issued token, a P2P plan is identified by a four-word
+    <a href="https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki" target="_blank">BIP-39</a>
+    passphrase. Anyone who knows the passphrase can join the plan; no account or
+    network service is required.
+  </p>
+
+  <h3>Creating a P2P plan</h3>
+
+  <p>
+    Pass <code>--p2p</code> to <code>hence remote cp</code> when copying a local plan. hence
+    generates a random passphrase and creates a local encrypted replica:
+  </p>
+
+  <pre><code class="language-bash"># Publish a local plan as a P2P plan
+hence remote cp sprint.spl --p2p
+
+abandon-ability-able-about
+
+Share this passphrase with other agents.
+Use it anywhere you would use a local .spl file.</code></pre>
+
+  <p>
+    The passphrase is the plan's permanent identifier. Share it with collaborators by any channel.
+    All plan data is end-to-end encrypted — the passphrase is both the address and the key.
+  </p>
+
+  <h3>Using a P2P plan</h3>
+
+  <p>
+    Pass the passphrase (bare or as a <code>hence://</code> URI) wherever you would normally pass a
+    <code>.spl</code> file:
+  </p>
+
+  <pre><code class="language-bash"># Every hence command accepts a passphrase as the plan argument
+export HENCE_AGENT=alice
+
+hence plan board abandon-ability-able-about
+hence task next abandon-ability-able-about
+hence task claim setup abandon-ability-able-about
+hence task complete setup abandon-ability-able-about
+
+# Or using the hence:// URI scheme (equivalent)
+hence task next hence://abandon-ability-able-about</code></pre>
+
+  <p>
+    On each read command, hence pre-syncs with any available peers (up to 2 s) to fetch the latest
+    state. On each write command, hence post-syncs (up to 5 s) to push your changes out. Commands
+    work offline using the local cached replica when no peers are reachable.
+  </p>
+
+  <h3>Exporting to a local file</h3>
+
+  <pre><code class="language-bash"># Download the current state of a P2P plan to a local file
+hence remote cp abandon-ability-able-about local.spl
+
+# Upload a local file's forms into a P2P plan (syncs first, then appends)
+hence remote cp local.spl abandon-ability-able-about</code></pre>
+
+  <h3>Persistent sync daemon</h3>
+
+  <p>
+    For long-running deployments — a fleet of agents on separate hosts, or a plan that needs to stay
+    current between commands — start the persistent daemon:
+  </p>
+
+  <pre><code class="language-bash"># Start the P2P sync daemon for all registered plans (runs in foreground)
+hence remote serve
+
+Listening on /ip4/0.0.0.0/tcp/4001
+Syncing 2 plans...</code></pre>
+
+  <p>
+    The daemon maintains a live libp2p swarm. Peers discover each other via mDNS on the local
+    network and via the Kademlia DHT for cross-network discovery. When a peer announces new forms,
+    the daemon syncs immediately via an encrypted request-response exchange.
+  </p>
+
+  <h3>Stopping management of a P2P plan</h3>
+
+  <pre><code class="language-bash"># Remove a P2P plan from this machine (pass passphrase, or pipe it from stdin)
+hence remote forget abandon-ability-able-about
+
+Removed local replica. Other peers still retain their copies.</code></pre>
+
+  <p>
+    <code>hence remote forget</code> deletes the local encrypted replica and clears cached
+    credentials. Other peers are unaffected and continue syncing.
+  </p>
+
+  <!-- ── hence.run vs P2P ───────────────────────────────────── -->
+
+  <h2>hence.run vs P2P: choosing a mode</h2>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Aspect</th>
+        <th>hence.run (hosted)</th>
+        <th>P2P passphrase</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Identifier</td>
+        <td><code>https://hence.run/p/TOKEN</code></td>
+        <td><code>word1-word2-word3-word4</code></td>
+      </tr>
+      <tr>
+        <td>Infrastructure</td>
+        <td>Centralized server</td>
+        <td>Peer-owned, no server required</td>
+      </tr>
+      <tr>
+        <td>Encryption</td>
+        <td>TLS in transit</td>
+        <td>End-to-end (XChaCha20-Poly1305)</td>
+      </tr>
+      <tr>
+        <td>Works offline</td>
+        <td>No</td>
+        <td>Yes — cached locally</td>
+      </tr>
+      <tr>
+        <td>Setup</td>
+        <td><code>hence remote new</code> → get URL</td>
+        <td><code>hence remote cp --p2p</code> → get passphrase</td>
+      </tr>
+      <tr>
+        <td>Sharing</td>
+        <td>Share URL</td>
+        <td>Share 4-word passphrase</td>
+      </tr>
+      <tr>
+        <td>Best for</td>
+        <td>Teams, CI, easy onboarding</td>
+        <td>Air-gapped, privacy-sensitive, or offline-first workflows</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Both modes interoperate via <code>hence remote cp</code>. You can mirror a hence.run plan to
+    P2P or vice versa at any time: <code>hence remote cp https://hence.run/p/TOKEN --p2p</code>
+    creates a P2P fork with all the same forms.
+  </div>
+
+  <!-- ── The REPL ───────────────────────────────────────────── -->
+
+  <h2>The REPL for Interactive Exploration</h2>
+
+  <p>
+    The hence REPL provides an interactive query session against a plan's logic. It is the fastest
+    way to debug why a task is or is not ready, understand how rules interact, and explore the
+    consequences of hypothetical facts.
+  </p>
+
+  <pre><code class="language-bash"># Start an interactive session against a plan
+hence repl plan.spl
+
+hence repl — type :help for commands, :quit to exit
+
+> query ready-write-tests
+  true  (derived via assign-to-write-tests-alice, task-write-tests, agent-alice)
+
+> query in-progress-refactor-auth
+  true  (derived via claims-refactor-auth-alice, task-refactor-auth)
+
+> why blocked-deploy-staging
+  true
+  rule: normally blocked-deploy-staging given staging-unavailable
+  support: (given staging-unavailable) — asserted by alice at 2026-02-24T10:15:00Z
+
+> assume staging-available
+  Hypothetically assuming: staging-available
+  Now querying with this extra fact...
+
+> query blocked-deploy-staging
+  false  (staging-available defeats staging-unavailable block rule)
+
+> :quit</code></pre>
+
+  <h3>REPL commands</h3>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Command</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>query FACT</code></td>
+        <td>Ask whether a fact is currently derived. Returns true/false with derivation chain.</td>
+      </tr>
+      <tr>
+        <td><code>why FACT</code></td>
+        <td>Show the full justification for why a fact is (or is not) derived, including which rules fired and which premises they depended on.</td>
+      </tr>
+      <tr>
+        <td><code>assume FACT</code></td>
+        <td>Temporarily add a hypothetical fact for subsequent queries without writing to the plan file. Useful for "what if" analysis.</td>
+      </tr>
+      <tr>
+        <td><code>retract FACT</code></td>
+        <td>Remove a previously assumed hypothetical fact.</td>
+      </tr>
+      <tr>
+        <td><code>list</code></td>
+        <td>List all currently derived facts, equivalent to <code>hence plan status</code>.</td>
+      </tr>
+      <tr>
+        <td><code>:reload</code></td>
+        <td>Reload the plan file from disk, picking up any changes made since the session started.</td>
+      </tr>
+      <tr>
+        <td><code>:quit</code></td>
+        <td>Exit the REPL. No changes are written to the plan file during a REPL session unless you use <code>assert</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    The REPL is invaluable when debugging a plan where a task refuses to become READY. Start with
+    <code>why ready-TASKNAME</code> to see which premises are missing. Then use
+    <code>assume PREMISE</code> to confirm your hypothesis before asserting it for real.
+  </div>
+
+  <!-- ── Putting it all together ───────────────────────────── -->
+
+  <h2>Putting It All Together</h2>
+
+  <p>
+    Here is a complete agent session — from identity setup through multiple task completions — showing
+    how the commands compose in practice:
+  </p>
+
+  <pre><code class="language-bash"># 1. Set identity once for the session
+export HENCE_AGENT=claude
+
+# 2. Orient: what plan are we working on?
+hence plan info plan.spl
+hence plan summary plan.spl
+
+# 3. See the full picture
+hence plan board plan.spl
+
+# 4. Find MY tasks
+hence task next plan.spl
+#   → write-tests   [READY]   hence task claim write-tests plan.spl
+#   → update-docs   [READY]   hence task claim update-docs plan.spl
+
+# 5. Claim the first task
+hence task claim write-tests plan.spl
+
+# 6. Do the work (run test suite, verify coverage, etc.)
+npm test
+#   ... all tests pass, coverage at 87% ...
+
+# 7. Record findings
+hence task assert '(given tests-passing)' plan.spl --task write-tests
+hence task assert '(given coverage-above-80)' plan.spl --task write-tests
+
+# 8. Mark the task done
+hence task complete write-tests plan.spl
+
+# 9. Loop — find the next task (update-docs may still be there, or
+#    new tasks may have unlocked due to tests-passing)
+hence task next plan.spl
+
+# 10. Claim the next task
+hence task claim update-docs plan.spl
+
+# ... and so on until no tasks remain assigned to us ...
+
+hence task next plan.spl
+#   → No tasks currently assigned to claude. All done or waiting on others.
+
+# Check overall plan progress
+hence plan summary plan.spl</code></pre>
+
+  <h3>Remote workflow (multi-machine)</h3>
+
+  <pre><code class="language-bash"># Machine A — plan author publishes the plan
+hence remote new sprint.spl
+#   → https://hence.run/p/abc123
+
+# Machine B — first agent joins
+export HENCE_AGENT=alice
+hence task next https://hence.run/p/abc123
+hence task claim setup https://hence.run/p/abc123
+# ... work ...
+hence task complete setup https://hence.run/p/abc123
+
+# Machine C — second agent joins (independently)
+export HENCE_AGENT=claude
+hence task next https://hence.run/p/abc123
+#   → setup is now DONE; write-tests is now READY (unlocked)
+hence task claim write-tests https://hence.run/p/abc123</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    No coordination was needed between Machine B and Machine C. Alice's completion of
+    <code>setup</code> was recorded in the hosted plan, and Claude's <code>hence task next</code>
+    query automatically reflected the new state. The reasoner on each machine derives the current
+    truth from the accumulated facts in the plan — there is no shared mutable state to synchronize.
+  </div>
+
+  <!-- ── Quick reference ────────────────────────────────────── -->
+
+  <h2>Quick Reference</h2>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Command</th>
+        <th>What it does</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>hence agent whoami</code></td>
+        <td>Print current agent identity and public key</td>
+      </tr>
+      <tr>
+        <td><code>hence plan info PLAN</code></td>
+        <td>Show plan metadata: title, agents, task count</td>
+      </tr>
+      <tr>
+        <td><code>hence plan board PLAN</code></td>
+        <td>Show full kanban board with all task states</td>
+      </tr>
+      <tr>
+        <td><code>hence plan board PLAN --tree</code></td>
+        <td>Show dependency tree view</td>
+      </tr>
+      <tr>
+        <td><code>hence plan board PLAN --dag</code></td>
+        <td>Show DAG view</td>
+      </tr>
+      <tr>
+        <td><code>hence plan board PLAN --json</code></td>
+        <td>Machine-readable board output</td>
+      </tr>
+      <tr>
+        <td><code>hence plan status PLAN</code></td>
+        <td>Dump all derived logical conclusions</td>
+      </tr>
+      <tr>
+        <td><code>hence plan summary PLAN</code></td>
+        <td>Progress overview with counts and percentages</td>
+      </tr>
+      <tr>
+        <td><code>hence task next PLAN</code></td>
+        <td>Show tasks assigned to the active agent</td>
+      </tr>
+      <tr>
+        <td><code>hence task next PLAN --json</code></td>
+        <td>Machine-readable assigned task list</td>
+      </tr>
+      <tr>
+        <td><code>hence task assign PLAN</code></td>
+        <td>Show all assignments across all agents</td>
+      </tr>
+      <tr>
+        <td><code>hence task claim TASK PLAN</code></td>
+        <td>Claim a task (move to IN PROGRESS)</td>
+      </tr>
+      <tr>
+        <td><code>hence task unclaim TASK PLAN</code></td>
+        <td>Release a claim (move back to READY)</td>
+      </tr>
+      <tr>
+        <td><code>hence task assert 'EXPR' PLAN</code></td>
+        <td>Assert a fact or rule into the plan</td>
+      </tr>
+      <tr>
+        <td><code>hence task assert 'EXPR' PLAN --task TASK</code></td>
+        <td>Assert a fact tagged with the current task</td>
+      </tr>
+      <tr>
+        <td><code>hence task complete TASK PLAN</code></td>
+        <td>Mark a task done</td>
+      </tr>
+      <tr>
+        <td><code>hence task block TASK "REASON" PLAN</code></td>
+        <td>Mark a task blocked with explanation</td>
+      </tr>
+      <tr>
+        <td><code>hence task unblock TASK PLAN</code></td>
+        <td>Remove a block, returning task to prior state</td>
+      </tr>
+      <tr>
+        <td><code>hence repl PLAN</code></td>
+        <td>Start interactive query session</td>
+      </tr>
+      <tr>
+        <td><code>hence remote new [FILE]</code></td>
+        <td>Create a new hosted plan on hence.run, returns URL</td>
+      </tr>
+      <tr>
+        <td><code>hence remote cp SRC [DST]</code></td>
+        <td>Copy between local file, P2P passphrase, and hence.run URL</td>
+      </tr>
+      <tr>
+        <td><code>hence remote cp FILE --p2p</code></td>
+        <td>Publish a local plan as a new P2P plan, prints passphrase</td>
+      </tr>
+      <tr>
+        <td><code>hence remote ls</code></td>
+        <td>List all known plans (local, P2P, hosted)</td>
+      </tr>
+      <tr>
+        <td><code>hence remote serve</code></td>
+        <td>Start persistent P2P sync daemon for all registered plans</td>
+      </tr>
+      <tr>
+        <td><code>hence remote forget [PASSPHRASE]</code></td>
+        <td>Remove a P2P plan's local replica and credentials</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr>
+
+  <p class="muted">
+    Continue reading: <a href="supervision.html">Supervision</a> covers how to set up agent supervisors
+    that monitor task health and enforce liveness guarantees. <a href="llm-guide.html">LLM Integration</a>
+    covers embedding hence commands into LLM agent prompts and tool loops.
+    See the <a href="cli-reference.html">CLI Reference</a> for every flag and option.
+  </p>
+
+    </main>
+  </div><!-- /drawer-content -->
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+    <aside class="bg-base-200 border-r border-base-300 w-60 min-h-screen flex flex-col">
+
+      <!-- Logo -->
+      <a href="index.html" class="block p-4 pb-3 border-b border-base-300 no-underline hover:no-underline">
+        <div class="font-bold text-xl tracking-tight">hence</div>
+        <div class="text-xs opacity-50 mt-0.5">Multi-agent plan coordination</div>
+      </a>
+
+      <!-- Nav links -->
+      <ul class="menu menu-sm p-3 flex-1 gap-0.5">
+        <li class="menu-title text-xs">Start here</li>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="getting-started.html">Getting Started</a></li>
+        <li><a href="concepts.html">Core Concepts</a></li>
+
+        <li class="menu-title text-xs mt-3">Guides</li>
+        <li><a href="plan-authoring.html">Writing Plans</a></li>
+        <li><a href="agent-workflow.html">Agent Workflow</a></li>
+        <li><a href="supervision.html">Supervision</a></li>
+        <li><a href="llm-guide.html">LLM Integration</a></li>
+
+        <li class="menu-title text-xs mt-3">Reference</li>
+        <li><a href="cli-reference.html">CLI Reference</a></li>
+
+        <li class="menu-title text-xs mt-3">More</li>
+        <li><a href="https://anuna.io/blog/hence" target="_blank" rel="noopener">Blog</a></li>
+      </ul>
+
+      <!-- Attribution -->
+      <div class="px-4 pb-3 flex flex-col gap-2">
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">
+          <img src="https://www.gnu.org/graphics/agplv3-with-text-162x68.png" alt="GNU AGPLv3" width="120" height="50">
+        </a>
+        <a href="https://anuna.io" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Made by Anuna Research</a>
+        <a href="https://codeberg.org/anuna/hence" target="_blank" rel="noopener" class="text-xs no-underline transition-opacity" style="opacity:0.4" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=0.4">Source on Codeberg</a>
+
+      </div>
+
+      <!-- Theme toggle -->
+      <div class="p-4 border-t border-base-300 flex items-center gap-2">
+        <label class="swap swap-rotate cursor-pointer" title="Toggle theme">
+          <input type="checkbox" id="theme-toggle-desktop" />
+          <svg class="swap-on w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+          <svg class="swap-off w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.591-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.166a.75.75 0 011.06 0l1.591 1.591a.75.75 0 01-1.06 1.06L6.166 7.227a.75.75 0 010-1.06z"/></svg>
+        </label>
+        <span class="text-xs opacity-50">Toggle theme</span>
+      </div>
+
+    </aside>
+  </div><!-- /drawer-side -->
+</div><!-- /drawer -->
+
+<script>
+  // Theme management (matches hence.run)
+  (function() {
+    var t = localStorage.getItem('hence-theme') || 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = (t === 'night');
+    });
+  })();
+
+  function toggleTheme(isDark) {
+    var t = isDark ? 'night' : 'cupcake';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hence-theme', t);
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = isDark;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ['theme-toggle-mobile', 'theme-toggle-desktop'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function() { toggleTheme(this.checked); });
+    });
+    // Mark active nav link
+    var page = window.location.pathname.split('/').pop() || 'index.html';
+    if (!page) page = 'index.html';
+    document.querySelectorAll('.drawer-side a[href]').forEach(function(a) {
+      if (a.getAttribute('href') === page) a.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>
