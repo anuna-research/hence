@@ -30,8 +30,8 @@ use crate::error::CliError;
 /// Default poll interval (1 second).
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Default idle timeout: 5 minutes of no PTY output or worktree changes.
-const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Default idle timeout: 20 minutes of no PTY output or worktree changes.
+const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(1200);
 
 /// Default wall-clock timeout: 2 hours maximum agent runtime.
 const DEFAULT_WALL_CLOCK_TIMEOUT: Duration = Duration::from_secs(7200);
@@ -354,7 +354,7 @@ mod tests {
     fn default_config_values() {
         let cfg = SupervisorConfig::default();
         assert_eq!(cfg.poll_interval, Duration::from_secs(1));
-        assert_eq!(cfg.idle_timeout, Duration::from_secs(300));
+        assert_eq!(cfg.idle_timeout, Duration::from_secs(1200));
         assert_eq!(cfg.wall_clock_timeout, Duration::from_secs(7200));
         assert_eq!(cfg.lease_ttl, Duration::from_secs(1800));
         assert!(cfg.renewal_interval.is_none());

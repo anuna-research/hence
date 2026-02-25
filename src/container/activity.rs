@@ -13,7 +13,7 @@
 //!
 //! Worktree scanning uses depth-limited directory traversal (top 3 levels),
 //! skips `.git` and dotfiles, and caches the file list between polls.  On
-//! macOS (HFS+) mtime has 1-second resolution; the 5-minute idle timeout
+//! macOS (HFS+) mtime has 1-second resolution; the 20-minute idle timeout
 //! provides sufficient margin.
 
 use std::io::Read;

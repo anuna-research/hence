@@ -44,8 +44,8 @@ pub fn iso_timestamp() -> String {
 /// Default lease TTL (30 minutes) as an ISO 8601 duration string.
 pub const DEFAULT_LEASE_TTL: &str = "PT30M";
 
-/// Default idle timeout (5 minutes) as an ISO 8601 duration string.
-pub const DEFAULT_IDLE_TIMEOUT: &str = "PT5M";
+/// Default idle timeout (20 minutes) as an ISO 8601 duration string.
+pub const DEFAULT_IDLE_TIMEOUT: &str = "PT20M";
 
 /// Default wall-clock timeout (60 minutes) as an ISO 8601 duration string.
 pub const DEFAULT_WALL_CLOCK_TIMEOUT: &str = "PT60M";
@@ -480,6 +480,15 @@ pub fn generate_propagation_rules(
         None => return String::new(), // No tasks depend on this one
     };
 
+    // Collect existing rule labels so we never emit duplicates.  Version-
+    // independent rules (-failed, -permanently-failed, -blocked) and transitive
+    // blocked rules are identical across claim versions, so a prior claim of
+    // an upstream task may have already generated them.
+    let existing_labels: HashSet<String> = theory
+        .rules()
+        .map(|r| r.label.clone())
+        .collect();
+
     let mut lines = Vec::new();
     lines.push(format!(
         "\n;; Propagation rules: failures in '{claimed_task}' block downstream tasks"
@@ -487,18 +496,24 @@ pub fn generate_propagation_rules(
 
     for dependent in dependents {
         // 1. failed-{dep} → upstream-blocked-{dependent}
-        lines.push(format!(
-            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}failed \
-             failed{s}{claimed_task} \
-             upstream{s}blocked{s}{dependent})"
-        ));
+        let label = format!("r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}failed");
+        if !existing_labels.contains(&label) {
+            lines.push(format!(
+                "(normally {label} \
+                 failed{s}{claimed_task} \
+                 upstream{s}blocked{s}{dependent})"
+            ));
+        }
 
         // 2. permanently-failed-{dep} → upstream-blocked-{dependent}
-        lines.push(format!(
-            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}permanently{s}failed \
-             permanently{s}failed{s}{claimed_task} \
-             upstream{s}blocked{s}{dependent})"
-        ));
+        let label = format!("r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}permanently{s}failed");
+        if !existing_labels.contains(&label) {
+            lines.push(format!(
+                "(normally {label} \
+                 permanently{s}failed{s}{claimed_task} \
+                 upstream{s}blocked{s}{dependent})"
+            ));
+        }
 
         // 3. stale-v{N}-{dep} → upstream-blocked-{dependent}
         lines.push(format!(
@@ -515,11 +530,14 @@ pub fn generate_propagation_rules(
         ));
 
         // 5. upstream-blocked-{dep} → upstream-blocked-{dependent} (transitive)
-        lines.push(format!(
-            "(normally r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}blocked \
-             upstream{s}blocked{s}{claimed_task} \
-             upstream{s}blocked{s}{dependent})"
-        ));
+        let label = format!("r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}blocked");
+        if !existing_labels.contains(&label) {
+            lines.push(format!(
+                "(normally {label} \
+                 upstream{s}blocked{s}{claimed_task} \
+                 upstream{s}blocked{s}{dependent})"
+            ));
+        }
     }
 
     // Transitive propagation: BFS through the dependency graph to generate
@@ -537,11 +555,16 @@ pub fn generate_propagation_rules(
     while let Some(current) = queue.pop_front() {
         if let Some(next_deps) = reverse_deps.get(current) {
             for next_dep in next_deps {
-                transitive_lines.push(format!(
-                    "(normally r{s}propagate{s}{next_dep}{s}from{s}{current}{s}blocked \
-                     upstream{s}blocked{s}{current} \
-                     upstream{s}blocked{s}{next_dep})"
-                ));
+                let label = format!(
+                    "r{s}propagate{s}{next_dep}{s}from{s}{current}{s}blocked"
+                );
+                if !existing_labels.contains(&label) {
+                    transitive_lines.push(format!(
+                        "(normally {label} \
+                         upstream{s}blocked{s}{current} \
+                         upstream{s}blocked{s}{next_dep})"
+                    ));
+                }
                 if visited.insert(next_dep.as_str()) {
                     queue.push_back(next_dep.as_str());
                 }
