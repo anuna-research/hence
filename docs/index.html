@@ -62,11 +62,6 @@
     <!-- Main content -->
     <main class="flex-1 p-8 md:p-10">
 
-  <div class="alert text-sm mb-6">
-    <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-5 w-5" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-    <span><strong>Beta software.</strong> hence is under active development. APIs, CLI flags, and plan syntax may change between releases.</span>
-  </div>
-
       <div class="hero-section">
         <h1><span>hence</span></h1>
         <p>A CLI for multi-agent LLM task coordination using defeasible logic. Multiple agents query the same plan, claim tasks, record findings, and drive work to completion — locally or across machines.</p>
@@ -88,6 +83,11 @@ hence agent watch plan.spl --spawn --agent claude
         The underlying logic is <strong>defeasible</strong>: rules can be overridden by more specific rules. This lets you express nuanced policies ("normally the coder does this, but if it's security-sensitive, the security agent takes it") without complex imperative code.
       </p>
       <p>Plans are plain text files (<code>.spl</code>) that grow over time as agents assert new facts. Multiple agents can work on the same plan file — or share it via <a href="https://hence.run" target="_blank">hence.run</a> for coordination across machines.</p>
+
+  <div class="alert text-sm mb-6">
+    <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-5 w-5" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+    <span><strong>Beta software.</strong> hence is under active development. APIs, CLI flags, and plan syntax may change between releases.</span>
+  </div>
 
       <h2>Architecture</h2>
       <div class="arch-mermaid-wrap">
