@@ -484,10 +484,7 @@ pub fn generate_propagation_rules(
     // independent rules (-failed, -permanently-failed, -blocked) and transitive
     // blocked rules are identical across claim versions, so a prior claim of
     // an upstream task may have already generated them.
-    let existing_labels: HashSet<String> = theory
-        .rules()
-        .map(|r| r.label.clone())
-        .collect();
+    let existing_labels: HashSet<String> = theory.rules().map(|r| r.label.clone()).collect();
 
     let mut lines = Vec::new();
     lines.push(format!(
@@ -506,7 +503,8 @@ pub fn generate_propagation_rules(
         }
 
         // 2. permanently-failed-{dep} → upstream-blocked-{dependent}
-        let label = format!("r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}permanently{s}failed");
+        let label =
+            format!("r{s}propagate{s}{dependent}{s}from{s}{claimed_task}{s}permanently{s}failed");
         if !existing_labels.contains(&label) {
             lines.push(format!(
                 "(normally {label} \
@@ -555,9 +553,7 @@ pub fn generate_propagation_rules(
     while let Some(current) = queue.pop_front() {
         if let Some(next_deps) = reverse_deps.get(current) {
             for next_dep in next_deps {
-                let label = format!(
-                    "r{s}propagate{s}{next_dep}{s}from{s}{current}{s}blocked"
-                );
+                let label = format!("r{s}propagate{s}{next_dep}{s}from{s}{current}{s}blocked");
                 if !existing_labels.contains(&label) {
                     transitive_lines.push(format!(
                         "(normally {label} \

@@ -37,7 +37,7 @@ pub fn run(file: &str) -> Result<(), CliError> {
                 .body
                 .iter()
                 .map(|l| {
-                    if l.negation {
+                    if l.is_negated() {
                         format!("¬{}", l.name())
                     } else {
                         l.name().to_string()

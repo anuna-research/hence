@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use spindle_core::body::BodyLiteral;
 use spindle_core::rule::RuleType;
 use spindle_core::theory::MetaValue;
 
@@ -53,6 +54,16 @@ fn format_literal_spl(lit: &spindle_core::literal::Literal) -> String {
     }
 }
 
+/// Format a body literal for SPL output.
+fn format_body_literal_spl(lit: &BodyLiteral) -> String {
+    let name = lit.name();
+    if lit.is_negated() {
+        format!("(not {name})")
+    } else {
+        name.to_string()
+    }
+}
+
 /// Format a rule in SPL style without extra parens on simple literals.
 fn format_rule_spl(r: &spindle_core::rule::Rule) -> String {
     let keyword = match r.rule_type {
@@ -66,9 +77,9 @@ fn format_rule_spl(r: &spindle_core::rule::Rule) -> String {
         format!("({keyword} {})", format_literal_spl(&r.head[0]))
     } else {
         let body_spl = if r.body.len() == 1 {
-            format_literal_spl(&r.body[0])
+            format_body_literal_spl(&r.body[0])
         } else {
-            let parts: Vec<String> = r.body.iter().map(format_literal_spl).collect();
+            let parts: Vec<String> = r.body.iter().map(format_body_literal_spl).collect();
             format!("(and {})", parts.join(" "))
         };
         format!(

@@ -128,7 +128,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                         !result.conclusions.iter().any(|c| {
                             c.is_positive()
                                 && c.literal.name() == lit.name()
-                                && c.literal.negation == lit.negation
+                                && c.literal.negation == lit.is_negated()
                         })
                     })
                     .map(|lit| lit.name().to_string())
@@ -231,7 +231,7 @@ pub fn run(file: &str, literal_str: &str, json: bool) -> Result<(), CliError> {
                             !result.conclusions.iter().any(|c| {
                                 c.is_positive()
                                     && c.literal.name() == lit.name()
-                                    && c.literal.negation == lit.negation
+                                    && c.literal.negation == lit.is_negated()
                             })
                         })
                         .map(|lit| lit.name().to_string())
