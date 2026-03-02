@@ -599,7 +599,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                 "duration_secs",
                 &format!("{:.2}", agent_duration.as_secs_f64()),
             ),
-            ("idle_secs", &format!("{:.1}", idle_secs)),
+            ("idle_secs", &format!("{idle_secs:.1}")),
             (
                 "exit_reason",
                 &format!("{:?}", supervisor_result.exit_reason),

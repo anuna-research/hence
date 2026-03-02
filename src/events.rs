@@ -104,8 +104,7 @@ impl EventSink {
                 {
                     fs::create_dir_all(parent).map_err(|e| {
                         CliError::new(format!(
-                            "Failed to create parent directories for events file '{}': {e}",
-                            path
+                            "Failed to create parent directories for events file '{path}': {e}",
                         ))
                     })?;
                 }
