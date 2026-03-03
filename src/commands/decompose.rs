@@ -286,7 +286,15 @@ pub fn run(
     let guard_spl = format_decomposition_guard(task_name);
 
     if merge {
-        write_merge(file, task_name, provider_id, &spl_text, &guard_spl, json)?;
+        write_merge(
+            file,
+            task_name,
+            provider_id,
+            &spl_text,
+            &guard_spl,
+            &sub_conclusions,
+            json,
+        )?;
     } else if let Some(out_path) = output {
         write_file(
             out_path,
@@ -782,6 +790,7 @@ fn write_merge(
     provider_id: &str,
     spl_text: &str,
     guard_spl: &str,
+    sub_conclusions: &[Conclusion],
     json: bool,
 ) -> Result<(), CliError> {
     let plan_path = Path::new(file);
@@ -839,7 +848,22 @@ fn write_merge(
 
     crate::progress::finish(&val_sp, "Merged plan validation passed");
 
-    // ── 5. Hash-based CAS when lock unavailable ─────────────────────────
+    // ── 5. Confirm on interactive TTY (CON-015.5) ───────────────────────
+    // --json implies non-interactive: skip the prompt.
+    if !json {
+        // Display diff on stderr so the author can review.
+        eprintln!("\nChanges to be merged into {file}:");
+        for line in merge_block.lines() {
+            eprintln!("  + {line}");
+        }
+        eprintln!();
+
+        if !confirm_merge_on_tty()? {
+            return Err(CliError::new("Merge aborted by user."));
+        }
+    }
+
+    // ── 6. Hash-based CAS when lock unavailable ─────────────────────────
     if !have_lock {
         let current = std::fs::read_to_string(file)
             .map_err(|e| CliError::new(format!("Failed to re-read {file}: {e}")))?;
@@ -852,7 +876,7 @@ fn write_merge(
         }
     }
 
-    // ── 6. Atomic write: temp file + rename ─────────────────────────────
+    // ── 7. Atomic write: temp file + rename ─────────────────────────────
     let tmp_path = plan_path.with_extension("spl.merge-tmp");
     std::fs::write(&tmp_path, &combined).map_err(|e| {
         CliError::new(format!(
@@ -875,7 +899,7 @@ fn write_merge(
             task_name,
             spl_text,
             guard_spl,
-            &[],
+            sub_conclusions,
             "merge",
             Some(file),
             true,
@@ -903,15 +927,40 @@ fn build_json_output(
     output_path: Option<&str>,
     merged: bool,
 ) -> Result<String, CliError> {
+    // Parse the sub-theory from SPL text to extract metadata and dependencies.
+    let sub_theory = plan::parse_spl_string(spl_text).ok();
+
     let task_names = task::extract_task_names(conclusions);
     let ready = task::extract_ready(conclusions);
+
+    // Extract dependency map: task -> [dep_task, ...]
+    let deps_map = sub_theory
+        .as_ref()
+        .map(|t| task::extract_task_deps(conclusions, t))
+        .unwrap_or_default();
 
     let subtasks: Vec<serde_json::Value> = task_names
         .iter()
         .map(|name| {
             let is_ready = ready.contains(name.as_str());
+            // Extract description from metadata: (meta task-{name} (description "..."))
+            let description = sub_theory.as_ref().and_then(|t| {
+                let meta_label = format!("task-{name}");
+                t.get_meta(&meta_label).and_then(|m| {
+                    match m.properties.get("description")? {
+                        spindle_core::theory::MetaValue::String(s) => Some(s.clone()),
+                        spindle_core::theory::MetaValue::List(items) => Some(items.join(", ")),
+                    }
+                })
+            });
+            let depends_on: Vec<&str> = deps_map
+                .get(name)
+                .map(|d| d.iter().map(|s| s.as_str()).collect())
+                .unwrap_or_default();
             serde_json::json!({
                 "id": name,
+                "description": description,
+                "depends_on": depends_on,
                 "initially_ready": is_ready,
             })
         })
@@ -959,6 +1008,38 @@ fn find_bridging_rule_label(spl_text: &str, task_name: &str) -> Option<String> {
         }
     }
     None
+}
+
+// ---------------------------------------------------------------------------
+// Merge confirmation
+// ---------------------------------------------------------------------------
+
+/// Prompt the user on an interactive TTY to confirm the merge.
+///
+/// Returns `true` if the user confirms (or stdin is not a TTY — in that case
+/// the merge proceeds without blocking since the user cannot respond).
+fn confirm_merge_on_tty() -> Result<bool, CliError> {
+    use std::io::{BufRead, IsTerminal, Write};
+
+    let stdin = std::io::stdin();
+    if !stdin.is_terminal() {
+        // Non-interactive (piped input): proceed without prompting.
+        return Ok(true);
+    }
+
+    eprint!("Proceed with merge? [Y/n] ");
+    std::io::stderr()
+        .flush()
+        .map_err(|e| CliError::new(format!("Failed to flush stderr: {e}")))?;
+
+    let mut line = String::new();
+    stdin
+        .lock()
+        .read_line(&mut line)
+        .map_err(|e| CliError::new(format!("Failed to read from stdin: {e}")))?;
+
+    let answer = line.trim().to_lowercase();
+    Ok(answer.is_empty() || answer == "y" || answer == "yes")
 }
 
 // ---------------------------------------------------------------------------
@@ -1742,7 +1823,7 @@ mod tests {
         let guard_spl = format_decomposition_guard("auth");
 
         let file_str = plan.to_str().unwrap();
-        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, false).unwrap();
+        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, &[], false).unwrap();
 
         // Read back and verify
         let result = std::fs::read_to_string(&plan).unwrap();
@@ -1780,7 +1861,7 @@ mod tests {
         let guard_spl = format_decomposition_guard("auth");
 
         let file_str = plan.to_str().unwrap();
-        let result = write_merge(file_str, "auth", "claude", bad_spl, &guard_spl, false);
+        let result = write_merge(file_str, "auth", "claude", bad_spl, &guard_spl, &[], false);
         assert!(result.is_err(), "should fail on invalid SPL");
 
         // Parent plan should be unchanged
@@ -1804,10 +1885,110 @@ mod tests {
 
         let file_str = plan.to_str().unwrap();
         // JSON output goes to stdout — just verify merge succeeds
-        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, true).unwrap();
+        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, &[], true).unwrap();
 
         // Verify the file was still written correctly
         let result = std::fs::read_to_string(&plan).unwrap();
         assert!(result.contains(";; ── decompose: auth ("));
+    }
+
+    // ── JSON output schema tests (CON-015.5) ────────────────────────────
+
+    #[test]
+    fn json_output_includes_description_and_depends_on() {
+        let spl_text = "\
+            (given task-auth-schema)\n\
+            (given task-auth-endpoints)\n\
+            (given no-deps-auth-schema)\n\
+            (normally r-ready-auth-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+            (normally r-ready-auth-endpoints (and task-auth-endpoints completed-auth-schema) ready-auth-endpoints)\n\
+            (normally r-auth-bridging (and completed-auth-schema completed-auth-endpoints) completed-auth)\n\
+            (meta task-auth-schema (description \"Define database schema\"))\n\
+            (meta task-auth-endpoints (description \"Implement API endpoints\"))";
+        let guard_spl = &format_decomposition_guard("auth");
+
+        // Parse and reason to get conclusions
+        let theory = plan::parse_spl_string(spl_text).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let json_str =
+            build_json_output("auth", spl_text, guard_spl, &conclusions, "stdout", None, false)
+                .unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+
+        let subtasks = json["subtasks"].as_array().unwrap();
+        assert!(subtasks.len() >= 2, "should have at least 2 subtasks");
+
+        // Find the schema subtask
+        let schema = subtasks.iter().find(|s| s["id"] == "auth-schema").unwrap();
+        assert_eq!(
+            schema["description"].as_str(),
+            Some("Define database schema"),
+            "description should be extracted from metadata"
+        );
+        assert_eq!(
+            schema["depends_on"].as_array().unwrap().len(),
+            0,
+            "auth-schema has no dependencies"
+        );
+        assert_eq!(
+            schema["initially_ready"].as_bool(),
+            Some(true),
+            "auth-schema should be initially ready"
+        );
+
+        // Find the endpoints subtask
+        let endpoints = subtasks
+            .iter()
+            .find(|s| s["id"] == "auth-endpoints")
+            .unwrap();
+        assert_eq!(
+            endpoints["description"].as_str(),
+            Some("Implement API endpoints"),
+            "description should be extracted from metadata"
+        );
+        let deps = endpoints["depends_on"].as_array().unwrap();
+        assert_eq!(deps.len(), 1, "auth-endpoints depends on one task");
+        assert_eq!(
+            deps[0].as_str(),
+            Some("auth-schema"),
+            "auth-endpoints depends on auth-schema"
+        );
+        assert_eq!(
+            endpoints["initially_ready"].as_bool(),
+            Some(false),
+            "auth-endpoints should not be initially ready"
+        );
+    }
+
+    #[test]
+    fn json_output_null_description_when_no_meta() {
+        let spl_text = "\
+            (given task-auth-schema)\n\
+            (given no-deps-auth-schema)\n\
+            (normally r-ready-auth-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+            (normally r-auth-bridging completed-auth-schema completed-auth)";
+        let guard_spl = &format_decomposition_guard("auth");
+
+        let theory = plan::parse_spl_string(spl_text).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let json_str =
+            build_json_output("auth", spl_text, guard_spl, &conclusions, "stdout", None, false)
+                .unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+
+        let subtasks = json["subtasks"].as_array().unwrap();
+        let schema = subtasks.iter().find(|s| s["id"] == "auth-schema").unwrap();
+        assert!(
+            schema["description"].is_null(),
+            "description should be null when no metadata"
+        );
+    }
+
+    #[test]
+    fn confirm_merge_skipped_in_non_tty() {
+        // In tests, stdin is not a terminal, so confirmation should succeed.
+        assert!(confirm_merge_on_tty().unwrap());
     }
 }
