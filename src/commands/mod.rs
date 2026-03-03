@@ -22,7 +22,8 @@ pub mod unclaim;
 // Review
 pub mod review;
 
-// Translation
+// Translation & Decomposition
+pub mod decompose;
 pub mod plan_common;
 pub mod translate;
 

@@ -4,26 +4,26 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 4,
-    "insertions": 875,
-    "deletions": 710,
+    "insertions": 1288,
+    "deletions": 3,
     "file_list": [
+      "src/commands/app.rs",
+      "src/commands/decompose.rs",
       "src/commands/mod.rs",
-      "src/commands/plan_common.rs",
-      "src/commands/review.rs",
-      "src/commands/translate.rs"
+      "src/main.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-plan-common-changes",
-      "content": "Modified 4 files (+875, -710): src/commands/mod.rs, src/commands/plan_common.rs, src/commands/review.rs, src/commands/translate.rs",
+      "key": "task-decompose-core-changes",
+      "content": "Modified 4 files (+1288, -3): src/commands/app.rs, src/commands/decompose.rs, src/commands/mod.rs, src/main.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/plan-common-v2",
-  "evaluated_at": "2026-03-03T12:38:50Z",
+  "branch_name": "hence/decompose-core-v1",
+  "evaluated_at": "2026-03-03T12:50:47Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
