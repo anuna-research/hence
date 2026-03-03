@@ -564,10 +564,27 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             Ok(())
         });
 
+        // Build waiting-for-human check callback.
+        // Periodically re-loads the plan and checks if any pending question
+        // targets this task — if so, idle timeout is suppressed.
+        let waiting_file = file.to_string();
+        let waiting_task = task.clone();
+        let on_waiting_check: supervisor::WaitingCheckFn<'_> = Box::new(move || {
+            let result = plan::load_and_reason_with_options(&waiting_file, plan::now_options())?;
+            let pqs = crate::task::extract_pending_questions(&result.conclusions, &result.theory);
+            let waiting = crate::task::extract_waiting_for_human(&pqs);
+            Ok(waiting.contains(&waiting_task))
+        });
+
         // Run the event-driven supervisor loop (REQ-006).
-        supervisor_result =
-            supervisor::run_supervisor_loop(handle, monitor, &supervisor_config, on_lease_renew)
-                .inspect_err(|_| crate::progress::abandon(&sp))?;
+        supervisor_result = supervisor::run_supervisor_loop(
+            handle,
+            monitor,
+            &supervisor_config,
+            on_lease_renew,
+            Some(on_waiting_check),
+        )
+        .inspect_err(|_| crate::progress::abandon(&sp))?;
 
         let exit_suffix = match supervisor_result.exit_reason {
             ExitReason::ProcessExited => String::new(),

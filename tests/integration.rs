@@ -2649,3 +2649,56 @@ fn pending_question_closed_by_full_answer() {
         .stdout(predicate::str::contains("Pending questions:").not())
         .stdout(predicate::str::contains("+d pending-question-db-host").not());
 }
+
+// ── Waiting-for-human derivation ─────────────────────────────────────
+
+#[test]
+fn waiting_for_human_shown_in_status_when_pending_question() {
+    // When a pending-question has for-task, the supervision summary should
+    // show "waiting for human" for that task.
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-unanswered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("waiting for human"));
+}
+
+#[test]
+fn waiting_for_human_not_shown_when_answered() {
+    // When all questions are answered, "waiting for human" should not appear.
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-answered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("waiting for human").not());
+}
+
+#[test]
+fn waiting_for_human_json_flag_when_pending() {
+    // JSON output should include waiting_for_human: true in supervision.
+    hence()
+        .args([
+            "plan",
+            "status",
+            &fixture("ask-pending-unanswered.spl"),
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"waiting_for_human\": true"));
+}
+
+#[test]
+fn waiting_for_human_json_absent_when_answered() {
+    // JSON output should NOT include waiting_for_human when questions answered.
+    hence()
+        .args([
+            "plan",
+            "status",
+            &fixture("ask-pending-answered.spl"),
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("waiting_for_human").not());
+}
