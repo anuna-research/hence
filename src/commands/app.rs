@@ -166,6 +166,32 @@ pub enum PlanCommands {
         #[arg(long)]
         json: bool,
     },
+
+    /// Decompose a task into subtasks using abduction-guided LLM expansion
+    Decompose {
+        /// Plan file
+        file: Option<String>,
+        /// Task name (without task- prefix, e.g. "auth" not "task-auth")
+        task: String,
+        /// Agent provider for decomposition (e.g. "claude", "codex")
+        #[arg(long)]
+        agent: Option<String>,
+        /// Output file (default: stdout)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Merge subtasks directly into the parent plan file
+        #[arg(long)]
+        merge: bool,
+        /// Additional context for the decomposition prompt
+        #[arg(long)]
+        context: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+        /// Upper bound on subtasks generated (default: 8)
+        #[arg(long)]
+        max_subtasks: Option<usize>,
+    },
 }
 
 /// Task lifecycle commands
@@ -548,7 +574,7 @@ pub enum LearnCommands {
 #[command(allow_external_subcommands = true)]
 pub enum Commands {
     // ── Namespace subcommands (preferred) ─────────────────────
-    /// Plan management: init, validate, info, status, board, summary, translate, review
+    /// Plan management: init, validate, info, status, board, summary, translate, review, decompose
     #[command(subcommand)]
     Plan(PlanCommands),
 

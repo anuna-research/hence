@@ -176,6 +176,28 @@ fn main() {
                 let effective_agent = review_agent.as_deref().or(agent.as_deref());
                 commands::review::run(&f, effective_agent, context.as_deref(), json)
             }),
+            PlanCommands::Decompose {
+                ref file,
+                ref task,
+                agent: ref decompose_agent,
+                ref output,
+                merge,
+                ref context,
+                json,
+                max_subtasks,
+            } => resolve_file(file, &global_file).and_then(|f| {
+                let effective_agent = decompose_agent.as_deref().or(agent.as_deref());
+                commands::decompose::run(
+                    &f,
+                    task,
+                    effective_agent,
+                    output.as_deref(),
+                    merge,
+                    context.as_deref(),
+                    json,
+                    max_subtasks,
+                )
+            }),
         },
 
         // ── Namespace: task ──────────────────────────────────
@@ -472,7 +494,7 @@ fn print_bare_help() {
 hence — multi-agent plan coordination using defeasible logic
 
 Commands:
-  hence plan    init | validate | info | status | board | summary | translate | review
+  hence plan    init | validate | info | status | board | summary | translate | review | decompose
   hence task    next | assign | complete | claim | unclaim | block | unblock | assert
   hence agent   spawn | watch | whoami
   hence remote  new | cp | ls | rm | serve | forget
