@@ -208,3 +208,258 @@
 
 (meta d-block-integration-without-wiring
   (description "Integration tests require the CLI to be wired before they can be exercised"))
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T12:23:38Z"
+  (given delegated-v1-plan-common-to-agent:claude)
+  (given (during (leased-v1-plan-common) (moment "2026-03-03T12:23:38Z") (moment "2026-03-03T12:53:38Z")))
+  (given claim-v1-plan-common-by-claude)
+  (normally r-cl-state-v1-plan-common-by-claude claim-v1-plan-common-by-claude state-claimed-v1-plan-common-by-claude)
+  (normally r-cl-chain-v1-plan-common-by-claude state-claimed-v1-plan-common-by-claude claimed-plan-common)
+)
+
+;; Propagation rules: failures in 'plan-common' block downstream tasks
+(normally r-propagate-decompose-core-from-plan-common-failed failed-plan-common upstream-blocked-decompose-core)
+(normally r-propagate-decompose-core-from-plan-common-permanently-failed permanently-failed-plan-common upstream-blocked-decompose-core)
+(normally r-propagate-decompose-core-from-plan-common-stale-v1 stale-v1-plan-common upstream-blocked-decompose-core)
+(normally r-propagate-decompose-core-from-plan-common-timeout-v1 timeout-v1-plan-common upstream-blocked-decompose-core)
+(normally r-propagate-decompose-core-from-plan-common-blocked upstream-blocked-plan-common upstream-blocked-decompose-core)
+
+;; Transitive propagation: upstream-blocked cascades through dependency chain
+(normally r-propagate-abductive-analysis-from-decompose-core-blocked upstream-blocked-decompose-core upstream-blocked-abductive-analysis)
+(normally r-propagate-cli-wiring-from-decompose-core-blocked upstream-blocked-decompose-core upstream-blocked-cli-wiring)
+(normally r-propagate-interface-validation-from-decompose-core-blocked upstream-blocked-decompose-core upstream-blocked-interface-validation)
+(normally r-propagate-json-output-from-decompose-core-blocked upstream-blocked-decompose-core upstream-blocked-json-output)
+(normally r-propagate-watch-integration-from-decompose-core-blocked upstream-blocked-decompose-core upstream-blocked-watch-integration)
+(normally r-propagate-tests-decompose-from-cli-wiring-blocked upstream-blocked-cli-wiring upstream-blocked-tests-decompose)
+(normally r-propagate-merge-mode-from-interface-validation-blocked upstream-blocked-interface-validation upstream-blocked-merge-mode)
+(normally r-propagate-tests-integration-from-interface-validation-blocked upstream-blocked-interface-validation upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-watch-integration-blocked upstream-blocked-watch-integration upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-merge-mode-blocked upstream-blocked-merge-mode upstream-blocked-tests-integration)
+
+
+(claims agent:claude
+  :at "2026-03-03T12:29:00Z"
+  (given unclaim-v1-plan-common)
+  (normally r-ucl-state-v1-plan-common unclaim-v1-plan-common state-unclaimed-v1-plan-common)
+  (normally r-ucl-unclaimed-v1-plan-common unclaim-v1-plan-common (not claimed-plan-common))
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T12:29:43Z"
+  (given delegated-v2-plan-common-to-agent:claude)
+  (given (during (leased-v2-plan-common) (moment "2026-03-03T12:29:43Z") (moment "2026-03-03T12:59:43Z")))
+  (given claim-v2-plan-common-by-claude)
+  (normally r-cl-state-v2-plan-common-by-claude claim-v2-plan-common-by-claude state-claimed-v2-plan-common-by-claude)
+  (normally r-cl-chain-v2-plan-common-by-claude state-claimed-v2-plan-common-by-claude claimed-plan-common)
+)
+
+;; Propagation rules: failures in 'plan-common' block downstream tasks
+(normally r-propagate-decompose-core-from-plan-common-stale-v2 stale-v2-plan-common upstream-blocked-decompose-core)
+(normally r-propagate-decompose-core-from-plan-common-timeout-v2 timeout-v2-plan-common upstream-blocked-decompose-core)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T12:38:50Z"
+  (given completed-plan-common)
+  (given eval-result-v2-plan-common-by-claude)
+  (given eval-confidence-v2-plan-common-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T12:38:56Z"
+  (given delegated-v1-decompose-core-to-agent:claude)
+  (given (during (leased-v1-decompose-core) (moment "2026-03-03T12:38:56Z") (moment "2026-03-03T13:08:56Z")))
+  (given claim-v1-decompose-core-by-claude)
+  (normally r-cl-state-v1-decompose-core-by-claude claim-v1-decompose-core-by-claude state-claimed-v1-decompose-core-by-claude)
+  (normally r-cl-chain-v1-decompose-core-by-claude state-claimed-v1-decompose-core-by-claude claimed-decompose-core)
+)
+
+;; Propagation rules: failures in 'decompose-core' block downstream tasks
+(normally r-propagate-abductive-analysis-from-decompose-core-failed failed-decompose-core upstream-blocked-abductive-analysis)
+(normally r-propagate-abductive-analysis-from-decompose-core-permanently-failed permanently-failed-decompose-core upstream-blocked-abductive-analysis)
+(normally r-propagate-abductive-analysis-from-decompose-core-stale-v1 stale-v1-decompose-core upstream-blocked-abductive-analysis)
+(normally r-propagate-abductive-analysis-from-decompose-core-timeout-v1 timeout-v1-decompose-core upstream-blocked-abductive-analysis)
+(normally r-propagate-cli-wiring-from-decompose-core-failed failed-decompose-core upstream-blocked-cli-wiring)
+(normally r-propagate-cli-wiring-from-decompose-core-permanently-failed permanently-failed-decompose-core upstream-blocked-cli-wiring)
+(normally r-propagate-cli-wiring-from-decompose-core-stale-v1 stale-v1-decompose-core upstream-blocked-cli-wiring)
+(normally r-propagate-cli-wiring-from-decompose-core-timeout-v1 timeout-v1-decompose-core upstream-blocked-cli-wiring)
+(normally r-propagate-interface-validation-from-decompose-core-failed failed-decompose-core upstream-blocked-interface-validation)
+(normally r-propagate-interface-validation-from-decompose-core-permanently-failed permanently-failed-decompose-core upstream-blocked-interface-validation)
+(normally r-propagate-interface-validation-from-decompose-core-stale-v1 stale-v1-decompose-core upstream-blocked-interface-validation)
+(normally r-propagate-interface-validation-from-decompose-core-timeout-v1 timeout-v1-decompose-core upstream-blocked-interface-validation)
+(normally r-propagate-json-output-from-decompose-core-failed failed-decompose-core upstream-blocked-json-output)
+(normally r-propagate-json-output-from-decompose-core-permanently-failed permanently-failed-decompose-core upstream-blocked-json-output)
+(normally r-propagate-json-output-from-decompose-core-stale-v1 stale-v1-decompose-core upstream-blocked-json-output)
+(normally r-propagate-json-output-from-decompose-core-timeout-v1 timeout-v1-decompose-core upstream-blocked-json-output)
+(normally r-propagate-watch-integration-from-decompose-core-failed failed-decompose-core upstream-blocked-watch-integration)
+(normally r-propagate-watch-integration-from-decompose-core-permanently-failed permanently-failed-decompose-core upstream-blocked-watch-integration)
+(normally r-propagate-watch-integration-from-decompose-core-stale-v1 stale-v1-decompose-core upstream-blocked-watch-integration)
+(normally r-propagate-watch-integration-from-decompose-core-timeout-v1 timeout-v1-decompose-core upstream-blocked-watch-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T12:50:47Z"
+  (given completed-decompose-core)
+  (given eval-result-v1-decompose-core-by-claude)
+  (given eval-confidence-v1-decompose-core-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T12:50:52Z"
+  (given delegated-v1-watch-integration-to-agent:claude)
+  (given (during (leased-v1-watch-integration) (moment "2026-03-03T12:50:52Z") (moment "2026-03-03T13:20:52Z")))
+  (given claim-v1-watch-integration-by-claude)
+  (normally r-cl-state-v1-watch-integration-by-claude claim-v1-watch-integration-by-claude state-claimed-v1-watch-integration-by-claude)
+  (normally r-cl-chain-v1-watch-integration-by-claude state-claimed-v1-watch-integration-by-claude claimed-watch-integration)
+)
+
+;; Propagation rules: failures in 'watch-integration' block downstream tasks
+(normally r-propagate-tests-integration-from-watch-integration-failed failed-watch-integration upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-watch-integration-permanently-failed permanently-failed-watch-integration upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-watch-integration-stale-v1 stale-v1-watch-integration upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-watch-integration-timeout-v1 timeout-v1-watch-integration upstream-blocked-tests-integration)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:05:53Z"
+  (given (during (leased-v1-watch-integration) (moment "2026-03-03T13:05:53Z") (moment "2026-03-03T13:35:53Z")))
+  (given lease-renewal-v1-watch-integration-by-claude-r1)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:10:47Z"
+  (given completed-watch-integration)
+  (given eval-result-v1-watch-integration-by-claude)
+  (given eval-confidence-v1-watch-integration-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:10:53Z"
+  (given delegated-v1-interface-validation-to-agent:claude)
+  (given (during (leased-v1-interface-validation) (moment "2026-03-03T13:10:53Z") (moment "2026-03-03T13:40:53Z")))
+  (given claim-v1-interface-validation-by-claude)
+  (normally r-cl-state-v1-interface-validation-by-claude claim-v1-interface-validation-by-claude state-claimed-v1-interface-validation-by-claude)
+  (normally r-cl-chain-v1-interface-validation-by-claude state-claimed-v1-interface-validation-by-claude claimed-interface-validation)
+)
+
+;; Propagation rules: failures in 'interface-validation' block downstream tasks
+(normally r-propagate-merge-mode-from-interface-validation-failed failed-interface-validation upstream-blocked-merge-mode)
+(normally r-propagate-merge-mode-from-interface-validation-permanently-failed permanently-failed-interface-validation upstream-blocked-merge-mode)
+(normally r-propagate-merge-mode-from-interface-validation-stale-v1 stale-v1-interface-validation upstream-blocked-merge-mode)
+(normally r-propagate-merge-mode-from-interface-validation-timeout-v1 timeout-v1-interface-validation upstream-blocked-merge-mode)
+(normally r-propagate-tests-integration-from-interface-validation-failed failed-interface-validation upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-interface-validation-permanently-failed permanently-failed-interface-validation upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-interface-validation-stale-v1 stale-v1-interface-validation upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-interface-validation-timeout-v1 timeout-v1-interface-validation upstream-blocked-tests-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:17:06Z"
+  (given completed-interface-validation)
+  (given eval-result-v1-interface-validation-by-claude)
+  (given eval-confidence-v1-interface-validation-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:17:12Z"
+  (given delegated-v1-cli-wiring-to-agent:claude)
+  (given (during (leased-v1-cli-wiring) (moment "2026-03-03T13:17:12Z") (moment "2026-03-03T13:47:12Z")))
+  (given claim-v1-cli-wiring-by-claude)
+  (normally r-cl-state-v1-cli-wiring-by-claude claim-v1-cli-wiring-by-claude state-claimed-v1-cli-wiring-by-claude)
+  (normally r-cl-chain-v1-cli-wiring-by-claude state-claimed-v1-cli-wiring-by-claude claimed-cli-wiring)
+)
+
+;; Propagation rules: failures in 'cli-wiring' block downstream tasks
+(normally r-propagate-tests-decompose-from-cli-wiring-failed failed-cli-wiring upstream-blocked-tests-decompose)
+(normally r-propagate-tests-decompose-from-cli-wiring-permanently-failed permanently-failed-cli-wiring upstream-blocked-tests-decompose)
+(normally r-propagate-tests-decompose-from-cli-wiring-stale-v1 stale-v1-cli-wiring upstream-blocked-tests-decompose)
+(normally r-propagate-tests-decompose-from-cli-wiring-timeout-v1 timeout-v1-cli-wiring upstream-blocked-tests-decompose)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:19:58Z"
+  (given completed-cli-wiring)
+  (given eval-result-v1-cli-wiring-by-claude)
+  (given eval-confidence-v1-cli-wiring-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:20:03Z"
+  (given delegated-v1-abductive-analysis-to-agent:claude)
+  (given (during (leased-v1-abductive-analysis) (moment "2026-03-03T13:20:03Z") (moment "2026-03-03T13:50:03Z")))
+  (given claim-v1-abductive-analysis-by-claude)
+  (normally r-cl-state-v1-abductive-analysis-by-claude claim-v1-abductive-analysis-by-claude state-claimed-v1-abductive-analysis-by-claude)
+  (normally r-cl-chain-v1-abductive-analysis-by-claude state-claimed-v1-abductive-analysis-by-claude claimed-abductive-analysis)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:28:58Z"
+  (given completed-abductive-analysis)
+  (given eval-result-v1-abductive-analysis-by-claude)
+  (given eval-confidence-v1-abductive-analysis-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:29:04Z"
+  (given delegated-v1-merge-mode-to-agent:claude)
+  (given (during (leased-v1-merge-mode) (moment "2026-03-03T13:29:04Z") (moment "2026-03-03T13:59:04Z")))
+  (given claim-v1-merge-mode-by-claude)
+  (normally r-cl-state-v1-merge-mode-by-claude claim-v1-merge-mode-by-claude state-claimed-v1-merge-mode-by-claude)
+  (normally r-cl-chain-v1-merge-mode-by-claude state-claimed-v1-merge-mode-by-claude claimed-merge-mode)
+)
+
+;; Propagation rules: failures in 'merge-mode' block downstream tasks
+(normally r-propagate-tests-integration-from-merge-mode-failed failed-merge-mode upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-merge-mode-permanently-failed permanently-failed-merge-mode upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-merge-mode-stale-v1 stale-v1-merge-mode upstream-blocked-tests-integration)
+(normally r-propagate-tests-integration-from-merge-mode-timeout-v1 timeout-v1-merge-mode upstream-blocked-tests-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:35:26Z"
+  (given completed-merge-mode)
+  (given eval-result-v1-merge-mode-by-claude)
+  (given eval-confidence-v1-merge-mode-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:35:31Z"
+  (given delegated-v1-tests-decompose-to-agent:claude)
+  (given (during (leased-v1-tests-decompose) (moment "2026-03-03T13:35:31Z") (moment "2026-03-03T14:05:31Z")))
+  (given claim-v1-tests-decompose-by-claude)
+  (normally r-cl-state-v1-tests-decompose-by-claude claim-v1-tests-decompose-by-claude state-claimed-v1-tests-decompose-by-claude)
+  (normally r-cl-chain-v1-tests-decompose-by-claude state-claimed-v1-tests-decompose-by-claude claimed-tests-decompose)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:44:20Z"
+  (given completed-tests-decompose)
+  (given eval-result-v1-tests-decompose-by-claude)
+  (given eval-confidence-v1-tests-decompose-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:44:26Z"
+  (given delegated-v1-tests-integration-to-agent:claude)
+  (given (during (leased-v1-tests-integration) (moment "2026-03-03T13:44:26Z") (moment "2026-03-03T14:14:26Z")))
+  (given claim-v1-tests-integration-by-claude)
+  (normally r-cl-state-v1-tests-integration-by-claude claim-v1-tests-integration-by-claude state-claimed-v1-tests-integration-by-claude)
+  (normally r-cl-chain-v1-tests-integration-by-claude state-claimed-v1-tests-integration-by-claude claimed-tests-integration)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T13:53:58Z"
+  (given completed-tests-integration)
+  (given eval-result-v1-tests-integration-by-claude)
+  (given eval-confidence-v1-tests-integration-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T13:54:04Z"
+  (given delegated-v1-json-output-to-agent:claude)
+  (given (during (leased-v1-json-output) (moment "2026-03-03T13:54:04Z") (moment "2026-03-03T14:24:04Z")))
+  (given claim-v1-json-output-by-claude)
+  (normally r-cl-state-v1-json-output-by-claude claim-v1-json-output-by-claude state-claimed-v1-json-output-by-claude)
+  (normally r-cl-chain-v1-json-output-by-claude state-claimed-v1-json-output-by-claude claimed-json-output)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T14:06:43Z"
+  (given completed-json-output)
+  (given eval-result-v1-json-output-by-claude)
+  (given eval-confidence-v1-json-output-1.00)
+)
