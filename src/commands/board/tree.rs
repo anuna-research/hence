@@ -20,10 +20,11 @@ pub fn print(
     let g = Glyphs::new(tty);
 
     println!(
-        "Legend: {} done  {} ready  {} in-progress  {} blocked  {} backlog",
+        "Legend: {} done  {} ready  {} in-progress  {} decomposed  {} blocked  {} backlog",
         crate::color::state(g.done, TaskState::Done, color),
         crate::color::state(g.ready, TaskState::Ready, color),
         crate::color::state(g.in_progress, TaskState::InProgress, color),
+        crate::color::state(g.decomposed, TaskState::Decomposed, color),
         crate::color::state(g.blocked, TaskState::Blocked, color),
         crate::color::state(g.backlog, TaskState::Backlog, color),
     );
@@ -112,6 +113,7 @@ struct Glyphs {
     done: &'static str,
     ready: &'static str,
     in_progress: &'static str,
+    decomposed: &'static str,
     blocked: &'static str,
     backlog: &'static str,
     mid_branch: &'static str,
@@ -127,6 +129,7 @@ impl Glyphs {
                 done: "\u{2713}",                         // ✓
                 ready: "\u{25cf}",                        // ●
                 in_progress: "\u{25b6}",                  // ▶
+                decomposed: "\u{25c6}",                   // ◆
                 blocked: "\u{2717}",                      // ✗
                 backlog: "\u{25cb}",                      // ○
                 mid_branch: "\u{251c}\u{2500}\u{2500} ",  // ├──
@@ -139,6 +142,7 @@ impl Glyphs {
                 done: "*",
                 ready: "o",
                 in_progress: ">",
+                decomposed: "#",
                 blocked: "x",
                 backlog: "-",
                 mid_branch: "|-- ",
@@ -154,6 +158,7 @@ impl Glyphs {
             Some(TaskState::Done) => self.done,
             Some(TaskState::Ready) => self.ready,
             Some(TaskState::InProgress) => self.in_progress,
+            Some(TaskState::Decomposed) => self.decomposed,
             Some(TaskState::Blocked) | Some(TaskState::UpstreamBlocked) => self.blocked,
             Some(TaskState::Backlog) | None => self.backlog,
         }

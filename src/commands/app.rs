@@ -337,8 +337,8 @@ pub enum AgentCommands {
 
     /// Watch a plan for state changes and optionally auto-spawn agents
     Watch {
-        /// Plan file or hence.run URL
-        file: Option<String>,
+        /// Plan file(s) or hence.run URL. Multiple files are loaded as a combined theory.
+        file: Vec<String>,
         /// Auto-spawn agents for ready tasks
         #[arg(long)]
         spawn: bool,

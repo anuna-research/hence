@@ -1,12 +1,12 @@
 {
-  "task_id": "decompose-core",
+  "task_id": "watch-integration",
   "token_budget": 8000,
-  "tokens_used": 79,
+  "tokens_used": 125,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement src/commands/decompose.rs: assemble_decompose_prompt() with all six components (CON-015.1), SPL extraction, retry loop, -o/--stdout output modes, --context and --max-subtasks flags",
-      "token_cost": 47,
+      "content": "Extend watch.rs and lifecycle.rs: add TaskState::Decomposed to determine_task_state() priority chain; accept Vec<PathBuf> for multi-file watch (load combined theory); route claim appends to the file that declares the subtask; add DECOMPOSED column to hence plan board",
+      "token_cost": 66,
       "priority": "PlanMeta"
     },
     {
@@ -14,8 +14,14 @@
       "content": "Modified 4 files (+875, -710): src/commands/mod.rs, src/commands/plan_common.rs, src/commands/review.rs, src/commands/translate.rs",
       "token_cost": 32,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-decompose-core-changes",
+      "content": "Modified 4 files (+1288, -3): src/commands/app.rs, src/commands/decompose.rs, src/commands/mod.rs, src/main.rs",
+      "token_cost": 27,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T12:38:56Z"
+  "constructed_at": "2026-03-03T12:50:52Z"
 }

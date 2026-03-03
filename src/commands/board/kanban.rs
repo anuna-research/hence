@@ -19,6 +19,7 @@ pub fn print(
     let mut backlog = Vec::new();
     let mut ready = Vec::new();
     let mut in_progress = Vec::new();
+    let mut decomposed = Vec::new();
     let mut blocked = Vec::new();
     let mut done = Vec::new();
 
@@ -28,6 +29,7 @@ pub fn print(
             TaskState::Backlog => backlog.push(label),
             TaskState::Ready => ready.push(label),
             TaskState::InProgress => in_progress.push(label),
+            TaskState::Decomposed => decomposed.push(label),
             TaskState::Blocked | TaskState::UpstreamBlocked => blocked.push(label),
             TaskState::Done => done.push(label),
         }
@@ -37,6 +39,7 @@ pub fn print(
     backlog.sort();
     ready.sort();
     in_progress.sort();
+    decomposed.sort();
     blocked.sort();
     done.sort();
 
@@ -50,25 +53,43 @@ pub fn print(
         ("-", "|", "+", "+", "+", "+", "+", "+", "+", "+", "+")
     };
 
+    // Only show DECOMPOSED column if any tasks are decomposed
+    let show_decomposed = !decomposed.is_empty();
+
     let bar = h.repeat(col_width);
 
     // Header
-    println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
-    println!(
-        "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
-        pad_colored("  BACKLOG", col_width, TaskState::Backlog, color),
-        pad_colored("   READY", col_width, TaskState::Ready, color),
-        pad_colored(" IN PROGRESS", col_width, TaskState::InProgress, color),
-        pad_colored("  BLOCKED", col_width, TaskState::Blocked, color),
-        pad_colored("    DONE", col_width, TaskState::Done, color),
-    );
-    println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
+    if show_decomposed {
+        println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
+        println!(
+            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+            pad_colored("  BACKLOG", col_width, TaskState::Backlog, color),
+            pad_colored("   READY", col_width, TaskState::Ready, color),
+            pad_colored(" IN PROGRESS", col_width, TaskState::InProgress, color),
+            pad_colored(" DECOMPOSED", col_width, TaskState::Decomposed, color),
+            pad_colored("  BLOCKED", col_width, TaskState::Blocked, color),
+            pad_colored("    DONE", col_width, TaskState::Done, color),
+        );
+        println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
+    } else {
+        println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
+        println!(
+            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+            pad_colored("  BACKLOG", col_width, TaskState::Backlog, color),
+            pad_colored("   READY", col_width, TaskState::Ready, color),
+            pad_colored(" IN PROGRESS", col_width, TaskState::InProgress, color),
+            pad_colored("  BLOCKED", col_width, TaskState::Blocked, color),
+            pad_colored("    DONE", col_width, TaskState::Done, color),
+        );
+        println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
+    }
 
     // Rows
     let max_rows = [
         backlog.len(),
         ready.len(),
         in_progress.len(),
+        decomposed.len(),
         blocked.len(),
         done.len(),
     ]
@@ -78,17 +99,33 @@ pub fn print(
     .max(1);
 
     for i in 0..max_rows {
-        println!(
-            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
-            pad(backlog.get(i).map_or("", |s| s), col_width),
-            pad(ready.get(i).map_or("", |s| s), col_width),
-            pad(in_progress.get(i).map_or("", |s| s), col_width),
-            pad(blocked.get(i).map_or("", |s| s), col_width),
-            pad(done.get(i).map_or("", |s| s), col_width),
-        );
+        if show_decomposed {
+            println!(
+                "{v}{}{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+                pad(backlog.get(i).map_or("", |s| s), col_width),
+                pad(ready.get(i).map_or("", |s| s), col_width),
+                pad(in_progress.get(i).map_or("", |s| s), col_width),
+                pad(decomposed.get(i).map_or("", |s| s), col_width),
+                pad(blocked.get(i).map_or("", |s| s), col_width),
+                pad(done.get(i).map_or("", |s| s), col_width),
+            );
+        } else {
+            println!(
+                "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+                pad(backlog.get(i).map_or("", |s| s), col_width),
+                pad(ready.get(i).map_or("", |s| s), col_width),
+                pad(in_progress.get(i).map_or("", |s| s), col_width),
+                pad(blocked.get(i).map_or("", |s| s), col_width),
+                pad(done.get(i).map_or("", |s| s), col_width),
+            );
+        }
     }
 
-    println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
+    if show_decomposed {
+        println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
+    } else {
+        println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
+    }
     println!();
     println!("{}", summary(tasks, color));
 
