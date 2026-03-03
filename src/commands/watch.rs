@@ -386,43 +386,24 @@ mod tests {
     #[test]
     fn test_determine_task_state_decomposed() {
         let pr = make_plan_result(&["task-auth", "decomposed-auth"]);
-        assert_eq!(
-            determine_task_state(&pr, "auth", Format::Spl),
-            "decomposed"
-        );
+        assert_eq!(determine_task_state(&pr, "auth", Format::Spl), "decomposed");
     }
 
     #[test]
     fn test_determine_task_state_decomposed_priority() {
         // Decomposed should take priority over blocked and ready, but not over claimed
-        let pr = make_plan_result(&[
-            "task-auth",
-            "ready-auth",
-            "decomposed-auth",
-            "blocked-auth",
-        ]);
-        assert_eq!(
-            determine_task_state(&pr, "auth", Format::Spl),
-            "decomposed"
-        );
+        let pr = make_plan_result(&["task-auth", "ready-auth", "decomposed-auth", "blocked-auth"]);
+        assert_eq!(determine_task_state(&pr, "auth", Format::Spl), "decomposed");
 
         // Claimed takes priority over decomposed
-        let pr = make_plan_result(&[
-            "task-auth",
-            "claimed-auth",
-            "decomposed-auth",
-        ]);
+        let pr = make_plan_result(&["task-auth", "claimed-auth", "decomposed-auth"]);
         assert_eq!(
             determine_task_state(&pr, "auth", Format::Spl),
             "in-progress"
         );
 
         // Completed takes priority over decomposed
-        let pr = make_plan_result(&[
-            "task-auth",
-            "completed-auth",
-            "decomposed-auth",
-        ]);
+        let pr = make_plan_result(&["task-auth", "completed-auth", "decomposed-auth"]);
         assert_eq!(determine_task_state(&pr, "auth", Format::Spl), "completed");
     }
 

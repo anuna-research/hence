@@ -154,10 +154,7 @@ pub fn find_declaring_file<'a>(files: &[&'a str], task_name: &str) -> Option<&'a
 ///
 /// Returns the combined theory and conclusions. The format is always SPL
 /// since multi-file mode only supports local SPL files.
-pub fn load_and_reason_multi(
-    files: &[&str],
-    opts: PrepareOptions,
-) -> Result<PlanResult, CliError> {
+pub fn load_and_reason_multi(files: &[&str], opts: PrepareOptions) -> Result<PlanResult, CliError> {
     if files.is_empty() {
         return Err(CliError::new("No plan files specified"));
     }
@@ -171,9 +168,8 @@ pub fn load_and_reason_multi(
         if !p.exists() {
             return Err(CliError::new(format!("File not found: {file}")));
         }
-        let content = std::fs::read_to_string(p).map_err(|e| {
-            CliError::new(format!("Failed to read {file}: {e}"))
-        })?;
+        let content = std::fs::read_to_string(p)
+            .map_err(|e| CliError::new(format!("Failed to read {file}: {e}")))?;
         combined_spl.push_str(&content);
         combined_spl.push('\n');
     }

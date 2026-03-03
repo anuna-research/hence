@@ -36,8 +36,8 @@
 
 use std::time::Duration;
 
-use assert_cmd::cargo::cargo_bin_cmd;
 use assert_cmd::Command;
+use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use tempfile::TempDir;
 
@@ -75,18 +75,12 @@ fn path_with_bin(dir: &std::path::Path) -> String {
 
 /// Create the fake claude provider that outputs canned SPL.
 fn setup_fake_provider(dir: &std::path::Path, output: &str) {
-    let script = format!(
-        "#!/bin/sh\ncat <<'CANNED_EOF'\n{output}\nCANNED_EOF\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'CANNED_EOF'\n{output}\nCANNED_EOF\n");
     create_dummy_cli(dir, "claude", &script);
 }
 
 /// Create a fake provider that counts invocations to a file and always returns bad output.
-fn setup_counting_provider(
-    dir: &std::path::Path,
-    count_file: &std::path::Path,
-    output: &str,
-) {
+fn setup_counting_provider(dir: &std::path::Path, count_file: &std::path::Path, output: &str) {
     let script = format!(
         r#"#!/bin/sh
 COUNT=0
@@ -231,9 +225,10 @@ fn interface_terminal_check_rejects_missing_bridging() {
         .timeout(Duration::from_secs(60))
         .assert()
         .failure()
-        .stderr(predicate::str::contains("does not conclude completed-auth").or(
-            predicate::str::contains("bridging rule"),
-        ));
+        .stderr(
+            predicate::str::contains("does not conclude completed-auth")
+                .or(predicate::str::contains("bridging rule")),
+        );
 }
 
 // ---------------------------------------------------------------------------
@@ -273,9 +268,10 @@ fn interface_input_check_rejects_unknown_facts() {
         .timeout(Duration::from_secs(60))
         .assert()
         .failure()
-        .stderr(predicate::str::contains("unknown-external-service").and(
-            predicate::str::contains("not provable"),
-        ));
+        .stderr(
+            predicate::str::contains("unknown-external-service")
+                .and(predicate::str::contains("not provable")),
+        );
 }
 
 // ---------------------------------------------------------------------------
@@ -1052,12 +1048,13 @@ fn watch_skips_decomposed_task() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("board JSON should parse; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("board JSON should parse; error={e}, stdout={stdout}"));
 
     // auth should appear in the decomposed column, NOT in ready
-    let decomposed = json["decomposed"].as_array().expect("decomposed should be array");
+    let decomposed = json["decomposed"]
+        .as_array()
+        .expect("decomposed should be array");
     let decomposed_names: Vec<&str> = decomposed
         .iter()
         .filter_map(|t| t["task"].as_str())
@@ -1115,9 +1112,8 @@ fn watch_spawns_subtasks() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("board JSON should parse; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("board JSON should parse; error={e}, stdout={stdout}"));
 
     let ready = json["ready"].as_array().expect("ready should be array");
     let ready_names: Vec<&str> = ready.iter().filter_map(|t| t["task"].as_str()).collect();
@@ -1168,9 +1164,8 @@ fn watch_parallel_independent_tasks() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("board JSON should parse; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("board JSON should parse; error={e}, stdout={stdout}"));
 
     let ready = json["ready"].as_array().expect("ready should be array");
     let ready_names: Vec<&str> = ready.iter().filter_map(|t| t["task"].as_str()).collect();
@@ -1240,9 +1235,8 @@ fn watch_bridging_completes_parent() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("board JSON should parse; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("board JSON should parse; error={e}, stdout={stdout}"));
 
     let done = json["done"].as_array().expect("done should be array");
     let done_names: Vec<&str> = done.iter().filter_map(|t| t["task"].as_str()).collect();
@@ -1315,9 +1309,8 @@ fn watch_multi_file_combined_theory() {
         "combined board should succeed; stderr={stderr}"
     );
 
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("board JSON should parse; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("board JSON should parse; error={e}, stdout={stdout}"));
 
     // auth should be decomposed (guard present), auth-schema should be ready
     let decomposed = json["decomposed"].as_array().expect("decomposed array");
@@ -1504,9 +1497,8 @@ fn agent_initiated_decompose_during_spawn() {
         .unwrap();
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("board JSON should parse; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("board JSON should parse; error={e}, stdout={stdout}"));
 
     // auth is decomposed
     let decomposed = json["decomposed"].as_array().unwrap();

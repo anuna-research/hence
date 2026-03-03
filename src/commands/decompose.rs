@@ -74,9 +74,10 @@ pub fn run(
 
     // ── 4. Validate task exists ─────────────────────────────────────────
     let task_fact = format!("task-{task_name}");
-    let task_exists = plan_result.conclusions.iter().any(|c| {
-        c.is_positive() && !c.literal.negation && c.literal.name() == task_fact
-    });
+    let task_exists = plan_result
+        .conclusions
+        .iter()
+        .any(|c| c.is_positive() && !c.literal.negation && c.literal.name() == task_fact);
     if !task_exists {
         return Err(CliError::validation(format!(
             "Task '{task_name}' not found in plan. \
@@ -134,9 +135,8 @@ pub fn run(
         &base_prompt,
         |_attempt, prompt| {
             // ── Invoke agent headlessly (REQ-011) ───────────────────
-            let sp = crate::progress::spinner(&format!(
-                "Invoking {provider_id} for decomposition..."
-            ));
+            let sp =
+                crate::progress::spinner(&format!("Invoking {provider_id} for decomposition..."));
             let inv = HeadlessInvocation {
                 provider: provider_id,
                 prompt,
@@ -154,10 +154,7 @@ pub fn run(
             if let Some(code) = result.exit_code
                 && code != 0
             {
-                crate::progress::finish_warn(
-                    &sp,
-                    &format!("Agent exited with code {code}"),
-                );
+                crate::progress::finish_warn(&sp, &format!("Agent exited with code {code}"));
             } else {
                 crate::progress::finish(&sp, &format!("Agent {provider_id} completed"));
             }
@@ -165,9 +162,7 @@ pub fn run(
             // ── Extract SPL from response ───────────────────────────
             let raw_output = result.output.trim().to_string();
             if raw_output.is_empty() {
-                return AttemptOutcome::Fatal(CliError::parse(
-                    "Agent returned empty output",
-                ));
+                return AttemptOutcome::Fatal(CliError::parse("Agent returned empty output"));
             }
 
             let spl_text = match plan_common::extract_spl(&raw_output) {
@@ -178,9 +173,7 @@ pub fn run(
                          Expected SPL in a ```spl or ```lisp code fence, or raw SPL starting with '('.";
                     eprintln!("  ERROR: {err_msg}");
                     return AttemptOutcome::Retry {
-                        error_context: plan_common::build_extraction_error_context(
-                            &raw_output,
-                        ),
+                        error_context: plan_common::build_extraction_error_context(&raw_output),
                         error: CliError::parse(err_msg),
                     };
                 }
@@ -200,9 +193,7 @@ pub fn run(
                             &e.to_string(),
                             &raw_output,
                         ),
-                        error: CliError::parse(format!(
-                            "Generated SPL failed to parse: {e}"
-                        )),
+                        error: CliError::parse(format!("Generated SPL failed to parse: {e}")),
                     };
                 }
             };
@@ -212,9 +203,7 @@ pub fn run(
                 Ok(c) => c,
                 Err(e) => {
                     crate::progress::abandon(&val_sp);
-                    return AttemptOutcome::Fatal(CliError::new(format!(
-                        "Reasoning error: {e}"
-                    )));
+                    return AttemptOutcome::Fatal(CliError::new(format!("Reasoning error: {e}")));
                 }
             };
 
@@ -263,8 +252,7 @@ pub fn run(
                     eprintln!("  INTERFACE ERROR: {err}");
                 }
                 eprintln!("\nGenerated SPL (with interface errors):\n{spl_text}");
-                let err_refs: Vec<&str> =
-                    interface_errors.iter().map(|s| s.as_str()).collect();
+                let err_refs: Vec<&str> = interface_errors.iter().map(|s| s.as_str()).collect();
                 return AttemptOutcome::Retry {
                     error_context: build_interface_error_context(
                         &err_refs,
@@ -468,8 +456,7 @@ fn format_defeater_analysis(theory: &Theory, task_name: &str) -> String {
             name == completed_lit || name == ready_lit
         });
         if targets_task {
-            let body_lits: Vec<String> =
-                rule.body.iter().map(|l| l.to_string()).collect();
+            let body_lits: Vec<String> = rule.body.iter().map(|l| l.to_string()).collect();
             defeaters.push(format!(
                 "  - Rule '{}': blocks via {}",
                 rule.label,
@@ -888,7 +875,9 @@ fn write_merge(
     if let Err(e) = std::fs::rename(&tmp_path, plan_path) {
         // Clean up temp file on rename failure.
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(CliError::new(format!("Failed to rename temp file to {file}: {e}")));
+        return Err(CliError::new(format!(
+            "Failed to rename temp file to {file}: {e}"
+        )));
     }
 
     // Lock released on drop (if acquired).
@@ -946,12 +935,11 @@ fn build_json_output(
             // Extract description from metadata: (meta task-{name} (description "..."))
             let description = sub_theory.as_ref().and_then(|t| {
                 let meta_label = format!("task-{name}");
-                t.get_meta(&meta_label).and_then(|m| {
-                    match m.properties.get("description")? {
+                t.get_meta(&meta_label)
+                    .and_then(|m| match m.properties.get("description")? {
                         spindle_core::theory::MetaValue::String(s) => Some(s.clone()),
                         spindle_core::theory::MetaValue::List(items) => Some(items.join(", ")),
-                    }
-                })
+                    })
             });
             let depends_on: Vec<&str> = deps_map
                 .get(name)
@@ -1198,8 +1186,7 @@ mod tests {
     fn format_state_with_tasks() {
         let completed: HashSet<String> = ["models"].iter().map(|s| s.to_string()).collect();
         let ready: HashSet<String> = ["auth"].iter().map(|s| s.to_string()).collect();
-        let state =
-            format_current_state(&completed, &HashSet::new(), &ready, &HashSet::new());
+        let state = format_current_state(&completed, &HashSet::new(), &ready, &HashSet::new());
         assert!(state.contains("models"));
         assert!(state.contains("auth"));
     }
@@ -1331,8 +1318,7 @@ mod tests {
 
     #[test]
     fn prompt_component4_with_paths_and_defeaters() {
-        let abductive_text =
-            "The reasoner reports the following paths to achieve completed-auth:\n\
+        let abductive_text = "The reasoner reports the following paths to achieve completed-auth:\n\
              Path 1 (2 facts):\n\
                - completed-auth-schema\n\
                - completed-auth-endpoints";
@@ -1477,8 +1463,17 @@ mod tests {
         );
 
         // Verify fallback integrates correctly into prompt Component 4
-        let defeater_text = "No defeaters found that could block this task's completion or readiness.";
-        let prompt = assemble_decompose_prompt("auth", 8, "(given task-auth)", "", &text, defeater_text, None);
+        let defeater_text =
+            "No defeaters found that could block this task's completion or readiness.";
+        let prompt = assemble_decompose_prompt(
+            "auth",
+            8,
+            "(given task-auth)",
+            "",
+            &text,
+            defeater_text,
+            None,
+        );
         assert!(
             prompt.contains("no existing paths"),
             "prompt should include fallback text in Component 4"
@@ -1506,7 +1501,9 @@ mod tests {
             &parent_conclusions,
         );
         assert!(
-            errors.iter().any(|e| e.contains("does not conclude completed-auth")),
+            errors
+                .iter()
+                .any(|e| e.contains("does not conclude completed-auth")),
             "expected terminal check failure, got: {errors:?}"
         );
     }
@@ -1534,7 +1531,9 @@ mod tests {
             &parent_conclusions,
         );
         assert!(
-            errors.iter().any(|e| e.contains("does not use required prefix")),
+            errors
+                .iter()
+                .any(|e| e.contains("does not use required prefix")),
             "expected namespace check failure, got: {errors:?}"
         );
     }
@@ -1563,7 +1562,9 @@ mod tests {
             &parent_conclusions,
         );
         assert!(
-            errors.iter().any(|e| e.contains("already exists in the parent plan")),
+            errors
+                .iter()
+                .any(|e| e.contains("already exists in the parent plan")),
             "expected no-conflict check failure, got: {errors:?}"
         );
     }
@@ -1593,7 +1594,9 @@ mod tests {
             &parent_conclusions,
         );
         assert!(
-            errors.iter().any(|e| e.contains("unknown-external-fact") && e.contains("not provable")),
+            errors
+                .iter()
+                .any(|e| e.contains("unknown-external-fact") && e.contains("not provable")),
             "expected input check failure for unknown-external-fact, got: {errors:?}"
         );
     }
@@ -1649,7 +1652,9 @@ mod tests {
             &parent_conclusions,
         );
         assert!(
-            errors.iter().any(|e| e.contains("r-ready-auth") && e.contains("already exists")),
+            errors
+                .iter()
+                .any(|e| e.contains("r-ready-auth") && e.contains("already exists")),
             "expected no-conflict check failure for duplicate rule label, got: {errors:?}"
         );
     }
@@ -1701,7 +1706,8 @@ mod tests {
         let parent_conclusions = spindle_core::reason(&parent_theory).unwrap();
 
         let errors = vec!["Subplan references 'unknown-fact' which is not provable"];
-        let ctx = build_interface_error_context(&errors, "(given task-auth-schema)", &parent_conclusions);
+        let ctx =
+            build_interface_error_context(&errors, "(given task-auth-schema)", &parent_conclusions);
         assert!(ctx.contains("Previous Attempt Failed"));
         assert!(ctx.contains("interface checks"));
         assert!(ctx.contains("task-auth"));
@@ -1769,7 +1775,10 @@ mod tests {
 
         assert!(merge_block.contains(";; ── decompose: auth ("));
         assert!(merge_block.contains(", agent:claude) ──"));
-        assert!(merge_block.contains(";; Source: hence plan decompose plan.spl auth --agent claude --merge"));
+        assert!(
+            merge_block
+                .contains(";; Source: hence plan decompose plan.spl auth --agent claude --merge")
+        );
         assert!(merge_block.contains("(given decomposed-auth)"));
         assert!(merge_block.contains("(except d-auth-decomposed"));
         assert!(merge_block.contains(";; ── end decompose: auth ──"));
@@ -1799,9 +1808,9 @@ mod tests {
 
         // Verify the decomposition guard is effective: ready-auth should NOT be positively derived
         // because the defeater blocks it.
-        let ready_auth_positive = conclusions.iter().any(|c| {
-            c.is_positive() && !c.literal.negation && c.literal.name() == "ready-auth"
-        });
+        let ready_auth_positive = conclusions
+            .iter()
+            .any(|c| c.is_positive() && !c.literal.negation && c.literal.name() == "ready-auth");
         assert!(
             !ready_auth_positive,
             "ready-auth should be defeated by decomposition guard"
@@ -1827,11 +1836,26 @@ mod tests {
 
         // Read back and verify
         let result = std::fs::read_to_string(&plan).unwrap();
-        assert!(result.contains(parent_spl.trim()), "should preserve parent plan");
-        assert!(result.contains(";; ── decompose: auth ("), "should have framing start");
-        assert!(result.contains(";; ── end decompose: auth ──"), "should have framing end");
-        assert!(result.contains("(given decomposed-auth)"), "should have guard fact");
-        assert!(result.contains("(except d-auth-decomposed"), "should have guard defeater");
+        assert!(
+            result.contains(parent_spl.trim()),
+            "should preserve parent plan"
+        );
+        assert!(
+            result.contains(";; ── decompose: auth ("),
+            "should have framing start"
+        );
+        assert!(
+            result.contains(";; ── end decompose: auth ──"),
+            "should have framing end"
+        );
+        assert!(
+            result.contains("(given decomposed-auth)"),
+            "should have guard fact"
+        );
+        assert!(
+            result.contains("(except d-auth-decomposed"),
+            "should have guard defeater"
+        );
         assert!(result.contains(sub_spl), "should contain subplan");
 
         // Verify the combined file parses and reasons
@@ -1866,7 +1890,10 @@ mod tests {
 
         // Parent plan should be unchanged
         let content = std::fs::read_to_string(&plan).unwrap();
-        assert_eq!(content, parent_spl, "parent plan should be unchanged after rollback");
+        assert_eq!(
+            content, parent_spl,
+            "parent plan should be unchanged after rollback"
+        );
     }
 
     #[cfg(unix)]
@@ -1911,9 +1938,16 @@ mod tests {
         let theory = plan::parse_spl_string(spl_text).unwrap();
         let conclusions = spindle_core::reason(&theory).unwrap();
 
-        let json_str =
-            build_json_output("auth", spl_text, guard_spl, &conclusions, "stdout", None, false)
-                .unwrap();
+        let json_str = build_json_output(
+            "auth",
+            spl_text,
+            guard_spl,
+            &conclusions,
+            "stdout",
+            None,
+            false,
+        )
+        .unwrap();
         let json: serde_json::Value = serde_json::from_str(&json_str).unwrap();
 
         let subtasks = json["subtasks"].as_array().unwrap();
@@ -1973,9 +2007,16 @@ mod tests {
         let theory = plan::parse_spl_string(spl_text).unwrap();
         let conclusions = spindle_core::reason(&theory).unwrap();
 
-        let json_str =
-            build_json_output("auth", spl_text, guard_spl, &conclusions, "stdout", None, false)
-                .unwrap();
+        let json_str = build_json_output(
+            "auth",
+            spl_text,
+            guard_spl,
+            &conclusions,
+            "stdout",
+            None,
+            false,
+        )
+        .unwrap();
         let json: serde_json::Value = serde_json::from_str(&json_str).unwrap();
 
         let subtasks = json["subtasks"].as_array().unwrap();

@@ -17,9 +17,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::commands::plan_common::{
-    self, AttemptOutcome, CheckLevel,
-};
+use crate::commands::plan_common::{self, AttemptOutcome, CheckLevel};
 use crate::error::CliError;
 use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
@@ -68,8 +66,10 @@ pub fn run(
         .map_err(|e| CliError::new(format!("Failed to get current directory: {e}")))?;
 
     // ── 4-7. Invoke agent with retry loop (REQ-012.3) ───────────────────
-    let (spl_text, conclusions, checks) =
-        plan_common::retry_loop(MAX_ATTEMPTS, &base_prompt, |_attempt, prompt| {
+    let (spl_text, conclusions, checks) = plan_common::retry_loop(
+        MAX_ATTEMPTS,
+        &base_prompt,
+        |_attempt, prompt| {
             // ── Invoke agent headlessly (REQ-011) ───────────────────────
             let sp =
                 crate::progress::spinner(&format!("Invoking {provider_id} for translation..."));
@@ -175,7 +175,8 @@ pub fn run(
 
             crate::progress::finish(&val_sp, "SPL validation passed");
             AttemptOutcome::Success((spl_text, conclusions, checks))
-        })?;
+        },
+    )?;
 
     // ── Success! Write output ───────────────────────────────────────────
     write_output(output, &spl_text, &conclusions, &checks)

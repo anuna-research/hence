@@ -356,7 +356,11 @@ pub enum AttemptOutcome<T> {
 /// On each attempt, the closure receives the base prompt augmented with any
 /// error context from the previous attempt. If all attempts fail, the last
 /// error is returned.
-pub fn retry_loop<T, F>(max_attempts: u32, base_prompt: &str, mut attempt_fn: F) -> Result<T, CliError>
+pub fn retry_loop<T, F>(
+    max_attempts: u32,
+    base_prompt: &str,
+    mut attempt_fn: F,
+) -> Result<T, CliError>
 where
     F: FnMut(u32, &str) -> AttemptOutcome<T>,
 {
@@ -722,12 +726,11 @@ mod tests {
 
     #[test]
     fn retry_loop_exhausts_attempts() {
-        let result: Result<i32, CliError> = retry_loop(3, "prompt", |_attempt, _prompt| {
-            AttemptOutcome::Retry {
+        let result: Result<i32, CliError> =
+            retry_loop(3, "prompt", |_attempt, _prompt| AttemptOutcome::Retry {
                 error_context: "try again".to_string(),
                 error: CliError::new("always fails"),
-            }
-        });
+            });
         assert!(result.is_err());
     }
 

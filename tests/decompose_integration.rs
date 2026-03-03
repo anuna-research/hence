@@ -131,18 +131,12 @@ const PARENT_PLAN_COMPLETED: &str = r#"(meta plan
 
 /// Create the fake claude provider that outputs canned SPL.
 fn setup_fake_provider(dir: &std::path::Path, output: &str) {
-    let script = format!(
-        "#!/bin/sh\ncat <<'CANNED_EOF'\n{output}\nCANNED_EOF\n"
-    );
+    let script = format!("#!/bin/sh\ncat <<'CANNED_EOF'\n{output}\nCANNED_EOF\n");
     create_dummy_cli(dir, "claude", &script);
 }
 
 /// Create a fake provider that records args to a file, then outputs canned SPL.
-fn setup_recording_provider(
-    dir: &std::path::Path,
-    args_file: &std::path::Path,
-    output: &str,
-) {
+fn setup_recording_provider(dir: &std::path::Path, args_file: &std::path::Path, output: &str) {
     let script = format!(
         r#"#!/bin/sh
 for arg in "$@"; do
@@ -548,9 +542,8 @@ fn decompose_json_output() {
     );
 
     // Parse stdout as JSON
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
-        panic!("stdout should be valid JSON; error={e}, stdout={stdout}")
-    });
+    let json: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("stdout should be valid JSON; error={e}, stdout={stdout}"));
 
     // Verify CON-015.5 schema fields
     assert_eq!(
@@ -569,10 +562,7 @@ fn decompose_json_output() {
         "JSON should contain bridging_rule"
     );
 
-    assert!(
-        json["spl"].is_string(),
-        "JSON should contain spl text"
-    );
+    assert!(json["spl"].is_string(), "JSON should contain spl text");
 
     assert!(
         json["validation"].is_object(),
@@ -678,12 +668,7 @@ fn decompose_no_agent_errors() {
 
     // No --agent flag and explicitly unset HENCE_AGENT
     hence()
-        .args([
-            "plan",
-            "decompose",
-            "auth",
-            plan_path.to_str().unwrap(),
-        ])
+        .args(["plan", "decompose", "auth", plan_path.to_str().unwrap()])
         .env_remove("HENCE_AGENT")
         .current_dir(dir.path())
         .timeout(Duration::from_secs(30))

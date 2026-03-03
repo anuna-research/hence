@@ -20,12 +20,7 @@ pub fn print(
 
     let (icon_done, icon_ready, icon_ip, icon_decomposed, icon_blocked, icon_backlog) = if tty {
         (
-            "\u{2713}",
-            "\u{25cf}",
-            "\u{25b6}",
-            "\u{25c6}",
-            "\u{2717}",
-            "\u{25cb}",
+            "\u{2713}", "\u{25cf}", "\u{25b6}", "\u{25c6}", "\u{2717}", "\u{25cb}",
         )
     } else {
         ("*", "o", ">", "#", "x", "-")
