@@ -47,6 +47,11 @@ pub fn run_answer(
 
     let result = plan::load_and_reason(file)?;
     let pending_questions = task::extract_pending_questions(&result.conclusions, &result.theory);
+    if find_declared_ask_label(&result.theory, label).is_none() {
+        return Err(CliError::new(format!(
+            "Question '{label}' not found in plan"
+        )));
+    }
     let question =
         find_pending_question(&pending_questions, label).ok_or_else(|| not_pending_error(label))?;
     let effective_agent = normalize_agent(agent);
@@ -428,6 +433,28 @@ fn find_pending_question(questions: &[PendingQuestion], label: &str) -> Option<P
         .iter()
         .find(|q| q.ask_label == normalized || q.label == normalized || q.label == short)
         .cloned()
+}
+
+fn find_declared_ask_label(theory: &Theory, label: &str) -> Option<String> {
+    let normalized = label.trim();
+    let short = normalized.strip_prefix("ask-").unwrap_or(normalized);
+    let candidates = if normalized.starts_with("ask-") {
+        vec![normalized.to_string()]
+    } else {
+        vec![normalized.to_string(), format!("ask-{short}")]
+    };
+
+    for candidate in candidates {
+        if let Some(meta) = theory.get_meta(&candidate)
+            && meta.properties.contains_key("question")
+        {
+            return Some(candidate);
+        }
+        if theory.facts().any(|f| f.head_literal().name() == candidate) {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 fn not_pending_error(label: &str) -> CliError {

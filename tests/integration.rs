@@ -330,6 +330,24 @@ fn inbox_answer_context_json_includes_findings_and_show_facts() {
 }
 
 #[test]
+fn inbox_answer_reports_label_not_found() {
+    hence()
+        .args([
+            "inbox",
+            "answer",
+            "ask-no-such-question",
+            &fixture("ask-pending-unanswered.spl"),
+            "--answer",
+            "db-host=prod-db.internal, db-port=5432",
+            "--yes",
+        ])
+        .assert()
+        .failure()
+        .code(1)
+        .stderr(predicate::str::contains("not found in plan"));
+}
+
+#[test]
 fn assign_shows_assignments() {
     hence()
         .args(["task", "assign", &fixture("basic-tasks.spl")])
