@@ -1,87 +1,15 @@
 {
-  "task_id": "status-integration",
+  "task_id": "ask-convention",
   "token_budget": 8000,
-  "tokens_used": 1015,
+  "tokens_used": 56,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Integrate supervision state into hence status and hence plan board displays. Show upstream-blocked tasks with the reason (which dependency failed). Display retry count and remaining attempts for failed tasks. Show active lease state, time remaining, and last activity. Display stale/timeout/permanently-failed status. Respect temporal filtering so expired leases show correct state.",
-      "token_cost": 95,
+      "content": "Implement ask convention recognition and validation in hence plan validate — scan for (given LABEL) facts whose (meta LABEL ...) includes a (question ...) key; validate provides, for-task, and associated r-need rules exist",
+      "token_cost": 56,
       "priority": "PlanMeta"
-    },
-    {
-      "source": "memory/episodic/task-stale-defeats-claim-changes",
-      "content": "Modified 2 files (+384, -14): .hence/context-manifest.json, src/commands/spawn.rs",
-      "token_cost": 20,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-retry-policy-changes",
-      "content": "Modified 4 files (+81, -10): .hence/context-manifest.json, src/commands/spawn.rs, src/context/constructor.rs, src/lifecycle.rs",
-      "token_cost": 31,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-supervisor-identity-changes",
-      "content": "Modified 7 files (+139, -87): .hence/context-manifest.json, src/commands/llm.rs, src/commands/mining/extract_log.rs, src/commands/spawn.rs, src/commands/whoami.rs and 2 more",
-      "token_cost": 43,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-delegation-records-changes",
-      "content": "Modified 2 files (+122, -18): .hence/context-manifest.json, src/commands/spawn.rs",
-      "token_cost": 20,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-pty-refactor-changes",
-      "content": "Modified 3 files (+98, -48): .hence/context-manifest.json, src/commands/spawn.rs, src/container/pty.rs",
-      "token_cost": 25,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-evaluator-claims-changes",
-      "content": "Modified 5 files (+280, -14): .hence/context-manifest.json, src/commands/spawn.rs, src/commands/whoami.rs, src/identity.rs, src/lifecycle.rs",
-      "token_cost": 35,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-lease-claims-changes",
-      "content": "Modified 7 files (+264, -13): .hence/context-manifest.json, src/commands/app.rs, src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs and 2 more",
-      "token_cost": 41,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-activity-monitoring-changes",
-      "content": "Modified 4 files (+479, -23): .hence/context-manifest.json, src/commands/spawn.rs, src/container/activity.rs, src/container/mod.rs",
-      "token_cost": 32,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-supervisor-loop-changes",
-      "content": "Modified 4 files (+514, -86): .hence/context-manifest.json, src/commands/spawn.rs, src/container/mod.rs, src/container/supervisor.rs",
-      "token_cost": 33,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-lease-renewal-changes",
-      "content": "Modified 2 files (+98, -17): .hence/context-manifest.json, src/container/supervisor.rs",
-      "token_cost": 21,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "context-file/src/commands/status.rs",
-      "content": "// SPDX-License-Identifier: AGPL-3.0-or-later\n\nuse std::path::Path;\n\nuse crate::error::CliError;\nuse crate::plan;\n\npub fn run(\n    file: &str,\n    json: bool,\n    _trust: bool,\n    _at: Option<&str>,\n    _policy: Option<&Path>,\n    _agent: Option<&str>,\n) -> Result<(), CliError> {\n    let sync_status = crate::p2p::maybe_pre_sync(file)?;\n\n    let result = plan::load_and_reason_with_options(file, plan::now_options())?;\n\n    let res = if json {\n        print_json(&result.conclusions)\n    } else {\n        print_human(&result.conclusions)\n    };\n\n    if let Some(status) = sync_status {\n        crate::p2p::print_sync_status(&status);\n    }\n\n    res\n}\n\n/// Format a literal name including negation prefix.\nfn format_literal(c: &spindle_core::conclusion::Conclusion) -> String {\n    let name = c.literal.name();\n    if c.literal.negation {\n        format!(\"~{name}\")\n    } else {\n        name.to_string()\n    }\n}\n\nfn print_human(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<(), CliError> {\n    use spindle_core::conclusion::ConclusionType;\n\n    let mut definite = Vec::new();\n    let mut defeasible = Vec::new();\n\n    for c in conclusions {\n        if !c.is_positive() {\n            continue;\n        }\n        match c.conclusion_type {\n            ConclusionType::DefinitelyProvable => definite.push(c),\n            ConclusionType::DefeasiblyProvable => defeasible.push(c),\n            _ => {}\n        }\n    }\n\n    if !definite.is_empty() {\n        println!(\"Definite conclusions:\");\n        for c in &definite {\n            println!(\"  {} {}\", c.conclusion_type.symbol(), format_literal(c));\n        }\n        println!();\n    }\n    if !defeasible.is_empty() {\n        println!(\"Defeasible conclusions:\");\n        for c in &defeasible {\n            println!(\"  {} {}\", c.conclusion_type.symbol(), format_literal(c));\n        }\n    }\n\n    Ok(())\n}\n\nfn print_json(conclusions: &[spindle_core::conclusion::Conclusion]) -> Result<(), CliError> {\n    let definite: Vec<String> = conclusions\n        .iter()\n        .filter(|c| c.is_positive() && c.is_definite())\n        .map(format_literal)\n        .collect();\n\n    let defeasible: Vec<String> = conclusions\n        .iter()\n        .filter(|c| c.is_positive() && !c.is_definite())\n        .map(format_literal)\n        .collect();\n\n    let output = serde_json::json!({\n        \"definite\": definite,\n        \"defeasible\": defeasible\n    });\n\n    println!(\"{}\", serde_json::to_string_pretty(&output)?);\n    Ok(())\n}\n",
-      "token_cost": 619,
-      "priority": "RepoContext"
     }
   ],
-  "elements_excluded": [
-    {
-      "source": "context-file/src/commands/board.rs",
-      "reason": "file not found",
-      "token_cost": 0
-    }
-  ],
-  "constructed_at": "2026-02-23T11:14:44Z"
+  "elements_excluded": [],
+  "constructed_at": "2026-03-03T03:47:54Z"
 }

@@ -1,0 +1,9 @@
+;; Ask convention: missing (provides) block
+(given task-deploy)
+(given no-deps-deploy)
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+(given ask-x)
+(meta ask-x
+  (question "What value?")
+  (for-task task-deploy))

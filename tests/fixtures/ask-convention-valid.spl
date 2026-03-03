@@ -1,0 +1,48 @@
+;; Valid ask convention test plan
+(meta plan
+  (id "ASK-TEST-001")
+  (title "Ask Convention Valid Test")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-03-03")
+  (author "agent:tester"))
+
+;; Agents
+(given agent-coder-available)
+
+;; Tasks
+(given task-deploy)
+(given no-deps-deploy)
+
+;; Task readiness
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+;; Ask convention: valid declaration
+(given ask-db-host)
+
+(meta ask-db-host
+  (question "What database host should the API connect to?")
+  (for-task task-deploy)
+  (context "First deploy to staging — no database exists yet")
+  (provides db-host db-port))
+
+(meta db-host (type string) (description "hostname or IP address"))
+(meta db-port (type int) (description "port number, default 5432"))
+
+;; Rules that keep the question pending while required facts are unknown
+(normally r-need-db-host
+  (not db-host-known)
+  pending-question-db-host)
+
+(normally r-need-db-port
+  (not db-port-known)
+  pending-question-db-host)
+
+;; Rules that mark each fact as known when it appears
+(normally r-answered-db-host
+  db-host
+  db-host-known)
+
+(normally r-answered-db-port
+  db-port
+  db-port-known)

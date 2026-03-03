@@ -1,0 +1,13 @@
+;; Ask convention: orphaned for-task (references non-existent task)
+(given task-deploy)
+(given no-deps-deploy)
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+(given ask-x)
+(meta ask-x
+  (question "What value?")
+  (for-task task-nonexistent)
+  (provides some-fact))
+
+(normally r-need-x (not some-fact-known) pending-question-x)
+(normally r-answered-x some-fact some-fact-known)

@@ -2,6 +2,7 @@
 
 use crate::error::CliError;
 use crate::plan;
+use spindle_core::theory::MetaValue;
 
 /// Check if a literal name is a lifecycle-related literal that will be asserted
 /// by lifecycle commands (claim, complete, block, etc.) at runtime.
@@ -45,6 +46,136 @@ fn is_lifecycle_rule_label(label: &str) -> bool {
     PREFIXES.iter().any(|p| label.starts_with(p))
 }
 
+/// Check if a literal name is an ask-convention answer fact (referenced by
+/// a `(provides ...)` block in an ask declaration). These facts are asserted
+/// at runtime when a human answers the question, so they should not trigger
+/// "undefined literal" warnings.
+fn is_ask_answer_fact(name: &str, ask_provides: &std::collections::HashSet<String>) -> bool {
+    ask_provides.contains(name)
+}
+
+/// Validate ask convention declarations in the plan.
+///
+/// Scans for `(given LABEL)` facts whose `(meta LABEL ...)` includes a
+/// `question` key, then validates:
+/// - `(provides FACT ...)` exists and lists at least one fact name
+/// - `(for-task TASK)` references a declared task label
+/// - At least one rule deriving `pending-question-LABEL` exists
+/// - No duplicate ask labels
+///
+/// Returns a list of (message, type) tuples where type is either
+/// "ask-convention-error" (always an error) or "ask-convention" (warning).
+/// Also returns the set of answer fact names from all `provides` blocks
+/// so the caller can suppress false-positive undefined-literal warnings.
+fn validate_ask_convention(
+    theory: &spindle_core::theory::Theory,
+) -> (Vec<(String, String)>, std::collections::HashSet<String>) {
+    let mut diagnostics: Vec<(String, String)> = Vec::new();
+    let mut ask_provides: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut seen_ask_labels: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    // Collect all declared task labels (given task-*)
+    let task_labels: std::collections::HashSet<String> = theory
+        .facts()
+        .filter(|f| f.head_literal().name().starts_with("task-"))
+        .map(|f| f.head_literal().name().to_string())
+        .collect();
+
+    // Collect all rule head literals to check for pending-question-* rules
+    let mut pending_question_heads: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    for r in theory.rules() {
+        if r.is_fact() {
+            continue;
+        }
+        for h in r.head.iter() {
+            let name = h.name().to_string();
+            if name.starts_with("pending-question-") {
+                pending_question_heads.insert(name);
+            }
+        }
+    }
+
+    // Scan all facts for ask declarations (given facts with question metadata)
+    for fact in theory.facts() {
+        let label = fact.head_literal().name().to_string();
+        let meta = match theory.get_meta(&label) {
+            Some(m) => m,
+            None => continue,
+        };
+
+        // An ask declaration is identified by having a "question" metadata key
+        if meta.properties.get("question").is_none() {
+            continue;
+        }
+
+        // Duplicate ask label check
+        if !seen_ask_labels.insert(label.clone()) {
+            diagnostics.push((
+                format!("duplicate ask label '{label}'"),
+                "ask-convention-error".to_string(),
+            ));
+            continue;
+        }
+
+        // Check (provides FACT ...) exists and has at least one fact
+        match meta.properties.get("provides") {
+            Some(MetaValue::List(facts)) if !facts.is_empty() => {
+                for f in facts {
+                    ask_provides.insert(f.clone());
+                }
+            }
+            Some(MetaValue::String(fact)) if !fact.is_empty() => {
+                ask_provides.insert(fact.clone());
+            }
+            _ => {
+                diagnostics.push((
+                    format!("{label} missing (provides) block"),
+                    "ask-convention-error".to_string(),
+                ));
+            }
+        }
+
+        // Check (for-task TASK) references a declared task
+        match meta.properties.get("for-task") {
+            Some(MetaValue::String(task_ref)) => {
+                if !task_labels.contains(task_ref.as_str()) {
+                    diagnostics.push((
+                        format!("{label} references unknown task '{task_ref}'"),
+                        "ask-convention-error".to_string(),
+                    ));
+                }
+            }
+            _ => {
+                diagnostics.push((
+                    format!("{label} missing (for-task) reference"),
+                    "ask-convention-error".to_string(),
+                ));
+            }
+        }
+
+        // Check at least one rule derives pending-question-LABEL
+        // The label for the pending question is: pending-question-{ask-label-without-ask-prefix}
+        // But actually the spec says pending-question-LABEL where LABEL is the
+        // full ask label minus the "ask-" prefix... let me check the spec example:
+        //   (given ask-db-host) → pending-question-db-host
+        // So: strip "ask-" prefix if present, then look for "pending-question-{rest}"
+        let pending_name = if let Some(rest) = label.strip_prefix("ask-") {
+            format!("pending-question-{rest}")
+        } else {
+            format!("pending-question-{label}")
+        };
+        if !pending_question_heads.contains(&pending_name) {
+            diagnostics.push((
+                format!("{label} has no rule deriving '{pending_name}'"),
+                "ask-convention".to_string(),
+            ));
+        }
+    }
+
+    (diagnostics, ask_provides)
+}
+
 pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     let fmt = plan::detect_format(file);
     let fmt_str = match fmt {
@@ -74,6 +205,11 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
 
     // Check consistency (from spindle-core)
     let consistency_warnings = result.theory.check_consistency();
+
+    // Validate ask convention declarations; also collects answer-fact names
+    // to suppress false-positive undefined-literal warnings for facts that
+    // will be asserted at runtime when a human answers a question.
+    let (ask_diagnostics, ask_provides) = validate_ask_convention(&result.theory);
 
     // Collect defined literals (heads of facts and rules)
     let mut defined_literals: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -106,10 +242,10 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
         for body_lit in r.body.iter() {
             let name = body_lit.name().to_string();
             if !defined_literals.contains(&name) && seen_undefined.insert(name.clone()) {
-                // Always suppress lifecycle literals — they are asserted at
-                // runtime by claim/complete/block commands, not defined in the
-                // static plan text.
-                if is_lifecycle_literal(&name) {
+                // Suppress lifecycle literals — asserted at runtime by
+                // claim/complete/block commands — and ask-convention answer
+                // facts — asserted at runtime when a human answers a question.
+                if is_lifecycle_literal(&name) || is_ask_answer_fact(&name, &ask_provides) {
                     continue;
                 }
                 undefined_errors.push((name.clone(), r.label.clone()));
@@ -125,12 +261,15 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
             !concluded.contains(&name)
                 && !defined_literals.contains(&name)
                 && !is_lifecycle_literal(&name)
+                && !is_ask_answer_fact(&name, &ask_provides)
         });
         if body_unsatisfiable {
             for body_lit in r.body.iter() {
                 let name = body_lit.name().to_string();
                 if !concluded.contains(&name) && !defined_literals.contains(&name) {
-                    if is_lifecycle_literal(&name) {
+                    if is_lifecycle_literal(&name)
+                        || is_ask_answer_fact(&name, &ask_provides)
+                    {
                         continue;
                     }
                     unreachable_warnings.push((name, r.label.clone()));
@@ -184,6 +323,11 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
         ));
     }
 
+    // Ask convention diagnostics
+    for (msg, typ) in &ask_diagnostics {
+        all_warnings.push((msg.clone(), typ.clone()));
+    }
+
     // Add any warnings from spindle-core consistency check
     for w in &consistency_warnings {
         all_warnings.push((w.clone(), "consistency".to_string()));
@@ -199,17 +343,22 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
         }
     }
 
-    // In strict mode: undefined-literal and plugin warnings become errors
+    // Determine which diagnostics are errors vs warnings.
+    // ask-convention-error and plugin-error are always errors regardless of mode.
+    // In strict mode: undefined-literal and plugin-warning are promoted to errors.
+    let always_error = |t: &str| t == "plugin-error" || t == "ask-convention-error";
+
     let errors: Vec<&(String, String)> = if strict {
         all_warnings
             .iter()
-            .filter(|(_, t)| t == "undefined-literal" || t == "plugin-warning")
+            .filter(|(_, t)| {
+                always_error(t) || t == "undefined-literal" || t == "plugin-warning"
+            })
             .collect()
     } else {
-        // Plugin errors are always errors regardless of strict mode
         all_warnings
             .iter()
-            .filter(|(_, t)| t == "plugin-error")
+            .filter(|(_, t)| always_error(t))
             .collect()
     };
 
@@ -217,13 +366,13 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
         all_warnings
             .iter()
             .filter(|(_, t)| {
-                t != "undefined-literal" && t != "plugin-warning" && t != "plugin-error"
+                !always_error(t) && t != "undefined-literal" && t != "plugin-warning"
             })
             .collect()
     } else {
         all_warnings
             .iter()
-            .filter(|(_, t)| t != "plugin-error")
+            .filter(|(_, t)| !always_error(t))
             .collect()
     };
 

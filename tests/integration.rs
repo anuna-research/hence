@@ -2440,3 +2440,120 @@ fn translate_empty_agent_output_errors() {
         .failure()
         .stderr(predicate::str::contains("empty output"));
 }
+
+// ── SPEC-011: Ask Convention Validation (TEST-001) ────────
+
+#[test]
+fn validate_ask_convention_valid() {
+    // TEST-001.1: Valid declaration parses without errors
+    hence()
+        .args(["plan", "validate", &fixture("ask-convention-valid.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Valid"));
+}
+
+#[test]
+fn validate_ask_convention_valid_json() {
+    // TEST-001.1: Valid declaration in JSON mode
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-valid.spl"),
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"valid\": true"));
+}
+
+#[test]
+fn validate_ask_convention_missing_provides() {
+    // TEST-001.2: Missing (provides) rejected
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-missing-provides.spl"),
+        ])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("ask-x missing (provides) block"));
+}
+
+#[test]
+fn validate_ask_convention_missing_provides_json() {
+    // TEST-001.2: Missing (provides) in JSON mode
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-missing-provides.spl"),
+            "--json",
+        ])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("ask-convention-error"))
+        .stdout(predicate::str::contains("missing (provides) block"));
+}
+
+#[test]
+fn validate_ask_convention_missing_rule() {
+    // TEST-001.3: Missing rule warned
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-missing-rule.spl"),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("has no rule deriving"));
+}
+
+#[test]
+fn validate_ask_convention_orphaned_task() {
+    // TEST-001.4: Orphaned for-task
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-orphaned-task.spl"),
+        ])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("references unknown task"));
+}
+
+#[test]
+fn validate_ask_convention_orphaned_task_json() {
+    // TEST-001.4: Orphaned for-task in JSON mode
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-orphaned-task.spl"),
+            "--json",
+        ])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("ask-convention-error"))
+        .stdout(predicate::str::contains("references unknown task 'task-nonexistent'"));
+}
+
+#[test]
+fn validate_ask_convention_no_false_positive_undefined() {
+    // Answer facts (db-host, db-port) used in r-answered rule bodies should
+    // NOT trigger "undefined literal" warnings since they are runtime-asserted.
+    hence()
+        .args([
+            "plan",
+            "validate",
+            &fixture("ask-convention-valid.spl"),
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"warnings\": 0"));
+}
