@@ -29,14 +29,12 @@
 (meta db-host (type string) (description "hostname or IP address"))
 (meta db-port (type int) (description "port number, default 5432"))
 
-;; Rules that keep the question pending while required facts are unknown
-(normally r-need-db-host
-  (not db-host-known)
-  pending-question-db-host)
+;; Question pending by default (fires when ask-db-host is declared)
+(normally r-need-db-host ask-db-host pending-question-db-host)
 
-(normally r-need-db-port
-  (not db-port-known)
-  pending-question-db-host)
+;; Close when ALL provided facts are known (defeats r-need via superiority)
+(normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+(prefer r-close-db-host r-need-db-host)
 
 ;; Rules that mark each fact as known when it appears
 (normally r-answered-db-host

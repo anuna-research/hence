@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::error::CliError;
 use crate::plan;
-use crate::task::{self, Task, TaskState};
+use crate::task::{self, PendingQuestion, Task, TaskState};
 
 pub fn run(
     file: &str,
@@ -18,11 +18,12 @@ pub fn run(
 
     let result = plan::load_and_reason_with_options(file, plan::now_options())?;
     let tasks = task::build_task_list_with_supervision(&result.conclusions, &result.theory);
+    let pending_questions = task::extract_pending_questions(&result.conclusions, &result.theory);
 
     let res = if json {
-        print_json(&result.conclusions, &tasks)
+        print_json(&result.conclusions, &tasks, &pending_questions)
     } else {
-        print_human(&result.conclusions, &tasks)
+        print_human(&result.conclusions, &tasks, &pending_questions)
     };
 
     if let Some(status) = sync_status {
@@ -45,6 +46,7 @@ fn format_literal(c: &spindle_core::conclusion::Conclusion) -> String {
 fn print_human(
     conclusions: &[spindle_core::conclusion::Conclusion],
     tasks: &[Task],
+    pending_questions: &[PendingQuestion],
 ) -> Result<(), CliError> {
     use spindle_core::conclusion::ConclusionType;
 
@@ -52,6 +54,12 @@ fn print_human(
     let has_supervision = tasks.iter().any(|t| t.supervision.has_info());
     if has_supervision {
         print_supervision_summary(tasks);
+        println!();
+    }
+
+    // Pending questions summary
+    if !pending_questions.is_empty() {
+        print_pending_questions(pending_questions);
         println!();
     }
 
@@ -84,6 +92,27 @@ fn print_human(
     }
 
     Ok(())
+}
+
+fn print_pending_questions(questions: &[PendingQuestion]) {
+    let color = crate::color::use_color();
+    let tty = crate::tty::is_stdout_tty();
+    let arrow = if tty { "\u{2192}" } else { "->" };
+
+    println!("Pending questions:");
+
+    for q in questions {
+        let label = crate::color::yellow(&q.label, color);
+        if let Some(ref task) = q.for_task {
+            print!("  {label} {arrow} {task}");
+        } else {
+            print!("  {label}");
+        }
+        if !q.question.is_empty() {
+            print!("  \"{}\"", q.question);
+        }
+        println!();
+    }
 }
 
 fn print_supervision_summary(tasks: &[Task]) {
@@ -134,6 +163,7 @@ fn print_supervision_summary(tasks: &[Task]) {
 fn print_json(
     conclusions: &[spindle_core::conclusion::Conclusion],
     tasks: &[Task],
+    pending_questions: &[PendingQuestion],
 ) -> Result<(), CliError> {
     let definite: Vec<String> = conclusions
         .iter()
@@ -216,10 +246,31 @@ fn print_json(
         })
         .collect();
 
+    let pq_json: Vec<serde_json::Value> = pending_questions
+        .iter()
+        .map(|q| {
+            let mut obj = serde_json::json!({
+                "label": q.label,
+                "ask_label": q.ask_label,
+            });
+            if !q.question.is_empty() {
+                obj["question"] = serde_json::json!(q.question);
+            }
+            if let Some(ref task) = q.for_task {
+                obj["for_task"] = serde_json::json!(task);
+            }
+            if !q.provides.is_empty() {
+                obj["provides"] = serde_json::json!(q.provides);
+            }
+            obj
+        })
+        .collect();
+
     let output = serde_json::json!({
         "definite": definite,
         "defeasible": defeasible,
         "tasks": task_json,
+        "pending_questions": pq_json,
     });
 
     println!("{}", serde_json::to_string_pretty(&output)?);

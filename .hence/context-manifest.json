@@ -1,15 +1,21 @@
 {
-  "task_id": "ask-convention",
+  "task_id": "pending-derivation",
   "token_budget": 8000,
-  "tokens_used": 56,
+  "tokens_used": 129,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement ask convention recognition and validation in hence plan validate — scan for (given LABEL) facts whose (meta LABEL ...) includes a (question ...) key; validate provides, for-task, and associated r-need rules exist",
-      "token_cost": 56,
+      "content": "Implement pending-question-LABEL derivation in the reasoner — when r-need rules fire because answer facts are absent, pending-question-* conclusions appear in hence plan status; questions close automatically when rule bodies become false via asserted answer facts",
+      "token_cost": 66,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-ask-convention-changes",
+      "content": "Modified 6 files (+357, -11): src/commands/validate.rs, tests/fixtures/ask-convention-missing-provides.spl, tests/fixtures/ask-convention-missing-rule.spl, tests/fixtures/ask-convention-orphaned-task.spl, tests/fixtures/ask-convention-valid.spl and 1 more",
+      "token_cost": 63,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T03:47:54Z"
+  "constructed_at": "2026-03-03T04:05:15Z"
 }

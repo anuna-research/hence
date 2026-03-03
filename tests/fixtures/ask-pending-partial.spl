@@ -1,0 +1,39 @@
+;; Pending question derivation: partial answer (only db-host, not db-port).
+;; Expected: pending-question-db-host is STILL derived.
+;;
+;; Only db-host-known is derived; db-port-known is absent.
+;; r-close-db-host body (and db-host-known db-port-known) is not satisfied,
+;; so r-close cannot defeat r-need → pending-question-db-host remains.
+(meta plan
+  (id "ASK-PENDING-003")
+  (title "Pending Question Partial Answer")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-03-03")
+  (author "agent:tester"))
+
+(given agent-coder-available)
+(given task-deploy)
+(given no-deps-deploy)
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+;; Ask convention
+(given ask-db-host)
+(meta ask-db-host
+  (question "What database host should the API connect to?")
+  (for-task task-deploy)
+  (provides db-host db-port))
+
+;; Question pending by default
+(normally r-need-db-host ask-db-host pending-question-db-host)
+
+;; Close when ALL provided facts are known
+(normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+(prefer r-close-db-host r-need-db-host)
+
+;; Mark facts as known when asserted
+(normally r-answered-db-host db-host db-host-known)
+(normally r-answered-db-port db-port db-port-known)
+
+;; Only db-host answered — db-port still missing
+(given db-host)

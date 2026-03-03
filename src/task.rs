@@ -136,6 +136,21 @@ pub struct BlockingReason {
     pub reason: String,
 }
 
+/// A pending question extracted from conclusions and theory metadata.
+#[derive(Debug, Clone)]
+pub struct PendingQuestion {
+    /// Question label (e.g., "db-host" from `pending-question-db-host`)
+    pub label: String,
+    /// Full ask label (e.g., "ask-db-host")
+    pub ask_label: String,
+    /// Question text from `(meta ask-LABEL (question "..."))`
+    pub question: String,
+    /// Associated task from `(meta ask-LABEL (for-task ...))`
+    pub for_task: Option<String>,
+    /// Facts this question provides from `(meta ask-LABEL (provides ...))`
+    pub provides: Vec<String>,
+}
+
 /// An assignment extracted from conclusions.
 #[derive(Debug, Clone)]
 pub struct Assignment {
@@ -416,6 +431,73 @@ pub fn extract_upstream_blocked(conclusions: &[Conclusion]) -> HashSet<String> {
         .filter(|c| c.is_positive() && !c.literal.negation)
         .filter_map(|c| task_from_upstream_blocked(c.literal.name()))
         .collect()
+}
+
+/// Extract question label from a `pending-question-*` literal.
+pub fn label_from_pending_question(name: &str) -> Option<String> {
+    name.strip_prefix("pending-question-")
+        .or_else(|| name.strip_prefix("pending_question_"))
+        .map(|rest| rest.to_string())
+}
+
+/// Extract all pending question labels from conclusions.
+pub fn extract_pending_question_labels(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| label_from_pending_question(c.literal.name()))
+        .collect()
+}
+
+/// Extract pending questions with metadata from conclusions and theory.
+///
+/// Scans conclusions for `pending-question-LABEL` derivations, then looks up
+/// the corresponding `ask-LABEL` metadata in the theory for question text,
+/// for-task, and provides fields.
+pub fn extract_pending_questions(conclusions: &[Conclusion], theory: &Theory) -> Vec<PendingQuestion> {
+    let labels = extract_pending_question_labels(conclusions);
+    let mut questions: Vec<PendingQuestion> = labels
+        .into_iter()
+        .map(|label| {
+            let ask_label = format!("ask-{label}");
+            let (question, for_task, provides) =
+                if let Some(meta) = theory.get_meta(&ask_label) {
+                    let q = match meta.properties.get("question") {
+                        Some(spindle_core::theory::MetaValue::String(s)) => s.clone(),
+                        _ => String::new(),
+                    };
+                    let ft = match meta.properties.get("for-task") {
+                        Some(spindle_core::theory::MetaValue::String(s)) => {
+                            // Strip "task-" prefix if present (meta stores "task-deploy")
+                            Some(
+                                s.strip_prefix("task-")
+                                    .unwrap_or(s)
+                                    .to_string(),
+                            )
+                        }
+                        _ => None,
+                    };
+                    let prov = match meta.properties.get("provides") {
+                        Some(spindle_core::theory::MetaValue::List(items)) => items.clone(),
+                        Some(spindle_core::theory::MetaValue::String(s)) => vec![s.clone()],
+                        _ => Vec::new(),
+                    };
+                    (q, ft, prov)
+                } else {
+                    (String::new(), None, Vec::new())
+                };
+
+            PendingQuestion {
+                label,
+                ask_label,
+                question,
+                for_task,
+                provides,
+            }
+        })
+        .collect();
+    questions.sort_by(|a, b| a.label.cmp(&b.label));
+    questions
 }
 
 /// Parse all assignment conclusions into `Assignment` structs.
@@ -894,5 +976,102 @@ mod tests {
         let tasks = build_task_list(&conclusions);
         let impl_task = tasks.iter().find(|t| t.name == "impl").unwrap();
         assert_eq!(impl_task.state, TaskState::UpstreamBlocked);
+    }
+
+    #[test]
+    fn test_label_from_pending_question() {
+        assert_eq!(
+            label_from_pending_question("pending-question-db-host"),
+            Some("db-host".to_string())
+        );
+        assert_eq!(
+            label_from_pending_question("pending_question_db_host"),
+            Some("db_host".to_string())
+        );
+        assert_eq!(label_from_pending_question("pending-db-host"), None);
+        assert_eq!(label_from_pending_question("question-db-host"), None);
+    }
+
+    #[test]
+    fn test_pending_question_derived_when_facts_absent() {
+        // r-need fires unconditionally; r-close is inapplicable (no facts known)
+        let spl = r#"
+            (given task-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host db-port))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+            (normally r-answered-db-port db-port db-port-known)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let labels = extract_pending_question_labels(&conclusions);
+        assert!(labels.contains("db-host"), "pending-question-db-host should be derived");
+
+        let questions = extract_pending_questions(&conclusions, &theory);
+        assert_eq!(questions.len(), 1);
+        assert_eq!(questions[0].label, "db-host");
+        assert_eq!(questions[0].question, "What database host?");
+        assert_eq!(questions[0].for_task, Some("deploy".to_string()));
+        assert_eq!(questions[0].provides, vec!["db-host", "db-port"]);
+    }
+
+    #[test]
+    fn test_pending_question_not_derived_when_facts_present() {
+        // Both facts present → r-close fires → defeats r-need → question closed
+        let spl = r#"
+            (given task-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host db-port))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+            (normally r-answered-db-port db-port db-port-known)
+            (given db-host)
+            (given db-port)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let labels = extract_pending_question_labels(&conclusions);
+        assert!(labels.is_empty(), "pending-question should not be derived when all facts present");
+    }
+
+    #[test]
+    fn test_pending_question_partial_answer() {
+        // Only db-host answered; r-close body (and db-host-known db-port-known)
+        // is unsatisfied → r-need undefeated → question still pending.
+        let spl = r#"
+            (given task-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host db-port))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+            (normally r-answered-db-port db-port db-port-known)
+            (given db-host)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let labels = extract_pending_question_labels(&conclusions);
+        assert!(
+            labels.contains("db-host"),
+            "partial answer: pending-question-db-host should still be derived"
+        );
     }
 }

@@ -2557,3 +2557,95 @@ fn validate_ask_convention_no_false_positive_undefined() {
         .success()
         .stdout(predicate::str::contains("\"warnings\": 0"));
 }
+
+// ── Pending question derivation (TEST-002 / TEST-008) ────
+
+#[test]
+fn pending_question_derived_when_facts_absent() {
+    // TEST-002.1: pending-question-db-host derived when answer facts absent
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-unanswered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("+d pending-question-db-host"));
+}
+
+#[test]
+fn pending_question_not_derived_when_facts_present() {
+    // TEST-002.2: pending-question-db-host NOT derived when all facts present.
+    // The negation ~pending-question-db-host IS derived (r-close defeats r-need),
+    // so check for the positive form "+d pending-question-db-host" being absent.
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-answered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("+d pending-question-db-host").not())
+        .stdout(predicate::str::contains("+d ~pending-question-db-host"));
+}
+
+#[test]
+fn pending_question_appears_in_status_section() {
+    // TEST-002.3: pending questions shown in dedicated section
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-unanswered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Pending questions:"))
+        .stdout(predicate::str::contains("db-host"));
+}
+
+#[test]
+fn pending_question_status_json_includes_pending_questions() {
+    // pending_questions array present in JSON output
+    hence()
+        .args([
+            "plan",
+            "status",
+            &fixture("ask-pending-unanswered.spl"),
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"pending_questions\""))
+        .stdout(predicate::str::contains("\"label\": \"db-host\""))
+        .stdout(predicate::str::contains("\"for_task\": \"deploy\""));
+}
+
+#[test]
+fn pending_question_status_json_empty_when_answered() {
+    // pending_questions array empty when all facts present
+    hence()
+        .args([
+            "plan",
+            "status",
+            &fixture("ask-pending-answered.spl"),
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"pending_questions\": []"));
+}
+
+#[test]
+fn pending_question_partial_answer_keeps_question_open() {
+    // TEST-008.2: partial answer — only db-host asserted, db-port still absent.
+    // The r-need-db-port rule still fires, so pending-question-db-host remains.
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-partial.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("+d pending-question-db-host"));
+}
+
+#[test]
+fn pending_question_closed_by_full_answer() {
+    // TEST-008.1: all answer facts close the question via superiority.
+    // Both db-host and db-port asserted → r-close defeats r-need →
+    // pending-question-db-host is NOT derived (its complement is).
+    hence()
+        .args(["plan", "status", &fixture("ask-pending-answered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Pending questions:").not())
+        .stdout(predicate::str::contains("+d pending-question-db-host").not());
+}
