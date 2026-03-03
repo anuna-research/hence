@@ -3,29 +3,30 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 6,
-    "insertions": 357,
+    "files_changed": 7,
+    "insertions": 446,
     "deletions": 11,
     "file_list": [
-      "src/commands/validate.rs",
-      "tests/fixtures/ask-convention-missing-provides.spl",
-      "tests/fixtures/ask-convention-missing-rule.spl",
-      "tests/fixtures/ask-convention-orphaned-task.spl",
+      "src/commands/status.rs",
+      "src/task.rs",
       "tests/fixtures/ask-convention-valid.spl",
+      "tests/fixtures/ask-pending-answered.spl",
+      "tests/fixtures/ask-pending-partial.spl",
+      "tests/fixtures/ask-pending-unanswered.spl",
       "tests/integration.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-ask-convention-changes",
-      "content": "Modified 6 files (+357, -11): src/commands/validate.rs, tests/fixtures/ask-convention-missing-provides.spl, tests/fixtures/ask-convention-missing-rule.spl, tests/fixtures/ask-convention-orphaned-task.spl, tests/fixtures/ask-convention-valid.spl and 1 more",
+      "key": "task-pending-derivation-changes",
+      "content": "Modified 7 files (+446, -11): src/commands/status.rs, src/task.rs, tests/fixtures/ask-convention-valid.spl, tests/fixtures/ask-pending-answered.spl, tests/fixtures/ask-pending-partial.spl and 2 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/ask-convention-v1",
-  "evaluated_at": "2026-03-03T04:05:09Z",
+  "branch_name": "hence/pending-derivation-v1",
+  "evaluated_at": "2026-03-03T04:23:03Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
