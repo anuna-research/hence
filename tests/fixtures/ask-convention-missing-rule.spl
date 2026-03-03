@@ -1,0 +1,10 @@
+;; Ask convention: missing r-need rule (no rule deriving pending-question-x)
+(given task-deploy)
+(given no-deps-deploy)
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+(given ask-x)
+(meta ask-x
+  (question "What value?")
+  (for-task task-deploy)
+  (provides some-fact))
