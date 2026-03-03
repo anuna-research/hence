@@ -1,15 +1,21 @@
 {
-  "task_id": "plan-common",
+  "task_id": "decompose-core",
   "token_budget": 8000,
-  "tokens_used": 38,
+  "tokens_used": 79,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Extract shared translate pipeline infrastructure into src/commands/plan_common.rs: extract_spl(), run_sanity_checks(), retry loop, error context builders",
-      "token_cost": 38,
+      "content": "Implement src/commands/decompose.rs: assemble_decompose_prompt() with all six components (CON-015.1), SPL extraction, retry loop, -o/--stdout output modes, --context and --max-subtasks flags",
+      "token_cost": 47,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-plan-common-changes",
+      "content": "Modified 4 files (+875, -710): src/commands/mod.rs, src/commands/plan_common.rs, src/commands/review.rs, src/commands/translate.rs",
+      "token_cost": 32,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T12:29:44Z"
+  "constructed_at": "2026-03-03T12:38:56Z"
 }
