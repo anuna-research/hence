@@ -1,12 +1,12 @@
 {
-  "task_id": "hook-events",
+  "task_id": "inbox-list",
   "token_budget": 8000,
-  "tokens_used": 256,
+  "tokens_used": 283,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Fire post-question and post-question-closed hooks on question lifecycle transitions — diff-based detection in supervisor poll cycle comparing derived pending-question-* sets; populate env vars per CON-007",
-      "token_cost": 51,
+      "content": "Implement hence inbox [file] [--json] command listing all currently derived pending-question-* conclusions with label, for-task, question text, and pending duration",
+      "token_cost": 41,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 6 files (+262, -51): src/color.rs, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 1 more",
       "token_cost": 41,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-hook-events-changes",
+      "content": "Modified 6 files (+567, -9): .hence/context-manifest.json, src/commands/spawn.rs, src/config.rs, src/container/supervisor.rs, src/hooks.rs and 1 more",
+      "token_cost": 37,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T04:55:29Z"
+  "constructed_at": "2026-03-03T05:32:46Z"
 }

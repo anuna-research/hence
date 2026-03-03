@@ -1,31 +1,17 @@
 {
-  "recommended_status": "completed",
-  "confidence": 1.0,
-  "exit_code": 0,
+  "recommended_status": "failed",
+  "confidence": 0.0,
+  "exit_code": 1,
   "diff_summary": {
-    "files_changed": 6,
-    "insertions": 567,
-    "deletions": 9,
-    "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/spawn.rs",
-      "src/config.rs",
-      "src/container/supervisor.rs",
-      "src/hooks.rs",
-      "src/task.rs"
-    ],
-    "dirty_files": 0
+    "files_changed": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "file_list": [],
+    "dirty_files": 5
   },
-  "learnings": [
-    {
-      "key": "task-hook-events-changes",
-      "content": "Modified 6 files (+567, -9): .hence/context-manifest.json, src/commands/spawn.rs, src/config.rs, src/container/supervisor.rs, src/hooks.rs and 1 more",
-      "memory_type": "episodic",
-      "confidence": 0.8
-    }
-  ],
-  "branch_name": "hence/hook-events-v1",
-  "evaluated_at": "2026-03-03T05:32:40Z",
+  "learnings": [],
+  "branch_name": "hence/inbox-list-v1",
+  "evaluated_at": "2026-03-03T05:38:51Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

@@ -137,6 +137,16 @@ pub enum PlanCommands {
         json: bool,
     },
 
+    /// List pending questions (inbox)
+    #[command(long_about = "List pending questions waiting for human input\n\nDocs: https://hence.run/docs/plan")]
+    Inbox {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Translate a markdown specification into an SPL plan using a headless agent
     Translate {
         /// Markdown specification file

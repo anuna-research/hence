@@ -150,6 +150,9 @@ fn main() {
                     format.as_deref(),
                 )
             }),
+            PlanCommands::Inbox { ref file, json } => {
+                resolve_file(file, &global_file).and_then(|f| commands::inbox::run(&f, json))
+            }
             PlanCommands::Summary { ref file, json } => {
                 resolve_file(file, &global_file).and_then(|f| commands::summary::run(&f, json))
             }
@@ -472,7 +475,7 @@ fn print_bare_help() {
 hence — multi-agent plan coordination using defeasible logic
 
 Commands:
-  hence plan    init | validate | info | status | board | summary | translate | review
+  hence plan    init | validate | info | status | board | inbox | summary | translate | review
   hence task    next | assign | complete | claim | unclaim | block | unblock | assert
   hence agent   spawn | watch | whoami
   hence remote  new | cp | ls | rm | serve | forget

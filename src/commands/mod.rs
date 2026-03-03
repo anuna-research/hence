@@ -7,6 +7,7 @@ pub mod app;
 // Display commands
 pub mod assign;
 pub mod board;
+pub mod inbox;
 pub mod next;
 pub mod status;
 pub mod summary;
