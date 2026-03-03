@@ -1,12 +1,12 @@
 {
-  "task_id": "board-waiting",
+  "task_id": "hook-events",
   "token_budget": 8000,
-  "tokens_used": 208,
+  "tokens_used": 256,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add WAITING bucket to hence plan board — tasks with waiting-for-human show as WAITING with question text; extend --json with waiting array that is always present even when empty",
-      "token_cost": 44,
+      "content": "Fire post-question and post-question-closed hooks on question lifecycle transitions — diff-based detection in supervisor poll cycle comparing derived pending-question-* sets; populate env vars per CON-007",
+      "token_cost": 51,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 2 files (+197, -0): src/commands/describe.rs, tests/integration.rs",
       "token_cost": 18,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-board-waiting-changes",
+      "content": "Modified 6 files (+262, -51): src/color.rs, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 1 more",
+      "token_cost": 41,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T04:38:32Z"
+  "constructed_at": "2026-03-03T04:55:29Z"
 }

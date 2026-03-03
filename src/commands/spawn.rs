@@ -576,6 +576,39 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             Ok(waiting.contains(&waiting_task))
         });
 
+        // Build question check callback for hook event diff detection (CON-007).
+        let qcheck_file = file.to_string();
+        let qcheck_task = task.clone();
+        let on_question_check: supervisor::QuestionCheckFn<'_> = Box::new(move || {
+            let result = plan::load_and_reason_with_options(&qcheck_file, plan::now_options())?;
+            let pqs = crate::task::extract_pending_questions(&result.conclusions, &result.theory);
+            let waiting = crate::task::extract_waiting_for_human(&pqs);
+            let is_waiting = waiting.contains(&qcheck_task);
+            let pending_questions = pqs
+                .into_iter()
+                .map(|q| crate::hooks::QuestionInfo {
+                    label: q.ask_label,
+                    text: q.question,
+                    context: q.context,
+                    for_task: q
+                        .for_task
+                        .map(|t| format!("task-{t}"))
+                        .unwrap_or_default(),
+                })
+                .collect();
+            Ok(supervisor::QuestionCheckResult {
+                is_waiting,
+                pending_questions,
+            })
+        });
+        let plan_token = crate::commands::remote::client::extract_token(file)
+            .unwrap_or_default();
+        let hook_config = supervisor::QuestionHookConfig {
+            plan_file: file.to_string(),
+            agent: agent_id.clone(),
+            plan_token,
+        };
+
         // Run the event-driven supervisor loop (REQ-006).
         supervisor_result = supervisor::run_supervisor_loop(
             handle,
@@ -583,6 +616,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             &supervisor_config,
             on_lease_renew,
             Some(on_waiting_check),
+            Some((on_question_check, hook_config)),
         )
         .inspect_err(|_| crate::progress::abandon(&sp))?;
 
