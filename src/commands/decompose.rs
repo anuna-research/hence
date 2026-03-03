@@ -1072,6 +1072,277 @@ mod tests {
         let text = format_abductive_analysis("auth", &result);
         assert!(text.contains("no existing paths"));
         assert!(text.contains("bridging rule"));
+        assert!(
+            text.contains("completed-auth"),
+            "fallback should reference the specific task"
+        );
+    }
+
+    #[test]
+    fn format_abductive_with_solutions() {
+        use std::collections::HashSet as HS;
+
+        let mut result =
+            spindle_core::query::AbductionResult::new(Literal::simple("completed-auth"));
+
+        // Path 1: two facts needed
+        let mut facts1 = HS::new();
+        facts1.insert(Literal::simple("completed-auth-schema"));
+        facts1.insert(Literal::simple("completed-auth-endpoints"));
+        result
+            .solutions
+            .push(spindle_core::query::AbductionSolution::new(facts1));
+
+        // Path 2: single fact
+        let mut facts2 = HS::new();
+        facts2.insert(Literal::simple("completed-auth-monolith"));
+        result
+            .solutions
+            .push(spindle_core::query::AbductionSolution::new(facts2));
+
+        let text = format_abductive_analysis("auth", &result);
+        assert!(
+            text.contains("The reasoner reports the following paths"),
+            "should contain header"
+        );
+        assert!(text.contains("Path 1"), "should contain Path 1");
+        assert!(text.contains("Path 2"), "should contain Path 2");
+        assert!(
+            text.contains("2 facts"),
+            "should show fact count for multi-fact path"
+        );
+        assert!(
+            text.contains("1 fact"),
+            "should show singular for single-fact path"
+        );
+        assert!(
+            text.contains("completed-auth-monolith"),
+            "should list individual facts"
+        );
+    }
+
+    #[test]
+    fn format_abductive_already_provable_path() {
+        use std::collections::HashSet as HS;
+
+        let mut result =
+            spindle_core::query::AbductionResult::new(Literal::simple("completed-auth"));
+
+        // Path with no additional facts needed
+        result
+            .solutions
+            .push(spindle_core::query::AbductionSolution::new(HS::new()));
+
+        let text = format_abductive_analysis("auth", &result);
+        assert!(
+            text.contains("no additional facts needed"),
+            "should note when path requires no facts"
+        );
+    }
+
+    // ── Defeater analysis formatting tests ────────────────────────────
+
+    #[test]
+    fn format_defeater_no_defeaters() {
+        let spl = "(given task-auth)\n\
+                    (normally r-ready-auth task-auth ready-auth)";
+        let theory = plan::parse_spl_string(spl).unwrap();
+        let text = format_defeater_analysis(&theory, "auth");
+        assert!(
+            text.contains("No defeaters found"),
+            "should report no defeaters when none exist"
+        );
+    }
+
+    #[test]
+    fn format_defeater_with_defeaters() {
+        let spl = "(given task-auth)\n\
+                    (normally r-ready-auth task-auth ready-auth)\n\
+                    (normally r-complete-auth (and auth-implemented auth-tested) completed-auth)\n\
+                    (except d-block-auth security-hold (not completed-auth))";
+        let theory = plan::parse_spl_string(spl).unwrap();
+        let text = format_defeater_analysis(&theory, "auth");
+        assert!(
+            text.contains("d-block-auth"),
+            "should include defeater rule label"
+        );
+        assert!(
+            text.contains("security-hold"),
+            "should include defeater body literals"
+        );
+    }
+
+    #[test]
+    fn format_defeater_ignores_unrelated() {
+        // Defeater targets a different task — should not appear
+        let spl = "(given task-auth)\n\
+                    (given task-deploy)\n\
+                    (normally r-ready-auth task-auth ready-auth)\n\
+                    (except d-block-deploy outage (not completed-deploy))";
+        let theory = plan::parse_spl_string(spl).unwrap();
+        let text = format_defeater_analysis(&theory, "auth");
+        assert!(
+            text.contains("No defeaters found"),
+            "should not include defeaters for other tasks"
+        );
+    }
+
+    // ── Abductive analysis in prompt assembly tests ─────────────────
+
+    #[test]
+    fn prompt_component4_with_paths_and_defeaters() {
+        let abductive_text =
+            "The reasoner reports the following paths to achieve completed-auth:\n\
+             Path 1 (2 facts):\n\
+               - completed-auth-schema\n\
+               - completed-auth-endpoints";
+        let defeater_text = "  - Rule 'd-block-auth': blocks via security-hold";
+        let prompt = assemble_decompose_prompt(
+            "auth",
+            8,
+            "(given task-auth)",
+            "",
+            abductive_text,
+            defeater_text,
+            None,
+        );
+        assert!(
+            prompt.contains("## Abductive Analysis for completed-auth"),
+            "prompt should contain Component 4 header"
+        );
+        assert!(
+            prompt.contains("Path 1 (2 facts)"),
+            "prompt should contain abductive paths"
+        );
+        assert!(
+            prompt.contains("Defeaters that could block each path:"),
+            "prompt should contain defeater section"
+        );
+        assert!(
+            prompt.contains("d-block-auth"),
+            "prompt should contain defeater details"
+        );
+    }
+
+    #[test]
+    fn prompt_component4_no_paths_fallback() {
+        let fallback = "The reasoner found no existing paths to derive completed-auth.\n\
+                        The subplan must define its own bridging rule that concludes completed-auth\n\
+                        when all terminal subtasks are completed.";
+        let prompt = assemble_decompose_prompt(
+            "auth",
+            8,
+            "(given task-auth)",
+            "",
+            fallback,
+            "No defeaters found that could block this task's completion or readiness.",
+            None,
+        );
+        assert!(
+            prompt.contains("no existing paths"),
+            "prompt should contain fallback note"
+        );
+        assert!(
+            prompt.contains("must define its own bridging rule"),
+            "prompt should instruct agent to create bridging rule"
+        );
+    }
+
+    // ── End-to-end abductive analysis on a real theory ──────────────
+
+    #[test]
+    fn abductive_analysis_end_to_end() {
+        // Build a plan where completed-auth requires two subtask completions
+        let spl = "(given task-auth)\n\
+                    (given task-auth-schema)\n\
+                    (given task-auth-endpoints)\n\
+                    (normally r-complete-auth (and completed-auth-schema completed-auth-endpoints) completed-auth)";
+        let theory = plan::parse_spl_string(spl).unwrap();
+
+        // Run abduction — same as the decompose pipeline does
+        let target = Literal::simple("completed-auth");
+        let abduce_result = spindle_core::query::abduce(&theory, &target, 10).unwrap();
+
+        // Format and verify
+        let abductive_text = format_abductive_analysis("auth", &abduce_result);
+        let defeater_text = format_defeater_analysis(&theory, "auth");
+
+        assert!(
+            abduce_result.has_solutions(),
+            "abduction should find paths for a rule with unsatisfied body"
+        );
+        assert!(
+            abductive_text.contains("completed-auth-schema"),
+            "should identify schema completion as required fact"
+        );
+        assert!(
+            abductive_text.contains("completed-auth-endpoints"),
+            "should identify endpoints completion as required fact"
+        );
+
+        // Assemble full prompt and verify Component 4 presence
+        let prompt = assemble_decompose_prompt(
+            "auth",
+            8,
+            spl,
+            "## Current State\n- Completed tasks: (none)\n- Blocked tasks: (none)\n- Ready tasks: auth\n- Claimed tasks: (none)",
+            &abductive_text,
+            &defeater_text,
+            None,
+        );
+        assert!(
+            prompt.contains("## Abductive Analysis for completed-auth"),
+            "assembled prompt should contain Component 4"
+        );
+        assert!(
+            prompt.contains("completed-auth-schema"),
+            "assembled prompt should surface required facts from abduction"
+        );
+    }
+
+    #[test]
+    fn abductive_analysis_end_to_end_trivial_path() {
+        // Plan with no rule concluding completed-auth — abduction returns a
+        // trivial path (assert the goal fact directly).
+        let spl = "(given task-auth)\n\
+                    (normally r-ready-auth task-auth ready-auth)";
+        let theory = plan::parse_spl_string(spl).unwrap();
+
+        let target = Literal::simple("completed-auth");
+        let abduce_result = spindle_core::query::abduce(&theory, &target, 10).unwrap();
+
+        // Abduction finds a trivial path: assert completed-auth as a base fact.
+        let abductive_text = format_abductive_analysis("auth", &abduce_result);
+        assert!(
+            abductive_text.contains("completed-auth"),
+            "trivial path should reference the goal literal"
+        );
+    }
+
+    #[test]
+    fn abductive_analysis_no_paths_uses_fallback() {
+        // Directly construct an empty AbductionResult to exercise the
+        // fallback path (e.g., manual completion pattern).
+        let result = spindle_core::query::AbductionResult::new(Literal::simple("completed-auth"));
+        assert!(!result.has_solutions());
+
+        let text = format_abductive_analysis("auth", &result);
+        assert!(
+            text.contains("no existing paths"),
+            "should produce fallback text"
+        );
+        assert!(
+            text.contains("bridging rule"),
+            "fallback should mention bridging rule requirement"
+        );
+
+        // Verify fallback integrates correctly into prompt Component 4
+        let defeater_text = "No defeaters found that could block this task's completion or readiness.";
+        let prompt = assemble_decompose_prompt("auth", 8, "(given task-auth)", "", &text, defeater_text, None);
+        assert!(
+            prompt.contains("no existing paths"),
+            "prompt should include fallback text in Component 4"
+        );
     }
 
     // ── Interface check tests (CON-015.3) ──────────────────────────────

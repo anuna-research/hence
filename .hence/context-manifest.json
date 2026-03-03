@@ -1,12 +1,12 @@
 {
-  "task_id": "cli-wiring",
+  "task_id": "abductive-analysis",
   "token_budget": 8000,
-  "tokens_used": 167,
+  "tokens_used": 184,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add Decompose subcommand variant to PlanSubcommand enum in src/commands/app.rs; route PlanSubcommand::Decompose to decompose::run() in src/main.rs; wire all flags (--agent, -o, --merge, --context, --json, --max-subtasks)",
-      "token_cost": 55,
+      "content": "Integrate require completed-{TASK} abductive analysis into the decompose prompt assembly: run require on parent theory, format paths and defeaters as Component 4 of CON-015.1; handle no-paths case with fallback note",
+      "token_cost": 53,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 1 files (+86, -0): src/commands/decompose.rs",
       "token_cost": 13,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-cli-wiring-changes",
+      "content": "Modified 2 files (+13, -7): .hence/context-manifest.json, src/commands/app.rs",
+      "token_cost": 19,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T13:17:12Z"
+  "constructed_at": "2026-03-03T13:20:03Z"
 }
