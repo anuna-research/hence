@@ -92,6 +92,11 @@ fn format_rule_spl(r: &spindle_core::rule::Rule) -> String {
 }
 
 fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
+    // Special handling for ask-convention labels
+    if let Some(ask_info) = describe_ask(result, label) {
+        return ask_info;
+    }
+
     // Find rules with matching label (non-facts)
     let matching_rules: Vec<_> = result
         .theory
@@ -187,6 +192,72 @@ fn describe_one(result: &plan::PlanResult, label: &str) -> serde_json::Value {
     }
 }
 
+/// Describe an ask-convention label.
+///
+/// Returns `Some(json)` if `label` starts with `ask-` and has a matching
+/// fact declaration; `None` otherwise (falls through to generic describe).
+fn describe_ask(result: &plan::PlanResult, label: &str) -> Option<serde_json::Value> {
+    let question_label = label.strip_prefix("ask-")?;
+
+    // Must have a corresponding `(given ask-LABEL)` fact
+    let has_fact = result
+        .theory
+        .facts()
+        .any(|r| r.head_literal().name() == label);
+    if !has_fact {
+        return None;
+    }
+
+    let meta = result.theory.get_meta(label);
+
+    let question = meta
+        .and_then(|m| match m.properties.get("question") {
+            Some(MetaValue::String(s)) => Some(s.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    let for_task = meta.and_then(|m| match m.properties.get("for-task") {
+        Some(MetaValue::String(s)) => Some(s.clone()),
+        _ => None,
+    });
+
+    let context = meta.and_then(|m| match m.properties.get("context") {
+        Some(MetaValue::String(s)) => Some(s.clone()),
+        _ => None,
+    });
+
+    let provides: Vec<String> = meta
+        .map(|m| match m.properties.get("provides") {
+            Some(MetaValue::List(items)) => items.clone(),
+            Some(MetaValue::String(s)) => vec![s.clone()],
+            _ => Vec::new(),
+        })
+        .unwrap_or_default();
+
+    // Determine open/closed state: open if `pending-question-LABEL` is positively derived
+    let pending_literal = format!("pending-question-{question_label}");
+    let is_open = result.conclusions.iter().any(|c| {
+        c.is_positive() && !c.literal.negation && c.literal.name() == pending_literal
+    });
+    let state = if is_open { "open" } else { "closed" };
+
+    let mut obj = serde_json::json!({
+        "label": label,
+        "type": "ask",
+        "question": question,
+        "for-task": for_task,
+        "provides": provides,
+        "state": state,
+    });
+
+    if let Some(ctx) = &context {
+        obj["context"] = serde_json::Value::String(ctx.clone());
+    }
+
+    Some(obj)
+}
+
 fn meta_to_json(meta: Option<&spindle_core::theory::Meta>) -> serde_json::Value {
     match meta {
         None => serde_json::Value::Null,
@@ -222,6 +293,13 @@ fn display_one_human(label: &str, info: &serde_json::Value) {
     }
 
     let found_type = info["type"].as_str().unwrap_or("unknown");
+
+    // Special display for ask-convention labels
+    if found_type == "ask" {
+        display_ask_human(label, info);
+        return;
+    }
+
     let type_label = match found_type {
         "rule" => "Label",
         "fact" => "Fact",
@@ -254,6 +332,33 @@ fn display_one_human(label: &str, info: &serde_json::Value) {
         display_meta_human(Some(meta));
     } else {
         println!("Meta: (none)");
+    }
+}
+
+fn display_ask_human(label: &str, info: &serde_json::Value) {
+    let state = info["state"].as_str().unwrap_or("unknown");
+    println!("Ask: {label} ({state})");
+    println!();
+
+    if let Some(q) = info.get("question").and_then(|v| v.as_str()) {
+        if !q.is_empty() {
+            println!("  Question: {q}");
+        }
+    }
+
+    if let Some(ft) = info.get("for-task").and_then(|v| v.as_str()) {
+        println!("  For task: {ft}");
+    }
+
+    if let Some(ctx) = info.get("context").and_then(|v| v.as_str()) {
+        println!("  Context:  {ctx}");
+    }
+
+    if let Some(provides) = info.get("provides").and_then(|v| v.as_array()) {
+        let names: Vec<&str> = provides.iter().filter_map(|v| v.as_str()).collect();
+        if !names.is_empty() {
+            println!("  Provides: {}", names.join(", "));
+        }
     }
 }
 

@@ -159,6 +159,98 @@ fn describe_shows_rule() {
         .stdout(predicate::str::contains("r-models"));
 }
 
+#[test]
+fn describe_ask_open() {
+    hence()
+        .args([
+            "query",
+            "describe",
+            &fixture("ask-pending-unanswered.spl"),
+            "ask-db-host",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ask: ask-db-host (open)"))
+        .stdout(predicate::str::contains("Question: What database host"))
+        .stdout(predicate::str::contains("For task: task-deploy"))
+        .stdout(predicate::str::contains("Provides: db-host, db-port"));
+}
+
+#[test]
+fn describe_ask_closed() {
+    hence()
+        .args([
+            "query",
+            "describe",
+            &fixture("ask-pending-answered.spl"),
+            "ask-db-host",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ask: ask-db-host (closed)"));
+}
+
+#[test]
+fn describe_ask_with_context() {
+    hence()
+        .args([
+            "query",
+            "describe",
+            &fixture("ask-convention-valid.spl"),
+            "ask-db-host",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Context:  First deploy to staging"));
+}
+
+#[test]
+fn describe_ask_json() {
+    hence()
+        .args([
+            "query",
+            "describe",
+            &fixture("ask-pending-unanswered.spl"),
+            "ask-db-host",
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""type": "ask""#))
+        .stdout(predicate::str::contains(r#""state": "open""#))
+        .stdout(predicate::str::contains(r#""for-task": "task-deploy""#))
+        .stdout(predicate::str::contains(r#""question": "What database host"#));
+}
+
+#[test]
+fn describe_ask_json_closed() {
+    hence()
+        .args([
+            "query",
+            "describe",
+            &fixture("ask-pending-answered.spl"),
+            "ask-db-host",
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""state": "closed""#));
+}
+
+#[test]
+fn describe_ask_partial_stays_open() {
+    hence()
+        .args([
+            "query",
+            "describe",
+            &fixture("ask-pending-partial.spl"),
+            "ask-db-host",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Ask: ask-db-host (open)"));
+}
+
 // ── Utility commands ─────────────────────────────────────
 
 #[test]
