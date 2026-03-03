@@ -1,0 +1,194 @@
+;; Plan metadata
+(meta plan
+  (id "IMPL-011")
+  (title "Ask Primitive — Human-in-the-Loop Fact Elicitation")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-24")
+  (author "agent:architect")
+  (spec "SPEC-011")
+  (description "Implement the ask primitive: a declarative plan-level mechanism for eliciting facts from humans via CLI inbox, NL-to-SPL transform, and hence.run web UI"))
+
+;; Agents
+(given agent-coder-available)
+(given agent-web-available)
+(given agent-reviewer-available)
+
+;; Tasks
+(given task-ask-convention)
+(given task-pending-derivation)
+(given task-waiting-status)
+(given task-inbox-list)
+(given task-context-assembly)
+(given task-nl-transform)
+(given task-confirmation-flow)
+(given task-first-wins)
+(given task-board-waiting)
+(given task-describe-ask)
+(given task-web-ui-questions)
+(given task-hook-events)
+(given task-integration-tests)
+
+;; Dependencies — only ask-convention has no blockers
+(given no-deps-ask-convention)
+
+;; Task metadata
+(meta task-ask-convention
+  (description "Implement ask convention recognition and validation in hence plan validate — scan for (given LABEL) facts whose (meta LABEL ...) includes a (question ...) key; validate provides, for-task, and associated r-need rules exist")
+  (acceptance "hence plan validate detects valid ask declarations without error; rejects missing provides, missing r-need rules, orphaned for-task references, and duplicate ask labels per TEST-001"))
+
+(meta task-pending-derivation
+  (description "Implement pending-question-LABEL derivation in the reasoner — when r-need rules fire because answer facts are absent, pending-question-* conclusions appear in hence plan status; questions close automatically when rule bodies become false via asserted answer facts")
+  (acceptance "pending-question-LABEL derived when answer facts absent; not derived when present; partial answers leave question open; non-human sources close questions; appears in hence plan status per TEST-002 and TEST-008"))
+
+(meta task-waiting-status
+  (description "Derive waiting-for-human-TASK when any pending-question-LABEL with matching (for-task TASK) is currently derived; integrate with supervisor to suppress idle timeout and log waiting state")
+  (acceptance "waiting-for-human-TASK derived from pending questions and clears when answered; supervisor logs waiting state and suppresses idle timeout; plan author preference rules defeat stale conclusions per TEST-003"))
+
+(meta task-inbox-list
+  (description "Implement hence inbox [file] [--json] command listing all currently derived pending-question-* conclusions with label, for-task, question text, and pending duration")
+  (acceptance "Lists pending questions with all fields; empty inbox returns exit 0; --json output matches CON-002 schema per TEST-004"))
+
+(meta task-context-assembly
+  (description "Assemble context brief for each pending question combining plan title and description, task description and acceptance, agent findings since last claim, question context note, and show-facts")
+  (acceptance "Brief includes plan title, task description, acceptance criteria, agent findings, show-facts cross-task facts, and context note per TEST-005"))
+
+(meta task-nl-transform
+  (description "Implement NL-to-SPL transformer using globally configured LLM provider — build prompt per CON-003 contract, validate output covers all provides facts, detect CLARIFY: prefix for clarification loop, handle provider errors")
+  (acceptance "Transform produces valid SPL matching provides shape; covers all declared facts; handles clarification; reports provider errors with exit 3 per TEST-006; p95 latency under 10s per TEST-013"))
+
+(meta task-confirmation-flow
+  (description "Implement human confirmation flow in hence inbox answer — display proposed SPL, accept Y/n/edit responses; support non-interactive mode with --answer TEXT and --yes flags")
+  (acceptance "Y asserts facts and clears inbox; n restarts answer prompt; edit opens $EDITOR; non-interactive mode works with correct exit codes per TEST-007"))
+
+(meta task-first-wins
+  (description "Implement first-wins semantics for concurrent P2P answers — re-check pending state before assertion; reject late submissions with exit code 2; rely on set-union sync for consistency")
+  (acceptance "First accepted answer closes question; subsequent submissions for same label rejected with exit 2 and no facts asserted; no question reopening per TEST-009"))
+
+(meta task-board-waiting
+  (description "Add WAITING bucket to hence plan board — tasks with waiting-for-human show as WAITING with question text; extend --json with waiting array that is always present even when empty")
+  (acceptance "WAITING tasks shown on board with question text; JSON contains waiting array even when empty; waiting tasks absent from ready, blocked, and in_progress buckets per TEST-010 and TEST-015"))
+
+(meta task-describe-ask
+  (description "Support hence query describe LABEL for ask-convention labels — return question text, for-task, context note, provides shape, and current open/closed state in human-readable and --json formats")
+  (acceptance "Describe returns all ask fields and open/closed state; --json output valid; unknown label returns error per TEST-011"))
+
+(meta task-web-ui-questions
+  (description "Implement Questions tab on hence.run — list pending questions with context cards, accept NL answers, preview SPL via POST /api/v1/transform endpoint, Assert and Edit SPL functionality")
+  (acceptance "Questions tab shows pending questions with context cards; Preview calls transformer and shows proposed SPL; Assert writes facts to plan; Edit allows raw SPL editing before assertion per TEST-012"))
+
+(meta task-hook-events
+  (description "Fire post-question and post-question-closed hooks on question lifecycle transitions — diff-based detection in supervisor poll cycle comparing derived pending-question-* sets; populate env vars per CON-007")
+  (acceptance "post-question fires once on new derivation; post-question-closed fires when no longer derived; no duplicate fires across poll cycles; env vars correct; hook timeout does not block supervisor per TEST-016"))
+
+(meta task-integration-tests
+  (description "Write and run integration tests covering all TEST-001 through TEST-016 scenarios — ask validation, derivation and closing, inbox list, context assembly, transform, confirmation, first-wins, board display, describe, hooks, and latency benchmarks")
+  (acceptance "All TEST-001 through TEST-016 scenarios pass; p95 derivation latency under 100ms per TEST-014; p95 transform latency under 10s per TEST-013; board JSON schema stable per TEST-015"))
+
+;; Readiness rules
+(normally r-ready-ask-convention
+  (and task-ask-convention no-deps-ask-convention)
+  ready-ask-convention)
+
+(normally r-ready-pending-derivation
+  (and task-pending-derivation completed-ask-convention)
+  ready-pending-derivation)
+
+(normally r-ready-waiting-status
+  (and task-waiting-status completed-pending-derivation)
+  ready-waiting-status)
+
+(normally r-ready-inbox-list
+  (and task-inbox-list completed-pending-derivation)
+  ready-inbox-list)
+
+(normally r-ready-context-assembly
+  (and task-context-assembly completed-inbox-list)
+  ready-context-assembly)
+
+(normally r-ready-nl-transform
+  (and task-nl-transform completed-context-assembly)
+  ready-nl-transform)
+
+(normally r-ready-confirmation-flow
+  (and task-confirmation-flow completed-nl-transform)
+  ready-confirmation-flow)
+
+(normally r-ready-first-wins
+  (and task-first-wins completed-confirmation-flow)
+  ready-first-wins)
+
+(normally r-ready-board-waiting
+  (and task-board-waiting completed-waiting-status)
+  ready-board-waiting)
+
+(normally r-ready-describe-ask
+  (and task-describe-ask completed-ask-convention)
+  ready-describe-ask)
+
+(normally r-ready-web-ui-questions
+  (and task-web-ui-questions completed-nl-transform completed-board-waiting)
+  ready-web-ui-questions)
+
+(normally r-ready-hook-events
+  (and task-hook-events completed-pending-derivation completed-waiting-status)
+  ready-hook-events)
+
+(normally r-ready-integration-tests
+  (and task-integration-tests completed-first-wins completed-board-waiting completed-describe-ask completed-hook-events completed-web-ui-questions)
+  ready-integration-tests)
+
+;; Assignment rules — coder handles core CLI and engine work
+(normally r-assign-ask-convention
+  (and ready-ask-convention agent-coder-available)
+  assign-to-ask-convention-coder)
+
+(normally r-assign-pending-derivation
+  (and ready-pending-derivation agent-coder-available)
+  assign-to-pending-derivation-coder)
+
+(normally r-assign-waiting-status
+  (and ready-waiting-status agent-coder-available)
+  assign-to-waiting-status-coder)
+
+(normally r-assign-inbox-list
+  (and ready-inbox-list agent-coder-available)
+  assign-to-inbox-list-coder)
+
+(normally r-assign-context-assembly
+  (and ready-context-assembly agent-coder-available)
+  assign-to-context-assembly-coder)
+
+(normally r-assign-nl-transform
+  (and ready-nl-transform agent-coder-available)
+  assign-to-nl-transform-coder)
+
+(normally r-assign-confirmation-flow
+  (and ready-confirmation-flow agent-coder-available)
+  assign-to-confirmation-flow-coder)
+
+(normally r-assign-first-wins
+  (and ready-first-wins agent-coder-available)
+  assign-to-first-wins-coder)
+
+(normally r-assign-board-waiting
+  (and ready-board-waiting agent-coder-available)
+  assign-to-board-waiting-coder)
+
+(normally r-assign-describe-ask
+  (and ready-describe-ask agent-coder-available)
+  assign-to-describe-ask-coder)
+
+;; Web UI task assigned to web agent
+(normally r-assign-web-ui-questions
+  (and ready-web-ui-questions agent-web-available)
+  assign-to-web-ui-questions-web)
+
+(normally r-assign-hook-events
+  (and ready-hook-events agent-coder-available)
+  assign-to-hook-events-coder)
+
+;; Integration tests assigned to reviewer
+(normally r-assign-integration-tests
+  (and ready-integration-tests agent-reviewer-available)
+  assign-to-integration-tests-reviewer)
