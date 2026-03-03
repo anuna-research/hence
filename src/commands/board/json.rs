@@ -2,8 +2,10 @@
 
 //! JSON output for the board command.
 
+use std::collections::HashMap;
+
 use crate::error::CliError;
-use crate::task::{Task, TaskState};
+use crate::task::{PendingQuestion, Task, TaskState};
 
 /// Build supervision metadata JSON for a task (returns None if no supervision info).
 fn build_supervision_json(t: &Task) -> Option<serde_json::Value> {
@@ -72,11 +74,27 @@ fn build_supervision_json(t: &Task) -> Option<serde_json::Value> {
 }
 
 /// Build the JSON representation of the board (used by both print and external formatters).
-pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Value, CliError> {
+pub fn build_json(
+    tasks: &[Task],
+    agent: Option<&str>,
+    pending_questions: &[PendingQuestion],
+) -> Result<serde_json::Value, CliError> {
+    // Build map: task name → list of questions for that task
+    let mut questions_by_task: HashMap<&str, Vec<&PendingQuestion>> = HashMap::new();
+    for q in pending_questions {
+        if let Some(ref task_name) = q.for_task {
+            questions_by_task
+                .entry(task_name.as_str())
+                .or_default()
+                .push(q);
+        }
+    }
+
     let mut backlog = Vec::new();
     let mut ready = Vec::new();
     let mut in_progress = Vec::new();
     let mut blocked = Vec::new();
+    let mut waiting = Vec::new();
     let mut done = Vec::new();
 
     for t in tasks {
@@ -87,24 +105,41 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
             obj["assignee"] = serde_json::json!(agent_name);
         }
 
-        // Add supervision metadata if present
-        if let Some(sup) = build_supervision_json(t) {
-            obj["supervision"] = sup;
-        }
+        if t.supervision.waiting_for_human {
+            // Add questions array for waiting tasks
+            if let Some(qs) = questions_by_task.get(t.name.as_str()) {
+                let q_arr: Vec<serde_json::Value> = qs
+                    .iter()
+                    .map(|q| {
+                        serde_json::json!({
+                            "label": q.label,
+                            "text": q.question,
+                        })
+                    })
+                    .collect();
+                obj["questions"] = serde_json::json!(q_arr);
+            }
+            waiting.push(obj);
+        } else {
+            // Add supervision metadata if present
+            if let Some(sup) = build_supervision_json(t) {
+                obj["supervision"] = sup;
+            }
 
-        match t.state {
-            TaskState::Backlog => backlog.push(obj),
-            TaskState::Ready => ready.push(obj),
-            TaskState::InProgress => in_progress.push(obj),
-            TaskState::Blocked => {
-                obj["block_type"] = serde_json::json!("blocked");
-                blocked.push(obj);
+            match t.state {
+                TaskState::Backlog => backlog.push(obj),
+                TaskState::Ready => ready.push(obj),
+                TaskState::InProgress => in_progress.push(obj),
+                TaskState::Blocked => {
+                    obj["block_type"] = serde_json::json!("blocked");
+                    blocked.push(obj);
+                }
+                TaskState::UpstreamBlocked => {
+                    obj["block_type"] = serde_json::json!("upstream_blocked");
+                    blocked.push(obj);
+                }
+                TaskState::Done => done.push(obj),
             }
-            TaskState::UpstreamBlocked => {
-                obj["block_type"] = serde_json::json!("upstream_blocked");
-                blocked.push(obj);
-            }
-            TaskState::Done => done.push(obj),
         }
     }
 
@@ -113,6 +148,7 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
         "ready": ready,
         "in_progress": in_progress,
         "blocked": blocked,
+        "waiting": waiting,
         "done": done,
         "plan": serde_json::Value::Null,
     });
@@ -123,8 +159,12 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
     Ok(output)
 }
 
-pub fn print(tasks: &[Task], agent: Option<&str>) -> Result<(), CliError> {
-    let output = build_json(tasks, agent)?;
+pub fn print(
+    tasks: &[Task],
+    agent: Option<&str>,
+    pending_questions: &[PendingQuestion],
+) -> Result<(), CliError> {
+    let output = build_json(tasks, agent, pending_questions)?;
     println!("{}", serde_json::to_string_pretty(&output)?);
     Ok(())
 }

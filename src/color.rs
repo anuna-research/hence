@@ -21,6 +21,7 @@ const DIM: &str = "\x1b[2m";
 const RED: &str = "\x1b[31m";
 const GREEN: &str = "\x1b[32m";
 const YELLOW: &str = "\x1b[33m";
+const MAGENTA: &str = "\x1b[35m";
 const CYAN: &str = "\x1b[36m";
 
 /// Global flag: `true` when colored output is enabled.
@@ -151,6 +152,13 @@ pub fn red(s: &str, color: bool) -> String {
         return s.to_string();
     }
     format!("{RED}{s}{RESET}")
+}
+
+pub fn magenta(s: &str, color: bool) -> String {
+    if !color {
+        return s.to_string();
+    }
+    format!("{MAGENTA}{s}{RESET}")
 }
 
 pub fn yellow(s: &str, color: bool) -> String {

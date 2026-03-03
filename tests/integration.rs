@@ -87,6 +87,107 @@ fn board_json_output() {
 }
 
 #[test]
+fn board_kanban_shows_waiting_column() {
+    hence()
+        .args([
+            "plan",
+            "board",
+            &fixture("ask-pending-unanswered.spl"),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("WAITING"))
+        .stdout(predicate::str::contains("deploy"));
+}
+
+#[test]
+fn board_kanban_waiting_shows_question_text() {
+    hence()
+        .args([
+            "plan",
+            "board",
+            &fixture("ask-pending-unanswered.spl"),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("WAITING (questions for human)"))
+        .stdout(predicate::str::contains(
+            "What database host should the API connect to?",
+        ));
+}
+
+#[test]
+fn board_kanban_no_waiting_when_answered() {
+    hence()
+        .args([
+            "plan",
+            "board",
+            &fixture("ask-pending-answered.spl"),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("0 waiting"));
+}
+
+#[test]
+fn board_json_has_waiting_array() {
+    let out = hence()
+        .args([
+            "plan",
+            "board",
+            &fixture("ask-pending-unanswered.spl"),
+            "--json",
+        ])
+        .output()
+        .expect("failed to run hence");
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("invalid JSON");
+    let waiting = json["waiting"].as_array().expect("waiting should be an array");
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0]["task"], "deploy");
+    assert!(waiting[0]["questions"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("database host"));
+}
+
+#[test]
+fn board_json_waiting_always_present_even_when_empty() {
+    let out = hence()
+        .args([
+            "plan",
+            "board",
+            &fixture("basic-tasks.spl"),
+            "--json",
+        ])
+        .output()
+        .expect("failed to run hence");
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("invalid JSON");
+    let waiting = json["waiting"].as_array().expect("waiting should be an array");
+    assert!(waiting.is_empty());
+}
+
+#[test]
+fn board_json_waiting_task_not_in_ready() {
+    let out = hence()
+        .args([
+            "plan",
+            "board",
+            &fixture("ask-pending-unanswered.spl"),
+            "--json",
+        ])
+        .output()
+        .expect("failed to run hence");
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("invalid JSON");
+    // deploy task is waiting, so it should NOT appear in ready
+    let ready = json["ready"].as_array().expect("ready should be an array");
+    let deploy_in_ready = ready.iter().any(|t| t["task"] == "deploy");
+    assert!(!deploy_in_ready, "waiting task should not appear in ready bucket");
+}
+
+#[test]
 fn assign_shows_assignments() {
     hence()
         .args(["task", "assign", &fixture("basic-tasks.spl")])

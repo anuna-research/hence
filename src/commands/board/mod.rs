@@ -26,6 +26,8 @@ pub fn run(
 
     let result = plan::load_and_reason_with_options(file, plan::now_options())?;
     let mut tasks = task::build_task_list_with_supervision(&result.conclusions, &result.theory);
+    let pending_questions =
+        task::extract_pending_questions(&result.conclusions, &result.theory);
 
     // Filter by agent if specified
     if let Some(name) = agent {
@@ -36,11 +38,17 @@ pub fn run(
     let res = if let Some(fmt_name) = format {
         // Built-in formats take precedence
         match fmt_name {
-            "json" => json::print(&tasks, agent),
-            "kanban" => kanban::print(&tasks, verbose, &result.conclusions, &result.theory),
+            "json" => json::print(&tasks, agent, &pending_questions),
+            "kanban" => kanban::print(
+                &tasks,
+                verbose,
+                &result.conclusions,
+                &result.theory,
+                &pending_questions,
+            ),
             "tree" => tree::print(file, &result.conclusions, &result.theory, &tasks),
             "dag" => dag::print(file, &result.conclusions, &result.theory, &tasks),
-            _ => run_external_formatter(fmt_name, &tasks, agent),
+            _ => run_external_formatter(fmt_name, &tasks, agent, &pending_questions),
         }
     } else if json {
         if tree || dag {
@@ -48,13 +56,19 @@ pub fn run(
                 "--tree/--dag flags are incompatible with --json output",
             ));
         }
-        json::print(&tasks, agent)
+        json::print(&tasks, agent, &pending_questions)
     } else if dag {
         dag::print(file, &result.conclusions, &result.theory, &tasks)
     } else if tree {
         tree::print(file, &result.conclusions, &result.theory, &tasks)
     } else {
-        kanban::print(&tasks, verbose, &result.conclusions, &result.theory)
+        kanban::print(
+            &tasks,
+            verbose,
+            &result.conclusions,
+            &result.theory,
+            &pending_questions,
+        )
     };
 
     if let Some(status) = sync_status {
@@ -69,6 +83,7 @@ fn run_external_formatter(
     format: &str,
     tasks: &[Task],
     agent: Option<&str>,
+    pending_questions: &[task::PendingQuestion],
 ) -> Result<(), CliError> {
     let bin_name = format!("hence-board-{format}");
 
@@ -82,7 +97,7 @@ fn run_external_formatter(
         })?;
 
     // Generate JSON representation
-    let json_data = json::build_json(tasks, agent)?;
+    let json_data = json::build_json(tasks, agent, pending_questions)?;
     let json_str = serde_json::to_string_pretty(&json_data)?;
 
     // Pipe to formatter
@@ -119,23 +134,28 @@ fn run_external_formatter(
 // ---------------------------------------------------------------------------
 
 fn summary(tasks: &[Task], color: bool) -> String {
-    let mut counts = [0usize; 5];
+    let mut counts = [0usize; 6]; // backlog, ready, in-progress, blocked, waiting, done
     for t in tasks {
-        match t.state {
-            TaskState::Backlog => counts[0] += 1,
-            TaskState::Ready => counts[1] += 1,
-            TaskState::InProgress => counts[2] += 1,
-            TaskState::Blocked | TaskState::UpstreamBlocked => counts[3] += 1,
-            TaskState::Done => counts[4] += 1,
+        if t.supervision.waiting_for_human {
+            counts[4] += 1;
+        } else {
+            match t.state {
+                TaskState::Backlog => counts[0] += 1,
+                TaskState::Ready => counts[1] += 1,
+                TaskState::InProgress => counts[2] += 1,
+                TaskState::Blocked | TaskState::UpstreamBlocked => counts[3] += 1,
+                TaskState::Done => counts[5] += 1,
+            }
         }
     }
     format!(
-        "Tasks: {} backlog, {} ready, {} in-progress, {} blocked, {} done",
+        "Tasks: {} backlog, {} ready, {} in-progress, {} blocked, {} waiting, {} done",
         crate::color::state(&counts[0].to_string(), TaskState::Backlog, color),
         crate::color::state(&counts[1].to_string(), TaskState::Ready, color),
         crate::color::state(&counts[2].to_string(), TaskState::InProgress, color),
         crate::color::state(&counts[3].to_string(), TaskState::Blocked, color),
-        crate::color::state(&counts[4].to_string(), TaskState::Done, color),
+        crate::color::magenta(&counts[4].to_string(), color),
+        crate::color::state(&counts[5].to_string(), TaskState::Done, color),
     )
 }
 

@@ -209,6 +209,10 @@ fn format_status_with_agent(task: Option<&&Task>, g: &Glyphs, color: bool) -> St
                 ));
             }
 
+            if si.waiting_for_human {
+                parts.push(crate::color::magenta("(waiting)", color));
+            }
+
             if si.lease_active {
                 parts.push(crate::color::dim("(lease active)", color));
             }
