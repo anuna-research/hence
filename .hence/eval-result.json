@@ -3,27 +3,38 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 1288,
-    "deletions": 3,
+    "files_changed": 15,
+    "insertions": 362,
+    "deletions": 54,
     "file_list": [
+      "src/color.rs",
       "src/commands/app.rs",
-      "src/commands/decompose.rs",
-      "src/commands/mod.rs",
-      "src/main.rs"
+      "src/commands/board/dag.rs",
+      "src/commands/board/json.rs",
+      "src/commands/board/kanban.rs",
+      "src/commands/board/mod.rs",
+      "src/commands/board/tree.rs",
+      "src/commands/review.rs",
+      "src/commands/session.rs",
+      "src/commands/status.rs",
+      "src/commands/summary.rs",
+      "src/commands/watch.rs",
+      "src/main.rs",
+      "src/plan.rs",
+      "src/task.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-decompose-core-changes",
-      "content": "Modified 4 files (+1288, -3): src/commands/app.rs, src/commands/decompose.rs, src/commands/mod.rs, src/main.rs",
+      "key": "task-watch-integration-changes",
+      "content": "Modified 15 files (+362, -54): src/color.rs, src/commands/app.rs, src/commands/board/dag.rs, src/commands/board/json.rs, src/commands/board/kanban.rs and 10 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/decompose-core-v1",
-  "evaluated_at": "2026-03-03T12:50:47Z",
+  "branch_name": "hence/watch-integration-v1",
+  "evaluated_at": "2026-03-03T13:10:47Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
