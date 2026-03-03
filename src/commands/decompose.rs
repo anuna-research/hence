@@ -46,6 +46,7 @@ const DEFAULT_MAX_SUBTASKS: usize = 8;
 // ---------------------------------------------------------------------------
 
 /// Run the decompose pipeline.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     file: &str,
     task_name: &str,
@@ -704,6 +705,7 @@ fn write_stdout(
 }
 
 /// Write output to a file (CON-015.6).
+#[allow(clippy::too_many_arguments)]
 fn write_file(
     out_path: &Path,
     parent_file: &str,
