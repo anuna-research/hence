@@ -1,0 +1,449 @@
+;; Plan metadata
+(meta plan
+  (id "IMPL-010")
+  (title "CLI Guidelines Audit")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-22")
+  (author "agent:architect")
+  (spec "SPEC-010")
+  (description "Audit and fix hence CLI against clig.dev guidelines and USDD Agent Protocol"))
+
+;; Agents
+(given agent-coder-available)
+(given agent-security-available)
+
+;; ── P0 Tasks ──
+(given task-passphrase-stdin)
+(given task-fix-double-error)
+(given task-errors-to-stderr)
+
+;; ── P1 Tasks ──
+(given task-bare-invocation)
+(given task-tty-detection)
+(given task-ctrl-c-handling)
+(given task-hence-plan-env)
+(given task-progress-feedback)
+
+;; ── P2 Tasks ──
+(given task-color-support)
+(given task-subcommand-grouping)
+(given task-xdg-compliance)
+(given task-exit-codes)
+(given task-debug-logging)
+
+;; Dependencies — P0 tasks have no blockers
+(given no-deps-passphrase-stdin)
+(given no-deps-fix-double-error)
+(given no-deps-errors-to-stderr)
+
+;; Dependencies — P1 tasks have no blockers
+(given no-deps-bare-invocation)
+(given no-deps-tty-detection)
+(given no-deps-ctrl-c-handling)
+(given no-deps-hence-plan-env)
+(given no-deps-progress-feedback)
+
+;; Dependencies — P2 tasks with no blockers
+(given no-deps-xdg-compliance)
+(given no-deps-debug-logging)
+
+;; Properties
+(given security-sensitive-passphrase-stdin)
+
+;; ── Task Metadata ──
+
+;; P0
+(meta task-passphrase-stdin
+  (description "Read passphrase from stdin instead of CLI args to prevent exposure in ps/history")
+  (acceptance "hence forget reads passphrase from stdin when not a TTY; no passphrase in process args")
+  (context-files "src/commands/app.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-fix-double-error
+  (description "Eliminate println!(Error: ...) before Err(CliError) double-print pattern")
+  (acceptance "Each error path produces exactly one error message on stderr; no stdout error leakage")
+  (context-files "src/commands/claim.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-errors-to-stderr
+  (description "Route all diagnostic and error output through stderr, reserve stdout for data")
+  (acceptance "validate errors go to stderr; claim errors go to stderr; --json output on stdout is clean")
+  (context-files "src/commands/validate.rs" "src/commands/claim.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+;; P1
+(meta task-bare-invocation
+  (description "Show brief help with examples and doc links when hence is run with no args")
+  (acceptance "hence with no args shows description, quick-start examples, and pointer to --help and hence llm")
+  (context-files "src/commands/app.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-tty-detection
+  (description "Add is-terminal crate and gate human-friendly formatting on TTY detection")
+  (acceptance "is-terminal added; stdout formatting differs between TTY and pipe; NO_COLOR respected")
+  (context-files "Cargo.toml" "src/commands/mod.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-ctrl-c-handling
+  (description "Install signal handler for SIGINT/SIGTERM with graceful cleanup of worktrees")
+  (acceptance "Ctrl-C during spawn prints shutdown message; child processes are cleaned up; worktrees are not orphaned")
+  (context-files "src/commands/spawn.rs" "src/commands/watch.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-hence-plan-env
+  (description "Add HENCE_PLAN env var and --file/-f global flag to avoid repeating plan path")
+  (acceptance "HENCE_PLAN env var sets default plan file; --file/-f overrides it; positional still works")
+  (context-files "src/commands/app.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-progress-feedback
+  (description "Add indicatif spinners for spawn, sync, and translate operations")
+  (acceptance "Long-running operations show a spinner; spinner respects --json and piped output; no spinner noise in CI")
+  (context-files "Cargo.toml" "src/commands/spawn.rs" "src/p2p.rs")
+  (evaluate-checks "test:cargo test"))
+
+;; P2
+(meta task-color-support
+  (description "Add ANSI color for task states, errors, warnings, and proof trees")
+  (acceptance "Task states are colored on TTY; NO_COLOR and TERM=dumb disable color; --no-color global flag works")
+  (context-files "Cargo.toml" "src/commands/board.rs" "src/commands/status.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-subcommand-grouping
+  (description "Group subcommands into namespaces: plan, task, agent, remote, debug")
+  (acceptance "hence plan init, hence task next, hence agent spawn work; old flat commands still resolve with deprecation warning")
+  (context-files "src/commands/app.rs" "src/main.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-xdg-compliance
+  (description "Move config to ~/.config/hence/ following XDG Base Directory Specification")
+  (acceptance "Config reads from XDG_CONFIG_HOME/hence; falls back to ~/.config/hence; migration from ~/.hence/ is automatic")
+  (context-files "src/config.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-exit-codes
+  (description "Define semantic exit codes: 2=parse, 3=validation, 4=network, 5=permission")
+  (acceptance "Different failure modes produce distinct exit codes; exit codes are documented in --help")
+  (context-files "src/error.rs" "src/main.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-debug-logging
+  (description "Add HENCE_DEBUG=1 structured logging to stderr and OpenTelemetry spans for spawn/watch")
+  (acceptance "HENCE_DEBUG=1 emits structured logs to stderr; normal output is unaffected; spawn operations have trace IDs")
+  (context-files "Cargo.toml" "src/main.rs" "src/commands/spawn.rs")
+  (evaluate-checks "test:cargo test"))
+
+;; ── Readiness Rules ──
+
+;; P0 — no blockers
+(normally r-ready-passphrase-stdin
+  (and task-passphrase-stdin no-deps-passphrase-stdin)
+  ready-passphrase-stdin)
+
+(normally r-ready-fix-double-error
+  (and task-fix-double-error no-deps-fix-double-error)
+  ready-fix-double-error)
+
+(normally r-ready-errors-to-stderr
+  (and task-errors-to-stderr no-deps-errors-to-stderr)
+  ready-errors-to-stderr)
+
+;; P1 — no blockers
+(normally r-ready-bare-invocation
+  (and task-bare-invocation no-deps-bare-invocation)
+  ready-bare-invocation)
+
+(normally r-ready-tty-detection
+  (and task-tty-detection no-deps-tty-detection)
+  ready-tty-detection)
+
+(normally r-ready-ctrl-c-handling
+  (and task-ctrl-c-handling no-deps-ctrl-c-handling)
+  ready-ctrl-c-handling)
+
+(normally r-ready-hence-plan-env
+  (and task-hence-plan-env no-deps-hence-plan-env)
+  ready-hence-plan-env)
+
+(normally r-ready-progress-feedback
+  (and task-progress-feedback no-deps-progress-feedback)
+  ready-progress-feedback)
+
+;; P2 — with dependencies
+(normally r-ready-color-support
+  (and task-color-support completed-tty-detection)
+  ready-color-support)
+
+(normally r-ready-subcommand-grouping
+  (and task-subcommand-grouping completed-bare-invocation completed-hence-plan-env)
+  ready-subcommand-grouping)
+
+(normally r-ready-xdg-compliance
+  (and task-xdg-compliance no-deps-xdg-compliance)
+  ready-xdg-compliance)
+
+(normally r-ready-exit-codes
+  (and task-exit-codes completed-errors-to-stderr)
+  ready-exit-codes)
+
+(normally r-ready-debug-logging
+  (and task-debug-logging no-deps-debug-logging)
+  ready-debug-logging)
+
+;; ── Assignment Rules ──
+
+;; P0
+(normally r-assign-passphrase-stdin-coder
+  (and ready-passphrase-stdin agent-coder-available)
+  assign-to-passphrase-stdin-coder)
+(normally r-assign-passphrase-stdin-security
+  (and ready-passphrase-stdin security-sensitive-passphrase-stdin agent-security-available)
+  assign-to-passphrase-stdin-security)
+
+(normally r-assign-fix-double-error
+  (and ready-fix-double-error agent-coder-available)
+  assign-to-fix-double-error-coder)
+
+(normally r-assign-errors-to-stderr
+  (and ready-errors-to-stderr agent-coder-available)
+  assign-to-errors-to-stderr-coder)
+
+;; P1
+(normally r-assign-bare-invocation
+  (and ready-bare-invocation agent-coder-available)
+  assign-to-bare-invocation-coder)
+
+(normally r-assign-tty-detection
+  (and ready-tty-detection agent-coder-available)
+  assign-to-tty-detection-coder)
+
+(normally r-assign-ctrl-c-handling
+  (and ready-ctrl-c-handling agent-coder-available)
+  assign-to-ctrl-c-handling-coder)
+
+(normally r-assign-hence-plan-env
+  (and ready-hence-plan-env agent-coder-available)
+  assign-to-hence-plan-env-coder)
+
+(normally r-assign-progress-feedback
+  (and ready-progress-feedback agent-coder-available)
+  assign-to-progress-feedback-coder)
+
+;; P2
+(normally r-assign-color-support
+  (and ready-color-support agent-coder-available)
+  assign-to-color-support-coder)
+
+(normally r-assign-subcommand-grouping
+  (and ready-subcommand-grouping agent-coder-available)
+  assign-to-subcommand-grouping-coder)
+
+(normally r-assign-xdg-compliance
+  (and ready-xdg-compliance agent-coder-available)
+  assign-to-xdg-compliance-coder)
+
+(normally r-assign-exit-codes
+  (and ready-exit-codes agent-coder-available)
+  assign-to-exit-codes-coder)
+
+(normally r-assign-debug-logging
+  (and ready-debug-logging agent-coder-available)
+  assign-to-debug-logging-coder)
+
+;; ── Superiority Relations ──
+
+;; Security-sensitive tasks go to security agent
+(prefer r-assign-passphrase-stdin-security r-assign-passphrase-stdin-coder)
+
+;; ── Defeaters / Safety Constraints ──
+
+;; P0 issues unresolved blocks P2 work — audit integrity constraint
+(except d-block-color-p0-unresolved
+  (not completed-errors-to-stderr)
+  (not ready-color-support))
+
+(except d-block-exit-codes-p0-unresolved
+  (not completed-fix-double-error)
+  (not ready-exit-codes))
+
+;; ── Defeater Metadata ──
+(meta r-assign-passphrase-stdin-security
+  (description "Security-sensitive passphrase fix assigned to security agent")
+  (justification "Passphrase exposure in ps/history is a security vulnerability per clig and USDD"))
+
+(meta d-block-color-p0-unresolved
+  (description "Color support blocked until stderr routing is fixed")
+  (justification "Adding color before fixing stdout/stderr routing would compound the output problem"))
+
+(meta d-block-exit-codes-p0-unresolved
+  (description "Exit codes blocked until double-error printing is fixed")
+  (justification "Structured exit codes require clean single-path error handling first"))
+(claims agent:claude
+  :at "2026-02-22T12:35:33Z"
+  (given claim-v1-bare-invocation-by-claude)
+  (normally r-cl-state-v1-bare-invocation-by-claude claim-v1-bare-invocation-by-claude state-claimed-v1-bare-invocation-by-claude)
+  (normally r-cl-chain-v1-bare-invocation-by-claude state-claimed-v1-bare-invocation-by-claude claimed-bare-invocation)
+)
+
+(claims agent:claude
+  :at "2026-02-22T12:42:36Z"
+  (given completed-bare-invocation)
+  (given spawn-result-v1-bare-invocation-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T12:42:41Z"
+  (given claim-v1-xdg-compliance-by-claude)
+  (normally r-cl-state-v1-xdg-compliance-by-claude claim-v1-xdg-compliance-by-claude state-claimed-v1-xdg-compliance-by-claude)
+  (normally r-cl-chain-v1-xdg-compliance-by-claude state-claimed-v1-xdg-compliance-by-claude claimed-xdg-compliance)
+)
+
+(claims agent:claude
+  :at "2026-02-22T12:54:22Z"
+  (given completed-xdg-compliance)
+  (given spawn-result-v1-xdg-compliance-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T12:54:28Z"
+  (given claim-v1-hence-plan-env-by-claude)
+  (normally r-cl-state-v1-hence-plan-env-by-claude claim-v1-hence-plan-env-by-claude state-claimed-v1-hence-plan-env-by-claude)
+  (normally r-cl-chain-v1-hence-plan-env-by-claude state-claimed-v1-hence-plan-env-by-claude claimed-hence-plan-env)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:26:16Z"
+  (given completed-hence-plan-env)
+  (given spawn-result-v1-hence-plan-env-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:26:22Z"
+  (given claim-v1-errors-to-stderr-by-claude)
+  (normally r-cl-state-v1-errors-to-stderr-by-claude claim-v1-errors-to-stderr-by-claude state-claimed-v1-errors-to-stderr-by-claude)
+  (normally r-cl-chain-v1-errors-to-stderr-by-claude state-claimed-v1-errors-to-stderr-by-claude claimed-errors-to-stderr)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:44:15Z"
+  (given completed-errors-to-stderr)
+  (given spawn-result-v1-errors-to-stderr-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:44:21Z"
+  (given claim-v1-subcommand-grouping-by-claude)
+  (normally r-cl-state-v1-subcommand-grouping-by-claude claim-v1-subcommand-grouping-by-claude state-claimed-v1-subcommand-grouping-by-claude)
+  (normally r-cl-chain-v1-subcommand-grouping-by-claude state-claimed-v1-subcommand-grouping-by-claude claimed-subcommand-grouping)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:45:50Z"
+  (given failed-subcommand-grouping)
+  (given spawn-result-v1-subcommand-grouping-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:45:55Z"
+  (given claim-v1-debug-logging-by-claude)
+  (normally r-cl-state-v1-debug-logging-by-claude claim-v1-debug-logging-by-claude state-claimed-v1-debug-logging-by-claude)
+  (normally r-cl-chain-v1-debug-logging-by-claude state-claimed-v1-debug-logging-by-claude claimed-debug-logging)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:59:44Z"
+  (given completed-debug-logging)
+  (given spawn-result-v1-debug-logging-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T13:59:49Z"
+  (given claim-v1-passphrase-stdin-by-claude)
+  (normally r-cl-state-v1-passphrase-stdin-by-claude claim-v1-passphrase-stdin-by-claude state-claimed-v1-passphrase-stdin-by-claude)
+  (normally r-cl-chain-v1-passphrase-stdin-by-claude state-claimed-v1-passphrase-stdin-by-claude claimed-passphrase-stdin)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:09:10Z"
+  (given completed-passphrase-stdin)
+  (given spawn-result-v1-passphrase-stdin-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:09:15Z"
+  (given claim-v1-fix-double-error-by-claude)
+  (normally r-cl-state-v1-fix-double-error-by-claude claim-v1-fix-double-error-by-claude state-claimed-v1-fix-double-error-by-claude)
+  (normally r-cl-chain-v1-fix-double-error-by-claude state-claimed-v1-fix-double-error-by-claude claimed-fix-double-error)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:12:07Z"
+  (given failed-fix-double-error)
+  (given spawn-result-v1-fix-double-error-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:12:12Z"
+  (given claim-v1-exit-codes-by-claude)
+  (normally r-cl-state-v1-exit-codes-by-claude claim-v1-exit-codes-by-claude state-claimed-v1-exit-codes-by-claude)
+  (normally r-cl-chain-v1-exit-codes-by-claude state-claimed-v1-exit-codes-by-claude claimed-exit-codes)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:29:07Z"
+  (given completed-exit-codes)
+  (given spawn-result-v1-exit-codes-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:29:13Z"
+  (given claim-v1-tty-detection-by-claude)
+  (normally r-cl-state-v1-tty-detection-by-claude claim-v1-tty-detection-by-claude state-claimed-v1-tty-detection-by-claude)
+  (normally r-cl-chain-v1-tty-detection-by-claude state-claimed-v1-tty-detection-by-claude claimed-tty-detection)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:41:29Z"
+  (given completed-tty-detection)
+  (given spawn-result-v1-tty-detection-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:41:35Z"
+  (given claim-v1-color-support-by-claude)
+  (normally r-cl-state-v1-color-support-by-claude claim-v1-color-support-by-claude state-claimed-v1-color-support-by-claude)
+  (normally r-cl-chain-v1-color-support-by-claude state-claimed-v1-color-support-by-claude claimed-color-support)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:56:55Z"
+  (given completed-color-support)
+  (given spawn-result-v1-color-support-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T14:57:00Z"
+  (given claim-v1-ctrl-c-handling-by-claude)
+  (normally r-cl-state-v1-ctrl-c-handling-by-claude claim-v1-ctrl-c-handling-by-claude state-claimed-v1-ctrl-c-handling-by-claude)
+  (normally r-cl-chain-v1-ctrl-c-handling-by-claude state-claimed-v1-ctrl-c-handling-by-claude claimed-ctrl-c-handling)
+)
+
+(claims agent:claude
+  :at "2026-02-22T15:05:01Z"
+  (given completed-ctrl-c-handling)
+  (given spawn-result-v1-ctrl-c-handling-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-22T15:05:07Z"
+  (given claim-v1-progress-feedback-by-claude)
+  (normally r-cl-state-v1-progress-feedback-by-claude claim-v1-progress-feedback-by-claude state-claimed-v1-progress-feedback-by-claude)
+  (normally r-cl-chain-v1-progress-feedback-by-claude state-claimed-v1-progress-feedback-by-claude claimed-progress-feedback)
+)
+
+(claims agent:claude
+  :at "2026-02-22T15:14:04Z"
+  (given completed-progress-feedback)
+  (given spawn-result-v1-progress-feedback-by-claude)
+)

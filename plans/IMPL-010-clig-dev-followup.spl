@@ -1,0 +1,341 @@
+;; Follow-up plan for remaining clig.dev gaps after initial audit (IMPL-010)
+(meta plan
+  (id "IMPL-010b")
+  (title "clig.dev Compliance — Remaining Fixes")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-23")
+  (author "agent:claude")
+  (description "Fix all remaining issues identified in the clig.dev review of the hence CLI"))
+
+;; ── Agents ──────────────────────────────────────────────────────────
+(given agent-claude-available)
+
+;; ── Tasks ───────────────────────────────────────────────────────────
+
+;; Must-fix (P0) — bugs or security issues
+(given task-term-dumb)
+(given task-passphrase-tty-prompt)
+
+;; Should-fix (P1) — important for clig.dev compliance
+(given task-no-color-flag)
+(given task-web-doc-links)
+(given task-env-var-docs)
+(given task-help-version-tests)
+
+;; Nice-to-have (P2) — polish
+(given task-quiet-flag)
+(given task-dry-run-remote)
+(given task-exit-code-tests)
+(given task-signal-tests)
+
+;; ── Dependency facts ────────────────────────────────────────────────
+;; P0 tasks have no blockers
+(given no-deps-term-dumb)
+(given no-deps-passphrase-tty-prompt)
+
+;; P1 tasks are mostly independent
+(given no-deps-no-color-flag)
+(given no-deps-web-doc-links)
+(given no-deps-env-var-docs)
+;; help-version-tests waits for --no-color to exist (needed to test color suppression)
+
+;; P2 tasks
+(given no-deps-quiet-flag)
+(given no-deps-dry-run-remote)
+;; exit-code-tests and signal-tests wait for P0 color fixes to stabilize
+
+;; ── Task Metadata ───────────────────────────────────────────────────
+
+(meta task-term-dumb
+  (description "Add TERM=dumb detection to color.rs — disable ANSI escapes when TERM=dumb, alongside existing NO_COLOR check")
+  (acceptance "use_color() and use_color_stderr() return false when TERM=dumb; add unit test verifying this")
+  (context-files "src/color.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-passphrase-tty-prompt
+  (description "When stdin is a TTY, print 'Passphrase: ' prompt to stderr and disable echo before reading; when piped, read silently")
+  (acceptance "Interactive: user sees prompt, input not echoed; Piped: no prompt, reads from pipe; test both paths")
+  (context-files "src/main.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-no-color-flag
+  (description "Add --no-color global flag to Cli struct in app.rs; propagate to color module via thread-local or static; must interact with NO_COLOR env and TTY detection")
+  (acceptance "--no-color suppresses all ANSI output; flag takes precedence over TTY detection; documented in --help")
+  (context-files "src/commands/app.rs" "src/color.rs" "src/main.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-web-doc-links
+  (description "Add long_about with https://hence.run doc links to main command and each namespace (plan, task, agent, remote, query, learn)")
+  (acceptance "hence --help shows doc URL; hence plan --help shows plan-specific doc URL; at minimum main + 6 namespaces")
+  (context-files "src/commands/app.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-env-var-docs
+  (description "Add Environment Variables section to README.md documenting HENCE_PLAN, HENCE_AGENT, HENCE_DEBUG, NO_COLOR, XDG_CONFIG_HOME, XDG_DATA_HOME with descriptions and examples")
+  (acceptance "README has a dedicated Environment Variables table; all 6 vars documented with descriptions, defaults, and usage examples")
+  (context-files "README.md")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-help-version-tests
+  (description "Add integration tests for: bare 'hence' shows curated help; --help works; -h works; --version prints semver; --no-color suppresses ANSI in help output")
+  (acceptance "Tests in tests/integration.rs cover all 5 cases; each assertion checks stdout/stderr content and exit code")
+  (context-files "tests/integration.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-quiet-flag
+  (description "Add -q/--quiet global flag to suppress non-essential stderr diagnostics (spinners, status messages); errors still printed")
+  (acceptance "With --quiet, only errors and primary stdout output are emitted; spinners suppressed; test verifies quiet mode")
+  (context-files "src/commands/app.rs" "src/main.rs" "src/progress.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-dry-run-remote
+  (description "Add --dry-run flag to remote rm and remote forget subcommands; print what would happen without performing it")
+  (acceptance "hence remote rm --dry-run prints deletion target without deleting; hence remote forget --dry-run prints forget target without acting")
+  (context-files "src/commands/remote/rm.rs" "src/commands/remote/cp.rs" "src/commands/app.rs")
+  (evaluate-checks "test:cargo test" "lint:cargo clippy"))
+
+(meta task-exit-code-tests
+  (description "Add integration tests asserting specific exit codes: 2 for parse errors, 3 for validation, 4 for network, 5 for permission")
+  (acceptance "At least one test per exit code (2-5) triggering the specific error path and asserting the exact code")
+  (context-files "tests/integration.rs" "tests/offline_ops.rs")
+  (evaluate-checks "test:cargo test"))
+
+(meta task-signal-tests
+  (description "Add integration tests verifying SIGINT cleanup of worktrees and graceful shutdown; verify exit code 128+N")
+  (acceptance "Test spawns child hence process, sends SIGINT, verifies worktree cleaned up and exit code is 130")
+  (context-files "tests/integration.rs")
+  (evaluate-checks "test:cargo test"))
+
+;; ── Readiness Rules ─────────────────────────────────────────────────
+
+;; P0 — immediately ready
+(normally r-ready-term-dumb
+  (and task-term-dumb no-deps-term-dumb)
+  ready-term-dumb)
+
+(normally r-ready-passphrase-tty-prompt
+  (and task-passphrase-tty-prompt no-deps-passphrase-tty-prompt)
+  ready-passphrase-tty-prompt)
+
+;; P1 — mostly independent
+(normally r-ready-no-color-flag
+  (and task-no-color-flag no-deps-no-color-flag)
+  ready-no-color-flag)
+
+(normally r-ready-web-doc-links
+  (and task-web-doc-links no-deps-web-doc-links)
+  ready-web-doc-links)
+
+(normally r-ready-env-var-docs
+  (and task-env-var-docs no-deps-env-var-docs)
+  ready-env-var-docs)
+
+;; help tests need --no-color to exist for color suppression assertions
+(normally r-ready-help-version-tests
+  (and task-help-version-tests completed-no-color-flag)
+  ready-help-version-tests)
+
+;; P2
+(normally r-ready-quiet-flag
+  (and task-quiet-flag no-deps-quiet-flag)
+  ready-quiet-flag)
+
+(normally r-ready-dry-run-remote
+  (and task-dry-run-remote no-deps-dry-run-remote)
+  ready-dry-run-remote)
+
+;; exit-code and signal tests wait for TERM=dumb fix so they test final color logic
+(normally r-ready-exit-code-tests
+  (and task-exit-code-tests completed-term-dumb)
+  ready-exit-code-tests)
+
+(normally r-ready-signal-tests
+  (and task-signal-tests completed-term-dumb)
+  ready-signal-tests)
+
+;; ── Assignment Rules ────────────────────────────────────────────────
+
+(normally a-term-dumb
+  (and ready-term-dumb agent-claude-available)
+  assign-to-term-dumb-claude)
+
+(normally a-passphrase-tty-prompt
+  (and ready-passphrase-tty-prompt agent-claude-available)
+  assign-to-passphrase-tty-prompt-claude)
+
+(normally a-no-color-flag
+  (and ready-no-color-flag agent-claude-available)
+  assign-to-no-color-flag-claude)
+
+(normally a-web-doc-links
+  (and ready-web-doc-links agent-claude-available)
+  assign-to-web-doc-links-claude)
+
+(normally a-env-var-docs
+  (and ready-env-var-docs agent-claude-available)
+  assign-to-env-var-docs-claude)
+
+(normally a-help-version-tests
+  (and ready-help-version-tests agent-claude-available)
+  assign-to-help-version-tests-claude)
+
+(normally a-quiet-flag
+  (and ready-quiet-flag agent-claude-available)
+  assign-to-quiet-flag-claude)
+
+(normally a-dry-run-remote
+  (and ready-dry-run-remote agent-claude-available)
+  assign-to-dry-run-remote-claude)
+
+(normally a-exit-code-tests
+  (and ready-exit-code-tests agent-claude-available)
+  assign-to-exit-code-tests-claude)
+
+(normally a-signal-tests
+  (and ready-signal-tests agent-claude-available)
+  assign-to-signal-tests-claude)
+
+;; ── Rule Metadata ───────────────────────────────────────────────────
+
+(meta r-ready-help-version-tests
+  (description "Help/version tests need --no-color flag to assert color-free output")
+  (justification "Testing color suppression requires the flag to be implemented first"))
+
+(meta r-ready-exit-code-tests
+  (description "Exit code tests run after TERM=dumb fix to cover final color behavior")
+  (justification "TERM=dumb affects error output paths; tests should verify the final state"))
+
+(meta r-ready-signal-tests
+  (description "Signal tests run after TERM=dumb fix to cover final color behavior")
+  (justification "Signal cleanup may emit colored output; tests should cover stable color logic"))
+
+(claims agent:claude
+  :at "2026-02-23T02:46:17Z"
+  (given claim-v1-no-color-flag-by-claude)
+  (normally r-cl-state-v1-no-color-flag-by-claude claim-v1-no-color-flag-by-claude state-claimed-v1-no-color-flag-by-claude)
+  (normally r-cl-chain-v1-no-color-flag-by-claude state-claimed-v1-no-color-flag-by-claude claimed-no-color-flag)
+)
+
+(claims agent:claude
+  :at "2026-02-23T02:53:44Z"
+  (given completed-no-color-flag)
+  (given spawn-result-v1-no-color-flag-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T02:53:49Z"
+  (given claim-v1-dry-run-remote-by-claude)
+  (normally r-cl-state-v1-dry-run-remote-by-claude claim-v1-dry-run-remote-by-claude state-claimed-v1-dry-run-remote-by-claude)
+  (normally r-cl-chain-v1-dry-run-remote-by-claude state-claimed-v1-dry-run-remote-by-claude claimed-dry-run-remote)
+)
+
+(claims agent:claude
+  :at "2026-02-23T02:57:38Z"
+  (given completed-dry-run-remote)
+  (given spawn-result-v1-dry-run-remote-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T02:57:44Z"
+  (given claim-v1-web-doc-links-by-claude)
+  (normally r-cl-state-v1-web-doc-links-by-claude claim-v1-web-doc-links-by-claude state-claimed-v1-web-doc-links-by-claude)
+  (normally r-cl-chain-v1-web-doc-links-by-claude state-claimed-v1-web-doc-links-by-claude claimed-web-doc-links)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:04:35Z"
+  (given completed-web-doc-links)
+  (given spawn-result-v1-web-doc-links-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:04:40Z"
+  (given claim-v1-passphrase-tty-prompt-by-claude)
+  (normally r-cl-state-v1-passphrase-tty-prompt-by-claude claim-v1-passphrase-tty-prompt-by-claude state-claimed-v1-passphrase-tty-prompt-by-claude)
+  (normally r-cl-chain-v1-passphrase-tty-prompt-by-claude state-claimed-v1-passphrase-tty-prompt-by-claude claimed-passphrase-tty-prompt)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:09:44Z"
+  (given completed-passphrase-tty-prompt)
+  (given spawn-result-v1-passphrase-tty-prompt-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:09:49Z"
+  (given claim-v1-quiet-flag-by-claude)
+  (normally r-cl-state-v1-quiet-flag-by-claude claim-v1-quiet-flag-by-claude state-claimed-v1-quiet-flag-by-claude)
+  (normally r-cl-chain-v1-quiet-flag-by-claude state-claimed-v1-quiet-flag-by-claude claimed-quiet-flag)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:23:18Z"
+  (given completed-quiet-flag)
+  (given spawn-result-v1-quiet-flag-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:23:24Z"
+  (given claim-v1-env-var-docs-by-claude)
+  (normally r-cl-state-v1-env-var-docs-by-claude claim-v1-env-var-docs-by-claude state-claimed-v1-env-var-docs-by-claude)
+  (normally r-cl-chain-v1-env-var-docs-by-claude state-claimed-v1-env-var-docs-by-claude claimed-env-var-docs)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:25:23Z"
+  (given completed-env-var-docs)
+  (given spawn-result-v1-env-var-docs-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:25:28Z"
+  (given claim-v1-term-dumb-by-claude)
+  (normally r-cl-state-v1-term-dumb-by-claude claim-v1-term-dumb-by-claude state-claimed-v1-term-dumb-by-claude)
+  (normally r-cl-chain-v1-term-dumb-by-claude state-claimed-v1-term-dumb-by-claude claimed-term-dumb)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:27:18Z"
+  (given completed-term-dumb)
+  (given spawn-result-v1-term-dumb-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:27:24Z"
+  (given claim-v1-help-version-tests-by-claude)
+  (normally r-cl-state-v1-help-version-tests-by-claude claim-v1-help-version-tests-by-claude state-claimed-v1-help-version-tests-by-claude)
+  (normally r-cl-chain-v1-help-version-tests-by-claude state-claimed-v1-help-version-tests-by-claude claimed-help-version-tests)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:31:05Z"
+  (given completed-help-version-tests)
+  (given spawn-result-v1-help-version-tests-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:31:10Z"
+  (given claim-v1-exit-code-tests-by-claude)
+  (normally r-cl-state-v1-exit-code-tests-by-claude claim-v1-exit-code-tests-by-claude state-claimed-v1-exit-code-tests-by-claude)
+  (normally r-cl-chain-v1-exit-code-tests-by-claude state-claimed-v1-exit-code-tests-by-claude claimed-exit-code-tests)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:44:27Z"
+  (given completed-exit-code-tests)
+  (given spawn-result-v1-exit-code-tests-by-claude)
+)
+
+(claims agent:claude
+  :at "2026-02-23T03:44:33Z"
+  (given claim-v1-signal-tests-by-claude)
+  (normally r-cl-state-v1-signal-tests-by-claude claim-v1-signal-tests-by-claude state-claimed-v1-signal-tests-by-claude)
+  (normally r-cl-chain-v1-signal-tests-by-claude state-claimed-v1-signal-tests-by-claude claimed-signal-tests)
+)
+
+(claims agent:claude
+  :at "2026-02-23T04:19:28Z"
+  (given completed-signal-tests)
+  (given spawn-result-v1-signal-tests-by-claude)
+)

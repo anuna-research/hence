@@ -1,0 +1,259 @@
+; =============================================================================
+; DOCS-001: Hence User Documentation — Static Site
+; =============================================================================
+
+(meta plan
+  (id "DOCS-001")
+  (title "Hence User Documentation — Static Site")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-02-24")
+  (author "agent:architect")
+  (description "Build comprehensive user documentation for hence as a static site. Useful for both human users and LLM agents. Covers installation, concepts, CLI reference, plan authoring, agent workflows, supervision, and LLM integration."))
+
+; --- AGENTS ---
+(given agent-claude-available)
+
+; --- TASKS ---
+(given task-scaffold)
+(given task-concepts)
+(given task-getting-started)
+(given task-cli-reference)
+(given task-plan-authoring)
+(given task-agent-workflow)
+(given task-supervision)
+(given task-llm-guide)
+(given task-index)
+
+; --- TASK METADATA ---
+(meta task-scaffold
+  (description "Create docs/ directory structure and static site config (index.html, CSS, navigation). Use plain HTML+CSS — no build tool, no npm, no framework. Single index.html with sidebar nav linking to markdown-like HTML pages.")
+  (acceptance "docs/ dir exists with index.html, style.css, and placeholder pages loadable in a browser"))
+
+(meta task-concepts
+  (description "Write docs/concepts.html — core concepts page covering: what hence is, defeasible logic primer (normally/given/prefer), plans as logical programs, tasks and agents, how the reasoner works, and the open-world assumption.")
+  (acceptance "Page clearly explains defeasible logic and hence's model to a developer unfamiliar with it"))
+
+(meta task-getting-started
+  (description "Write docs/getting-started.html — install (curl script + manual), first plan walkthrough, running hence task next, claiming and completing a task, and a minimal working example end-to-end.")
+  (acceptance "A new user can follow the page to install hence and run through a complete task lifecycle"))
+
+(meta task-cli-reference
+  (description "Write docs/cli-reference.html — exhaustive reference for all hence CLI commands grouped by category: setup, task lifecycle, plan queries, explanation/debugging, identity, spawn/supervision. Include flags, examples, and notes on --json output.")
+  (acceptance "Every command from `hence --help` is documented with at least one example"))
+
+(meta task-plan-authoring
+  (description "Write docs/plan-authoring.html — guide to writing .spl plan files: meta blocks, given facts, readiness rules, assignment rules, superiority, metadata annotations, modular plans, best practices, and a full annotated example.")
+  (acceptance "An LLM agent reading this page can write a valid, well-structured plan from scratch"))
+
+(meta task-agent-workflow
+  (description "Write docs/agent-workflow.html — the standard agent loop (whoami → board → next → claim → work → assert → complete), multi-agent coordination, using hence.run for shared plans, P2P sync, and the HENCE_AGENT env var pattern.")
+  (acceptance "A developer integrating hence into an LLM agent knows exactly which commands to call and in what order"))
+
+(meta task-supervision
+  (description "Write docs/supervision.html — agent supervision deep dive: spawn command, supervisor/agent/evaluator roles, lease-based claims, liveness monitoring, timeout parameters, failure propagation, retry logic, and board status indicators.")
+  (acceptance "A user can configure and understand spawn-based supervision including timeouts and failure modes"))
+
+(meta task-llm-guide
+  (description "Write docs/llm-guide.html — LLM-specific integration guide: the hence llm spl command, prompt patterns for plan creation, how to parse hence output, common agent patterns, handling blocked/failed tasks, and the full SPL syntax reference embedded inline.")
+  (acceptance "An LLM reading this page has everything needed to create plans and operate as a hence agent without external lookups"))
+
+(meta task-index
+  (description "Write docs/index.html — landing page with: what hence is in one sentence, architecture diagram (ASCII), quick install snippet, links to all doc pages, and a quick-start code block showing the agent loop.")
+  (acceptance "The landing page gives a clear picture of hence and routes users to the right section"))
+
+; --- DEPENDENCIES ---
+(given no-deps-scaffold)
+
+; scaffold must complete before content pages
+; concepts, getting-started, cli-reference, plan-authoring, agent-workflow, supervision, llm-guide all need scaffold
+; index is last (links everything together)
+
+; --- READINESS RULES ---
+(normally r-ready-scaffold
+  (and task-scaffold no-deps-scaffold)
+  ready-scaffold)
+
+(normally r-ready-concepts
+  (and task-concepts completed-scaffold)
+  ready-concepts)
+
+(normally r-ready-getting-started
+  (and task-getting-started completed-scaffold)
+  ready-getting-started)
+
+(normally r-ready-cli-reference
+  (and task-cli-reference completed-scaffold)
+  ready-cli-reference)
+
+(normally r-ready-plan-authoring
+  (and task-plan-authoring completed-scaffold)
+  ready-plan-authoring)
+
+(normally r-ready-agent-workflow
+  (and task-agent-workflow completed-scaffold)
+  ready-agent-workflow)
+
+(normally r-ready-supervision
+  (and task-supervision completed-scaffold)
+  ready-supervision)
+
+(normally r-ready-llm-guide
+  (and task-llm-guide completed-scaffold)
+  ready-llm-guide)
+
+(normally r-ready-index
+  (and task-index
+       completed-concepts
+       completed-getting-started
+       completed-cli-reference
+       completed-plan-authoring
+       completed-agent-workflow
+       completed-supervision
+       completed-llm-guide)
+  ready-index)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-scaffold
+  (and ready-scaffold agent-claude-available)
+  assign-to-scaffold-claude)
+
+(normally r-assign-concepts
+  (and ready-concepts agent-claude-available)
+  assign-to-concepts-claude)
+
+(normally r-assign-getting-started
+  (and ready-getting-started agent-claude-available)
+  assign-to-getting-started-claude)
+
+(normally r-assign-cli-reference
+  (and ready-cli-reference agent-claude-available)
+  assign-to-cli-reference-claude)
+
+(normally r-assign-plan-authoring
+  (and ready-plan-authoring agent-claude-available)
+  assign-to-plan-authoring-claude)
+
+(normally r-assign-agent-workflow
+  (and ready-agent-workflow agent-claude-available)
+  assign-to-agent-workflow-claude)
+
+(normally r-assign-supervision
+  (and ready-supervision agent-claude-available)
+  assign-to-supervision-claude)
+
+(normally r-assign-llm-guide
+  (and ready-llm-guide agent-claude-available)
+  assign-to-llm-guide-claude)
+
+(normally r-assign-index
+  (and ready-index agent-claude-available)
+  assign-to-index-claude)
+
+; --- RULE METADATA ---
+(meta r-ready-scaffold
+  (description "Scaffold has no deps, always ready first")
+  (justification "All content pages need the shell/CSS to exist first"))
+
+(meta r-ready-index
+  (description "Index waits for all content pages")
+  (justification "Index links to all pages so needs them to exist and be stable"))
+
+(claims agent:claude
+  :at "2026-02-23T20:13:26Z"
+  (given claim-v1-scaffold)
+  (normally r-cl-state-v1-scaffold claim-v1-scaffold state-claimed-v1-scaffold)
+  (normally r-cl-chain-v1-scaffold state-claimed-v1-scaffold claimed-scaffold)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:22Z"
+  (given completed-scaffold))
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-concepts)
+  (normally r-cl-state-v1-concepts claim-v1-concepts state-claimed-v1-concepts)
+  (normally r-cl-chain-v1-concepts state-claimed-v1-concepts claimed-concepts)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-getting-started)
+  (normally r-cl-state-v1-getting-started claim-v1-getting-started state-claimed-v1-getting-started)
+  (normally r-cl-chain-v1-getting-started state-claimed-v1-getting-started claimed-getting-started)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-cli-reference)
+  (normally r-cl-state-v1-cli-reference claim-v1-cli-reference state-claimed-v1-cli-reference)
+  (normally r-cl-chain-v1-cli-reference state-claimed-v1-cli-reference claimed-cli-reference)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-plan-authoring)
+  (normally r-cl-state-v1-plan-authoring claim-v1-plan-authoring state-claimed-v1-plan-authoring)
+  (normally r-cl-chain-v1-plan-authoring state-claimed-v1-plan-authoring claimed-plan-authoring)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-agent-workflow)
+  (normally r-cl-state-v1-agent-workflow claim-v1-agent-workflow state-claimed-v1-agent-workflow)
+  (normally r-cl-chain-v1-agent-workflow state-claimed-v1-agent-workflow claimed-agent-workflow)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-supervision)
+  (normally r-cl-state-v1-supervision claim-v1-supervision state-claimed-v1-supervision)
+  (normally r-cl-chain-v1-supervision state-claimed-v1-supervision claimed-supervision)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:15:30Z"
+  (given claim-v1-llm-guide)
+  (normally r-cl-state-v1-llm-guide claim-v1-llm-guide state-claimed-v1-llm-guide)
+  (normally r-cl-chain-v1-llm-guide state-claimed-v1-llm-guide claimed-llm-guide)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:19:33Z"
+  (given completed-getting-started))
+
+(claims agent:claude
+  :at "2026-02-23T20:19:40Z"
+  (given completed-concepts))
+
+(claims agent:claude
+  :at "2026-02-23T20:21:08Z"
+  (given completed-plan-authoring))
+
+(claims agent:claude
+  :at "2026-02-23T20:21:21Z"
+  (given completed-agent-workflow))
+
+(claims agent:claude
+  :at "2026-02-23T20:21:53Z"
+  (given completed-supervision))
+
+(claims agent:claude
+  :at "2026-02-23T20:22:32Z"
+  (given completed-llm-guide))
+
+(claims agent:claude
+  :at "2026-02-23T20:23:55Z"
+  (given completed-cli-reference))
+
+(claims agent:claude
+  :at "2026-02-23T20:24:00Z"
+  (given claim-v1-index)
+  (normally r-cl-state-v1-index claim-v1-index state-claimed-v1-index)
+  (normally r-cl-chain-v1-index state-claimed-v1-index claimed-index)
+)
+
+(claims agent:claude
+  :at "2026-02-23T20:24:00Z"
+  (given completed-index))
