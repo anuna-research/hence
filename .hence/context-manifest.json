@@ -1,12 +1,12 @@
 {
-  "task_id": "pending-derivation",
+  "task_id": "waiting-status",
   "token_budget": 8000,
-  "tokens_used": 129,
+  "tokens_used": 158,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement pending-question-LABEL derivation in the reasoner — when r-need rules fire because answer facts are absent, pending-question-* conclusions appear in hence plan status; questions close automatically when rule bodies become false via asserted answer facts",
-      "token_cost": 66,
+      "content": "Derive waiting-for-human-TASK when any pending-question-LABEL with matching (for-task TASK) is currently derived; integrate with supervisor to suppress idle timeout and log waiting state",
+      "token_cost": 46,
       "priority": "PlanMeta"
     },
     {
@@ -14,8 +14,14 @@
       "content": "Modified 6 files (+357, -11): src/commands/validate.rs, tests/fixtures/ask-convention-missing-provides.spl, tests/fixtures/ask-convention-missing-rule.spl, tests/fixtures/ask-convention-orphaned-task.spl, tests/fixtures/ask-convention-valid.spl and 1 more",
       "token_cost": 63,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-pending-derivation-changes",
+      "content": "Modified 7 files (+446, -11): src/commands/status.rs, src/task.rs, tests/fixtures/ask-convention-valid.spl, tests/fixtures/ask-pending-answered.spl, tests/fixtures/ask-pending-partial.spl and 2 more",
+      "token_cost": 49,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T04:05:15Z"
+  "constructed_at": "2026-03-03T04:23:09Z"
 }
