@@ -56,6 +56,8 @@ pub struct SupervisionInfo {
     pub delegated_to: Option<String>,
     /// For upstream-blocked tasks: which deps caused the block and why
     pub blocking_reasons: Vec<BlockingReason>,
+    /// Whether any pending question with `(for-task TASK)` is currently derived.
+    pub waiting_for_human: bool,
 }
 
 impl SupervisionInfo {
@@ -71,11 +73,16 @@ impl SupervisionInfo {
             || self.lease_active
             || self.delegated_to.is_some()
             || !self.blocking_reasons.is_empty()
+            || self.waiting_for_human
     }
 
     /// Format a human-readable detail string.
     pub fn detail_string(&self) -> String {
         let mut parts = Vec::new();
+
+        if self.waiting_for_human {
+            parts.push("waiting for human".to_string());
+        }
 
         if self.permanently_failed {
             let total = self.attempt_count.max(1);
@@ -449,6 +456,17 @@ pub fn extract_pending_question_labels(conclusions: &[Conclusion]) -> HashSet<St
         .collect()
 }
 
+/// Extract task names that are waiting for human input.
+///
+/// A task is `waiting-for-human` when any `pending-question-LABEL` is derived
+/// whose metadata contains `(for-task TASK)` matching that task.
+pub fn extract_waiting_for_human(pending_questions: &[PendingQuestion]) -> HashSet<String> {
+    pending_questions
+        .iter()
+        .filter_map(|q| q.for_task.clone())
+        .collect()
+}
+
 /// Extract pending questions with metadata from conclusions and theory.
 ///
 /// Scans conclusions for `pending-question-LABEL` derivations, then looks up
@@ -550,10 +568,13 @@ fn build_task_list_impl(conclusions: &[Conclusion], theory: Option<&Theory>) -> 
     let upstream_blocked = extract_upstream_blocked(conclusions);
     let assignments = extract_parsed_assignments(conclusions);
 
-    let supervision_map = if let Some(theory) = theory {
-        extract_supervision_info(&task_names, conclusions, theory)
+    let (supervision_map, waiting_tasks) = if let Some(theory) = theory {
+        let si = extract_supervision_info(&task_names, conclusions, theory);
+        let pqs = extract_pending_questions(conclusions, theory);
+        let wt = extract_waiting_for_human(&pqs);
+        (si, wt)
     } else {
-        HashMap::new()
+        (HashMap::new(), HashSet::new())
     };
 
     // Group assignments by task
@@ -580,7 +601,10 @@ fn build_task_list_impl(conclusions: &[Conclusion], theory: Option<&Theory>) -> 
             };
 
             let assigned_to = assign_map.get(name.as_str()).cloned().unwrap_or_default();
-            let supervision = supervision_map.get(&name).cloned().unwrap_or_default();
+            let mut supervision = supervision_map.get(&name).cloned().unwrap_or_default();
+            if waiting_tasks.contains(&name) {
+                supervision.waiting_for_human = true;
+            }
 
             Task {
                 name,
@@ -1072,6 +1096,161 @@ mod tests {
         assert!(
             labels.contains("db-host"),
             "partial answer: pending-question-db-host should still be derived"
+        );
+    }
+
+    #[test]
+    fn test_waiting_for_human_derived_from_pending_question() {
+        // pending-question-db-host has (for-task task-deploy) → waiting-for-human-deploy
+        let spl = r#"
+            (given task-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host db-port))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+            (normally r-answered-db-port db-port db-port-known)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let pqs = extract_pending_questions(&conclusions, &theory);
+        let waiting = extract_waiting_for_human(&pqs);
+        assert!(waiting.contains("deploy"), "deploy should be waiting-for-human");
+    }
+
+    #[test]
+    fn test_waiting_for_human_not_derived_when_answered() {
+        // All facts present → question closed → no waiting-for-human
+        let spl = r#"
+            (given task-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host db-port))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+            (normally r-answered-db-port db-port db-port-known)
+            (given db-host)
+            (given db-port)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let pqs = extract_pending_questions(&conclusions, &theory);
+        let waiting = extract_waiting_for_human(&pqs);
+        assert!(waiting.is_empty(), "no task should be waiting when all questions answered");
+    }
+
+    #[test]
+    fn test_waiting_for_human_no_for_task() {
+        // Question without for-task → no waiting-for-human
+        let pqs = vec![PendingQuestion {
+            label: "db-host".to_string(),
+            ask_label: "ask-db-host".to_string(),
+            question: "What database host?".to_string(),
+            for_task: None,
+            provides: vec!["db-host".to_string()],
+        }];
+        let waiting = extract_waiting_for_human(&pqs);
+        assert!(waiting.is_empty(), "no waiting-for-human without for-task");
+    }
+
+    #[test]
+    fn test_waiting_for_human_multiple_questions_same_task() {
+        // Two pending questions for the same task → only one entry
+        let pqs = vec![
+            PendingQuestion {
+                label: "db-host".to_string(),
+                ask_label: "ask-db-host".to_string(),
+                question: "What database host?".to_string(),
+                for_task: Some("deploy".to_string()),
+                provides: vec!["db-host".to_string()],
+            },
+            PendingQuestion {
+                label: "db-port".to_string(),
+                ask_label: "ask-db-port".to_string(),
+                question: "What database port?".to_string(),
+                for_task: Some("deploy".to_string()),
+                provides: vec!["db-port".to_string()],
+            },
+        ];
+        let waiting = extract_waiting_for_human(&pqs);
+        assert_eq!(waiting.len(), 1);
+        assert!(waiting.contains("deploy"));
+    }
+
+    #[test]
+    fn test_build_task_list_includes_waiting_for_human() {
+        // End-to-end: build_task_list_with_supervision sets waiting_for_human
+        let spl = r#"
+            (given agent-coder-available)
+            (given task-deploy)
+            (given no-deps-deploy)
+            (normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host db-host-known (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let tasks = build_task_list_with_supervision(&conclusions, &theory);
+        let deploy = tasks.iter().find(|t| t.name == "deploy").unwrap();
+        assert!(
+            deploy.supervision.waiting_for_human,
+            "deploy should have waiting_for_human=true"
+        );
+        assert!(
+            deploy.supervision.has_info(),
+            "supervision should have info when waiting"
+        );
+        assert!(
+            deploy.supervision.detail_string().contains("waiting for human"),
+            "detail string should include 'waiting for human'"
+        );
+    }
+
+    #[test]
+    fn test_build_task_list_no_waiting_when_answered() {
+        // Question answered → waiting_for_human should be false
+        let spl = r#"
+            (given agent-coder-available)
+            (given task-deploy)
+            (given no-deps-deploy)
+            (normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host db-host-known (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+            (normally r-answered-db-host db-host db-host-known)
+            (given db-host)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let tasks = build_task_list_with_supervision(&conclusions, &theory);
+        let deploy = tasks.iter().find(|t| t.name == "deploy").unwrap();
+        assert!(
+            !deploy.supervision.waiting_for_human,
+            "deploy should not have waiting_for_human when question is answered"
         );
     }
 }

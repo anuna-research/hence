@@ -113,6 +113,16 @@ pub struct SupervisorResult {
 /// If the callback fails, the loop logs a warning but continues.
 pub type LeaseRenewFn<'a> = Box<dyn FnMut(u32) -> Result<(), CliError> + 'a>;
 
+/// Callback that checks whether the supervised task is waiting for human input.
+///
+/// When this returns `Ok(true)`, the supervisor suppresses the idle timeout
+/// (the agent is not killed for inactivity while a pending question is open).
+/// The check is throttled internally by the supervisor loop.
+pub type WaitingCheckFn<'a> = Box<dyn FnMut() -> Result<bool, CliError> + 'a>;
+
+/// How often the supervisor re-checks the waiting-for-human state (seconds).
+const WAITING_CHECK_INTERVAL: Duration = Duration::from_secs(30);
+
 // ---------------------------------------------------------------------------
 // Supervisor loop
 // ---------------------------------------------------------------------------
@@ -125,6 +135,9 @@ pub type LeaseRenewFn<'a> = Box<dyn FnMut(u32) -> Result<(), CliError> + 'a>;
 /// * `monitor` — activity monitor initialised with the worktree path
 /// * `config` — timing configuration
 /// * `on_lease_renew` — callback invoked when the lease should be renewed
+/// * `on_waiting_check` — optional callback that checks if the task is
+///   waiting for human input; when `Some` and returns `true`, idle timeout
+///   is suppressed
 ///
 /// # Flow
 ///
@@ -133,8 +146,8 @@ pub type LeaseRenewFn<'a> = Box<dyn FnMut(u32) -> Result<(), CliError> + 'a>;
 /// 2. Spawn a waiter thread that blocks on `child.wait()` and sends the
 ///    result through an mpsc channel.
 /// 3. Enter the poll loop: each tick checks (a) child exit, (b) idle timer,
-///    (c) wall-clock timer, (d) lease renewal schedule, and (e) polls the
-///    activity monitor.
+///    (c) wall-clock timer, (d) lease renewal schedule, (e) polls the
+///    activity monitor, and (f) periodically checks waiting-for-human state.
 /// 4. On exit (process exit, idle timeout, or wall-clock timeout), join the
 ///    reader thread, drop the PTY master, and return.
 pub fn run_supervisor_loop(
@@ -142,6 +155,7 @@ pub fn run_supervisor_loop(
     mut monitor: ActivityMonitor,
     config: &SupervisorConfig,
     mut on_lease_renew: LeaseRenewFn<'_>,
+    mut on_waiting_check: Option<WaitingCheckFn<'_>>,
 ) -> Result<SupervisorResult, CliError> {
     let agent_start = Instant::now();
 
@@ -182,6 +196,10 @@ pub fn run_supervisor_loop(
     // Track activity at last renewal to gate future renewals on observed activity.
     let mut last_renewal_activity_ms = monitor.last_activity_epoch_ms();
 
+    // ── Waiting-for-human state ─────────────────────────────────────────
+    let mut is_waiting_for_human = false;
+    let mut last_waiting_check = Instant::now();
+
     // ── Poll loop ────────────────────────────────────────────────────────
     let (exit_status, exit_reason) = loop {
         // (1) Check for child exit (non-blocking via timeout).
@@ -204,9 +222,31 @@ pub fn run_supervisor_loop(
         // (2) Poll activity monitor (worktree mtime scan, throttled internally).
         monitor.poll();
 
-        // (3) Idle timer check.
+        // (3) Periodically check waiting-for-human state (throttled).
+        if on_waiting_check.is_some() && last_waiting_check.elapsed() >= WAITING_CHECK_INTERVAL {
+            last_waiting_check = Instant::now();
+            if let Some(ref mut check_fn) = on_waiting_check {
+                match check_fn() {
+                    Ok(waiting) => {
+                        if waiting != is_waiting_for_human {
+                            if waiting {
+                                eprintln!("Supervisor: task is waiting for human input — idle timeout suppressed");
+                            } else {
+                                eprintln!("Supervisor: task is no longer waiting for human input — idle timeout resumed");
+                            }
+                            is_waiting_for_human = waiting;
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Warning: waiting-for-human check failed: {e}");
+                    }
+                }
+            }
+        }
+
+        // (4) Idle timer check (suppressed when waiting for human).
         let idle = monitor.idle_seconds();
-        if idle >= config.idle_timeout.as_secs_f64() {
+        if idle >= config.idle_timeout.as_secs_f64() && !is_waiting_for_human {
             // Kill the child via master drop (the waiter thread will
             // eventually receive the exit, but we don't need it).
             drop(handle.master);
@@ -235,7 +275,7 @@ pub fn run_supervisor_loop(
             });
         }
 
-        // (4) Wall-clock timer check.
+        // (5) Wall-clock timer check.
         let elapsed = agent_start.elapsed();
         if elapsed >= config.wall_clock_timeout {
             drop(handle.master);
@@ -263,7 +303,7 @@ pub fn run_supervisor_loop(
             });
         }
 
-        // (5) Lease renewal check — only renew if activity observed since last renewal.
+        // (6) Lease renewal check — only renew if activity observed since last renewal.
         if last_renewal.elapsed() >= renewal_interval {
             let current_activity_ms = monitor.last_activity_epoch_ms();
             if current_activity_ms > last_renewal_activity_ms {

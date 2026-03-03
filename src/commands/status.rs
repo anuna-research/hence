@@ -225,6 +225,9 @@ fn print_json(
                 if let Some(ref agent) = si.delegated_to {
                     sup.insert("delegated_to".to_string(), serde_json::json!(agent));
                 }
+                if si.waiting_for_human {
+                    sup.insert("waiting_for_human".to_string(), serde_json::json!(true));
+                }
                 if !si.blocking_reasons.is_empty() {
                     let reasons: Vec<serde_json::Value> = si
                         .blocking_reasons
