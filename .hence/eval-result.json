@@ -4,24 +4,24 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 13,
-    "deletions": 7,
+    "insertions": 282,
+    "deletions": 5,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs"
+      "src/commands/decompose.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-cli-wiring-changes",
-      "content": "Modified 2 files (+13, -7): .hence/context-manifest.json, src/commands/app.rs",
+      "key": "task-abductive-analysis-changes",
+      "content": "Modified 2 files (+282, -5): .hence/context-manifest.json, src/commands/decompose.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/cli-wiring-v1",
-  "evaluated_at": "2026-03-03T13:19:58Z",
+  "branch_name": "hence/abductive-analysis-v1",
+  "evaluated_at": "2026-03-03T13:28:58Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
