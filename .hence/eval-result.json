@@ -4,8 +4,8 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 282,
-    "deletions": 5,
+    "insertions": 238,
+    "deletions": 12,
     "file_list": [
       ".hence/context-manifest.json",
       "src/commands/decompose.rs"
@@ -14,14 +14,14 @@
   },
   "learnings": [
     {
-      "key": "task-abductive-analysis-changes",
-      "content": "Modified 2 files (+282, -5): .hence/context-manifest.json, src/commands/decompose.rs",
+      "key": "task-merge-mode-changes",
+      "content": "Modified 2 files (+238, -12): .hence/context-manifest.json, src/commands/decompose.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/abductive-analysis-v1",
-  "evaluated_at": "2026-03-03T13:28:58Z",
+  "branch_name": "hence/merge-mode-v1",
+  "evaluated_at": "2026-03-03T13:35:26Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
