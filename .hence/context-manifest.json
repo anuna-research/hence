@@ -1,12 +1,12 @@
 {
-  "task_id": "describe-ask",
+  "task_id": "board-waiting",
   "token_budget": 8000,
-  "tokens_used": 194,
+  "tokens_used": 208,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Support hence query describe LABEL for ask-convention labels — return question text, for-task, context note, provides shape, and current open/closed state in human-readable and --json formats",
-      "token_cost": 48,
+      "content": "Add WAITING bucket to hence plan board — tasks with waiting-for-human show as WAITING with question text; extend --json with waiting array that is always present even when empty",
+      "token_cost": 44,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 5 files (+305, -13): src/commands/spawn.rs, src/commands/status.rs, src/container/supervisor.rs, src/task.rs, tests/integration.rs",
       "token_cost": 34,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-describe-ask-changes",
+      "content": "Modified 2 files (+197, -0): src/commands/describe.rs, tests/integration.rs",
+      "token_cost": 18,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T04:32:55Z"
+  "constructed_at": "2026-03-03T04:38:32Z"
 }

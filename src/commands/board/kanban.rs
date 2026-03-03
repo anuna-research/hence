@@ -2,8 +2,10 @@
 
 //! Kanban (flat table) view of the task board.
 
+use std::collections::HashMap;
+
 use crate::error::CliError;
-use crate::task::{Task, TaskState};
+use crate::task::{PendingQuestion, Task, TaskState};
 
 use super::{extract_dependencies, summary};
 
@@ -12,24 +14,36 @@ pub fn print(
     verbose: bool,
     conclusions: &[spindle_core::conclusion::Conclusion],
     theory: &spindle_core::theory::Theory,
+    pending_questions: &[PendingQuestion],
 ) -> Result<(), CliError> {
     let col_width = 14;
 
-    // Categorize into columns
+    // Build map: task name → first question text (for WAITING column display)
+    let question_for_task: HashMap<&str, &str> = pending_questions
+        .iter()
+        .filter_map(|q| q.for_task.as_deref().map(|t| (t, q.question.as_str())))
+        .collect();
+
+    // Categorize into columns — waiting tasks go to WAITING instead of their state bucket
     let mut backlog = Vec::new();
     let mut ready = Vec::new();
     let mut in_progress = Vec::new();
     let mut blocked = Vec::new();
+    let mut waiting = Vec::new();
     let mut done = Vec::new();
 
     for t in tasks {
-        let label = format_task_cell(t);
-        match t.state {
-            TaskState::Backlog => backlog.push(label),
-            TaskState::Ready => ready.push(label),
-            TaskState::InProgress => in_progress.push(label),
-            TaskState::Blocked | TaskState::UpstreamBlocked => blocked.push(label),
-            TaskState::Done => done.push(label),
+        if t.supervision.waiting_for_human {
+            waiting.push(t.name.clone());
+        } else {
+            let label = format_task_cell(t);
+            match t.state {
+                TaskState::Backlog => backlog.push(label),
+                TaskState::Ready => ready.push(label),
+                TaskState::InProgress => in_progress.push(label),
+                TaskState::Blocked | TaskState::UpstreamBlocked => blocked.push(label),
+                TaskState::Done => done.push(label),
+            }
         }
     }
 
@@ -38,6 +52,7 @@ pub fn print(
     ready.sort();
     in_progress.sort();
     blocked.sort();
+    waiting.sort();
     done.sort();
 
     let tty = crate::tty::is_stdout_tty();
@@ -52,17 +67,18 @@ pub fn print(
 
     let bar = h.repeat(col_width);
 
-    // Header
-    println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
+    // Header (6 columns)
+    println!("{tl}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tj}{bar}{tr}");
     println!(
-        "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+        "{v}{}{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
         pad_colored("  BACKLOG", col_width, TaskState::Backlog, color),
         pad_colored("   READY", col_width, TaskState::Ready, color),
         pad_colored(" IN PROGRESS", col_width, TaskState::InProgress, color),
         pad_colored("  BLOCKED", col_width, TaskState::Blocked, color),
+        pad_magenta("  WAITING", col_width, color),
         pad_colored("    DONE", col_width, TaskState::Done, color),
     );
-    println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
+    println!("{lj}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{cross}{bar}{rj}");
 
     // Rows
     let max_rows = [
@@ -70,6 +86,7 @@ pub fn print(
         ready.len(),
         in_progress.len(),
         blocked.len(),
+        waiting.len(),
         done.len(),
     ]
     .into_iter()
@@ -79,25 +96,40 @@ pub fn print(
 
     for i in 0..max_rows {
         println!(
-            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
+            "{v}{}{v}{}{v}{}{v}{}{v}{}{v}{}{v}",
             pad(backlog.get(i).map_or("", |s| s), col_width),
             pad(ready.get(i).map_or("", |s| s), col_width),
             pad(in_progress.get(i).map_or("", |s| s), col_width),
             pad(blocked.get(i).map_or("", |s| s), col_width),
+            pad(waiting.get(i).map_or("", |s| s), col_width),
             pad(done.get(i).map_or("", |s| s), col_width),
         );
     }
 
-    println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
+    println!("{bl}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{bj}{bar}{br}");
     println!();
     println!("{}", summary(tasks, color));
+
+    // Show WAITING details with question text (always, not just verbose)
+    if !waiting.is_empty() {
+        let arrow = if tty { "\u{2192}" } else { "->" };
+        println!();
+        println!("WAITING (questions for human):");
+        for task_name in &waiting {
+            if let Some(&question) = question_for_task.get(task_name.as_str()) {
+                println!("  {task_name} {arrow} \"{question}\"");
+            } else {
+                println!("  {task_name} {arrow} (waiting for human)");
+            }
+        }
+    }
 
     // Verbose: show backlog dependencies and assignments
     if verbose {
         let deps = extract_dependencies(conclusions, theory);
         let backlog_tasks: Vec<&Task> = tasks
             .iter()
-            .filter(|t| t.state == TaskState::Backlog)
+            .filter(|t| t.state == TaskState::Backlog && !t.supervision.waiting_for_human)
             .collect();
 
         if !backlog_tasks.is_empty() {
@@ -178,4 +210,10 @@ fn pad(s: &str, width: usize) -> String {
 fn pad_colored(s: &str, width: usize, task_state: TaskState, color: bool) -> String {
     let padded = pad(s, width);
     crate::color::state(&padded, task_state, color)
+}
+
+/// Pad a string and wrap with magenta color (for WAITING column header).
+fn pad_magenta(s: &str, width: usize, color: bool) -> String {
+    let padded = pad(s, width);
+    crate::color::magenta(&padded, color)
 }
