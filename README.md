@@ -168,6 +168,15 @@ hence query why-not ready-tests plan.spl
 hence query describe plan.spl r-ready-auth
 hence query describe plan.spl r-ready-auth task-models --json
 
+# List pending human questions
+hence inbox plan.spl
+
+# Answer a pending question (interactive prompt)
+hence inbox answer ask-db-host plan.spl
+
+# Answer non-interactively (for scripts)
+hence inbox answer ask-db-host plan.spl --answer "Use prod-db.internal on port 5432" --yes
+
 # What facts are needed? (abductive reasoning)
 hence query require ready-tests plan.spl
 
@@ -228,6 +237,7 @@ hence llm dfl
 | `hence plan info <file>` | Show plan metadata |
 | `hence plan status <file> [--json]` | Show all conclusions |
 | `hence plan board <file> [--agent NAME] [-v] [--json] [--format FMT]` | Kanban board view of task states |
+| `hence plan inbox <file> [--json]` | List pending human questions (alias of `hence inbox`) |
 | `hence plan summary <file>` | Show plan summary |
 | `hence plan translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate a markdown specification into an SPL plan via headless agent |
 | `hence plan review <file> [--agent NAME] [--context CTX] [--json]` | Review a plan for issues and ambiguities via headless agent |
@@ -442,6 +452,8 @@ Summary: 8 original conclusions → 10 total conclusions (2 new)
 | `hence llm` | Spindle Lisp format reference for LLMs (default) |
 | `hence llm spl` | Spindle Lisp format reference |
 | `hence llm dfl` | DFL format reference |
+| `hence inbox [file] [--json]` | List pending questions waiting for human input |
+| `hence inbox answer <label> [file] [--answer TEXT] [--yes] [--json]` | Answer a pending question and assert reviewed SPL facts |
 | `hence sessions [--json]` | List all sessions with status and timestamps |
 | `hence session <name> [--json]` | Show session details and task states |
 | `hence skill init` | Install Claude Code skill (`.claude/skills/hence/SKILL.md`) |
@@ -894,7 +906,7 @@ Track plan execution across spawn/watch runs with sessions and structured event 
 
 ### Sessions
 
-Sessions record plan execution state in a local SQLite store (`~/.hence/sessions.db`):
+Sessions record plan execution state in a local SQLite store (`~/.local/share/hence/sessions.db`):
 
     # Start a session when spawning
     hence agent watch plan.spl --spawn --agent claude --session sprint-1 --events events.ndjson
@@ -996,12 +1008,13 @@ Built-in commands always take precedence over external commands.
 
 ### Configuration
 
-TOML configuration at `~/.hence/config.toml` (global) and `.hence/config.toml` (project-local). Local values override global.
+TOML configuration at `~/.config/hence/config.toml` (global) and `.hence/config.toml` (project-local). Local values override global.
 
 ```toml
 [settings]
 hook_timeout = 30         # seconds before killing a hook (default: 30)
 plugin_path = []          # additional directories to search for plugins
+transform_provider = "claude"  # default provider for `hence inbox answer` NL->SPL transform
 
 # Custom agent providers for spawn/watch
 [[providers]]
@@ -1025,7 +1038,7 @@ files = [
 
 ### Lifecycle Hooks
 
-Executable scripts in `~/.hence/hooks/` or `.hence/hooks/` run after lifecycle events:
+Executable scripts in `~/.config/hence/hooks/` or `.hence/hooks/` run after lifecycle events:
 
 | Hook | Triggered after |
 |------|----------------|
@@ -1035,8 +1048,10 @@ Executable scripts in `~/.hence/hooks/` or `.hence/hooks/` run after lifecycle e
 | `post-unblock` | `hence task unblock` |
 | `post-assert` | `hence task assert` |
 | `post-plan-complete` | All tasks in plan completed |
+| `post-question` | A new pending question is derived |
+| `post-question-closed` | A previously pending question is no longer derived |
 
-Hooks receive `<plan-file> <task> <agent>` as arguments and environment variables `HENCE_HOOK`, `HENCE_PLAN`, `HENCE_TASK`, `HENCE_AGENT`, `HENCE_EVENT`. Hook failures produce warnings but never affect the primary operation.
+Task hooks receive `<plan-file> <task> <agent>` as arguments. Question hooks are environment-driven and do not receive positional args. Hook failures produce warnings but never affect the primary operation.
 
 ```bash
 # Example: Slack notification on task completion
@@ -1050,7 +1065,7 @@ chmod +x .hence/hooks/post-complete
 
 ### Custom Validators
 
-Executable scripts in `~/.hence/validators/` or `.hence/validators/` run during `hence plan validate`. They receive the plan file path as `$1` and output JSON diagnostics to stdout:
+Executable scripts in `~/.config/hence/validators/` or `.hence/validators/` run during `hence plan validate`. They receive the plan file path as `$1` and output JSON diagnostics to stdout:
 
 ```json
 [
@@ -1086,14 +1101,14 @@ hence plan board plan.spl --format html  # invokes hence-board-html
 ```bash
 # Set once, used by all commands
 export HENCE_AGENT=coder
-hence next plan.spl          # same as: hence next plan.spl --agent coder
+hence task next plan.spl     # same as: hence task next plan.spl --agent coder
 
 # Disable color in CI or piped output
 export NO_COLOR=1
-hence board plan.spl
+hence plan board plan.spl
 
 # Debug logging
-HENCE_DEBUG=1 hence spawn plan.spl --agent claude
+HENCE_DEBUG=1 hence agent spawn plan.spl --agent claude
 ```
 
 ### Hook and validator environment
@@ -1106,7 +1121,12 @@ These variables are set by hence when executing [lifecycle hooks](#lifecycle-hoo
 | `HENCE_TASK` | Task name (hooks only) |
 | `HENCE_AGENT` | Agent name (hooks only) |
 | `HENCE_HOOK` | Hook name, e.g. `post-complete` (hooks only) |
-| `HENCE_EVENT` | Event type (hooks only) |
+| `HENCE_EVENT` | Event type, e.g. `claim`, `complete`, `post-question` (hooks only) |
+| `HENCE_QUESTION` | Question label (question hooks only) |
+| `HENCE_QUESTION_TEXT` | Question text from `(meta ...)` (question hooks only) |
+| `HENCE_QUESTION_CONTEXT` | Optional question context from `(meta ...)` (question hooks only) |
+| `HENCE_PLAN_TOKEN` | Plan token for hosted/remote plans when available (question hooks only) |
+| `HENCE_TIMESTAMP` | Hook timestamp in ISO 8601 format (question hooks only) |
 | `HENCE_STRICT` | `"true"` or `"false"` (validators only) |
 
 ### Directories
@@ -1116,9 +1136,9 @@ Hence follows [XDG Base Directory](https://specifications.freedesktop.org/basedi
 | Variable | Default | Used for |
 |----------|---------|----------|
 | `XDG_CONFIG_HOME` | `~/.config` | Identity and remote plan metadata (`$XDG_CONFIG_HOME/hence/`) |
-| `XDG_DATA_HOME` | `~/.local/share` | Plan replicas (`$XDG_DATA_HOME/hence/`) |
+| `XDG_DATA_HOME` | `~/.local/share` | Plan replicas and sessions DB (`$XDG_DATA_HOME/hence/`) |
 
-Hooks, validators, and `config.toml` use a separate directory at `~/.hence/` (global) and `.hence/` (project-local).
+Hooks, validators, and `config.toml` are resolved from `$XDG_CONFIG_HOME/hence/` (default `~/.config/hence/`) and `.hence/` (project-local).
 
 ## License
 

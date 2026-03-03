@@ -204,6 +204,7 @@ hence todo plan.spl</code></pre>
 [settings]
 hook_timeout = 30           # seconds before killing a hook (default: 30)
 plugin_path = []            # extra directories to search for plugins
+transform_provider = "claude"   # default provider for `hence inbox answer` NL->SPL transforms
 
 # Custom agent providers
 [[providers]]
@@ -224,7 +225,8 @@ post_claim = "notify.sh"    # override the hook script name</code></pre>
   <div class="callout note">
     <div class="callout-title">Merge semantics</div>
     Provider lists are merged across global and local config. If both define a provider with the
-    same <code>id</code>, the local definition wins. Scalar settings (like <code>hook_timeout</code>)
+    same <code>id</code>, the local definition wins. Scalar settings (like <code>hook_timeout</code> and
+    <code>transform_provider</code>)
     are overridden by the local value.
   </div>
 
@@ -308,6 +310,8 @@ auto_approve_flag = "--yes"</code></pre>
       <tr><td><code>post-unblock</code></td><td><code>hence task unblock</code></td></tr>
       <tr><td><code>post-assert</code></td><td><code>hence task assert</code></td></tr>
       <tr><td><code>post-plan-complete</code></td><td>All tasks in the plan reach completed state</td></tr>
+      <tr><td><code>post-question</code></td><td>A new pending question is derived</td></tr>
+      <tr><td><code>post-question-closed</code></td><td>A previously pending question is no longer derived</td></tr>
     </tbody>
   </table>
   </div>
@@ -329,7 +333,8 @@ curl -s -X POST "$SLACK_WEBHOOK" \
 
   <p>
     For <code>post-assert</code>, the second argument is the SPL expression that was asserted
-    (not a task name). All hooks also receive these environment variables:
+    (not a task name). Question lifecycle hooks are environment-driven and do not
+    receive positional arguments. All hooks receive these environment variables:
   </p>
 
   <div class="overflow-x-auto mb-6">
@@ -342,7 +347,12 @@ curl -s -X POST "$SLACK_WEBHOOK" \
       <tr><td><code>HENCE_PLAN</code></td><td>Absolute path to the plan file</td></tr>
       <tr><td><code>HENCE_TASK</code></td><td>Task name (empty for <code>post-assert</code>)</td></tr>
       <tr><td><code>HENCE_AGENT</code></td><td>Agent name</td></tr>
-      <tr><td><code>HENCE_EVENT</code></td><td>Event type: <code>claim</code>, <code>complete</code>, <code>block</code>, <code>unblock</code>, <code>assert</code>, <code>plan-complete</code></td></tr>
+      <tr><td><code>HENCE_EVENT</code></td><td>Event type: <code>claim</code>, <code>complete</code>, <code>block</code>, <code>unblock</code>, <code>assert</code>, <code>plan-complete</code>, <code>post-question</code>, <code>post-question-closed</code></td></tr>
+      <tr><td><code>HENCE_QUESTION</code></td><td>Question label (question hooks only)</td></tr>
+      <tr><td><code>HENCE_QUESTION_TEXT</code></td><td>Question text from metadata (question hooks only)</td></tr>
+      <tr><td><code>HENCE_QUESTION_CONTEXT</code></td><td>Optional question context metadata (question hooks only)</td></tr>
+      <tr><td><code>HENCE_PLAN_TOKEN</code></td><td>Plan token for hosted plans when available (question hooks only)</td></tr>
+      <tr><td><code>HENCE_TIMESTAMP</code></td><td>ISO 8601 hook timestamp (question hooks only)</td></tr>
     </tbody>
   </table>
   </div>
@@ -538,7 +548,7 @@ print("&lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;")</code></pre>
     are symlinked or copied into agent worktrees.
   </p>
 
-  <pre><code class="language-bash"># In ~/.hence/config.toml or .hence/config.toml
+  <pre><code class="language-bash"># In ~/.config/hence/config.toml or .hence/config.toml
 [worktree.provision]
 files = [
   { from = ".env", to = ".env", mode = "copy" },

@@ -87,6 +87,7 @@
         <li><a href="#plan-status"><code>hence plan status</code></a></li>
         <li><a href="#plan-summary"><code>hence plan summary</code></a></li>
         <li><a href="#plan-info"><code>hence plan info</code></a></li>
+        <li><a href="#plan-inbox"><code>hence plan inbox</code></a></li>
       </ul>
     </li>
     <li><a href="#task-lifecycle">Task Lifecycle</a>
@@ -99,6 +100,12 @@
         <li><a href="#task-block"><code>hence task block</code></a></li>
         <li><a href="#task-unblock"><code>hence task unblock</code></a></li>
         <li><a href="#task-assert"><code>hence task assert</code></a></li>
+      </ul>
+    </li>
+    <li><a href="#human-input">Human Input</a>
+      <ul>
+        <li><a href="#inbox"><code>hence inbox</code></a></li>
+        <li><a href="#inbox-answer"><code>hence inbox answer</code></a></li>
       </ul>
     </li>
     <li><a href="#query">Query &amp; Explanation</a>
@@ -137,7 +144,7 @@
         <li><a href="#session"><code>hence session</code></a></li>
         <li><a href="#sessions"><code>hence sessions</code></a></li>
         <li><a href="#completions"><code>hence completions</code></a></li>
-        <li><a href="#skill-install"><code>hence skill install</code></a></li>
+        <li><a href="#skill-init"><code>hence skill init</code></a></li>
       </ul>
     </li>
     <li><a href="#process-mining">Process Mining</a>
@@ -567,6 +574,44 @@ hence plan info plan.spl --json</code></pre>
   Status: active
   Created: 2026-02-14</code></pre>
 
+  <!-- plan inbox -->
+  <h3 id="plan-inbox"><code>hence plan inbox [file] [--json]</code></h3>
+
+  <p>
+    List currently pending human questions derived from
+    <code>pending-question-*</code> conclusions. This is the plan-namespace alias
+    of <code>hence inbox</code>.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan inbox [file] [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file or hosted plan URL. Defaults to <code>HENCE_PLAN</code> if set.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit pending questions as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Show pending questions
+hence plan inbox plan.spl
+
+# JSON output for tooling
+hence plan inbox plan.spl --json</code></pre>
+
   <!-- ═══════════════════════════════════════════════════════════════ -->
   <!-- TASK LIFECYCLE                                                  -->
   <!-- ═══════════════════════════════════════════════════════════════ -->
@@ -924,6 +969,105 @@ hence task assert '(normally r-new (and ready-x agent-y-available) assign-to-x-y
     of assertions is always visible in the plan file and is used when computing
     provenance via <code>hence query explain</code>.
   </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- HUMAN INPUT                                                     -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <h2 id="human-input">Human Input</h2>
+
+  <p>
+    Commands for human-in-the-loop question handling. Use these when plans derive
+    <code>pending-question-*</code> conclusions and require operator input.
+  </p>
+
+  <!-- inbox -->
+  <h3 id="inbox"><code>hence inbox [file] [--json]</code></h3>
+
+  <p>
+    List pending questions waiting for human input. This is the top-level form of
+    <code>hence plan inbox</code>, and prints question label, associated task, and
+    prompt text.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence inbox [file] [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file or hosted plan URL. Defaults to <code>HENCE_PLAN</code> if set.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit pending questions and assembled context as JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash">hence inbox plan.spl
+hence inbox plan.spl --json</code></pre>
+
+  <!-- inbox answer -->
+  <h3 id="inbox-answer"><code>hence inbox answer &lt;label&gt; [file] [--answer TEXT] [--yes] [--json]</code></h3>
+
+  <p>
+    Answer a pending question. The command assembles context, transforms a natural
+    language answer into SPL facts, shows the proposal for review, and then asserts
+    the accepted facts into the plan.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence inbox answer &lt;label&gt; [file] [--answer TEXT] [--yes] [--json]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;label&gt;</code></td>
+        <td>Ask label (for example <code>ask-db-host</code>) or short label (for example <code>db-host</code>).</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Plan file or hosted plan URL. Defaults to <code>HENCE_PLAN</code> if set.</td>
+      </tr>
+      <tr>
+        <td><code>--answer TEXT</code></td>
+        <td>Provide the natural-language answer non-interactively.</td>
+      </tr>
+      <tr>
+        <td><code>--yes</code></td>
+        <td>Skip confirmation prompt and assert the proposed facts immediately.</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit context and proposal in machine-readable JSON.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Interactive answer flow
+hence inbox answer ask-db-host plan.spl
+
+# Scriptable/non-interactive mode
+hence inbox answer ask-db-host plan.spl --answer "Use prod-db.internal on port 5432" --yes
+
+# JSON output
+hence inbox answer ask-db-host plan.spl --json</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════════════ -->
   <!-- QUERY & EXPLANATION                                             -->
@@ -1995,8 +2139,8 @@ hence completions zsh >> ~/.zshrc
 # Enable fish completions
 hence completions fish > ~/.config/fish/completions/hence.fish</code></pre>
 
-  <!-- skill install -->
-  <h3 id="skill-install"><code>hence skill install</code></h3>
+  <!-- skill init -->
+  <h3 id="skill-init"><code>hence skill init</code></h3>
 
   <p>
     Install the Claude Code skill for hence. This registers hence-specific
@@ -2007,14 +2151,14 @@ hence completions fish > ~/.config/fish/completions/hence.fish</code></pre>
   </p>
 
   <h4>Synopsis</h4>
-  <pre><code class="language-bash">hence skill install</code></pre>
+  <pre><code class="language-bash">hence skill init</code></pre>
 
   <h4>Examples</h4>
-  <pre><code class="language-bash">hence skill install</code></pre>
+  <pre><code class="language-bash">hence skill init</code></pre>
 
   <div class="callout tip">
     <div class="callout-title">Tip</div>
-    After running <code>hence skill install</code>, restart Claude Code or open
+    After running <code>hence skill init</code>, restart Claude Code or open
     a new session for the skill to take effect.
   </div>
 
