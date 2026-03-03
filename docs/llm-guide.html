@@ -80,6 +80,7 @@
     <li><a href="#create-plan">Creating a plan from scratch</a></li>
     <li><a href="#translate-spec">Translating a spec to a plan</a></li>
     <li><a href="#assert-findings">Asserting findings</a></li>
+    <li><a href="#task-decomposition">Decomposing a task into subtasks</a></li>
     <li><a href="#handle-blocked">Handling blocked tasks</a></li>
     <li><a href="#debugging">Debugging with explain / why-not</a></li>
     <li><a href="#multi-agent">Multi-agent coordination</a></li>
@@ -532,8 +533,95 @@ hence task assert '(except e-block-deploy (and ready-deploy security-hold) assig
   </table>
   </div>
 
-  <!-- 7. HANDLE BLOCKED -->
-  <h2 id="handle-blocked">7. Handling blocked tasks</h2>
+  <!-- 7. TASK DECOMPOSITION -->
+  <h2 id="task-decomposition">7. Decomposing a task into subtasks</h2>
+
+  <p>Sometimes a claimed task turns out to be too large or too complex for a single pass. When this happens, decompose it into a <strong>subplan</strong> — a separate <code>.spl</code> file with its own tasks, rules, and agents. Work the subplan through the normal lifecycle, then report the result back to the parent plan.</p>
+
+  <h3>When to decompose</h3>
+
+  <ul>
+    <li>The acceptance criteria has <strong>multiple independent deliverables</strong> — e.g., "write tests, update docs, and migrate the schema."</li>
+    <li>The work <strong>spans multiple domains</strong> that different agents could handle in parallel.</li>
+    <li>You discover <strong>unexpected complexity</strong> during execution — a task that looked simple requires prerequisite work.</li>
+    <li>The task would take <strong>more than one agent session</strong> to complete.</li>
+  </ul>
+
+  <h3>Create a subplan</h3>
+
+  <p>Write a new <code>.spl</code> file for the subtasks. The subplan is a self-contained plan — it has its own metadata, tasks, readiness rules, and assignments. It does not need to import or reference the parent plan.</p>
+
+  <pre><code class="language-spl">; build-api.spl — subplan for the build-api task in parent.spl
+(meta plan
+  (id "build-api-sub")
+  (title "Build API subplan")
+  (status "active"))
+
+(given task-api-schema)
+(meta task-api-schema
+  (description "Define OpenAPI schema for all endpoints")
+  (acceptance "openapi.yaml passes spectral lint"))
+
+(given task-api-handlers)
+(meta task-api-handlers
+  (description "Implement route handlers")
+  (acceptance "All routes return correct status codes"))
+
+(given task-api-tests)
+(meta task-api-tests
+  (description "Integration tests for API")
+  (acceptance "pytest suite green, coverage above 80%"))
+
+; Dependencies: handlers need schema, tests need handlers
+(normally r-ready-api-schema task-api-schema ready-api-schema)
+(normally r-ready-api-handlers (and task-api-handlers completed-api-schema) ready-api-handlers)
+(normally r-ready-api-tests (and task-api-tests completed-api-handlers) ready-api-tests)
+
+; Assignments
+(given agent-alice-available)
+(given agent-bob-available)
+(normally r-assign-api-schema (and ready-api-schema agent-alice-available) assign-to-api-schema-alice)
+(normally r-assign-api-handlers (and ready-api-handlers agent-alice-available) assign-to-api-handlers-alice)
+(normally r-assign-api-tests (and ready-api-tests agent-bob-available) assign-to-api-tests-bob)</code></pre>
+
+  <h3>Work the subplan</h3>
+
+  <p>Execute the subplan using the standard agent loop — <code>hence task next</code>, claim, work, complete — just as you would any other plan:</p>
+
+  <pre><code class="language-bash"># Work the subplan
+hence task next build-api.spl
+hence task claim api-schema build-api.spl
+# ... do the work ...
+hence task complete api-schema build-api.spl
+
+# Check progress
+hence plan board build-api.spl</code></pre>
+
+  <h3>Report back to the parent plan</h3>
+
+  <p>When the subplan is complete, assert the result into the parent plan and complete the original task:</p>
+
+  <pre><code class="language-bash"># All subtasks in build-api.spl are done.
+# Assert completion back into the parent plan:
+hence task complete build-api parent.spl</code></pre>
+
+  <p>If the subplan produced findings relevant to other tasks in the parent, assert those too:</p>
+
+  <pre><code class="language-bash">hence task assert '(given discovered-api-needs-rate-limiting)' parent.spl
+hence task assert '(given decided-use-jwt-for-auth)' parent.spl</code></pre>
+
+  <div class="callout note">
+    <div class="callout-title">Why a separate file</div>
+    <p>
+      Keeping subtasks in a separate plan file avoids bloating the parent plan with transient
+      implementation detail. The parent plan tracks <em>what</em> needs to happen; the subplan
+      tracks <em>how</em>. When the subplan completes, only the outcome flows back — not the
+      internal steps. This also lets different agents or teams own subplans independently.
+    </p>
+  </div>
+
+  <!-- 8. HANDLE BLOCKED -->
+  <h2 id="handle-blocked">8. Handling blocked tasks</h2>
 
   <p>A task is blocked when its readiness conditions cannot be satisfied given current facts. Here is the systematic procedure for diagnosing and resolving blocked tasks.</p>
 
@@ -583,7 +671,7 @@ hence task block migrate "schema migration requires DBA sign-off" plan.spl</code
   </div>
 
   <!-- 8. DEBUGGING -->
-  <h2 id="debugging">8. Debugging with explain / why-not</h2>
+  <h2 id="debugging">9. Debugging with explain / why-not</h2>
 
   <p>The <code>hence query</code> family of commands exposes the defeasible logic reasoner directly. Use these when a task state is unexpected or when you need to understand why the plan produced a particular conclusion.</p>
 
@@ -671,7 +759,7 @@ hence query what-if plan.spl '(given tests-passing)' '(given security-approved)'
 # +d assign-to-deploy-devops</code></pre>
 
   <!-- 9. MULTI-AGENT -->
-  <h2 id="multi-agent">9. Multi-agent coordination patterns</h2>
+  <h2 id="multi-agent">10. Multi-agent coordination patterns</h2>
 
   <p>hence is designed for multiple LLM agents operating concurrently on the same plan. These patterns ensure correctness and avoid conflicts.</p>
 
@@ -736,7 +824,7 @@ hence task complete auth plan.spl
 hence task next plan.spl   # &lt;-- do this every time, not just at the start</code></pre>
 
   <!-- 10. REMOTE PLANS -->
-  <h2 id="remote-plans">10. Working with hence.run remote plans</h2>
+  <h2 id="remote-plans">11. Working with hence.run remote plans</h2>
 
   <p>Remote plans hosted on <a href="https://hence.run" target="_blank">hence.run</a> use a URL in place of a local file path. The interface is identical to local plans.</p>
 
@@ -759,7 +847,7 @@ hence remote new plan.spl
 # Share this URL with other agents</code></pre>
 
   <!-- 11. JSON OUTPUT -->
-  <h2 id="json-output">11. JSON output for programmatic use</h2>
+  <h2 id="json-output">12. JSON output for programmatic use</h2>
 
   <p>Every read command supports <code>--json</code>. Use this flag whenever processing output in scripts, piping to <code>jq</code>, or ingesting results into another LLM call.</p>
 
@@ -824,7 +912,7 @@ hence task next plan.spl --json | jq -r '.next_actions[0].agent'
 hence task next plan.spl --json | jq -r '.next_actions[0].command'</code></pre>
 
   <!-- 12. COMMON MISTAKES -->
-  <h2 id="common-mistakes">12. Common mistakes to avoid</h2>
+  <h2 id="common-mistakes">13. Common mistakes to avoid</h2>
 
   <div class="callout danger">
     <div class="callout-title">These mistakes produce silent errors</div>
@@ -931,7 +1019,7 @@ hence task next plan.spl --json | jq -r '.next_actions[0].command'</code></pre>
   </div>
 
   <!-- 13. SESSION COMMANDS -->
-  <h2 id="session-commands">13. Session commands</h2>
+  <h2 id="session-commands">14. Session commands</h2>
 
   <p>Session commands show what the reasoner has loaded and concluded from a plan file. Use these for introspection and debugging.</p>
 
@@ -955,7 +1043,7 @@ hence session my-session-name --json | jq '.conclusions'
 hence session my-session-name --json | jq '.claims'</code></pre>
 
   <!-- 14. SPL REFERENCE -->
-  <h2 id="spl-reference">14. Inline SPL reference</h2>
+  <h2 id="spl-reference">15. Inline SPL reference</h2>
 
   <p>The complete output of <code>hence llm spl</code> is embedded below. An LLM reading this page already has the full SPL syntax reference in context. No command required.</p>
 
