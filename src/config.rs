@@ -35,6 +35,8 @@ pub struct Settings {
     pub hook_timeout: u64,
     /// Additional directories to search for plugins.
     pub plugin_path: Vec<String>,
+    /// Preferred provider id for inbox NL->SPL transforms.
+    pub transform_provider: Option<String>,
 }
 
 impl Default for Settings {
@@ -42,6 +44,7 @@ impl Default for Settings {
         Self {
             hook_timeout: 30,
             plugin_path: Vec::new(),
+            transform_provider: None,
         }
     }
 }
@@ -240,6 +243,11 @@ fn merge(global: Config, local: Config) -> Config {
             paths.extend(local.settings.plugin_path);
             paths
         },
+        transform_provider: local
+            .settings
+            .transform_provider
+            .clone()
+            .or(global.settings.transform_provider),
     };
 
     // Providers: merge lists, local id overrides global id
@@ -719,6 +727,39 @@ post_claim = false
         let local = Config::default();
         let merged = merge(global, local);
         assert_eq!(merged.settings.plugin_path, vec!["/global/plugins"]);
+    }
+
+    #[test]
+    fn parse_transform_provider_setting() {
+        let toml_str = r#"
+[settings]
+transform_provider = "claude"
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert_eq!(
+            config.settings.transform_provider.as_deref(),
+            Some("claude")
+        );
+    }
+
+    #[test]
+    fn merge_transform_provider_local_overrides_global() {
+        let global = Config {
+            settings: Settings {
+                transform_provider: Some("claude".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            settings: Settings {
+                transform_provider: Some("codex".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert_eq!(merged.settings.transform_provider.as_deref(), Some("codex"));
     }
 
     #[test]

@@ -50,7 +50,13 @@ pub fn run_answer(
     let question =
         find_pending_question(&pending_questions, label).ok_or_else(|| not_pending_error(label))?;
     let effective_agent = normalize_agent(agent);
-    let provider = resolve_transform_provider(effective_agent);
+    let cli_provider = resolve_transform_provider(effective_agent);
+    let config_provider = if cli_provider.is_none() {
+        resolve_configured_transform_provider()?
+    } else {
+        None
+    };
+    let provider = cli_provider.or(config_provider.as_deref());
     let context = assemble_context(file, &result.theory, &question)?;
 
     if json {
@@ -445,6 +451,30 @@ fn resolve_transform_provider(agent: Option<&str>) -> Option<&str> {
     let provider_id = agent?;
     custom::init_custom_providers();
     custom::get_provider(provider_id).map(|_| provider_id)
+}
+
+fn resolve_configured_transform_provider() -> Result<Option<String>, CliError> {
+    let cfg = crate::config::load()
+        .map_err(|e| transform_error(format!("Failed to load config.toml: {}", e.message)))?;
+    let Some(raw) = cfg.settings.transform_provider else {
+        return Ok(None);
+    };
+    let provider_id = raw.trim();
+    if provider_id.is_empty() {
+        return Ok(None);
+    }
+
+    custom::init_custom_providers();
+    custom::get_provider(provider_id).ok_or_else(|| {
+        let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
+        transform_error(format!(
+            "Configured transform provider '{}' not found. Available: {}",
+            provider_id,
+            available.join(", ")
+        ))
+    })?;
+
+    Ok(Some(provider_id.to_string()))
 }
 
 fn extract_show_facts(theory: &Theory, question: &PendingQuestion) -> Vec<ShowFact> {
