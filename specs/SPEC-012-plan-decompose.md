@@ -485,7 +485,6 @@ The JSON structure:
 ```
 
 The `output_mode` field indicates how the subplan was delivered: `"stdout"` (default), `"file"` (via `-o`), or `"merge"` (via `--merge`). When `output_mode` is `"merge"`, the `merged` field is `true` if the merge succeeded, `false` if it was aborted (e.g., post-merge validation failure). The `output_path` field contains the file path when `-o` or `--merge` is used, `null` otherwise.
-```
 
 ---
 
@@ -1150,7 +1149,7 @@ The parent plan text is included in the decompose prompt. A malicious plan could
 
 **Mitigation:** `--merge` acquires a file lock (`flock` / `fcntl`) on the plan file for the duration of the read-modify-write cycle. Claim appends (which are also file writes) already go through `append_to_plan()` in spawn.rs — this function must also acquire the same lock. The lock is advisory and cooperative: all hence writers must use it, but external editors are not protected.
 
-If locking is unavailable (e.g., NFS without lock support), `--merge` falls back to: read the file, write the merged content to a temp file, compare the original file's mtime against the value read at the start, and abort with a retry message if it changed. This is optimistic concurrency control — safe but may require the user to re-run.
+If locking is unavailable (e.g., NFS without lock support), `--merge` falls back to content-hash comparison: before reading, compute a SHA-256 hash of the plan file's contents; after writing the merged temp file, re-read the original and compare hashes. If the hash differs, another writer modified the file — abort with a retry message and delete the temp file. This is stronger than mtime comparison, which can miss concurrent writes on filesystems with coarse timestamp granularity or attribute caching. The content hash is computed over the full file bytes, so any interleaved append or overwrite is detected.
 
 For the multi-file case (`-o` to a separate file), no locking is needed — the subplan file is written atomically and does not modify the parent plan.
 
