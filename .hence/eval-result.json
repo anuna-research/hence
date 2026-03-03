@@ -4,28 +4,28 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 6,
-    "insertions": 262,
-    "deletions": 51,
+    "insertions": 567,
+    "deletions": 9,
     "file_list": [
-      "src/color.rs",
-      "src/commands/board/json.rs",
-      "src/commands/board/kanban.rs",
-      "src/commands/board/mod.rs",
-      "src/commands/board/tree.rs",
-      "tests/integration.rs"
+      ".hence/context-manifest.json",
+      "src/commands/spawn.rs",
+      "src/config.rs",
+      "src/container/supervisor.rs",
+      "src/hooks.rs",
+      "src/task.rs"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-board-waiting-changes",
-      "content": "Modified 6 files (+262, -51): src/color.rs, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 1 more",
+      "key": "task-hook-events-changes",
+      "content": "Modified 6 files (+567, -9): .hence/context-manifest.json, src/commands/spawn.rs, src/config.rs, src/container/supervisor.rs, src/hooks.rs and 1 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/board-waiting-v1",
-  "evaluated_at": "2026-03-03T04:55:23Z",
+  "branch_name": "hence/hook-events-v1",
+  "evaluated_at": "2026-03-03T05:32:40Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
