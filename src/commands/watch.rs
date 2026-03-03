@@ -95,9 +95,7 @@ pub fn run(
             DebugSpan::begin("watch", "cycle", &trace_id).field("cycle", &cycle.to_string());
 
         // Pre-sync P2P plan before loading (only for single-file mode)
-        if !multi_file
-            && let Ok(Some(status)) = crate::p2p::maybe_pre_sync(primary_file)
-        {
+        if !multi_file && let Ok(Some(status)) = crate::p2p::maybe_pre_sync(primary_file) {
             crate::p2p::print_sync_status(&status);
         }
 
