@@ -1158,6 +1158,92 @@ mod tests {
     }
 
     #[test]
+    fn interface_input_check_fails() {
+        // Subplan references a fact not provable in parent and not a sibling completion
+        let sub_spl = "\
+            (given task-auth-schema)\n\
+            (given no-deps-auth-schema)\n\
+            (normally r-auth-ready-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+            (normally r-auth-ready-endpoints (and task-auth-endpoints unknown-external-fact) ready-auth-endpoints)\n\
+            (given task-auth-endpoints)\n\
+            (normally r-auth-bridging (and completed-auth-schema completed-auth-endpoints) completed-auth)";
+        let sub_theory = plan::parse_spl_string(sub_spl).unwrap();
+        let sub_conclusions = spindle_core::reason(&sub_theory).unwrap();
+
+        let parent_spl = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)";
+        let parent_theory = plan::parse_spl_string(parent_spl).unwrap();
+        let parent_conclusions = spindle_core::reason(&parent_theory).unwrap();
+
+        let errors = run_interface_checks(
+            "auth",
+            &sub_theory,
+            &sub_conclusions,
+            &parent_theory,
+            &parent_conclusions,
+        );
+        assert!(
+            errors.iter().any(|e| e.contains("unknown-external-fact") && e.contains("not provable")),
+            "expected input check failure for unknown-external-fact, got: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn interface_input_check_allows_parent_provable() {
+        // Subplan references a fact that IS provable in parent — should pass
+        let sub_spl = "\
+            (given task-auth-schema)\n\
+            (given no-deps-auth-schema)\n\
+            (normally r-auth-ready-schema (and task-auth-schema no-deps-auth-schema db-ready) ready-auth-schema)\n\
+            (normally r-auth-bridging (and completed-auth-schema) completed-auth)";
+        let sub_theory = plan::parse_spl_string(sub_spl).unwrap();
+        let sub_conclusions = spindle_core::reason(&sub_theory).unwrap();
+
+        let parent_spl = "(given task-auth)\n(given db-ready)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)";
+        let parent_theory = plan::parse_spl_string(parent_spl).unwrap();
+        let parent_conclusions = spindle_core::reason(&parent_theory).unwrap();
+
+        let errors = run_interface_checks(
+            "auth",
+            &sub_theory,
+            &sub_conclusions,
+            &parent_theory,
+            &parent_conclusions,
+        );
+        assert!(
+            errors.is_empty(),
+            "expected no errors when referencing parent-provable fact, got: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn interface_no_conflict_rule_label_fails() {
+        // Subplan redefines a rule label from the parent
+        let sub_spl = "\
+            (given task-auth-schema)\n\
+            (given no-deps-auth-schema)\n\
+            (normally r-ready-auth (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+            (normally r-auth-bridging (and completed-auth-schema) completed-auth)";
+        let sub_theory = plan::parse_spl_string(sub_spl).unwrap();
+        let sub_conclusions = spindle_core::reason(&sub_theory).unwrap();
+
+        let parent_spl = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)";
+        let parent_theory = plan::parse_spl_string(parent_spl).unwrap();
+        let parent_conclusions = spindle_core::reason(&parent_theory).unwrap();
+
+        let errors = run_interface_checks(
+            "auth",
+            &sub_theory,
+            &sub_conclusions,
+            &parent_theory,
+            &parent_conclusions,
+        );
+        assert!(
+            errors.iter().any(|e| e.contains("r-ready-auth") && e.contains("already exists")),
+            "expected no-conflict check failure for duplicate rule label, got: {errors:?}"
+        );
+    }
+
+    #[test]
     fn interface_checks_pass_valid_subplan() {
         let sub_spl = "\
             (given task-auth-schema)\n\
