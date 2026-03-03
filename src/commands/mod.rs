@@ -23,6 +23,7 @@ pub mod unclaim;
 pub mod review;
 
 // Translation
+pub mod plan_common;
 pub mod translate;
 
 // Session management
