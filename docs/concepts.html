@@ -238,6 +238,24 @@
     priority structure visible in the plan file itself, which aids explainability.
   </p>
 
+  <h3>Why defeasible logic for agents</h3>
+
+  <p>
+    Agents operate in environments too complex to fully predict. A plan authored at the start of
+    a project cannot anticipate every runtime discovery — an API turns out to be deprecated, a
+    dependency takes longer than expected, a new subtask emerges mid-execution. Defeasible rules
+    handle this naturally: a rule that holds <em>normally</em> can be defeated when an agent
+    discovers something unexpected. The plan adapts without being rewritten.
+  </p>
+
+  <p>
+    This is the same insight behind the <em>Big World Perspective</em> in reinforcement learning
+    (Sutton, 2022): the world is vastly more complex than the agent, so all knowledge must be
+    approximate and revisable. Classical logic assumes complete, certain knowledge.
+    Defeasible logic assumes incomplete knowledge that evolves — which is exactly the situation
+    agents face when working a plan.
+  </p>
+
   <h3>How this differs from strict logic</h3>
 
   <p>
