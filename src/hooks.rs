@@ -229,8 +229,8 @@ fn run_question_hooks(event: HookEvent, ctx: &QuestionHookContext) {
     }
 
     let timeout = Duration::from_secs(cfg.settings.hook_timeout);
-    let plan_abs = std::fs::canonicalize(&ctx.plan_file)
-        .unwrap_or_else(|_| PathBuf::from(&ctx.plan_file));
+    let plan_abs =
+        std::fs::canonicalize(&ctx.plan_file).unwrap_or_else(|_| PathBuf::from(&ctx.plan_file));
     let timestamp = lifecycle::iso_timestamp();
 
     for hook_path in hooks {

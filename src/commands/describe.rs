@@ -237,9 +237,10 @@ fn describe_ask(result: &plan::PlanResult, label: &str) -> Option<serde_json::Va
 
     // Determine open/closed state: open if `pending-question-LABEL` is positively derived
     let pending_literal = format!("pending-question-{question_label}");
-    let is_open = result.conclusions.iter().any(|c| {
-        c.is_positive() && !c.literal.negation && c.literal.name() == pending_literal
-    });
+    let is_open = result
+        .conclusions
+        .iter()
+        .any(|c| c.is_positive() && !c.literal.negation && c.literal.name() == pending_literal);
     let state = if is_open { "open" } else { "closed" };
 
     let mut obj = serde_json::json!({
@@ -340,10 +341,10 @@ fn display_ask_human(label: &str, info: &serde_json::Value) {
     println!("Ask: {label} ({state})");
     println!();
 
-    if let Some(q) = info.get("question").and_then(|v| v.as_str()) {
-        if !q.is_empty() {
-            println!("  Question: {q}");
-        }
+    if let Some(q) = info.get("question").and_then(|v| v.as_str())
+        && !q.is_empty()
+    {
+        println!("  Question: {q}");
     }
 
     if let Some(ft) = info.get("for-task").and_then(|v| v.as_str()) {

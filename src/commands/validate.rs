@@ -105,7 +105,7 @@ fn validate_ask_convention(
         };
 
         // An ask declaration is identified by having a "question" metadata key
-        if meta.properties.get("question").is_none() {
+        if !meta.properties.contains_key("question") {
             continue;
         }
 
@@ -267,9 +267,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
             for body_lit in r.body.iter() {
                 let name = body_lit.name().to_string();
                 if !concluded.contains(&name) && !defined_literals.contains(&name) {
-                    if is_lifecycle_literal(&name)
-                        || is_ask_answer_fact(&name, &ask_provides)
-                    {
+                    if is_lifecycle_literal(&name) || is_ask_answer_fact(&name, &ask_provides) {
                         continue;
                     }
                     unreachable_warnings.push((name, r.label.clone()));
@@ -351,9 +349,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     let errors: Vec<&(String, String)> = if strict {
         all_warnings
             .iter()
-            .filter(|(_, t)| {
-                always_error(t) || t == "undefined-literal" || t == "plugin-warning"
-            })
+            .filter(|(_, t)| always_error(t) || t == "undefined-literal" || t == "plugin-warning")
             .collect()
     } else {
         all_warnings
@@ -365,9 +361,7 @@ pub fn run(file: &str, strict: bool, json: bool) -> Result<(), CliError> {
     let warnings_only: Vec<&(String, String)> = if strict {
         all_warnings
             .iter()
-            .filter(|(_, t)| {
-                !always_error(t) && t != "undefined-literal" && t != "plugin-warning"
-            })
+            .filter(|(_, t)| !always_error(t) && t != "undefined-literal" && t != "plugin-warning")
             .collect()
     } else {
         all_warnings

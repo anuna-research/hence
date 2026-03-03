@@ -260,9 +260,13 @@ pub fn run_supervisor_loop(
                     Ok(waiting) => {
                         if waiting != is_waiting_for_human {
                             if waiting {
-                                eprintln!("Supervisor: task is waiting for human input — idle timeout suppressed");
+                                eprintln!(
+                                    "Supervisor: task is waiting for human input — idle timeout suppressed"
+                                );
                             } else {
-                                eprintln!("Supervisor: task is no longer waiting for human input — idle timeout resumed");
+                                eprintln!(
+                                    "Supervisor: task is no longer waiting for human input — idle timeout resumed"
+                                );
                             }
                             is_waiting_for_human = waiting;
                         }
@@ -283,9 +287,13 @@ pub fn run_supervisor_loop(
                         // Update waiting-for-human state from question check
                         if result.is_waiting != is_waiting_for_human {
                             if result.is_waiting {
-                                eprintln!("Supervisor: task is waiting for human input — idle timeout suppressed");
+                                eprintln!(
+                                    "Supervisor: task is waiting for human input — idle timeout suppressed"
+                                );
                             } else {
-                                eprintln!("Supervisor: task is no longer waiting for human input — idle timeout resumed");
+                                eprintln!(
+                                    "Supervisor: task is no longer waiting for human input — idle timeout resumed"
+                                );
                             }
                             is_waiting_for_human = result.is_waiting;
                         }

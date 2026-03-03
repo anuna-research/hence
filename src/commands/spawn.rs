@@ -590,10 +590,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                     label: q.ask_label,
                     text: q.question,
                     context: q.context,
-                    for_task: q
-                        .for_task
-                        .map(|t| format!("task-{t}"))
-                        .unwrap_or_default(),
+                    for_task: q.for_task.map(|t| format!("task-{t}")).unwrap_or_default(),
                 })
                 .collect();
             Ok(supervisor::QuestionCheckResult {
@@ -601,8 +598,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                 pending_questions,
             })
         });
-        let plan_token = crate::commands::remote::client::extract_token(file)
-            .unwrap_or_default();
+        let plan_token = crate::commands::remote::client::extract_token(file).unwrap_or_default();
         let hook_config = supervisor::QuestionHookConfig {
             plan_file: file.to_string(),
             agent: agent_id.clone(),

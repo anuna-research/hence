@@ -26,8 +26,7 @@ pub fn run(
 
     let result = plan::load_and_reason_with_options(file, plan::now_options())?;
     let mut tasks = task::build_task_list_with_supervision(&result.conclusions, &result.theory);
-    let pending_questions =
-        task::extract_pending_questions(&result.conclusions, &result.theory);
+    let pending_questions = task::extract_pending_questions(&result.conclusions, &result.theory);
 
     // Filter by agent if specified
     if let Some(name) = agent {

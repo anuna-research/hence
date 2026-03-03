@@ -119,8 +119,20 @@ pub fn maybe_pre_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
             };
 
             let sp = crate::progress::spinner("Syncing P2P plan (pre-sync)...");
-            let status = run_sync_blocking(&passphrase, timeout)
-                .inspect_err(|_| crate::progress::abandon(&sp))?;
+            let status = match run_sync_blocking(&passphrase, timeout) {
+                Ok(status) => status,
+                Err(e) if is_recoverable_sync_setup_error(&e) => {
+                    sync_debug(&format!(
+                        "pre-sync setup failed, falling back to offline cache: {}",
+                        e.message
+                    ));
+                    sync_status_from_metadata(&passphrase)?
+                }
+                Err(e) => {
+                    crate::progress::abandon(&sp);
+                    return Err(e);
+                }
+            };
 
             // First-use: fail if empty replica and no peers
             if first_use && status.is_offline && status.forms_received == 0 {
@@ -165,8 +177,20 @@ pub fn maybe_post_sync(file: &str) -> Result<Option<SyncStatus>, CliError> {
             implicit_join_if_needed(&passphrase)?;
 
             let sp = crate::progress::spinner("Syncing P2P plan (post-sync)...");
-            let status = run_sync_blocking(&passphrase, POST_SYNC_TIMEOUT)
-                .inspect_err(|_| crate::progress::abandon(&sp))?;
+            let status = match run_sync_blocking(&passphrase, POST_SYNC_TIMEOUT) {
+                Ok(status) => status,
+                Err(e) if is_recoverable_sync_setup_error(&e) => {
+                    sync_debug(&format!(
+                        "post-sync setup failed, falling back to offline cache: {}",
+                        e.message
+                    ));
+                    sync_status_from_metadata(&passphrase)?
+                }
+                Err(e) => {
+                    crate::progress::abandon(&sp);
+                    return Err(e);
+                }
+            };
 
             if status.is_offline {
                 crate::progress::finish_warn(
@@ -368,6 +392,17 @@ fn run_sync_blocking(passphrase: &str, timeout: Duration) -> Result<SyncStatus, 
         .map_err(|e| CliError::new(format!("Failed to create async runtime: {e}")))?;
 
     rt.block_on(run_sync_session(passphrase, timeout))
+}
+
+/// Whether a sync error should degrade to offline cache mode.
+///
+/// These failures happen before peer discovery (transport/listen setup), so
+/// commands should still proceed with local replica data.
+fn is_recoverable_sync_setup_error(err: &CliError) -> bool {
+    err.message.starts_with("TCP transport error:")
+        || err.message.starts_with("Relay client error:")
+        || err.message.starts_with("Listen error:")
+        || err.message.starts_with("Gossipsub subscribe error:")
 }
 
 /// Core async sync session: start swarm, discover peers, exchange forms.
@@ -1119,5 +1154,28 @@ mod tests {
         assert_eq!(POST_SYNC_TIMEOUT, Duration::from_secs(5));
         assert_eq!(COLD_START_TIMEOUT, Duration::from_secs(5));
         assert_eq!(FIRST_USE_TIMEOUT, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn recoverable_sync_setup_errors_match_known_prefixes() {
+        assert!(is_recoverable_sync_setup_error(&CliError::new(
+            "Listen error: address in use"
+        )));
+        assert!(is_recoverable_sync_setup_error(&CliError::new(
+            "TCP transport error: denied"
+        )));
+        assert!(is_recoverable_sync_setup_error(&CliError::new(
+            "Relay client error: unsupported"
+        )));
+        assert!(is_recoverable_sync_setup_error(&CliError::new(
+            "Gossipsub subscribe error: topic"
+        )));
+    }
+
+    #[test]
+    fn recoverable_sync_setup_errors_do_not_match_unrelated_errors() {
+        assert!(!is_recoverable_sync_setup_error(&CliError::new(
+            "Failed to load encrypted replica"
+        )));
     }
 }

@@ -474,7 +474,10 @@ pub fn extract_waiting_for_human(pending_questions: &[PendingQuestion]) -> HashS
 /// Scans conclusions for `pending-question-LABEL` derivations, then looks up
 /// the corresponding `ask-LABEL` metadata in the theory for question text,
 /// for-task, and provides fields.
-pub fn extract_pending_questions(conclusions: &[Conclusion], theory: &Theory) -> Vec<PendingQuestion> {
+pub fn extract_pending_questions(
+    conclusions: &[Conclusion],
+    theory: &Theory,
+) -> Vec<PendingQuestion> {
     let labels = extract_pending_question_labels(conclusions);
     let mut questions: Vec<PendingQuestion> = labels
         .into_iter()
@@ -489,11 +492,7 @@ pub fn extract_pending_questions(conclusions: &[Conclusion], theory: &Theory) ->
                     let ft = match meta.properties.get("for-task") {
                         Some(spindle_core::theory::MetaValue::String(s)) => {
                             // Strip "task-" prefix if present (meta stores "task-deploy")
-                            Some(
-                                s.strip_prefix("task-")
-                                    .unwrap_or(s)
-                                    .to_string(),
-                            )
+                            Some(s.strip_prefix("task-").unwrap_or(s).to_string())
                         }
                         _ => None,
                     };
@@ -1043,7 +1042,10 @@ mod tests {
         let conclusions = spindle_core::reason(&theory).unwrap();
 
         let labels = extract_pending_question_labels(&conclusions);
-        assert!(labels.contains("db-host"), "pending-question-db-host should be derived");
+        assert!(
+            labels.contains("db-host"),
+            "pending-question-db-host should be derived"
+        );
 
         let questions = extract_pending_questions(&conclusions, &theory);
         assert_eq!(questions.len(), 1);
@@ -1075,7 +1077,10 @@ mod tests {
         let conclusions = spindle_core::reason(&theory).unwrap();
 
         let labels = extract_pending_question_labels(&conclusions);
-        assert!(labels.is_empty(), "pending-question should not be derived when all facts present");
+        assert!(
+            labels.is_empty(),
+            "pending-question should not be derived when all facts present"
+        );
     }
 
     #[test]
@@ -1127,7 +1132,10 @@ mod tests {
 
         let pqs = extract_pending_questions(&conclusions, &theory);
         let waiting = extract_waiting_for_human(&pqs);
-        assert!(waiting.contains("deploy"), "deploy should be waiting-for-human");
+        assert!(
+            waiting.contains("deploy"),
+            "deploy should be waiting-for-human"
+        );
     }
 
     #[test]
@@ -1153,7 +1161,10 @@ mod tests {
 
         let pqs = extract_pending_questions(&conclusions, &theory);
         let waiting = extract_waiting_for_human(&pqs);
-        assert!(waiting.is_empty(), "no task should be waiting when all questions answered");
+        assert!(
+            waiting.is_empty(),
+            "no task should be waiting when all questions answered"
+        );
     }
 
     #[test]
@@ -1229,7 +1240,10 @@ mod tests {
             "supervision should have info when waiting"
         );
         assert!(
-            deploy.supervision.detail_string().contains("waiting for human"),
+            deploy
+                .supervision
+                .detail_string()
+                .contains("waiting for human"),
             "detail string should include 'waiting for human'"
         );
     }

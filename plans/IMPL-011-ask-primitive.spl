@@ -3,7 +3,7 @@
   (id "IMPL-011")
   (title "Ask Primitive — Human-in-the-Loop Fact Elicitation")
   (version "1.0.0")
-  (status "active")
+  (status "completed")
   (created "2026-02-24")
   (author "agent:architect")
   (spec "SPEC-011")
@@ -192,3 +192,339 @@
 (normally r-assign-integration-tests
   (and ready-integration-tests agent-reviewer-available)
   assign-to-integration-tests-reviewer)
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T03:47:54Z"
+  (given delegated-v1-ask-convention-to-agent:claude)
+  (given (during (leased-v1-ask-convention) (moment "2026-03-03T03:47:54Z") (moment "2026-03-03T04:17:54Z")))
+  (given claim-v1-ask-convention-by-claude)
+  (normally r-cl-state-v1-ask-convention-by-claude claim-v1-ask-convention-by-claude state-claimed-v1-ask-convention-by-claude)
+  (normally r-cl-chain-v1-ask-convention-by-claude state-claimed-v1-ask-convention-by-claude claimed-ask-convention)
+)
+
+;; Propagation rules: failures in 'ask-convention' block downstream tasks
+(normally r-propagate-describe-ask-from-ask-convention-failed failed-ask-convention upstream-blocked-describe-ask)
+(normally r-propagate-describe-ask-from-ask-convention-permanently-failed permanently-failed-ask-convention upstream-blocked-describe-ask)
+(normally r-propagate-describe-ask-from-ask-convention-stale-v1 stale-v1-ask-convention upstream-blocked-describe-ask)
+(normally r-propagate-describe-ask-from-ask-convention-timeout-v1 timeout-v1-ask-convention upstream-blocked-describe-ask)
+(normally r-propagate-describe-ask-from-ask-convention-blocked upstream-blocked-ask-convention upstream-blocked-describe-ask)
+(normally r-propagate-pending-derivation-from-ask-convention-failed failed-ask-convention upstream-blocked-pending-derivation)
+(normally r-propagate-pending-derivation-from-ask-convention-permanently-failed permanently-failed-ask-convention upstream-blocked-pending-derivation)
+(normally r-propagate-pending-derivation-from-ask-convention-stale-v1 stale-v1-ask-convention upstream-blocked-pending-derivation)
+(normally r-propagate-pending-derivation-from-ask-convention-timeout-v1 timeout-v1-ask-convention upstream-blocked-pending-derivation)
+(normally r-propagate-pending-derivation-from-ask-convention-blocked upstream-blocked-ask-convention upstream-blocked-pending-derivation)
+
+;; Transitive propagation: upstream-blocked cascades through dependency chain
+(normally r-propagate-integration-tests-from-describe-ask-blocked upstream-blocked-describe-ask upstream-blocked-integration-tests)
+(normally r-propagate-hook-events-from-pending-derivation-blocked upstream-blocked-pending-derivation upstream-blocked-hook-events)
+(normally r-propagate-inbox-list-from-pending-derivation-blocked upstream-blocked-pending-derivation upstream-blocked-inbox-list)
+(normally r-propagate-waiting-status-from-pending-derivation-blocked upstream-blocked-pending-derivation upstream-blocked-waiting-status)
+(normally r-propagate-integration-tests-from-hook-events-blocked upstream-blocked-hook-events upstream-blocked-integration-tests)
+(normally r-propagate-context-assembly-from-inbox-list-blocked upstream-blocked-inbox-list upstream-blocked-context-assembly)
+(normally r-propagate-board-waiting-from-waiting-status-blocked upstream-blocked-waiting-status upstream-blocked-board-waiting)
+(normally r-propagate-hook-events-from-waiting-status-blocked upstream-blocked-waiting-status upstream-blocked-hook-events)
+(normally r-propagate-nl-transform-from-context-assembly-blocked upstream-blocked-context-assembly upstream-blocked-nl-transform)
+(normally r-propagate-integration-tests-from-board-waiting-blocked upstream-blocked-board-waiting upstream-blocked-integration-tests)
+(normally r-propagate-web-ui-questions-from-board-waiting-blocked upstream-blocked-board-waiting upstream-blocked-web-ui-questions)
+(normally r-propagate-confirmation-flow-from-nl-transform-blocked upstream-blocked-nl-transform upstream-blocked-confirmation-flow)
+(normally r-propagate-web-ui-questions-from-nl-transform-blocked upstream-blocked-nl-transform upstream-blocked-web-ui-questions)
+(normally r-propagate-integration-tests-from-web-ui-questions-blocked upstream-blocked-web-ui-questions upstream-blocked-integration-tests)
+(normally r-propagate-first-wins-from-confirmation-flow-blocked upstream-blocked-confirmation-flow upstream-blocked-first-wins)
+(normally r-propagate-integration-tests-from-first-wins-blocked upstream-blocked-first-wins upstream-blocked-integration-tests)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:02:54Z"
+  (given (during (leased-v1-ask-convention) (moment "2026-03-03T04:02:54Z") (moment "2026-03-03T04:32:54Z")))
+  (given lease-renewal-v1-ask-convention-by-claude-r1)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T04:05:09Z"
+  (given completed-ask-convention)
+  (given eval-result-v1-ask-convention-by-claude)
+  (given eval-confidence-v1-ask-convention-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:05:15Z"
+  (given delegated-v1-pending-derivation-to-agent:claude)
+  (given (during (leased-v1-pending-derivation) (moment "2026-03-03T04:05:15Z") (moment "2026-03-03T04:35:15Z")))
+  (given claim-v1-pending-derivation-by-claude)
+  (normally r-cl-state-v1-pending-derivation-by-claude claim-v1-pending-derivation-by-claude state-claimed-v1-pending-derivation-by-claude)
+  (normally r-cl-chain-v1-pending-derivation-by-claude state-claimed-v1-pending-derivation-by-claude claimed-pending-derivation)
+)
+
+;; Propagation rules: failures in 'pending-derivation' block downstream tasks
+(normally r-propagate-hook-events-from-pending-derivation-failed failed-pending-derivation upstream-blocked-hook-events)
+(normally r-propagate-hook-events-from-pending-derivation-permanently-failed permanently-failed-pending-derivation upstream-blocked-hook-events)
+(normally r-propagate-hook-events-from-pending-derivation-stale-v1 stale-v1-pending-derivation upstream-blocked-hook-events)
+(normally r-propagate-hook-events-from-pending-derivation-timeout-v1 timeout-v1-pending-derivation upstream-blocked-hook-events)
+(normally r-propagate-inbox-list-from-pending-derivation-failed failed-pending-derivation upstream-blocked-inbox-list)
+(normally r-propagate-inbox-list-from-pending-derivation-permanently-failed permanently-failed-pending-derivation upstream-blocked-inbox-list)
+(normally r-propagate-inbox-list-from-pending-derivation-stale-v1 stale-v1-pending-derivation upstream-blocked-inbox-list)
+(normally r-propagate-inbox-list-from-pending-derivation-timeout-v1 timeout-v1-pending-derivation upstream-blocked-inbox-list)
+(normally r-propagate-waiting-status-from-pending-derivation-failed failed-pending-derivation upstream-blocked-waiting-status)
+(normally r-propagate-waiting-status-from-pending-derivation-permanently-failed permanently-failed-pending-derivation upstream-blocked-waiting-status)
+(normally r-propagate-waiting-status-from-pending-derivation-stale-v1 stale-v1-pending-derivation upstream-blocked-waiting-status)
+(normally r-propagate-waiting-status-from-pending-derivation-timeout-v1 timeout-v1-pending-derivation upstream-blocked-waiting-status)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:20:16Z"
+  (given (during (leased-v1-pending-derivation) (moment "2026-03-03T04:20:16Z") (moment "2026-03-03T04:50:16Z")))
+  (given lease-renewal-v1-pending-derivation-by-claude-r1)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T04:23:03Z"
+  (given completed-pending-derivation)
+  (given eval-result-v1-pending-derivation-by-claude)
+  (given eval-confidence-v1-pending-derivation-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:23:09Z"
+  (given delegated-v1-waiting-status-to-agent:claude)
+  (given (during (leased-v1-waiting-status) (moment "2026-03-03T04:23:09Z") (moment "2026-03-03T04:53:09Z")))
+  (given claim-v1-waiting-status-by-claude)
+  (normally r-cl-state-v1-waiting-status-by-claude claim-v1-waiting-status-by-claude state-claimed-v1-waiting-status-by-claude)
+  (normally r-cl-chain-v1-waiting-status-by-claude state-claimed-v1-waiting-status-by-claude claimed-waiting-status)
+)
+
+;; Propagation rules: failures in 'waiting-status' block downstream tasks
+(normally r-propagate-board-waiting-from-waiting-status-failed failed-waiting-status upstream-blocked-board-waiting)
+(normally r-propagate-board-waiting-from-waiting-status-permanently-failed permanently-failed-waiting-status upstream-blocked-board-waiting)
+(normally r-propagate-board-waiting-from-waiting-status-stale-v1 stale-v1-waiting-status upstream-blocked-board-waiting)
+(normally r-propagate-board-waiting-from-waiting-status-timeout-v1 timeout-v1-waiting-status upstream-blocked-board-waiting)
+(normally r-propagate-hook-events-from-waiting-status-failed failed-waiting-status upstream-blocked-hook-events)
+(normally r-propagate-hook-events-from-waiting-status-permanently-failed permanently-failed-waiting-status upstream-blocked-hook-events)
+(normally r-propagate-hook-events-from-waiting-status-stale-v1 stale-v1-waiting-status upstream-blocked-hook-events)
+(normally r-propagate-hook-events-from-waiting-status-timeout-v1 timeout-v1-waiting-status upstream-blocked-hook-events)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T04:32:50Z"
+  (given completed-waiting-status)
+  (given eval-result-v1-waiting-status-by-claude)
+  (given eval-confidence-v1-waiting-status-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:32:55Z"
+  (given delegated-v1-describe-ask-to-agent:claude)
+  (given (during (leased-v1-describe-ask) (moment "2026-03-03T04:32:55Z") (moment "2026-03-03T05:02:55Z")))
+  (given claim-v1-describe-ask-by-claude)
+  (normally r-cl-state-v1-describe-ask-by-claude claim-v1-describe-ask-by-claude state-claimed-v1-describe-ask-by-claude)
+  (normally r-cl-chain-v1-describe-ask-by-claude state-claimed-v1-describe-ask-by-claude claimed-describe-ask)
+)
+
+;; Propagation rules: failures in 'describe-ask' block downstream tasks
+(normally r-propagate-integration-tests-from-describe-ask-failed failed-describe-ask upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-describe-ask-permanently-failed permanently-failed-describe-ask upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-describe-ask-stale-v1 stale-v1-describe-ask upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-describe-ask-timeout-v1 timeout-v1-describe-ask upstream-blocked-integration-tests)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T04:38:27Z"
+  (given completed-describe-ask)
+  (given eval-result-v1-describe-ask-by-claude)
+  (given eval-confidence-v1-describe-ask-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:38:32Z"
+  (given delegated-v1-board-waiting-to-agent:claude)
+  (given (during (leased-v1-board-waiting) (moment "2026-03-03T04:38:32Z") (moment "2026-03-03T05:08:32Z")))
+  (given claim-v1-board-waiting-by-claude)
+  (normally r-cl-state-v1-board-waiting-by-claude claim-v1-board-waiting-by-claude state-claimed-v1-board-waiting-by-claude)
+  (normally r-cl-chain-v1-board-waiting-by-claude state-claimed-v1-board-waiting-by-claude claimed-board-waiting)
+)
+
+;; Propagation rules: failures in 'board-waiting' block downstream tasks
+(normally r-propagate-integration-tests-from-board-waiting-failed failed-board-waiting upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-board-waiting-permanently-failed permanently-failed-board-waiting upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-board-waiting-stale-v1 stale-v1-board-waiting upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-board-waiting-timeout-v1 timeout-v1-board-waiting upstream-blocked-integration-tests)
+(normally r-propagate-web-ui-questions-from-board-waiting-failed failed-board-waiting upstream-blocked-web-ui-questions)
+(normally r-propagate-web-ui-questions-from-board-waiting-permanently-failed permanently-failed-board-waiting upstream-blocked-web-ui-questions)
+(normally r-propagate-web-ui-questions-from-board-waiting-stale-v1 stale-v1-board-waiting upstream-blocked-web-ui-questions)
+(normally r-propagate-web-ui-questions-from-board-waiting-timeout-v1 timeout-v1-board-waiting upstream-blocked-web-ui-questions)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:53:32Z"
+  (given (during (leased-v1-board-waiting) (moment "2026-03-03T04:53:32Z") (moment "2026-03-03T05:23:32Z")))
+  (given lease-renewal-v1-board-waiting-by-claude-r1)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T04:55:23Z"
+  (given completed-board-waiting)
+  (given eval-result-v1-board-waiting-by-claude)
+  (given eval-confidence-v1-board-waiting-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T04:55:29Z"
+  (given delegated-v1-hook-events-to-agent:claude)
+  (given (during (leased-v1-hook-events) (moment "2026-03-03T04:55:29Z") (moment "2026-03-03T05:25:29Z")))
+  (given claim-v1-hook-events-by-claude)
+  (normally r-cl-state-v1-hook-events-by-claude claim-v1-hook-events-by-claude state-claimed-v1-hook-events-by-claude)
+  (normally r-cl-chain-v1-hook-events-by-claude state-claimed-v1-hook-events-by-claude claimed-hook-events)
+)
+
+;; Propagation rules: failures in 'hook-events' block downstream tasks
+(normally r-propagate-integration-tests-from-hook-events-failed failed-hook-events upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-hook-events-permanently-failed permanently-failed-hook-events upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-hook-events-stale-v1 stale-v1-hook-events upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-hook-events-timeout-v1 timeout-v1-hook-events upstream-blocked-integration-tests)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T05:10:30Z"
+  (given (during (leased-v1-hook-events) (moment "2026-03-03T05:10:30Z") (moment "2026-03-03T05:40:30Z")))
+  (given lease-renewal-v1-hook-events-by-claude-r1)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T05:25:30Z"
+  (given (during (leased-v1-hook-events) (moment "2026-03-03T05:25:30Z") (moment "2026-03-03T05:55:30Z")))
+  (given lease-renewal-v1-hook-events-by-claude-r2)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T05:32:41Z"
+  (given completed-hook-events)
+  (given eval-result-v1-hook-events-by-claude)
+  (given eval-confidence-v1-hook-events-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-03T05:32:46Z"
+  (given delegated-v1-inbox-list-to-agent:claude)
+  (given (during (leased-v1-inbox-list) (moment "2026-03-03T05:32:46Z") (moment "2026-03-03T06:02:46Z")))
+  (given claim-v1-inbox-list-by-claude)
+  (normally r-cl-state-v1-inbox-list-by-claude claim-v1-inbox-list-by-claude state-claimed-v1-inbox-list-by-claude)
+  (normally r-cl-chain-v1-inbox-list-by-claude state-claimed-v1-inbox-list-by-claude claimed-inbox-list)
+)
+
+;; Propagation rules: failures in 'inbox-list' block downstream tasks
+(normally r-propagate-context-assembly-from-inbox-list-failed failed-inbox-list upstream-blocked-context-assembly)
+(normally r-propagate-context-assembly-from-inbox-list-permanently-failed permanently-failed-inbox-list upstream-blocked-context-assembly)
+(normally r-propagate-context-assembly-from-inbox-list-stale-v1 stale-v1-inbox-list upstream-blocked-context-assembly)
+(normally r-propagate-context-assembly-from-inbox-list-timeout-v1 timeout-v1-inbox-list upstream-blocked-context-assembly)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-03T05:38:51Z"
+  (given failed-inbox-list)
+  (given eval-result-v1-inbox-list-by-claude)
+  (given eval-confidence-v1-inbox-list-0.00)
+)
+
+(claims agent:coder
+  :at "2026-03-03T08:28:40Z"
+  (given completed-inbox-list))
+
+(claims agent:coder
+  :at "2026-03-03T08:57:04Z"
+  (normally r-manual-unblock-context-assembly completed-inbox-list (not upstream-blocked-context-assembly))
+(prefer r-manual-unblock-context-assembly r-propagate-context-assembly-from-inbox-list-failed)
+(prefer r-manual-unblock-context-assembly r-propagate-context-assembly-from-inbox-list-permanently-failed)
+(prefer r-manual-unblock-context-assembly r-propagate-context-assembly-from-inbox-list-stale-v1)
+(prefer r-manual-unblock-context-assembly r-propagate-context-assembly-from-inbox-list-timeout-v1)
+(prefer r-manual-unblock-context-assembly r-propagate-context-assembly-from-inbox-list-blocked))
+
+(claims agent:coder
+  :at "2026-03-03T08:59:27Z"
+  (given claim-v1-context-assembly)
+  (normally r-cl-state-v1-context-assembly claim-v1-context-assembly state-claimed-v1-context-assembly)
+  (normally r-cl-chain-v1-context-assembly state-claimed-v1-context-assembly claimed-context-assembly)
+)
+
+;; Propagation rules: failures in 'context-assembly' block downstream tasks
+(normally r-propagate-nl-transform-from-context-assembly-failed failed-context-assembly upstream-blocked-nl-transform)
+(normally r-propagate-nl-transform-from-context-assembly-permanently-failed permanently-failed-context-assembly upstream-blocked-nl-transform)
+(normally r-propagate-nl-transform-from-context-assembly-stale-v1 stale-v1-context-assembly upstream-blocked-nl-transform)
+(normally r-propagate-nl-transform-from-context-assembly-timeout-v1 timeout-v1-context-assembly upstream-blocked-nl-transform)
+
+(claims agent:coder
+  :at "2026-03-03T08:59:27Z"
+  (given completed-context-assembly))
+
+(claims agent:coder
+  :at "2026-03-03T08:59:36Z"
+  (given claim-v1-nl-transform)
+  (normally r-cl-state-v1-nl-transform claim-v1-nl-transform state-claimed-v1-nl-transform)
+  (normally r-cl-chain-v1-nl-transform state-claimed-v1-nl-transform claimed-nl-transform)
+)
+
+;; Propagation rules: failures in 'nl-transform' block downstream tasks
+(normally r-propagate-confirmation-flow-from-nl-transform-failed failed-nl-transform upstream-blocked-confirmation-flow)
+(normally r-propagate-confirmation-flow-from-nl-transform-permanently-failed permanently-failed-nl-transform upstream-blocked-confirmation-flow)
+(normally r-propagate-confirmation-flow-from-nl-transform-stale-v1 stale-v1-nl-transform upstream-blocked-confirmation-flow)
+(normally r-propagate-confirmation-flow-from-nl-transform-timeout-v1 timeout-v1-nl-transform upstream-blocked-confirmation-flow)
+(normally r-propagate-web-ui-questions-from-nl-transform-failed failed-nl-transform upstream-blocked-web-ui-questions)
+(normally r-propagate-web-ui-questions-from-nl-transform-permanently-failed permanently-failed-nl-transform upstream-blocked-web-ui-questions)
+(normally r-propagate-web-ui-questions-from-nl-transform-stale-v1 stale-v1-nl-transform upstream-blocked-web-ui-questions)
+(normally r-propagate-web-ui-questions-from-nl-transform-timeout-v1 timeout-v1-nl-transform upstream-blocked-web-ui-questions)
+
+(claims agent:coder
+  :at "2026-03-03T08:59:36Z"
+  (given completed-nl-transform))
+
+(claims agent:coder
+  :at "2026-03-03T08:59:43Z"
+  (given claim-v1-confirmation-flow)
+  (normally r-cl-state-v1-confirmation-flow claim-v1-confirmation-flow state-claimed-v1-confirmation-flow)
+  (normally r-cl-chain-v1-confirmation-flow state-claimed-v1-confirmation-flow claimed-confirmation-flow)
+)
+
+;; Propagation rules: failures in 'confirmation-flow' block downstream tasks
+(normally r-propagate-first-wins-from-confirmation-flow-failed failed-confirmation-flow upstream-blocked-first-wins)
+(normally r-propagate-first-wins-from-confirmation-flow-permanently-failed permanently-failed-confirmation-flow upstream-blocked-first-wins)
+(normally r-propagate-first-wins-from-confirmation-flow-stale-v1 stale-v1-confirmation-flow upstream-blocked-first-wins)
+(normally r-propagate-first-wins-from-confirmation-flow-timeout-v1 timeout-v1-confirmation-flow upstream-blocked-first-wins)
+
+(claims agent:coder
+  :at "2026-03-03T08:59:43Z"
+  (given completed-confirmation-flow))
+
+(claims agent:coder
+  :at "2026-03-03T08:59:43Z"
+  (given claim-v1-first-wins)
+  (normally r-cl-state-v1-first-wins claim-v1-first-wins state-claimed-v1-first-wins)
+  (normally r-cl-chain-v1-first-wins state-claimed-v1-first-wins claimed-first-wins)
+)
+
+;; Propagation rules: failures in 'first-wins' block downstream tasks
+(normally r-propagate-integration-tests-from-first-wins-failed failed-first-wins upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-first-wins-permanently-failed permanently-failed-first-wins upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-first-wins-stale-v1 stale-v1-first-wins upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-first-wins-timeout-v1 timeout-v1-first-wins upstream-blocked-integration-tests)
+
+(claims agent:coder
+  :at "2026-03-03T08:59:44Z"
+  (given completed-first-wins))
+
+(claims agent:web
+  :at "2026-03-03T09:00:56Z"
+  (given claim-v1-web-ui-questions)
+  (normally r-cl-state-v1-web-ui-questions claim-v1-web-ui-questions state-claimed-v1-web-ui-questions)
+  (normally r-cl-chain-v1-web-ui-questions state-claimed-v1-web-ui-questions claimed-web-ui-questions)
+)
+
+;; Propagation rules: failures in 'web-ui-questions' block downstream tasks
+(normally r-propagate-integration-tests-from-web-ui-questions-failed failed-web-ui-questions upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-web-ui-questions-permanently-failed permanently-failed-web-ui-questions upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-web-ui-questions-stale-v1 stale-v1-web-ui-questions upstream-blocked-integration-tests)
+(normally r-propagate-integration-tests-from-web-ui-questions-timeout-v1 timeout-v1-web-ui-questions upstream-blocked-integration-tests)
+
+(claims agent:web
+  :at "2026-03-03T09:00:57Z"
+  (given completed-web-ui-questions))
+
+(claims agent:reviewer
+  :at "2026-03-03T09:01:03Z"
+  (given claim-v1-integration-tests)
+  (normally r-cl-state-v1-integration-tests claim-v1-integration-tests state-claimed-v1-integration-tests)
+  (normally r-cl-chain-v1-integration-tests state-claimed-v1-integration-tests claimed-integration-tests)
+)
+
+(claims agent:reviewer
+  :at "2026-03-03T09:01:03Z"
+  (given completed-integration-tests))

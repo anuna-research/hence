@@ -16,6 +16,12 @@ fn hence() -> Command {
     Command::from(cargo_bin_cmd!("hence"))
 }
 
+fn hence_with_home(home: &std::path::Path) -> Command {
+    let mut cmd = hence();
+    cmd.env("HOME", home.to_str().unwrap());
+    cmd
+}
+
 /// Generate a unique session name to avoid collisions with stale DB entries
 /// from prior test runs (sessions persist in ~/.hence/sessions.db).
 fn unique_session(prefix: &str) -> String {
@@ -104,7 +110,7 @@ fn test_014_1_first_session_creates_record() {
     let events_path = dir.path().join("events.ndjson");
     let session_name = unique_session("create");
 
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -122,7 +128,7 @@ fn test_014_1_first_session_creates_record() {
         .assert();
 
     // Verify the session was created and is visible via `hence session`
-    hence()
+    hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
@@ -139,7 +145,7 @@ fn test_014_1_second_session_resumes() {
     let session_name = unique_session("resume");
 
     // First invocation — creates session
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -157,7 +163,7 @@ fn test_014_1_second_session_resumes() {
         .assert();
 
     // Retrieve session details to get the created_at timestamp
-    let first_output = hence()
+    let first_output = hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -168,7 +174,7 @@ fn test_014_1_second_session_resumes() {
 
     // Second invocation — resumes the same session (same plan, no changes)
     let events_path2 = dir.path().join("events2.ndjson");
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -186,7 +192,7 @@ fn test_014_1_second_session_resumes() {
         .assert();
 
     // Verify the session still exists with the same created_at (was resumed, not recreated)
-    let second_output = hence()
+    let second_output = hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -210,7 +216,7 @@ fn test_014_1_plan_hash_change_warns() {
     let session_name = unique_session("hash-change");
 
     // First invocation — creates session with plan hash
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -228,7 +234,7 @@ fn test_014_1_plan_hash_change_warns() {
         .assert();
 
     // Get original plan hash
-    let first_output = hence()
+    let first_output = hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -251,7 +257,7 @@ fn test_014_1_plan_hash_change_warns() {
 
     // Second invocation — should warn about plan hash change
     let events_path2 = dir.path().join("events2.ndjson");
-    let output = hence()
+    let output = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -277,7 +283,7 @@ fn test_014_1_plan_hash_change_warns() {
     );
 
     // The stored hash should now be updated
-    let second_output = hence()
+    let second_output = hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -317,7 +323,7 @@ fn test_014_1_all_tasks_done_completes_session() {
     let events_path = dir.path().join("events.ndjson");
 
     // Watch with session — should complete and set session status to "completed"
-    hence()
+    hence_with_home(dir.path())
         .args([
             "agent",
             "watch",
@@ -334,7 +340,7 @@ fn test_014_1_all_tasks_done_completes_session() {
         .success();
 
     // Session should now be completed
-    hence()
+    hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
@@ -351,7 +357,7 @@ fn test_014_1_session_shows_details() {
     let session_name = unique_session("details");
 
     // Create a session
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -369,7 +375,7 @@ fn test_014_1_session_shows_details() {
         .assert();
 
     // JSON output should contain session metadata and task states
-    let output = hence()
+    let output = hence_with_home(dir.path())
         .args(["session", &session_name, "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -408,7 +414,7 @@ fn test_014_1_session_shows_details() {
     );
 
     // Human-readable output should also work
-    hence()
+    hence_with_home(dir.path())
         .args(["session", &session_name])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
@@ -424,8 +430,9 @@ fn test_014_1_session_shows_details() {
 /// TEST-014.1 Scenario 5 (additional): `hence session` for nonexistent session errors.
 #[test]
 fn test_014_1_session_not_found_errors() {
+    let home = TempDir::new().unwrap();
     let session_name = unique_session("nonexistent");
-    hence()
+    hence_with_home(home.path())
         .args(["session", &session_name])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
@@ -444,7 +451,7 @@ fn test_014_1_sessions_lists_all() {
     // Create two sessions
     for name in [&session_alpha, &session_beta] {
         let events_path = dir.path().join(format!("{name}-events.ndjson"));
-        let _ = hence()
+        let _ = hence_with_home(dir.path())
             .args([
                 "agent",
                 "spawn",
@@ -463,7 +470,7 @@ fn test_014_1_sessions_lists_all() {
     }
 
     // JSON list should contain both sessions
-    let output = hence()
+    let output = hence_with_home(dir.path())
         .args(["sessions", "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -496,7 +503,7 @@ fn test_014_1_sessions_lists_all() {
     }
 
     // Human-readable list should also show them
-    hence()
+    hence_with_home(dir.path())
         .args(["sessions"])
         .timeout(std::time::Duration::from_secs(10))
         .assert()
@@ -547,6 +554,7 @@ fn test_014_1_concurrent_access_safe() {
             "--events",
             events1.to_str().unwrap(),
         ])
+        .env("HOME", dir.path().to_str().unwrap())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -564,6 +572,7 @@ fn test_014_1_concurrent_access_safe() {
             "--events",
             events2.to_str().unwrap(),
         ])
+        .env("HOME", dir.path().to_str().unwrap())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -585,7 +594,7 @@ fn test_014_1_concurrent_access_safe() {
     );
 
     // Both sessions should be visible in the sessions list
-    let output = hence()
+    let output = hence_with_home(dir.path())
         .args(["sessions", "--json"])
         .timeout(std::time::Duration::from_secs(10))
         .output()
@@ -617,7 +626,7 @@ fn test_014_2_session_and_events_includes_session_field() {
     let events_path = dir.path().join("events.ndjson");
     let session_name = unique_session("evt-tag");
 
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -659,7 +668,7 @@ fn test_014_2_events_without_session_omits_field() {
     let path_env = path_with_dummy_claude(dir.path());
     let events_path = dir.path().join("events.ndjson");
 
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -699,7 +708,7 @@ fn test_014_2_session_field_matches_cli_arg() {
     let events_path = dir.path().join("events.ndjson");
     let session_name = unique_session("sprint-2026-w08-rc1");
 
-    let _ = hence()
+    let _ = hence_with_home(dir.path())
         .args([
             "agent",
             "spawn",
@@ -754,7 +763,7 @@ fn test_014_2_watch_session_events_tagged() {
 
     let events_path = dir.path().join("events.ndjson");
 
-    hence()
+    hence_with_home(dir.path())
         .args([
             "agent",
             "watch",
@@ -806,7 +815,7 @@ fn test_014_2_watch_events_without_session_omits_field() {
 
     let events_path = dir.path().join("events.ndjson");
 
-    hence()
+    hence_with_home(dir.path())
         .args([
             "agent",
             "watch",
