@@ -1,12 +1,12 @@
 {
-  "task_id": "watch-integration",
+  "task_id": "interface-validation",
   "token_budget": 8000,
-  "tokens_used": 125,
+  "tokens_used": 150,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Extend watch.rs and lifecycle.rs: add TaskState::Decomposed to determine_task_state() priority chain; accept Vec<PathBuf> for multi-file watch (load combined theory); route claim appends to the file that declares the subtask; add DECOMPOSED column to hence plan board",
-      "token_cost": 66,
+      "content": "Implement CON-015.3 interface validation pipeline in decompose.rs: terminal check, input check, namespace check, no-conflict check; each failure triggers retry with specific error context (max 3 attempts)",
+      "token_cost": 51,
       "priority": "PlanMeta"
     },
     {
@@ -20,8 +20,14 @@
       "content": "Modified 4 files (+1288, -3): src/commands/app.rs, src/commands/decompose.rs, src/commands/mod.rs, src/main.rs",
       "token_cost": 27,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-watch-integration-changes",
+      "content": "Modified 15 files (+362, -54): src/color.rs, src/commands/app.rs, src/commands/board/dag.rs, src/commands/board/json.rs, src/commands/board/kanban.rs and 10 more",
+      "token_cost": 40,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T12:50:52Z"
+  "constructed_at": "2026-03-03T13:10:53Z"
 }
