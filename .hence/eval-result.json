@@ -3,25 +3,24 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 238,
-    "deletions": 12,
+    "files_changed": 1,
+    "insertions": 693,
+    "deletions": 0,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/decompose.rs"
+      "tests/decompose_integration.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-merge-mode-changes",
-      "content": "Modified 2 files (+238, -12): .hence/context-manifest.json, src/commands/decompose.rs",
+      "key": "task-tests-decompose-changes",
+      "content": "Modified 1 files (+693, -0): tests/decompose_integration.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/merge-mode-v1",
-  "evaluated_at": "2026-03-03T13:35:26Z",
+  "branch_name": "hence/tests-decompose-v1",
+  "evaluated_at": "2026-03-03T13:44:20Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
