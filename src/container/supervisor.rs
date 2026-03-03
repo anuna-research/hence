@@ -15,6 +15,7 @@
 //! No async runtime required — all coordination uses `std::sync::mpsc` and
 //! `std::thread::sleep`.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ use std::time::{Duration, Instant};
 use crate::container::activity::{ActivityMonitor, TimestampedReader};
 use crate::container::pty::{PtyHandle, PtyResult};
 use crate::error::CliError;
+use crate::hooks;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -120,6 +122,29 @@ pub type LeaseRenewFn<'a> = Box<dyn FnMut(u32) -> Result<(), CliError> + 'a>;
 /// The check is throttled internally by the supervisor loop.
 pub type WaitingCheckFn<'a> = Box<dyn FnMut() -> Result<bool, CliError> + 'a>;
 
+/// Result from the question check callback.
+pub struct QuestionCheckResult {
+    /// Whether the supervised task is currently waiting for human input.
+    pub is_waiting: bool,
+    /// All currently pending questions (for diff-based hook detection).
+    pub pending_questions: Vec<hooks::QuestionInfo>,
+}
+
+/// Callback that checks for pending questions in the plan.
+///
+/// Returns both the waiting-for-human state and the current set of pending
+/// questions. The supervisor uses this for idle timeout suppression and
+/// diff-based hook event detection (CON-007).
+pub type QuestionCheckFn<'a> = Box<dyn FnMut() -> Result<QuestionCheckResult, CliError> + 'a>;
+
+/// Static context for firing question lifecycle hooks from the supervisor.
+#[derive(Debug, Clone)]
+pub struct QuestionHookConfig {
+    pub plan_file: String,
+    pub agent: String,
+    pub plan_token: String,
+}
+
 /// How often the supervisor re-checks the waiting-for-human state (seconds).
 const WAITING_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -156,6 +181,7 @@ pub fn run_supervisor_loop(
     config: &SupervisorConfig,
     mut on_lease_renew: LeaseRenewFn<'_>,
     mut on_waiting_check: Option<WaitingCheckFn<'_>>,
+    mut on_question_check: Option<(QuestionCheckFn<'_>, QuestionHookConfig)>,
 ) -> Result<SupervisorResult, CliError> {
     let agent_start = Instant::now();
 
@@ -200,6 +226,10 @@ pub fn run_supervisor_loop(
     let mut is_waiting_for_human = false;
     let mut last_waiting_check = Instant::now();
 
+    // ── Question hook diff state (CON-007) ────────────────────────────
+    let mut prev_questions: HashMap<String, hooks::QuestionInfo> = HashMap::new();
+    let mut last_question_check = Instant::now();
+
     // ── Poll loop ────────────────────────────────────────────────────────
     let (exit_status, exit_reason) = loop {
         // (1) Check for child exit (non-blocking via timeout).
@@ -239,6 +269,38 @@ pub fn run_supervisor_loop(
                     }
                     Err(e) => {
                         eprintln!("Warning: waiting-for-human check failed: {e}");
+                    }
+                }
+            }
+        }
+
+        // (3b) Periodically check pending questions for hook diff detection (CON-007).
+        if on_question_check.is_some() && last_question_check.elapsed() >= WAITING_CHECK_INTERVAL {
+            last_question_check = Instant::now();
+            if let Some((ref mut check_fn, ref hc)) = on_question_check {
+                match check_fn() {
+                    Ok(result) => {
+                        // Update waiting-for-human state from question check
+                        if result.is_waiting != is_waiting_for_human {
+                            if result.is_waiting {
+                                eprintln!("Supervisor: task is waiting for human input — idle timeout suppressed");
+                            } else {
+                                eprintln!("Supervisor: task is no longer waiting for human input — idle timeout resumed");
+                            }
+                            is_waiting_for_human = result.is_waiting;
+                        }
+
+                        // Diff-based hook event detection
+                        prev_questions = hooks::fire_question_diff_hooks(
+                            &prev_questions,
+                            result.pending_questions,
+                            &hc.plan_file,
+                            &hc.agent,
+                            &hc.plan_token,
+                        );
+                    }
+                    Err(e) => {
+                        eprintln!("Warning: question check failed: {e}");
                     }
                 }
             }

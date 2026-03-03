@@ -84,6 +84,8 @@ pub struct HooksConfig {
     pub post_unblock: Option<HookSetting>,
     pub post_assert: Option<HookSetting>,
     pub post_plan_complete: Option<HookSetting>,
+    pub post_question: Option<HookSetting>,
+    pub post_question_closed: Option<HookSetting>,
 }
 
 /// A hook can be a custom script path (String) or enabled/disabled (bool).
@@ -261,6 +263,11 @@ fn merge(global: Config, local: Config) -> Config {
             .hooks
             .post_plan_complete
             .or(global.hooks.post_plan_complete),
+        post_question: local.hooks.post_question.or(global.hooks.post_question),
+        post_question_closed: local
+            .hooks
+            .post_question_closed
+            .or(global.hooks.post_question_closed),
     };
 
     // Worktree provision: merge files by 'to' path, local overrides global
@@ -589,7 +596,7 @@ post_claim = false
     }
 
     #[test]
-    fn merge_hooks_all_six_fields() {
+    fn merge_hooks_all_fields() {
         let global = Config {
             hooks: HooksConfig {
                 post_claim: Some(HookSetting::Script("g1.sh".into())),
@@ -598,6 +605,8 @@ post_claim = false
                 post_unblock: Some(HookSetting::Script("g4.sh".into())),
                 post_assert: Some(HookSetting::Script("g5.sh".into())),
                 post_plan_complete: Some(HookSetting::Script("g6.sh".into())),
+                post_question: Some(HookSetting::Script("g7.sh".into())),
+                post_question_closed: Some(HookSetting::Script("g8.sh".into())),
             },
             ..Default::default()
         };
@@ -609,6 +618,8 @@ post_claim = false
                 post_unblock: None, // fall through to global
                 post_assert: Some(HookSetting::Script("l5.sh".into())),
                 post_plan_complete: None, // fall through to global
+                post_question: Some(HookSetting::Script("l7.sh".into())),
+                post_question_closed: None, // fall through to global
             },
             ..Default::default()
         };
@@ -631,6 +642,12 @@ post_claim = false
         );
         assert!(
             matches!(merged.hooks.post_plan_complete, Some(HookSetting::Script(ref s)) if s == "g6.sh")
+        );
+        assert!(
+            matches!(merged.hooks.post_question, Some(HookSetting::Script(ref s)) if s == "l7.sh")
+        );
+        assert!(
+            matches!(merged.hooks.post_question_closed, Some(HookSetting::Script(ref s)) if s == "g8.sh")
         );
     }
 
@@ -753,6 +770,73 @@ post_plan_complete = false
             config.hooks.post_plan_complete,
             Some(HookSetting::Enabled(false))
         ));
+    }
+
+    // ── Question hook config tests (CON-007) ─────────────────
+
+    #[test]
+    fn parse_hooks_question_events() {
+        let toml_str = r#"
+[hooks]
+post_question = "notify-question.sh"
+post_question_closed = false
+"#;
+        let config: Config = toml::from_str(toml_str).unwrap();
+        assert!(matches!(
+            config.hooks.post_question,
+            Some(HookSetting::Script(ref s)) if s == "notify-question.sh"
+        ));
+        assert!(matches!(
+            config.hooks.post_question_closed,
+            Some(HookSetting::Enabled(false))
+        ));
+    }
+
+    #[test]
+    fn merge_hooks_question_local_overrides_global() {
+        let global = Config {
+            hooks: HooksConfig {
+                post_question: Some(HookSetting::Enabled(true)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config {
+            hooks: HooksConfig {
+                post_question: Some(HookSetting::Enabled(false)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let merged = merge(global, local);
+        assert!(matches!(
+            merged.hooks.post_question,
+            Some(HookSetting::Enabled(false))
+        ));
+    }
+
+    #[test]
+    fn merge_hooks_question_closed_global_when_local_none() {
+        let global = Config {
+            hooks: HooksConfig {
+                post_question_closed: Some(HookSetting::Script("notify.sh".into())),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let local = Config::default();
+        let merged = merge(global, local);
+        assert!(matches!(
+            merged.hooks.post_question_closed,
+            Some(HookSetting::Script(ref s)) if s == "notify.sh"
+        ));
+    }
+
+    #[test]
+    fn question_hooks_default_to_none() {
+        let config = Config::default();
+        assert!(config.hooks.post_question.is_none());
+        assert!(config.hooks.post_question_closed.is_none());
     }
 
     // ── Provisioning tests (CON-008.2) ───────────────────────

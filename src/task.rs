@@ -156,6 +156,8 @@ pub struct PendingQuestion {
     pub for_task: Option<String>,
     /// Facts this question provides from `(meta ask-LABEL (provides ...))`
     pub provides: Vec<String>,
+    /// Context note from `(meta ask-LABEL (context "..."))`, empty if absent
+    pub context: String,
 }
 
 /// An assignment extracted from conclusions.
@@ -478,7 +480,7 @@ pub fn extract_pending_questions(conclusions: &[Conclusion], theory: &Theory) ->
         .into_iter()
         .map(|label| {
             let ask_label = format!("ask-{label}");
-            let (question, for_task, provides) =
+            let (question, for_task, provides, context) =
                 if let Some(meta) = theory.get_meta(&ask_label) {
                     let q = match meta.properties.get("question") {
                         Some(spindle_core::theory::MetaValue::String(s)) => s.clone(),
@@ -500,9 +502,13 @@ pub fn extract_pending_questions(conclusions: &[Conclusion], theory: &Theory) ->
                         Some(spindle_core::theory::MetaValue::String(s)) => vec![s.clone()],
                         _ => Vec::new(),
                     };
-                    (q, ft, prov)
+                    let ctx = match meta.properties.get("context") {
+                        Some(spindle_core::theory::MetaValue::String(s)) => s.clone(),
+                        _ => String::new(),
+                    };
+                    (q, ft, prov, ctx)
                 } else {
-                    (String::new(), None, Vec::new())
+                    (String::new(), None, Vec::new(), String::new())
                 };
 
             PendingQuestion {
@@ -511,6 +517,7 @@ pub fn extract_pending_questions(conclusions: &[Conclusion], theory: &Theory) ->
                 question,
                 for_task,
                 provides,
+                context,
             }
         })
         .collect();
@@ -1158,6 +1165,7 @@ mod tests {
             question: "What database host?".to_string(),
             for_task: None,
             provides: vec!["db-host".to_string()],
+            context: String::new(),
         }];
         let waiting = extract_waiting_for_human(&pqs);
         assert!(waiting.is_empty(), "no waiting-for-human without for-task");
@@ -1173,6 +1181,7 @@ mod tests {
                 question: "What database host?".to_string(),
                 for_task: Some("deploy".to_string()),
                 provides: vec!["db-host".to_string()],
+                context: String::new(),
             },
             PendingQuestion {
                 label: "db-port".to_string(),
@@ -1180,6 +1189,7 @@ mod tests {
                 question: "What database port?".to_string(),
                 for_task: Some("deploy".to_string()),
                 provides: vec!["db-port".to_string()],
+                context: String::new(),
             },
         ];
         let waiting = extract_waiting_for_human(&pqs);
@@ -1252,5 +1262,60 @@ mod tests {
             !deploy.supervision.waiting_for_human,
             "deploy should not have waiting_for_human when question is answered"
         );
+    }
+
+    #[test]
+    fn test_extract_pending_question_context() {
+        // Context field should be extracted from ask metadata (CON-007)
+        let spl = r#"
+            (given agent-coder-available)
+            (given task-deploy)
+            (given no-deps-deploy)
+            (normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (context "First deploy to staging — no database exists yet")
+              (provides db-host db-port))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let pqs = extract_pending_questions(&conclusions, &theory);
+        assert_eq!(pqs.len(), 1);
+        assert_eq!(pqs[0].label, "db-host");
+        assert_eq!(
+            pqs[0].context,
+            "First deploy to staging — no database exists yet"
+        );
+    }
+
+    #[test]
+    fn test_extract_pending_question_no_context() {
+        // When context is absent, it should be an empty string
+        let spl = r#"
+            (given agent-coder-available)
+            (given task-deploy)
+            (given no-deps-deploy)
+            (normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+            (given ask-db-host)
+            (meta ask-db-host
+              (question "What database host?")
+              (for-task task-deploy)
+              (provides db-host))
+            (normally r-need-db-host ask-db-host pending-question-db-host)
+            (normally r-close-db-host db-host-known (not pending-question-db-host))
+            (prefer r-close-db-host r-need-db-host)
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let pqs = extract_pending_questions(&conclusions, &theory);
+        assert_eq!(pqs.len(), 1);
+        assert_eq!(pqs[0].context, "");
     }
 }
