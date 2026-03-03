@@ -274,6 +274,62 @@ fn inbox_answer_rejects_when_not_pending() {
 }
 
 #[test]
+fn inbox_answer_context_includes_findings_and_show_facts() {
+    let content = std::fs::read_to_string(fixture("ask-context-assembly.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    hence()
+        .args([
+            "inbox",
+            "answer",
+            "ask-db-host",
+            &path,
+            "--answer",
+            "db-host=prod-db.internal, db-port=5432",
+            "--yes",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Plan: Context Assembly Fixture"))
+        .stdout(predicate::str::contains("Task: task-deploy"))
+        .stdout(predicate::str::contains("Acceptance: successful deploy"))
+        .stdout(predicate::str::contains("Note: First deploy to staging"))
+        .stdout(predicate::str::contains("Recent findings by agent:"))
+        .stdout(predicate::str::contains("discovered-db-engine"))
+        .stdout(predicate::str::contains("discovered-db-version 15"))
+        .stdout(predicate::str::contains("Show facts:"))
+        .stdout(predicate::str::contains("staging-region = us-east-1"));
+}
+
+#[test]
+fn inbox_answer_context_json_includes_findings_and_show_facts() {
+    let content = std::fs::read_to_string(fixture("ask-context-assembly.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    hence()
+        .args([
+            "inbox",
+            "answer",
+            "ask-db-host",
+            &path,
+            "--answer",
+            "db-host=prod-db.internal, db-port=5432",
+            "--yes",
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"recent_findings\""))
+        .stdout(predicate::str::contains("\"show_facts\""))
+        .stdout(predicate::str::contains("\"fact\": \"staging-region\""))
+        .stdout(predicate::str::contains("discovered-db-engine"));
+}
+
+#[test]
 fn assign_shows_assignments() {
     hence()
         .args(["task", "assign", &fixture("basic-tasks.spl")])

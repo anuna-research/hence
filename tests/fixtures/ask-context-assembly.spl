@@ -1,0 +1,43 @@
+;; Context assembly fixture for inbox answer flow.
+(meta plan
+  (id "ASK-CONTEXT-001")
+  (title "Context Assembly Fixture")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-03-03")
+  (author "agent:tester")
+  (description "Plan used to verify inbox context assembly"))
+
+(given task-deploy)
+(given no-deps-deploy)
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+(given ask-db-host)
+(meta ask-db-host
+  (question "What database host should the API connect to?")
+  (for-task task-deploy)
+  (context "First deploy to staging")
+  (show-facts staging-region)
+  (provides db-host db-port))
+
+(meta task-deploy
+  (description "Deploy API service to target environment")
+  (acceptance "successful deploy"))
+
+(meta db-host (type string) (description "hostname or IP"))
+(meta db-port (type int) (description "port number"))
+(meta staging-region (type string) (description "deployment region"))
+
+(given staging-region "us-east-1")
+
+(normally r-need-db-host ask-db-host pending-question-db-host)
+(normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+(prefer r-close-db-host r-need-db-host)
+(normally r-answered-db-host db-host db-host-known)
+(normally r-answered-db-port db-port db-port-known)
+
+(claims agent:coder
+  :at "2026-03-03T10:00:00Z"
+  (given discovered-db-engine "postgres")
+  (given discovered-db-version 15)
+  (given discovered-db-ha true))
