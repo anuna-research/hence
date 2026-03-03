@@ -1388,6 +1388,54 @@ hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
   </table>
   </div>
 
+  <!-- ── Task decomposition ─────────────────────────────── -->
+
+  <h2 id="decompose">Task Decomposition</h2>
+
+  <p>
+    When an agent discovers a task is too large for a single pass, it can decompose the task
+    into subtasks. <code>hence plan translate</code> creates plans from scratch;
+    <code>hence plan decompose</code> expands a <em>single task within an existing plan</em>.
+  </p>
+
+  <h3>Decomposing a task</h3>
+
+  <pre><code class="language-bash"># Agent discovers task-auth is too complex — decompose it
+hence plan decompose auth plan.spl --agent claude --merge
+
+# Or write subtasks to a separate file for review first
+hence plan decompose auth plan.spl --agent claude -o auth-sub.spl</code></pre>
+
+  <p>
+    The command uses abductive reasoning (<code>require completed-{TASK}</code>) to tell the LLM
+    what facts must be proved, then validates the generated subtasks against the parent plan.
+    With <code>--merge</code>, the subtasks are appended directly to the parent plan and the
+    watch supervisor can spawn them immediately.
+  </p>
+
+  <h3>Decompose during supervised execution</h3>
+
+  <p>
+    Decompose integrates naturally with <code>hence agent watch --spawn</code>. When a spawned
+    agent determines its task is too large, it can run <code>hence plan decompose --merge</code>
+    to expand the task inline. The watch supervisor detects the new subtasks on its next poll
+    cycle and spawns agents for them automatically.
+  </p>
+
+  <pre><code class="language-bash"># Supervisor is watching the plan
+hence agent watch plan.spl --spawn --agent claude
+
+# A spawned agent discovers task-build-api needs subtasks:
+#   hence plan decompose build-api plan.spl --agent claude --merge
+#
+# Watch detects new ready subtasks → spawns agents for them
+# When all subtasks complete → completed-build-api is derived</code></pre>
+
+  <p>
+    See the <a href="llm-guide.html#task-decomposition">LLM Guide</a> for more on when to
+    decompose and how to choose between automatic and manual subplans.
+  </p>
+
   <!-- ── Process mining ──────────────────────────────────── -->
 
   <h2 id="process-mining">Process Mining</h2>

@@ -22,6 +22,7 @@ const RED: &str = "\x1b[31m";
 const GREEN: &str = "\x1b[32m";
 const YELLOW: &str = "\x1b[33m";
 const CYAN: &str = "\x1b[36m";
+const MAGENTA: &str = "\x1b[35m";
 
 /// Global flag: `true` when colored output is enabled.
 static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -85,6 +86,7 @@ pub fn state(s: &str, task_state: TaskState, color: bool) -> String {
         TaskState::Done => GREEN,
         TaskState::Ready => CYAN,
         TaskState::InProgress => YELLOW,
+        TaskState::Decomposed => MAGENTA,
         TaskState::Blocked | TaskState::UpstreamBlocked => RED,
         TaskState::Backlog => DIM,
     };
@@ -170,6 +172,7 @@ pub fn colorize_status_icons(line: &str, color: bool) -> String {
     line.replace("\u{2713}", &format!("{GREEN}\u{2713}{RESET}"))
         .replace("\u{25cf}", &format!("{CYAN}\u{25cf}{RESET}"))
         .replace("\u{25b6}", &format!("{YELLOW}\u{25b6}{RESET}"))
+        .replace("\u{25c6}", &format!("{MAGENTA}\u{25c6}{RESET}"))
         .replace("\u{2717}", &format!("{RED}\u{2717}{RESET}"))
         .replace("\u{25cb}", &format!("{DIM}\u{25cb}{RESET}"))
 }

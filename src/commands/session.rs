@@ -190,6 +190,7 @@ fn state_str(state: task::TaskState) -> &'static str {
         task::TaskState::Backlog => "backlog",
         task::TaskState::Ready => "ready",
         task::TaskState::InProgress => "in-progress",
+        task::TaskState::Decomposed => "decomposed",
         task::TaskState::Blocked => "blocked",
         task::TaskState::UpstreamBlocked => "upstream-blocked",
         task::TaskState::Done => "done",

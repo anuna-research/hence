@@ -126,6 +126,65 @@ pub fn load_and_reason(file_or_url: &str) -> Result<PlanResult, CliError> {
     load_and_reason_with_options(file_or_url, PrepareOptions::default())
 }
 
+/// Given a set of plan files and a task name, find which file declares `(given task-{name})`.
+///
+/// Scans each file's raw SPL text for a `(given task-{name})` fact. Returns
+/// the first file that declares the task, or `None` if no file declares it.
+pub fn find_declaring_file<'a>(files: &[&'a str], task_name: &str) -> Option<&'a str> {
+    let patterns = [
+        format!("(given task-{task_name})"),
+        format!("(given task_{task_name})"),
+    ];
+
+    for &file in files {
+        let p = Path::new(file);
+        if let Ok(content) = std::fs::read_to_string(p) {
+            for pattern in &patterns {
+                if content.contains(pattern) {
+                    return Some(file);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Load multiple plan files, concatenate their SPL content, and reason over
+/// the combined theory. All files must be local SPL files.
+///
+/// Returns the combined theory and conclusions. The format is always SPL
+/// since multi-file mode only supports local SPL files.
+pub fn load_and_reason_multi(files: &[&str], opts: PrepareOptions) -> Result<PlanResult, CliError> {
+    if files.is_empty() {
+        return Err(CliError::new("No plan files specified"));
+    }
+    if files.len() == 1 {
+        return load_and_reason_with_options(files[0], opts);
+    }
+
+    let mut combined_spl = String::new();
+    for file in files {
+        let p = Path::new(file);
+        if !p.exists() {
+            return Err(CliError::new(format!("File not found: {file}")));
+        }
+        let content = std::fs::read_to_string(p)
+            .map_err(|e| CliError::new(format!("Failed to read {file}: {e}")))?;
+        combined_spl.push_str(&content);
+        combined_spl.push('\n');
+    }
+
+    let theory = parse_spl_string(&combined_spl)?;
+    let conclusions = spindle_core::reason::reason_with_options(&theory, opts)
+        .map_err(|e| CliError::new(format!("Reasoning error: {e}")))?;
+
+    Ok(PlanResult {
+        theory,
+        conclusions,
+        format: Format::Spl,
+    })
+}
+
 /// Like [`load_and_reason`] but accepts custom [`PrepareOptions`] (e.g. with
 /// `reference_time` set for temporal filtering of expired leases).
 pub fn load_and_reason_with_options(

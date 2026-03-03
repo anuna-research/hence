@@ -17,10 +17,10 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::commands::plan_common;
 use crate::error::CliError;
 use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
-use crate::providers::custom;
 #[allow(unused_imports)]
 use crate::status;
 use crate::task;
@@ -58,23 +58,7 @@ pub fn run(
     json: bool,
 ) -> Result<(), CliError> {
     // ── 1. Require agent ────────────────────────────────────────────────
-    let provider_id = agent.ok_or_else(|| {
-        CliError::validation(
-            "Review requires an agent provider. Use --agent <provider> or set HENCE_AGENT.",
-        )
-    })?;
-
-    // Ensure custom providers are initialized
-    custom::init_custom_providers();
-
-    // Validate provider exists before doing any work
-    custom::get_provider(provider_id).ok_or_else(|| {
-        let available: Vec<&str> = custom::all_providers().iter().map(|p| p.id).collect();
-        CliError::validation(format!(
-            "Unknown provider: '{provider_id}'. Available: {}",
-            available.join(", ")
-        ))
-    })?;
+    let provider_id = plan_common::require_provider(agent, "Review")?;
 
     // ── 2. Load and parse plan (reject invalid SPL before agent invocation)
     status!("Loading plan: {file}");
@@ -219,6 +203,7 @@ fn build_task_summary(tasks: &[task::Task]) -> String {
             task::TaskState::Backlog => "backlog",
             task::TaskState::Ready => "ready",
             task::TaskState::InProgress => "in-progress",
+            task::TaskState::Decomposed => "decomposed",
             task::TaskState::Blocked => "blocked",
             task::TaskState::UpstreamBlocked => "upstream-blocked",
             task::TaskState::Done => "done",
@@ -323,7 +308,7 @@ fn parse_review_response(output: &str) -> Result<ReviewResponse, CliError> {
 
     // Try extracting JSON from markdown code fences
     if let Some(json_str) = extract_json_block(output)
-        && let Ok(response) = serde_json::from_str::<ReviewResponse>(json_str)
+        && let Ok(response) = serde_json::from_str::<ReviewResponse>(&json_str)
     {
         return Ok(response);
     }
@@ -342,15 +327,10 @@ fn parse_review_response(output: &str) -> Result<ReviewResponse, CliError> {
 }
 
 /// Extract content from a ```json ... ``` or ``` ... ``` code fence.
-fn extract_json_block(output: &str) -> Option<&str> {
-    let start_markers = ["```json\n", "```json\r\n", "```\n", "```\r\n"];
-
-    for marker in &start_markers {
-        if let Some(start) = output.find(marker) {
-            let content_start = start + marker.len();
-            if let Some(end) = output[content_start..].find("```") {
-                return Some(output[content_start..content_start + end].trim());
-            }
+fn extract_json_block(output: &str) -> Option<String> {
+    for marker in &["```json\n", "```json\r\n", "```\n", "```\r\n"] {
+        if let Some(extracted) = plan_common::extract_fenced(output, marker) {
+            return Some(extracted);
         }
     }
     None

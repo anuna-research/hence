@@ -76,6 +76,7 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
     let mut backlog = Vec::new();
     let mut ready = Vec::new();
     let mut in_progress = Vec::new();
+    let mut decomposed = Vec::new();
     let mut blocked = Vec::new();
     let mut done = Vec::new();
 
@@ -96,6 +97,7 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
             TaskState::Backlog => backlog.push(obj),
             TaskState::Ready => ready.push(obj),
             TaskState::InProgress => in_progress.push(obj),
+            TaskState::Decomposed => decomposed.push(obj),
             TaskState::Blocked => {
                 obj["block_type"] = serde_json::json!("blocked");
                 blocked.push(obj);
@@ -112,6 +114,7 @@ pub fn build_json(tasks: &[Task], agent: Option<&str>) -> Result<serde_json::Val
         "backlog": backlog,
         "ready": ready,
         "in_progress": in_progress,
+        "decomposed": decomposed,
         "blocked": blocked,
         "done": done,
         "plan": serde_json::Value::Null,

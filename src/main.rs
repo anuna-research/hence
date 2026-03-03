@@ -84,6 +84,19 @@ fn resolve_file(
         })
 }
 
+/// Resolve watch file arguments: use positional args if provided, else fall
+/// back to global --file / HENCE_PLAN.
+fn resolve_watch_files(
+    positional: &[String],
+    global: &Option<String>,
+) -> Result<Vec<String>, error::CliError> {
+    if positional.is_empty() {
+        resolve_file(&None, global).map(|f| vec![f])
+    } else {
+        Ok(positional.to_vec())
+    }
+}
+
 fn main() {
     signal::install_handlers();
 
@@ -175,6 +188,28 @@ fn main() {
             } => resolve_file(file, &global_file).and_then(|f| {
                 let effective_agent = review_agent.as_deref().or(agent.as_deref());
                 commands::review::run(&f, effective_agent, context.as_deref(), json)
+            }),
+            PlanCommands::Decompose {
+                ref file,
+                ref task,
+                agent: ref decompose_agent,
+                ref output,
+                merge,
+                ref context,
+                json,
+                max_subtasks,
+            } => resolve_file(file, &global_file).and_then(|f| {
+                let effective_agent = decompose_agent.as_deref().or(agent.as_deref());
+                commands::decompose::run(
+                    &f,
+                    task,
+                    effective_agent,
+                    output.as_deref(),
+                    merge,
+                    context.as_deref(),
+                    json,
+                    max_subtasks,
+                )
             }),
         },
 
@@ -285,20 +320,25 @@ fn main() {
                          use --events <file> to separate event output from JSON result",
                     ))
                 } else {
-                    resolve_file(file, &global_file).and_then(|f| {
+                    // Resolve files: use positional args if provided, else
+                    // fall back to global --file / HENCE_PLAN.
+                    resolve_watch_files(file, &global_file).and_then(|files| {
+                        let primary = files[0].clone();
+
                         if let Some(session_name) = session {
                             let store = session::SessionStore::open()
-                                .and_then(|s| s.get_or_create(session_name, &f).map(|_| s));
+                                .and_then(|s| s.get_or_create(session_name, &primary).map(|_| s));
                             if let Err(e) = store {
                                 let warn = color::warn_prefix_lower(color::use_color_stderr());
                                 eprintln!("{warn} failed to open session store: {e}");
                             }
                         }
 
+                        let file_refs: Vec<&str> = files.iter().map(|s| s.as_str()).collect();
                         let result = events::EventSink::open(events.as_deref(), session.clone())
                             .and_then(|mut sink| {
                                 commands::watch::run(
-                                    &f,
+                                    &file_refs,
                                     spawn,
                                     agent.as_deref(),
                                     cleanup,
@@ -472,7 +512,7 @@ fn print_bare_help() {
 hence — multi-agent plan coordination using defeasible logic
 
 Commands:
-  hence plan    init | validate | info | status | board | summary | translate | review
+  hence plan    init | validate | info | status | board | summary | translate | review | decompose
   hence task    next | assign | complete | claim | unclaim | block | unblock | assert
   hence agent   spawn | watch | whoami
   hence remote  new | cp | ls | rm | serve | forget

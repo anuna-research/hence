@@ -620,6 +620,53 @@ hence task assert '(given decided-use-jwt-for-auth)' parent.spl</code></pre>
     </p>
   </div>
 
+  <h3>Automatic decomposition with <code>hence plan decompose</code></h3>
+
+  <p>
+    Instead of writing a subplan by hand, you can use <code>hence plan decompose</code> to
+    have an LLM generate subtasks automatically. The command uses <strong>abductive reasoning</strong>
+    to tell the LLM exactly what facts need to be proved for the task to complete, then validates
+    the generated subplan against the parent plan.
+  </p>
+
+  <pre><code class="language-bash"># Generate subtasks and print to stdout for review
+hence plan decompose auth plan.spl --agent claude
+
+# Write subtasks to a separate file
+hence plan decompose auth plan.spl --agent claude -o auth-sub.spl
+
+# Merge subtasks directly into the parent plan
+hence plan decompose auth plan.spl --agent claude --merge</code></pre>
+
+  <p>The decompose command handles:</p>
+  <ul>
+    <li><strong>Abductive analysis</strong> — runs <code>require completed-{TASK}</code> to discover what the task needs</li>
+    <li><strong>Context assembly</strong> — sends the full plan, task metadata, dependencies, and defeater information to the LLM</li>
+    <li><strong>Interface validation</strong> — checks that subtask outputs connect to parent plan inputs, namespaces don't conflict, and the bridging rule correctly produces <code>completed-{TASK}</code></li>
+    <li><strong>Retry on failure</strong> — if validation fails, retries with error context (up to 3 attempts)</li>
+  </ul>
+
+  <h4>JSON output for automated agents</h4>
+
+  <p>
+    When running under <code>hence agent watch --spawn</code>, agents can use <code>--json</code>
+    to get structured output for programmatic decision-making:
+  </p>
+
+  <pre><code class="language-bash">hence plan decompose auth plan.spl --agent claude --merge --json</code></pre>
+
+  <p>The JSON output includes the subtask list, validation results, generated SPL, and merge status. See the <a href="cli-reference.html#plan-decompose">CLI Reference</a> for the full output schema.</p>
+
+  <div class="callout tip">
+    <div class="callout-title">When to use decompose vs. manual subplans</div>
+    <p>
+      Use <code>hence plan decompose</code> when you need a quick expansion of a task and trust
+      the LLM to propose reasonable subtasks — it's fast and the interface validation ensures
+      correctness. Use manual subplans when the decomposition requires domain expertise or
+      when you want full control over subtask structure.
+    </p>
+  </div>
+
   <!-- 8. HANDLE BLOCKED -->
   <h2 id="handle-blocked">8. Handling blocked tasks</h2>
 

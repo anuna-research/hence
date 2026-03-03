@@ -132,6 +132,7 @@
       <ul>
         <li><a href="#llm"><code>hence llm</code></a></li>
         <li><a href="#plan-translate"><code>hence plan translate</code></a></li>
+        <li><a href="#plan-decompose"><code>hence plan decompose</code></a></li>
         <li><a href="#plan-review"><code>hence plan review</code></a></li>
         <li><a href="#repl"><code>hence repl</code></a></li>
         <li><a href="#session"><code>hence session</code></a></li>
@@ -1798,6 +1799,100 @@ hence plan translate requirements.md --output plan.spl --agent claude
 
 # Translate and immediately validate
 hence plan translate requirements.md --output plan.spl &amp;&amp; hence plan validate plan.spl</code></pre>
+
+  <!-- plan decompose -->
+  <h3 id="plan-decompose"><code>hence plan decompose &lt;task&gt; [file] [--agent NAME] [-o FILE] [--merge] [--context TEXT] [--json] [--max-subtasks N]</code></h3>
+
+  <p>
+    Decompose an existing task into finer-grained subtasks using abduction-guided
+    LLM expansion. The command loads the parent plan, runs abductive analysis
+    (<code>require completed-{TASK}</code>) to discover what the task needs, invokes
+    a headless agent with full plan context and dependency information, then
+    validates the generated subplan against the parent plan before output.
+  </p>
+
+  <p>
+    Unlike <code>translate</code> (which creates a plan from scratch),
+    <code>decompose</code> expands a <em>single task within an existing plan</em>
+    while preserving the parent plan's structure and ensuring the new subtasks
+    integrate correctly.
+  </p>
+
+  <h4>Synopsis</h4>
+  <pre><code class="language-bash">hence plan decompose &lt;task&gt; [file] [--agent NAME] [-o FILE] [--merge] [--context TEXT] [--json] [--max-subtasks N]</code></pre>
+
+  <h4>Arguments &amp; Flags</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Argument / Flag</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>&lt;task&gt;</code></td>
+        <td>Task name to decompose (without <code>task-</code> prefix, e.g. <code>auth</code> not <code>task-auth</code>).</td>
+      </tr>
+      <tr>
+        <td><code>[file]</code></td>
+        <td>Path to the parent <code>.spl</code> plan file. Falls back to <code>--file</code> / <code>HENCE_PLAN</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Agent provider for decomposition (e.g. <code>claude</code>, <code>codex</code>). Falls back to <code>HENCE_AGENT</code>.</td>
+      </tr>
+      <tr>
+        <td><code>-o, --output FILE</code></td>
+        <td>Write the generated subplan to a file. Mutually exclusive with <code>--merge</code>. If omitted (and no <code>--merge</code>), the subplan is printed to stdout.</td>
+      </tr>
+      <tr>
+        <td><code>--merge</code></td>
+        <td>Merge the generated subtasks directly into the parent plan file. Uses file locking and a content hash for safe concurrent writes. Mutually exclusive with <code>-o</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--context TEXT</code></td>
+        <td>Additional context appended to the decomposition prompt (e.g. framework details, design constraints).</td>
+      </tr>
+      <tr>
+        <td><code>--json</code></td>
+        <td>Emit structured JSON output. Includes subtask list, validation results, generated SPL, and merge status.</td>
+      </tr>
+      <tr>
+        <td><code>--max-subtasks N</code></td>
+        <td>Upper bound on subtasks generated (default: 8).</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Validation</h4>
+  <p>The generated subplan is automatically validated against the parent plan:</p>
+  <ul>
+    <li><strong>Terminal check</strong> — the subplan must conclude <code>completed-{TASK}</code></li>
+    <li><strong>Input check</strong> — all dependencies must be provable from the parent plan</li>
+    <li><strong>Namespace check</strong> — subtask identifiers must be prefixed with <code>{TASK}-</code></li>
+    <li><strong>No-conflict check</strong> — no rule labels duplicate those in the parent plan</li>
+  </ul>
+  <p>If validation fails, the command retries automatically (up to 3 attempts) with error context to help the LLM self-correct.</p>
+
+  <h4>Examples</h4>
+  <pre><code class="language-bash"># Print subplan to stdout for review
+hence plan decompose auth plan.spl --agent claude
+
+# Write subtasks to a separate file
+hence plan decompose auth plan.spl --agent claude -o auth-sub.spl
+
+# Merge subtasks directly into the parent plan
+hence plan decompose auth plan.spl --agent claude --merge
+
+# JSON output for programmatic use
+hence plan decompose auth plan.spl --agent claude --json
+
+# Provide additional context to guide the LLM
+hence plan decompose auth plan.spl --agent claude --merge \
+  --context "Rust/Axum project, PostgreSQL, JWT auth"
+
+# Limit subtask count
+hence plan decompose auth plan.spl --agent claude --merge --max-subtasks 5</code></pre>
 
   <!-- plan review -->
   <h3 id="plan-review"><code>hence plan review &lt;file&gt; [--agent NAME] [--context TEXT] [--json]</code></h3>

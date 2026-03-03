@@ -18,17 +18,20 @@ pub fn print(
     let tty = crate::tty::is_stdout_tty();
     let color = crate::color::use_color();
 
-    let (icon_done, icon_ready, icon_ip, icon_blocked, icon_backlog) = if tty {
-        ("\u{2713}", "\u{25cf}", "\u{25b6}", "\u{2717}", "\u{25cb}")
+    let (icon_done, icon_ready, icon_ip, icon_decomposed, icon_blocked, icon_backlog) = if tty {
+        (
+            "\u{2713}", "\u{25cf}", "\u{25b6}", "\u{25c6}", "\u{2717}", "\u{25cb}",
+        )
     } else {
-        ("*", "o", ">", "x", "-")
+        ("*", "o", ">", "#", "x", "-")
     };
 
     println!(
-        "Legend: {} done  {} ready  {} in-progress  {} blocked  {} backlog",
+        "Legend: {} done  {} ready  {} in-progress  {} decomposed  {} blocked  {} backlog",
         crate::color::state(icon_done, TaskState::Done, color),
         crate::color::state(icon_ready, TaskState::Ready, color),
         crate::color::state(icon_ip, TaskState::InProgress, color),
+        crate::color::state(icon_decomposed, TaskState::Decomposed, color),
         crate::color::state(icon_blocked, TaskState::Blocked, color),
         crate::color::state(icon_backlog, TaskState::Backlog, color),
     );
@@ -276,6 +279,7 @@ fn status_icon(task: Option<&&Task>, tty: bool) -> &'static str {
             Some(TaskState::Done) => "\u{2713}",
             Some(TaskState::Ready) => "\u{25cf}",
             Some(TaskState::InProgress) => "\u{25b6}",
+            Some(TaskState::Decomposed) => "\u{25c6}",
             Some(TaskState::Blocked) | Some(TaskState::UpstreamBlocked) => "\u{2717}",
             Some(TaskState::Backlog) | None => "\u{25cb}",
         }
@@ -284,6 +288,7 @@ fn status_icon(task: Option<&&Task>, tty: bool) -> &'static str {
             Some(TaskState::Done) => "*",
             Some(TaskState::Ready) => "o",
             Some(TaskState::InProgress) => ">",
+            Some(TaskState::Decomposed) => "#",
             Some(TaskState::Blocked) | Some(TaskState::UpstreamBlocked) => "x",
             Some(TaskState::Backlog) | None => "-",
         }

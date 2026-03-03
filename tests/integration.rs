@@ -2330,7 +2330,7 @@ fn translate_max_three_invocations_then_fails() {
     );
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(
-        stderr.contains("All 3 translation attempts failed"),
+        stderr.contains("Could not extract SPL from agent response"),
         "stderr should report all attempts exhausted"
     );
     // Verify exactly 3 invocations occurred

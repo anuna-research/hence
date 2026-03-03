@@ -3,32 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 9,
-    "insertions": 705,
-    "deletions": 40,
+    "files_changed": 2,
+    "insertions": 199,
+    "deletions": 12,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/board/json.rs",
-      "src/commands/board/kanban.rs",
-      "src/commands/board/mod.rs",
-      "src/commands/board/tree.rs",
-      "src/commands/review.rs",
-      "src/commands/session.rs",
-      "src/commands/status.rs",
-      "src/task.rs"
+      "src/commands/decompose.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-status-integration-changes",
-      "content": "Modified 9 files (+705, -40): .hence/context-manifest.json, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 4 more",
+      "key": "task-json-output-changes",
+      "content": "Modified 2 files (+199, -12): .hence/context-manifest.json, src/commands/decompose.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/status-integration-v1",
-  "evaluated_at": "2026-02-23T11:43:22Z",
+  "branch_name": "hence/json-output-v1",
+  "evaluated_at": "2026-03-03T14:06:43Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
