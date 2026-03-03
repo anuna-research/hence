@@ -20,7 +20,7 @@ Hence plans operate on facts asserted by agents. Some facts cannot be derived au
 
 This specification defines the **ask primitive**: a declarative, plan-level mechanism for eliciting facts from humans. Plans declare what information they need and under what conditions; the reasoner surfaces unanswered questions as `pending-question-*` conclusions; humans answer via CLI or web in natural language; a transformer converts the answer to SPL facts that are asserted into the plan; the question closes automatically when the answer fact is present and the triggering rule's body is no longer satisfied.
 
-The ask primitive requires **no new SPL syntax**. It is a convention over existing forms: a `(given LABEL)` fact annotated with `(meta LABEL (question "...") (for-task TASK) ...)` plus two ordinary `(normally ...)` rules — one that derives `pending-question-LABEL` when the fact is absent, one that derives `FACT-known` when it is present. The question closes because the first rule's body becomes false, not through any special mechanism. The plan is the source of truth throughout.
+The ask primitive requires **no new SPL syntax**. It is a convention over existing forms: a `(given LABEL)` fact annotated with `(meta LABEL (question "...") (for-task TASK) ...)` plus ordinary `(normally ...)` rules — one or more that derive `pending-question-LABEL` while required facts are unknown, and one or more that derive `FACT-known` markers when answer facts are present. The question closes because the need-rules' bodies become false, not through any special mechanism. The plan is the source of truth throughout.
 
 ---
 
@@ -42,8 +42,8 @@ Constraints:
 Daily workflow:
   1. Identify a fact the plan needs that no agent can determine autonomously
   2. Write (given ask-LABEL) and annotate it with (meta ask-LABEL (question "...") (for-task TASK) ...)
-  3. Write (normally r-need-LABEL (not FACT-known) pending-question-LABEL)
-  4. Write (normally r-answered-LABEL FACT FACT-known) so the question closes when the fact arrives
+  3. Write one or more (normally r-need-* (not FACT-known) pending-question-LABEL) rules
+  4. Write corresponding (normally r-answered-* FACT FACT-known) rules so the question closes when required facts arrive
   5. Run hence plan board to verify the question appears correctly
 ```
 
@@ -100,10 +100,10 @@ Daily workflow:
 Preconditions:
   - Plan contains (given ask-db-host), (meta ask-db-host ...), and associated rules
   - hence agent watch is running the plan
-  - task-deploy is ready but db-host-known is not derived
+  - task-deploy is ready but db-host-known and db-port-known are not derived
 
 Steps:
-  1. Reasoner evaluates plan — (not db-host-known) is true
+  1. Reasoner evaluates plan — (not db-host-known) and (not db-port-known) are true
      → pending-question-db-host is derived
      → waiting-for-human-task-deploy is derived
      → task-deploy shows as WAITING on hence plan board
@@ -117,8 +117,9 @@ Steps:
           (given db-port 5432)
      → Human confirms
   5. hence asserts the proposed facts into the plan
-  6. Reasoner re-evaluates: r-answered-db-host fires, db-host-known is now derived
-     → (not db-host-known) in r-need-db-host's body is false
+  6. Reasoner re-evaluates: r-answered-db-host and r-answered-db-port fire
+     → db-host-known and db-port-known are now derived
+     → r-need-db-host and r-need-db-port rule bodies are false
      → pending-question-db-host is no longer derived
      → waiting-for-human-task-deploy is no longer derived
      → task-deploy proceeds normally
@@ -161,12 +162,12 @@ Postconditions:
 ```
 Preconditions:
   - Plan contains (given ask-db-host), (meta ask-db-host ...), and associated rules
-  - A prior task (task-infra) asserts (given db-host "auto-discovered.internal")
+  - A prior task (task-infra) asserts (given db-host "auto-discovered.internal") and (given db-port 5432)
 
 Steps:
-  1. task-infra completes and asserts db-host as a finding
-  2. Reasoner evaluates: r-answered-db-host fires, db-host-known is derived
-  3. (not db-host-known) in r-need-db-host's body is false
+  1. task-infra completes and asserts db-host and db-port as findings
+  2. Reasoner evaluates: r-answered-db-host and r-answered-db-port fire
+  3. (not db-host-known) and (not db-port-known) conditions in r-need-db-host and r-need-db-port are false
   4. pending-question-db-host is never derived
   5. task-deploy proceeds without a human question ever appearing
 
@@ -261,7 +262,7 @@ Trace:
 
 #### REQ-008: Question Closing via Rule Body Evaluation
 
-The system SHALL close a pending question automatically when the body of `r-need-LABEL` is no longer satisfied — specifically when the answer facts named in `(meta LABEL (provides ...))` are present and the corresponding `r-answered-LABEL` rule derives `FACT-known` — without requiring any explicit "close" command FOR all users WITH closure being a natural consequence of normal defeasible rule evaluation, requiring no new reasoning mechanism.
+The system SHALL close a pending question automatically when the body of every need-rule deriving `pending-question-LABEL` is no longer satisfied — specifically when the answer facts named in `(meta LABEL (provides ...))` are present and corresponding `r-answered-*` rules derive the required `FACT-known` markers — without requiring any explicit "close" command FOR all users WITH closure being a natural consequence of normal defeasible rule evaluation, requiring no new reasoning mechanism.
 
 Trace:
 - TEST-008
@@ -269,10 +270,11 @@ Trace:
 
 #### REQ-009: First-Wins Semantics for Concurrent Answers
 
-The system SHALL implement first-wins semantics for concurrent answers in P2P plans: the first assertion of the answer facts closes the question; subsequent assertions have no effect on the question's open/closed state FOR agent operators WITH concurrent answers handled via the set-union sync protocol — once the answer fact is present at any peer, `r-answered-LABEL` fires and `r-need-LABEL`'s body is false on all peers after sync.
+The system SHALL implement first-wins semantics for concurrent answers in P2P plans: the first accepted answer closes the question, and subsequent `hence inbox answer` submissions for that label SHALL be rejected without asserting additional facts FOR agent operators WITH concurrent answers handled via the set-union sync protocol — once the answer facts are present at any peer, `r-answered-*` fires and `pending-question-LABEL` is no longer derived on all peers after sync.
 
 Trace:
 - TEST-009
+- CON-002
 - CON-005
 
 #### REQ-010: Board and Status Display
@@ -285,7 +287,7 @@ Trace:
 
 #### REQ-011: Describe Support for Ask Declarations
 
-The system SHALL support `hence query describe LABEL [file]` for `(ask ...)` labels, returning the question text, for-task association, context note, provides shape, and current open/closed state FOR plan authors and human respondents WITH output available in both human-readable and `--json` formats.
+The system SHALL support `hence query describe LABEL [file]` for labels that follow the ask convention (`(given LABEL)` with `(meta LABEL (question "...") ...)`), returning the question text, for-task association, context note, provides shape, and current open/closed state FOR plan authors and human respondents WITH output available in both human-readable and `--json` formats.
 
 Trace:
 - TEST-011
@@ -305,7 +307,7 @@ The supervisor SHALL fire a `post-question` hook when a `pending-question-LABEL`
 
 ```
 HENCE_EVENT             post-question | post-question-closed
-HENCE_QUESTION          ask label (e.g. ask-db-host)
+HENCE_QUESTION          question label (e.g. ask-db-host)
 HENCE_QUESTION_TEXT     question text from (meta LABEL (question "..."))
 HENCE_QUESTION_CONTEXT  context note from (meta LABEL (context "...")), empty string if absent
 HENCE_TASK              for-task label (e.g. task-deploy)
@@ -402,14 +404,14 @@ Trace:
 
 | Model | Semantics | Complexity |
 |-------|-----------|------------|
-| First-wins | Whichever assertion arrives first at any peer closes the question | Low; falls out of the undercutting rule naturally |
+| First-wins | First accepted answer closes the question; later answer submissions for that label are rejected | Low; implemented as a pending-state check before assertion |
 | Override | Later assertions can supersede earlier ones via defeasible superiority | Medium; requires plan author to express override policy |
 | Quorum | Question requires N confirmations before closing | High; requires new counting mechanism outside the reasoning model |
 
-**Decision:** First-wins, falling out naturally from the undercutting rule.
+**Decision:** First-wins, enforced by pending-state checks in the answer flow.
 
 **Rationale:**
-- First-wins requires no special mechanism: once the answer fact is asserted, the undercutter fires, and `pending-question-LABEL` is no longer derived. A second assertion of a different value for the same fact is inert — the question is already closed.
+- First-wins is straightforward to enforce: once the first answer facts are asserted, `pending-question-LABEL` is no longer derived, and later `hence inbox answer` submissions for that label are rejected before assertion.
 - The override model can be expressed by plan authors using existing `(prefer ...)` rules if needed, without building it into the ask primitive.
 - Quorum would require a counting abstraction that does not exist in hence's current reasoning model and would add significant complexity for a rare use case.
 
@@ -469,18 +471,17 @@ Full pattern:
     (type TYPE)                ; string | int | float | bool
     (description STRING))
 
-  ; 4. Rule that fires when the fact is unknown
-  (normally r-need-LABEL
+  ; 4. One or more rules that keep the question pending while required facts are unknown
+  (normally r-need-LABEL-FACT
     (not FACT-known)
     pending-question-LABEL)
 
-  ; 5. Rule that closes the question when the answer arrives
-  (normally r-answered-LABEL
+  ; 5. Corresponding rules that mark each fact as known when it appears
+  (normally r-answered-LABEL-FACT
     FACT
     FACT-known)
 
-  ; (not FACT-known) in r-need-LABEL's body becomes false when r-answered-LABEL fires.
-  ; pending-question-LABEL is no longer derived. No undercut needed.
+  ; pending-question-LABEL closes naturally once all r-need-LABEL-* bodies are false.
 
 Concrete example:
 
@@ -499,16 +500,24 @@ Concrete example:
     (not db-host-known)
     pending-question-db-host)
 
+  (normally r-need-db-port
+    (not db-port-known)
+    pending-question-db-host)
+
   (normally r-answered-db-host
     db-host
     db-host-known)
+
+  (normally r-answered-db-port
+    db-port
+    db-port-known)
 
 Discovery by hence inbox:
   Scans for (given LABEL) facts whose (meta LABEL ...) includes a (question ...) key.
   No special AST node required.
 
 Validation checks (hence plan validate):
-  - Every (given LABEL) with a (question) meta key MUST have a (normally r-need-LABEL ...) rule
+  - Every (given LABEL) with a (question) meta key MUST have at least one rule deriving pending-question-LABEL
   - (for-task TASK) MUST reference a declared task label
   - (provides FACT ...) MUST list at least one fact name
 
@@ -538,7 +547,7 @@ Commands:
       2. Prompt for natural language answer
       3. Call transformer; display proposed SPL
       4. Prompt: [Y/n/edit]
-         Y      → assert facts, print assertion confirmation
+         Y      → re-check label is still pending; if pending, assert facts and print confirmation; if closed, abort with exit code 2
          n      → discard, return to step 2
          edit   → open proposed SPL in $EDITOR, re-confirm on save
 
@@ -562,9 +571,9 @@ JSON schema for inbox list:
   ]
 
 Exit codes:
-  0   success (list printed or answer asserted)
+  0   success (list printed, including empty list, or answer asserted)
   1   LABEL not found in plan
-  2   no pending questions (for list command, exit 0 with empty output)
+  2   LABEL is not currently pending (already answered or closed)
   3   transformer failed
   4   user declined (non-interactive --yes mode only)
 
@@ -618,7 +627,7 @@ Expected output format:
 
 Validation of transformer output (client-side, before presenting to human):
   - Must be parseable as valid SPL
-  - Must include at least one fact matching each (provides (fact ...)) declaration
+  - Must include at least one fact for each fact name listed in (provides FACT-LABEL ...)
   - Must not include facts not listed in (provides ...)
 
 Clarification loop:
@@ -697,9 +706,11 @@ Supervisor behaviour:
   supervisor resumes normal liveness monitoring from that moment.
 
 First-wins in P2P:
-  When a peer asserts the answer facts, the plan file is updated via set-union sync.
-  The supervisor's next poll of the plan sees the new facts, re-evaluates the reasoner,
-  and observes that waiting-for-human-TASK is no longer derived.
+  When the first peer asserts the answer facts, the plan file is updated via set-union sync.
+  Other peers observe that pending-question-LABEL is no longer derived and MUST reject
+  subsequent hence inbox answer submissions for that label (no additional assertions).
+  The supervisor's next poll sees the new facts, re-evaluates the reasoner, and observes
+  that waiting-for-human-TASK is no longer derived.
   No explicit "resume" signal is needed.
 
 Implements:
@@ -762,7 +773,7 @@ Detection mechanism:
 
 Environment variables:
   HENCE_EVENT             "post-question" or "post-question-closed"
-  HENCE_QUESTION          ask label (e.g. "ask-db-host")
+  HENCE_QUESTION          question label (e.g. "ask-db-host")
   HENCE_QUESTION_TEXT     question text string
   HENCE_QUESTION_CONTEXT  context note string, or "" if absent
   HENCE_TASK              for-task label (e.g. "task-deploy")
@@ -806,11 +817,11 @@ Verified by:
 
 | # | Scenario | Given | When | Then |
 |---|----------|-------|------|------|
-| 1 | Valid declaration parses | Plan with well-formed `(ask ask-db-host ...)` | `hence plan validate plan.spl` | No errors; ask-db-host queryable via `hence query describe` |
-| 2 | Missing (provides) rejected | `(ask ask-x (question "?") (for-task t))` — no provides | `hence plan validate` | Error: "ask-x missing (provides) block" |
-| 3 | Missing rule warned | `(ask ask-x ...)` but no `(normally r-need-x ...)` | `hence plan validate` | Warning: "ask-x has no associated (normally r-need-x ...) rule" |
+| 1 | Valid declaration parses | Plan with well-formed ask convention: `(given ask-db-host)` + `(meta ask-db-host (question ...) (for-task ...) (provides ...))` + associated `r-need` rule | `hence plan validate plan.spl` | No errors; ask-db-host queryable via `hence query describe` |
+| 2 | Missing (provides) rejected | `(given ask-x)` with `(meta ask-x (question "?") (for-task t))` — no provides | `hence plan validate` | Error: "ask-x missing (provides) block" |
+| 3 | Missing rule warned | `(given ask-x)` with question meta but no `(normally r-need-x ...)` | `hence plan validate` | Warning: "ask-x has no associated (normally r-need-x ...) rule" |
 | 4 | Orphaned for-task | `(for-task task-nonexistent)` | `hence plan validate` | Error: "ask-x references unknown task 'task-nonexistent'" |
-| 5 | Duplicate label rejected | Two `(ask ask-x ...)` declarations | `hence plan validate` | Error: "duplicate ask label 'ask-x'" |
+| 5 | Duplicate label rejected | Two ask-convention declarations for label `ask-x` | `hence plan validate` | Error: "duplicate ask label 'ask-x'" |
 
 ### TEST-002: Pending Question Derivation
 
@@ -819,7 +830,7 @@ Verified by:
 | # | Scenario | Given | When | Then |
 |---|----------|-------|------|------|
 | 1 | Question fires when fact absent | `(not db-host-known)` is true | Reasoner evaluates | `pending-question-db-host` is derived |
-| 2 | Question silent when fact present | `(given db-host "x")` already in plan | Reasoner evaluates | `pending-question-db-host` is NOT derived |
+| 2 | Question silent when facts present | `(given db-host "x")` and `(given db-port 5432)` already in plan | Reasoner evaluates | `pending-question-db-host` is NOT derived |
 | 3 | Question appears in plan status | `pending-question-db-host` derived | `hence plan status plan.spl` | `+d pending-question-db-host` in output |
 
 ### TEST-003: Waiting-for-Human Status Derivation
@@ -829,7 +840,7 @@ Verified by:
 | # | Scenario | Given | When | Then |
 |---|----------|-------|------|------|
 | 1 | Waiting derived from pending question | `pending-question-db-host` derived; `(for-task task-deploy)` | Reasoner evaluates | `waiting-for-human-task-deploy` is derived |
-| 2 | Waiting clears when question closes | `db-host` asserted | Reasoner re-evaluates | `waiting-for-human-task-deploy` no longer derived |
+| 2 | Waiting clears when question closes | `db-host` and `db-port` asserted | Reasoner re-evaluates | `waiting-for-human-task-deploy` no longer derived |
 | 3 | Preference suppresses stale | Plan has `(prefer r-waiting-for-human-task-deploy r-stale-v1-task-deploy)` | Reasoner with stale asserted | `waiting-for-human-task-deploy` defeats stale conclusion |
 
 ### TEST-004: Hence Inbox List Command
@@ -882,18 +893,18 @@ Verified by:
 
 | # | Scenario | Given | When | Then |
 |---|----------|-------|------|------|
-| 1 | Answer closes question | `(given db-host "x")` asserted | Reasoner re-evaluates | `pending-question-db-host` no longer derived |
+| 1 | Answer closes question | `(given db-host "x")` and `(given db-port 5432)` asserted | Reasoner re-evaluates | `pending-question-db-host` no longer derived |
 | 2 | Partial answer does not close | Only `db-host` asserted; `db-port` still absent | Reasoner re-evaluates | Question remains open if plan author's rule requires both |
-| 3 | Non-human source closes question | Prior task asserts `db-host` | Reasoner re-evaluates | Question never fires; see Happy Path 3.3 |
+| 3 | Non-human source closes question | Prior task asserts `db-host` and `db-port` | Reasoner re-evaluates | Question never fires; see Happy Path 3.3 |
 
 ### TEST-009: First-Wins Concurrent Answers (P2P)
 
-**Verifies:** REQ-009, CON-005
+**Verifies:** REQ-009, CON-002, CON-005
 
 | # | Scenario | Given | When | Then |
 |---|----------|-------|------|------|
-| 1 | First assertion wins | Alice asserts first; Bob asserts 2s later with different value | Both synced | Alice's value in plan; question closed; Bob's value also in plan as a fact (not a conflict, just present) |
-| 2 | Second answer does not reopen question | Question closed by Alice | Bob confirms his answer | `hence inbox` still shows question as answered; plan unchanged structurally |
+| 1 | First assertion wins | Alice asserts first; Bob attempts 2s later with different value | Both synced | Alice's values in plan; question closed; Bob's submission rejected with exit code 2 |
+| 2 | Second answer does not reopen question | Question closed by Alice | Bob runs `hence inbox answer ask-db-host` | Command reports "label not pending"; `hence inbox` still shows answered; no new facts asserted |
 
 ### TEST-010: Board Display of Waiting Tasks
 
@@ -912,7 +923,7 @@ Verified by:
 
 | # | Scenario | Given | When | Then |
 |---|----------|-------|------|------|
-| 1 | Describe shows question details | `(ask ask-db-host ...)` in plan | `hence query describe ask-db-host plan.spl` | Shows question, for-task, context, provides shape, open/closed state |
+| 1 | Describe shows question details | Ask-convention label `ask-db-host` in plan via `(given ask-db-host)` + `(meta ask-db-host ...)` | `hence query describe ask-db-host plan.spl` | Shows question, for-task, context, provides shape, open/closed state |
 | 2 | JSON output | Same | `hence query describe ask-db-host --json` | Valid JSON with all fields |
 | 3 | Unknown label | `ask-nonexistent` not in plan | `hence query describe ask-nonexistent` | Error: "unknown label 'ask-nonexistent'" |
 
@@ -986,12 +997,12 @@ Format: structured key-value pairs to stderr, consistent with existing hook/vali
 | Factor | Rating | Notes |
 |--------|--------|-------|
 | Problem clarity | High | The need for human-in-the-loop fact elicitation is well-understood; the use cases are clear |
-| Interface stability | High | SPL grammar extension is additive; `hence inbox` is a new command with no existing API to break |
-| Technical novelty | Low | New SPL form + undercutting rules + LLM transform call; all components are routine |
+| Interface stability | High | No SPL grammar extension; ask uses existing `(given)/(meta)/(normally)` forms and `hence inbox` is a new command with no existing API to break |
+| Technical novelty | Low | Ask convention + rule-body closure + LLM transform call; all components are routine |
 | Data certainty | High | Answer facts follow existing plan fact model; no new data structures |
 | Performance risk | Low | Transform is async; no hot path is affected |
 | Safety/regulatory risk | Low | Answer facts are human-confirmed before assertion; no automated writes |
-| Reversibility | High | `(ask ...)` declarations are additive; removing them from a plan leaves a valid plan |
+| Reversibility | High | Ask-convention declarations (`(given)/(meta)/(normally)`) are additive; removing them from a plan leaves a valid plan |
 
 **Assessment:** 0 factors rated High for novelty/performance/data risk. **Start with SDD** (no experimentation phase needed).
 
@@ -1009,7 +1020,7 @@ Format: structured key-value pairs to stderr, consistent with existing hook/vali
 | REQ-006 | CON-002, CON-003 | TEST-006 | ADR-004 |
 | REQ-007 | CON-002 | TEST-007 | — |
 | REQ-008 | CON-001 | TEST-008 | ADR-002 |
-| REQ-009 | CON-005 | TEST-009 | ADR-003 |
+| REQ-009 | CON-002, CON-005 | TEST-009 | ADR-003 |
 | REQ-010 | CON-004 | TEST-010 | — |
 | REQ-011 | CON-002 | TEST-011 | ADR-001 |
 | REQ-012 | CON-006 | TEST-012 | ADR-004 |
