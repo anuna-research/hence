@@ -1,0 +1,40 @@
+;; Pending question derivation: all answer facts present.
+;; Expected: pending-question-db-host is NOT derived.
+;;
+;; Both db-host and db-port asserted → db-host-known and db-port-known
+;; derived → r-close-db-host fires and defeats r-need-db-host via
+;; superiority → pending-question-db-host is no longer derived.
+(meta plan
+  (id "ASK-PENDING-002")
+  (title "Pending Question Answered")
+  (version "1.0.0")
+  (status "active")
+  (created "2026-03-03")
+  (author "agent:tester"))
+
+(given agent-coder-available)
+(given task-deploy)
+(given no-deps-deploy)
+(normally r-ready-deploy (and task-deploy no-deps-deploy) ready-deploy)
+
+;; Ask convention
+(given ask-db-host)
+(meta ask-db-host
+  (question "What database host should the API connect to?")
+  (for-task task-deploy)
+  (provides db-host db-port))
+
+;; Question pending by default
+(normally r-need-db-host ask-db-host pending-question-db-host)
+
+;; Close when ALL provided facts are known
+(normally r-close-db-host (and db-host-known db-port-known) (not pending-question-db-host))
+(prefer r-close-db-host r-need-db-host)
+
+;; Mark facts as known when asserted
+(normally r-answered-db-host db-host db-host-known)
+(normally r-answered-db-port db-port db-port-known)
+
+;; Answer facts — both provided, so question should close
+(given db-host)
+(given db-port)
