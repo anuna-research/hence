@@ -1,12 +1,12 @@
 {
-  "task_id": "tests-decompose",
+  "task_id": "tests-integration",
   "token_budget": 8000,
-  "tokens_used": 284,
+  "tokens_used": 246,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Write integration tests per TEST-015.1 using fake-provider pattern: decompose_produces_valid_spl, decompose_subtasks_are_namespaced, decompose_includes_bridging_rule, decompose_initially_ready_subtask_exists, decompose_no_cycles, decompose_output_flag_writes_file, decompose_stdout_default, decompose_context_flag_in_prompt, decompose_json_output, decompose_task_not_found_errors, decompose_task_already_completed_errors, decompose_no_agent_errors",
-      "token_cost": 111,
+      "content": "Write integration tests for interface validation (TEST-015.2), error recovery (TEST-015.3), merge mode (TEST-015.4), and watch/spawn integration (TEST-015.5) using fake-provider and pre-built fixture plans; cover all table rows in the spec",
+      "token_cost": 59,
       "priority": "PlanMeta"
     },
     {
@@ -50,8 +50,14 @@
       "content": "Modified 2 files (+238, -12): .hence/context-manifest.json, src/commands/decompose.rs",
       "token_cost": 21,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-tests-decompose-changes",
+      "content": "Modified 1 files (+693, -0): tests/decompose_integration.rs",
+      "token_cost": 14,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T13:35:31Z"
+  "constructed_at": "2026-03-03T13:44:26Z"
 }

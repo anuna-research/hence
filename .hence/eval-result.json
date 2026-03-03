@@ -4,23 +4,23 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 1,
-    "insertions": 693,
+    "insertions": 1541,
     "deletions": 0,
     "file_list": [
-      "tests/decompose_integration.rs"
+      "tests/decompose_integration_v2.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-tests-decompose-changes",
-      "content": "Modified 1 files (+693, -0): tests/decompose_integration.rs",
+      "key": "task-tests-integration-changes",
+      "content": "Modified 1 files (+1541, -0): tests/decompose_integration_v2.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/tests-decompose-v1",
-  "evaluated_at": "2026-03-03T13:44:20Z",
+  "branch_name": "hence/tests-integration-v1",
+  "evaluated_at": "2026-03-03T13:53:58Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
