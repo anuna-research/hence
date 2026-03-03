@@ -1,12 +1,12 @@
 {
-  "task_id": "interface-validation",
+  "task_id": "cli-wiring",
   "token_budget": 8000,
-  "tokens_used": 150,
+  "tokens_used": 167,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement CON-015.3 interface validation pipeline in decompose.rs: terminal check, input check, namespace check, no-conflict check; each failure triggers retry with specific error context (max 3 attempts)",
-      "token_cost": 51,
+      "content": "Add Decompose subcommand variant to PlanSubcommand enum in src/commands/app.rs; route PlanSubcommand::Decompose to decompose::run() in src/main.rs; wire all flags (--agent, -o, --merge, --context, --json, --max-subtasks)",
+      "token_cost": 55,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 15 files (+362, -54): src/color.rs, src/commands/app.rs, src/commands/board/dag.rs, src/commands/board/json.rs, src/commands/board/kanban.rs and 10 more",
       "token_cost": 40,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-interface-validation-changes",
+      "content": "Modified 1 files (+86, -0): src/commands/decompose.rs",
+      "token_cost": 13,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T13:10:53Z"
+  "constructed_at": "2026-03-03T13:17:12Z"
 }

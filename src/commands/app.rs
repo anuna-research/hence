@@ -169,10 +169,10 @@ pub enum PlanCommands {
 
     /// Decompose a task into subtasks using abduction-guided LLM expansion
     Decompose {
-        /// Plan file
-        file: Option<String>,
         /// Task name (without task- prefix, e.g. "auth" not "task-auth")
         task: String,
+        /// Plan file
+        file: Option<String>,
         /// Agent provider for decomposition (e.g. "claude", "codex")
         #[arg(long)]
         agent: Option<String>,
