@@ -158,6 +158,7 @@ hence agent watch plan.spl --spawn --agent claude
         <li><strong>Self-documenting plans</strong> — <code>(meta ...)</code> blocks make plans queryable and explainable</li>
         <li><strong>Explainable reasoning</strong> — <code>hence query explain</code> shows exactly why a conclusion was reached</li>
         <li><strong>LLM-first</strong> — <code>hence llm spl</code> outputs the full SPL reference for LLM context windows</li>
+        <li><strong>Plan decomposition</strong> — <code>hence plan decompose</code> expands a task into subtasks using abductive reasoning, with formal validation against the parent plan</li>
         <li><strong>Agent supervision</strong> — <code>hence agent watch --spawn</code> is the supervisor loop; <code>hence agent spawn</code> executes a single task with lease management, liveness monitoring, retries, and evaluation</li>
         <li><strong>P2P coordination</strong> — share plans via <a href="https://hence.run" target="_blank">hence.run</a> or peer-to-peer passphrase for multi-machine workflows</li>
         <li><strong>Fast reasoning</strong> — the <a href="https://codeberg.org/anuna/spindle-rust" target="_blank">spindle-rust</a> engine evaluates typical plans in under a millisecond; 1000-rule theories resolve in ~2 ms</li>

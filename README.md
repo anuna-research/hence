@@ -204,6 +204,15 @@ hence plan translate spec.md --agent claude -o plan.spl
 # Review a plan for issues and ambiguities
 hence plan review plan.spl --agent claude
 
+# Decompose a task into subtasks (abduction-guided LLM expansion)
+hence plan decompose auth plan.spl --agent claude
+
+# Decompose and merge subtasks directly into the parent plan
+hence plan decompose auth plan.spl --agent claude --merge
+
+# Decompose with JSON output for programmatic use
+hence plan decompose auth plan.spl --agent claude --json
+
 # List all sessions
 hence sessions
 
@@ -230,6 +239,7 @@ hence llm dfl
 | `hence plan board <file> [--agent NAME] [-v] [--json] [--format FMT]` | Kanban board view of task states |
 | `hence plan summary <file>` | Show plan summary |
 | `hence plan translate <spec> [--agent NAME] [-o FILE] [--context CTX]` | Translate a markdown specification into an SPL plan via headless agent |
+| `hence plan decompose <task> [file] [--agent NAME] [-o FILE] [--merge] [--json]` | Decompose a task into subtasks using abduction-guided LLM expansion |
 | `hence plan review <file> [--agent NAME] [--context CTX] [--json]` | Review a plan for issues and ambiguities via headless agent |
 
 ### `hence task` -- Task Operations
@@ -868,9 +878,10 @@ hence remote new plan.spl
 2. Claim work with `hence task claim <task> <plan>` (prevents other agents from taking it)
 3. Assert discoveries as you work: `hence task assert '<spl>' <plan> --agent <name>`
 4. Complete work and run `hence task complete <task> <plan>`
-5. If blocked, run `hence task block <task> <reason> <plan>`
-6. To unblock, run `hence task unblock <task> <plan>`
-7. Re-query to see what's next
+5. If a task is too large, decompose it: `hence plan decompose <task> <plan> --agent <name> --merge`
+6. If blocked, run `hence task block <task> <reason> <plan>`
+7. To unblock, run `hence task unblock <task> <plan>`
+8. Re-query to see what's next
 
 Or use `hence agent spawn` to automate the full lifecycle:
 

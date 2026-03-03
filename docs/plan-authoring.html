@@ -77,7 +77,7 @@
 
   <div class="callout tip">
     <div class="callout-title">Tip</div>
-    If you don't want to hand-write SPL, you can generate a plan from a markdown spec or requirements doc with <code>hence plan translate my-spec.md -o plan.spl</code>. The translate command produces valid SPL that you can edit afterwards.
+    If you don't want to hand-write SPL, you can generate a plan from a markdown spec or requirements doc with <code>hence plan translate my-spec.md -o plan.spl</code>. The translate command produces valid SPL that you can edit afterwards. Later, if a task turns out to be too large, use <code>hence plan decompose auth plan.spl --agent claude --merge</code> to expand it into subtasks automatically. See the <a href="llm-guide.html#task-decomposition">LLM Guide</a> for details.
   </div>
 
   <div class="callout note">
