@@ -102,6 +102,7 @@ fn print_supervision_summary(tasks: &[Task]) {
         let state_label = match t.state {
             TaskState::Done => "done",
             TaskState::InProgress => "in-progress",
+            TaskState::Decomposed => "decomposed",
             TaskState::Ready => "ready",
             TaskState::Blocked => "blocked",
             TaskState::UpstreamBlocked => "upstream-blocked",

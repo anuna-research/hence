@@ -119,24 +119,37 @@ fn run_external_formatter(
 // ---------------------------------------------------------------------------
 
 fn summary(tasks: &[Task], color: bool) -> String {
-    let mut counts = [0usize; 5];
+    let mut counts = [0usize; 6];
     for t in tasks {
         match t.state {
             TaskState::Backlog => counts[0] += 1,
             TaskState::Ready => counts[1] += 1,
             TaskState::InProgress => counts[2] += 1,
-            TaskState::Blocked | TaskState::UpstreamBlocked => counts[3] += 1,
-            TaskState::Done => counts[4] += 1,
+            TaskState::Decomposed => counts[3] += 1,
+            TaskState::Blocked | TaskState::UpstreamBlocked => counts[4] += 1,
+            TaskState::Done => counts[5] += 1,
         }
     }
-    format!(
-        "Tasks: {} backlog, {} ready, {} in-progress, {} blocked, {} done",
-        crate::color::state(&counts[0].to_string(), TaskState::Backlog, color),
-        crate::color::state(&counts[1].to_string(), TaskState::Ready, color),
-        crate::color::state(&counts[2].to_string(), TaskState::InProgress, color),
-        crate::color::state(&counts[3].to_string(), TaskState::Blocked, color),
-        crate::color::state(&counts[4].to_string(), TaskState::Done, color),
-    )
+    if counts[3] > 0 {
+        format!(
+            "Tasks: {} backlog, {} ready, {} in-progress, {} decomposed, {} blocked, {} done",
+            crate::color::state(&counts[0].to_string(), TaskState::Backlog, color),
+            crate::color::state(&counts[1].to_string(), TaskState::Ready, color),
+            crate::color::state(&counts[2].to_string(), TaskState::InProgress, color),
+            crate::color::state(&counts[3].to_string(), TaskState::Decomposed, color),
+            crate::color::state(&counts[4].to_string(), TaskState::Blocked, color),
+            crate::color::state(&counts[5].to_string(), TaskState::Done, color),
+        )
+    } else {
+        format!(
+            "Tasks: {} backlog, {} ready, {} in-progress, {} blocked, {} done",
+            crate::color::state(&counts[0].to_string(), TaskState::Backlog, color),
+            crate::color::state(&counts[1].to_string(), TaskState::Ready, color),
+            crate::color::state(&counts[2].to_string(), TaskState::InProgress, color),
+            crate::color::state(&counts[4].to_string(), TaskState::Blocked, color),
+            crate::color::state(&counts[5].to_string(), TaskState::Done, color),
+        )
+    }
 }
 
 /// Extract task dependencies from the theory's rules.

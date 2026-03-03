@@ -21,9 +21,13 @@ use crate::plan::{self, Format, PlanResult};
 use crate::status;
 
 /// Run the watch loop.
+///
+/// Accepts one or more plan files. When multiple files are provided, they are
+/// loaded as a combined theory. Claim appends are routed to the file that
+/// declares the claimed task.
 #[allow(clippy::too_many_arguments)]
 pub fn run(
-    file: &str,
+    files: &[&str],
     spawn_mode: bool,
     agent_name: Option<&str>,
     cleanup: bool,
@@ -34,22 +38,33 @@ pub fn run(
     json: bool,
     sink: &mut EventSink,
 ) -> Result<(), CliError> {
+    if files.is_empty() {
+        return Err(CliError::new("No plan files specified"));
+    }
+    let primary_file = files[0];
+    let multi_file = files.len() > 1;
+
     let mut tasks_completed = 0usize;
     let mut cycle: u64 = 0;
     let mut known_states: HashMap<String, String> = HashMap::new();
 
     let trace_id = debug::new_trace_id();
     let _watch_span = DebugSpan::begin("watch", "loop", &trace_id)
-        .field("plan", file)
+        .field("plan", primary_file)
         .field("spawn_mode", if spawn_mode { "true" } else { "false" });
 
-    let eb = EventBuilder::new(file, None, agent_name.map(|s| s.to_string()));
+    let eb = EventBuilder::new(primary_file, None, agent_name.map(|s| s.to_string()));
 
     // Emit watch_start event
     let max_tasks_u32 = max_tasks.map(|n| n as u32).unwrap_or(0);
     sink.emit(&eb.watch_start(delay, max_tasks_u32, spawn_mode))?;
 
-    status!("Watching plan: {file}");
+    if multi_file {
+        let file_list = files.join(", ");
+        status!("Watching plans: {file_list}");
+    } else {
+        status!("Watching plan: {primary_file}");
+    }
     if spawn_mode {
         let agent_display = agent_name.unwrap_or("auto-detect");
         status!("Auto-spawn mode: agent={agent_display}, cleanup={cleanup}");
@@ -59,7 +74,8 @@ pub fn run(
         "Watch started",
         &trace_id,
         &[
-            ("plan", file),
+            ("plan", primary_file),
+            ("file_count", &files.len().to_string()),
             ("spawn_mode", if spawn_mode { "true" } else { "false" }),
             ("delay_secs", &delay.to_string()),
             (
@@ -78,13 +94,15 @@ pub fn run(
         let _cycle_span =
             DebugSpan::begin("watch", "cycle", &trace_id).field("cycle", &cycle.to_string());
 
-        // Pre-sync P2P plan before loading
-        if let Ok(Some(status)) = crate::p2p::maybe_pre_sync(file) {
-            crate::p2p::print_sync_status(&status);
+        // Pre-sync P2P plan before loading (only for single-file mode)
+        if !multi_file {
+            if let Ok(Some(status)) = crate::p2p::maybe_pre_sync(primary_file) {
+                crate::p2p::print_sync_status(&status);
+            }
         }
 
-        // Load and reason
-        let plan_result = match plan::load_and_reason_with_options(file, plan::now_options()) {
+        // Load and reason (single or multi-file)
+        let plan_result = match plan::load_and_reason_multi(files, plan::now_options()) {
             Ok(pr) => pr,
             Err(e) => {
                 eprintln!("Warning: failed to load plan: {e}");
@@ -183,29 +201,42 @@ pub fn run(
 
         // Auto-spawn if enabled
         if spawn_mode {
-            // Find ready+unclaimed tasks
+            // Find ready+unclaimed tasks (skip decomposed parents)
             for task in &tasks {
                 let ready_lit = lifecycle::format_literal("ready", task, fmt);
                 let claimed_lit = lifecycle::format_literal("claimed", task, fmt);
                 let completed_lit = lifecycle::format_literal("completed", task, fmt);
                 let failed_lit = lifecycle::format_literal("failed", task, fmt);
+                let decomposed_lit = lifecycle::format_literal("decomposed", task, fmt);
 
                 if lifecycle::is_concluded(&plan_result.conclusions, &ready_lit)
                     && !lifecycle::is_concluded(&plan_result.conclusions, &claimed_lit)
                     && !lifecycle::is_concluded(&plan_result.conclusions, &completed_lit)
                     && !lifecycle::is_concluded(&plan_result.conclusions, &failed_lit)
+                    && !lifecycle::is_concluded(&plan_result.conclusions, &decomposed_lit)
                 {
+                    // In multi-file mode, route spawn to the file that declares this task
+                    let spawn_file = if multi_file {
+                        plan::find_declaring_file(files, task).unwrap_or(primary_file)
+                    } else {
+                        primary_file
+                    };
+
                     status!("Spawning agent for task: {task}");
                     debug::log(
                         "watch",
                         "Auto-spawning agent",
                         &trace_id,
-                        &[("task", task), ("cycle", &cycle.to_string())],
+                        &[
+                            ("task", task),
+                            ("file", spawn_file),
+                            ("cycle", &cycle.to_string()),
+                        ],
                     );
 
                     let mut spawn_sink = crate::events::EventSink::noop();
                     let spawn_ctx = crate::commands::spawn::SpawnContext {
-                        file,
+                        file: spawn_file,
                         agent_name,
                         task_override: Some(task.as_str()),
                         cleanup,
@@ -277,10 +308,14 @@ pub fn run(
 }
 
 /// Determine the current state of a task based on conclusions.
+///
+/// Priority chain (highest first):
+///   completed > failed > claimed (in-progress) > decomposed > blocked > ready > backlog
 fn determine_task_state(plan_result: &PlanResult, task: &str, fmt: Format) -> String {
     let completed_lit = lifecycle::format_literal("completed", task, fmt);
     let failed_lit = lifecycle::format_literal("failed", task, fmt);
     let claimed_lit = lifecycle::format_literal("claimed", task, fmt);
+    let decomposed_lit = lifecycle::format_literal("decomposed", task, fmt);
     let blocked_lit = lifecycle::format_literal("blocked", task, fmt);
     let ready_lit = lifecycle::format_literal("ready", task, fmt);
 
@@ -290,6 +325,8 @@ fn determine_task_state(plan_result: &PlanResult, task: &str, fmt: Format) -> St
         "failed".to_string()
     } else if lifecycle::is_concluded(&plan_result.conclusions, &claimed_lit) {
         "in-progress".to_string()
+    } else if lifecycle::is_concluded(&plan_result.conclusions, &decomposed_lit) {
+        "decomposed".to_string()
     } else if lifecycle::is_concluded(&plan_result.conclusions, &blocked_lit) {
         "blocked".to_string()
     } else if lifecycle::is_concluded(&plan_result.conclusions, &ready_lit) {
@@ -344,6 +381,49 @@ mod tests {
             determine_task_state(&pr, "auth", Format::Spl),
             "in-progress"
         );
+    }
+
+    #[test]
+    fn test_determine_task_state_decomposed() {
+        let pr = make_plan_result(&["task-auth", "decomposed-auth"]);
+        assert_eq!(
+            determine_task_state(&pr, "auth", Format::Spl),
+            "decomposed"
+        );
+    }
+
+    #[test]
+    fn test_determine_task_state_decomposed_priority() {
+        // Decomposed should take priority over blocked and ready, but not over claimed
+        let pr = make_plan_result(&[
+            "task-auth",
+            "ready-auth",
+            "decomposed-auth",
+            "blocked-auth",
+        ]);
+        assert_eq!(
+            determine_task_state(&pr, "auth", Format::Spl),
+            "decomposed"
+        );
+
+        // Claimed takes priority over decomposed
+        let pr = make_plan_result(&[
+            "task-auth",
+            "claimed-auth",
+            "decomposed-auth",
+        ]);
+        assert_eq!(
+            determine_task_state(&pr, "auth", Format::Spl),
+            "in-progress"
+        );
+
+        // Completed takes priority over decomposed
+        let pr = make_plan_result(&[
+            "task-auth",
+            "completed-auth",
+            "decomposed-auth",
+        ]);
+        assert_eq!(determine_task_state(&pr, "auth", Format::Spl), "completed");
     }
 
     #[test]

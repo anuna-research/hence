@@ -17,6 +17,7 @@ pub enum TaskState {
     Backlog,
     Ready,
     InProgress,
+    Decomposed,
     Blocked,
     UpstreamBlocked,
     Done,
@@ -351,6 +352,11 @@ pub fn task_from_upstream_blocked(name: &str) -> Option<String> {
         .map(|rest| rest.to_string())
 }
 
+/// Extract task name from a decomposed-* literal.
+pub fn task_from_decomposed(name: &str) -> Option<String> {
+    strip_prefix_sep(name, "decomposed")
+}
+
 // ---------------------------------------------------------------------------
 // Bulk extraction from conclusions
 // ---------------------------------------------------------------------------
@@ -418,6 +424,15 @@ pub fn extract_upstream_blocked(conclusions: &[Conclusion]) -> HashSet<String> {
         .collect()
 }
 
+/// Extract names of decomposed tasks.
+pub fn extract_decomposed(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| task_from_decomposed(c.literal.name()))
+        .collect()
+}
+
 /// Parse all assignment conclusions into `Assignment` structs.
 ///
 /// Uses known task names from conclusions to disambiguate hyphenated
@@ -466,6 +481,7 @@ fn build_task_list_impl(conclusions: &[Conclusion], theory: Option<&Theory>) -> 
     let claimed = extract_claimed(conclusions);
     let blocked = extract_blocked(conclusions);
     let upstream_blocked = extract_upstream_blocked(conclusions);
+    let decomposed = extract_decomposed(conclusions);
     let assignments = extract_parsed_assignments(conclusions);
 
     let supervision_map = if let Some(theory) = theory {
@@ -489,6 +505,8 @@ fn build_task_list_impl(conclusions: &[Conclusion], theory: Option<&Theory>) -> 
                 TaskState::Blocked
             } else if upstream_blocked.contains(&name) {
                 TaskState::UpstreamBlocked
+            } else if decomposed.contains(&name) {
+                TaskState::Decomposed
             } else if claimed.contains(&name) {
                 TaskState::InProgress
             } else if ready.contains(&name) {
@@ -731,13 +749,14 @@ fn extract_supervision_info(
 }
 
 /// Extract next actions: assignments for ready tasks that are not completed,
-/// claimed, blocked, or upstream-blocked.
+/// claimed, blocked, upstream-blocked, or decomposed.
 pub fn extract_next_actions(conclusions: &[Conclusion], _theory: &Theory) -> Vec<Assignment> {
     let ready = extract_ready(conclusions);
     let completed = extract_completed(conclusions);
     let claimed = extract_claimed(conclusions);
     let blocked = extract_blocked(conclusions);
     let upstream_blocked = extract_upstream_blocked(conclusions);
+    let decomposed = extract_decomposed(conclusions);
     let assignments = extract_parsed_assignments(conclusions);
 
     // If no ready tasks, return all assignments (unfiltered)
@@ -753,6 +772,7 @@ pub fn extract_next_actions(conclusions: &[Conclusion], _theory: &Theory) -> Vec
                 && !claimed.contains(&a.task)
                 && !blocked.contains(&a.task)
                 && !upstream_blocked.contains(&a.task)
+                && !decomposed.contains(&a.task)
         })
         .collect()
 }
@@ -894,5 +914,57 @@ mod tests {
         let tasks = build_task_list(&conclusions);
         let impl_task = tasks.iter().find(|t| t.name == "impl").unwrap();
         assert_eq!(impl_task.state, TaskState::UpstreamBlocked);
+    }
+
+    #[test]
+    fn test_task_from_decomposed() {
+        assert_eq!(
+            task_from_decomposed("decomposed-auth"),
+            Some("auth".to_string())
+        );
+        assert_eq!(
+            task_from_decomposed("decomposed_auth"),
+            Some("auth".to_string())
+        );
+        assert_eq!(task_from_decomposed("completed-auth"), None);
+    }
+
+    #[test]
+    fn test_build_task_list_decomposed_state() {
+        let spl = r#"
+            (given task-auth)
+            (given task-auth-schema)
+            (given task-auth-models)
+            (given no-deps-auth)
+            (normally r-ready-auth (and task-auth no-deps-auth) ready-auth)
+            (given decomposed-auth)
+            (except d-auth-decomposed decomposed-auth (not ready-auth))
+        "#;
+        let theory = crate::plan::parse_spl_string(spl).unwrap();
+        let conclusions = spindle_core::reason(&theory).unwrap();
+
+        let tasks = build_task_list(&conclusions);
+        let auth_task = tasks.iter().find(|t| t.name == "auth").unwrap();
+        assert_eq!(auth_task.state, TaskState::Decomposed);
+
+        // Subtasks should be in backlog (no readiness rules for them in this test)
+        let schema_task = tasks.iter().find(|t| t.name == "auth-schema").unwrap();
+        assert_eq!(schema_task.state, TaskState::Backlog);
+    }
+
+    #[test]
+    fn test_extract_decomposed() {
+        use spindle_core::conclusion::Conclusion;
+        use spindle_core::literal::Literal;
+
+        let conclusions = vec![
+            Conclusion::definitely_provable(Literal::simple("decomposed-auth")),
+            Conclusion::definitely_provable(Literal::simple("task-auth")),
+            Conclusion::definitely_provable(Literal::simple("task-impl")),
+        ];
+
+        let decomposed = extract_decomposed(&conclusions);
+        assert!(decomposed.contains("auth"));
+        assert!(!decomposed.contains("impl"));
     }
 }

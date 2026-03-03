@@ -203,6 +203,7 @@ fn build_task_summary(tasks: &[task::Task]) -> String {
             task::TaskState::Backlog => "backlog",
             task::TaskState::Ready => "ready",
             task::TaskState::InProgress => "in-progress",
+            task::TaskState::Decomposed => "decomposed",
             task::TaskState::Blocked => "blocked",
             task::TaskState::UpstreamBlocked => "upstream-blocked",
             task::TaskState::Done => "done",
