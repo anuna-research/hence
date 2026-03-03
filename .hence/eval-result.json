@@ -3,24 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 86,
-    "deletions": 0,
+    "files_changed": 2,
+    "insertions": 13,
+    "deletions": 7,
     "file_list": [
-      "src/commands/decompose.rs"
+      ".hence/context-manifest.json",
+      "src/commands/app.rs"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-interface-validation-changes",
-      "content": "Modified 1 files (+86, -0): src/commands/decompose.rs",
+      "key": "task-cli-wiring-changes",
+      "content": "Modified 2 files (+13, -7): .hence/context-manifest.json, src/commands/app.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/interface-validation-v1",
-  "evaluated_at": "2026-03-03T13:17:06Z",
+  "branch_name": "hence/cli-wiring-v1",
+  "evaluated_at": "2026-03-03T13:19:58Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
