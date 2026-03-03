@@ -3,32 +3,27 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 9,
-    "insertions": 705,
-    "deletions": 40,
+    "files_changed": 4,
+    "insertions": 875,
+    "deletions": 710,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/board/json.rs",
-      "src/commands/board/kanban.rs",
-      "src/commands/board/mod.rs",
-      "src/commands/board/tree.rs",
+      "src/commands/mod.rs",
+      "src/commands/plan_common.rs",
       "src/commands/review.rs",
-      "src/commands/session.rs",
-      "src/commands/status.rs",
-      "src/task.rs"
+      "src/commands/translate.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-status-integration-changes",
-      "content": "Modified 9 files (+705, -40): .hence/context-manifest.json, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 4 more",
+      "key": "task-plan-common-changes",
+      "content": "Modified 4 files (+875, -710): src/commands/mod.rs, src/commands/plan_common.rs, src/commands/review.rs, src/commands/translate.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/status-integration-v1",
-  "evaluated_at": "2026-02-23T11:43:22Z",
+  "branch_name": "hence/plan-common-v2",
+  "evaluated_at": "2026-03-03T12:38:50Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
