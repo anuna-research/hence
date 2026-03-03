@@ -50,8 +50,8 @@ mod validators;
 use clap::Parser;
 
 use commands::app::{
-    AgentCommands, Cli, Commands, LearnCommands, PlanCommands, QueryCommands, RemoteCommands,
-    TaskCommands,
+    AgentCommands, Cli, Commands, InboxCommands, LearnCommands, PlanCommands, QueryCommands,
+    RemoteCommands, TaskCommands,
 };
 
 /// Read a passphrase from stdin (one line, trimmed).
@@ -431,6 +431,29 @@ fn main() {
         },
 
         // ── Top-level commands ───────────────────────────────
+        Commands::Inbox {
+            ref command,
+            ref file,
+            json,
+        } => match command {
+            Some(InboxCommands::Answer {
+                label,
+                file: answer_file,
+                answer: answer_text,
+                yes,
+                json: answer_json,
+            }) => resolve_file(answer_file, &global_file).and_then(|f| {
+                commands::inbox::run_answer(
+                    &f,
+                    label,
+                    answer_text.as_deref(),
+                    *yes,
+                    *answer_json,
+                    agent.as_deref(),
+                )
+            }),
+            None => resolve_file(file, &global_file).and_then(|f| commands::inbox::run(&f, json)),
+        },
         Commands::Llm { ref format } => commands::llm::run(format.as_deref()),
         Commands::Completions { shell } => commands::completions::run(shell),
         Commands::Skill { ref action } => {
@@ -476,6 +499,7 @@ hence — multi-agent plan coordination using defeasible logic
 
 Commands:
   hence plan    init | validate | info | status | board | inbox | summary | translate | review
+  hence inbox   [file] [--json] | answer <label> [file] [--answer <text>] [--yes]
   hence task    next | assign | complete | claim | unclaim | block | unblock | assert
   hence agent   spawn | watch | whoami
   hence remote  new | cp | ls | rm | serve | forget

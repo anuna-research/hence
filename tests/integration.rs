@@ -89,11 +89,7 @@ fn board_json_output() {
 #[test]
 fn board_kanban_shows_waiting_column() {
     hence()
-        .args([
-            "plan",
-            "board",
-            &fixture("ask-pending-unanswered.spl"),
-        ])
+        .args(["plan", "board", &fixture("ask-pending-unanswered.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("WAITING"))
@@ -103,11 +99,7 @@ fn board_kanban_shows_waiting_column() {
 #[test]
 fn board_kanban_waiting_shows_question_text() {
     hence()
-        .args([
-            "plan",
-            "board",
-            &fixture("ask-pending-unanswered.spl"),
-        ])
+        .args(["plan", "board", &fixture("ask-pending-unanswered.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("WAITING (questions for human)"))
@@ -119,11 +111,7 @@ fn board_kanban_waiting_shows_question_text() {
 #[test]
 fn board_kanban_no_waiting_when_answered() {
     hence()
-        .args([
-            "plan",
-            "board",
-            &fixture("ask-pending-answered.spl"),
-        ])
+        .args(["plan", "board", &fixture("ask-pending-answered.spl")])
         .assert()
         .success()
         .stdout(predicate::str::contains("0 waiting"));
@@ -140,31 +128,30 @@ fn board_json_has_waiting_array() {
         ])
         .output()
         .expect("failed to run hence");
-    let json: serde_json::Value =
-        serde_json::from_slice(&out.stdout).expect("invalid JSON");
-    let waiting = json["waiting"].as_array().expect("waiting should be an array");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).expect("invalid JSON");
+    let waiting = json["waiting"]
+        .as_array()
+        .expect("waiting should be an array");
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0]["task"], "deploy");
-    assert!(waiting[0]["questions"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("database host"));
+    assert!(
+        waiting[0]["questions"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("database host")
+    );
 }
 
 #[test]
 fn board_json_waiting_always_present_even_when_empty() {
     let out = hence()
-        .args([
-            "plan",
-            "board",
-            &fixture("basic-tasks.spl"),
-            "--json",
-        ])
+        .args(["plan", "board", &fixture("basic-tasks.spl"), "--json"])
         .output()
         .expect("failed to run hence");
-    let json: serde_json::Value =
-        serde_json::from_slice(&out.stdout).expect("invalid JSON");
-    let waiting = json["waiting"].as_array().expect("waiting should be an array");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).expect("invalid JSON");
+    let waiting = json["waiting"]
+        .as_array()
+        .expect("waiting should be an array");
     assert!(waiting.is_empty());
 }
 
@@ -179,12 +166,111 @@ fn board_json_waiting_task_not_in_ready() {
         ])
         .output()
         .expect("failed to run hence");
-    let json: serde_json::Value =
-        serde_json::from_slice(&out.stdout).expect("invalid JSON");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).expect("invalid JSON");
     // deploy task is waiting, so it should NOT appear in ready
     let ready = json["ready"].as_array().expect("ready should be an array");
     let deploy_in_ready = ready.iter().any(|t| t["task"] == "deploy");
-    assert!(!deploy_in_ready, "waiting task should not appear in ready bucket");
+    assert!(
+        !deploy_in_ready,
+        "waiting task should not appear in ready bucket"
+    );
+}
+
+#[test]
+fn inbox_top_level_lists_pending_questions() {
+    hence()
+        .args(["inbox", &fixture("ask-pending-unanswered.spl")])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Pending questions"))
+        .stdout(predicate::str::contains("ask-db-host"))
+        .stdout(predicate::str::contains(
+            "What database host should the API connect to?",
+        ));
+}
+
+#[test]
+fn inbox_top_level_json_output() {
+    hence()
+        .args(["inbox", &fixture("ask-pending-unanswered.spl"), "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"pending_questions\""))
+        .stdout(predicate::str::contains("\"ask_label\": \"ask-db-host\""))
+        .stdout(predicate::str::contains("\"for_task\": \"deploy\""));
+}
+
+#[test]
+fn inbox_answer_non_interactive_closes_question() {
+    let content = std::fs::read_to_string(fixture("ask-pending-unanswered.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    hence()
+        .args([
+            "inbox",
+            "answer",
+            "ask-db-host",
+            &path,
+            "--answer",
+            "db-host=prod-db.internal, db-port=5432",
+            "--yes",
+            "--agent",
+            "coder",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Proposed SPL"));
+
+    hence()
+        .args(["plan", "status", &path])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("+d pending-question-db-host").not())
+        .stdout(predicate::str::contains("+d ~pending-question-db-host"));
+}
+
+#[test]
+fn inbox_answer_rejects_when_not_pending() {
+    let content = std::fs::read_to_string(fixture("ask-pending-unanswered.spl")).unwrap();
+    let tmp = NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::fs::write(&path, &content).unwrap();
+
+    // First answer closes the question.
+    hence()
+        .args([
+            "inbox",
+            "answer",
+            "ask-db-host",
+            &path,
+            "--answer",
+            "db-host=prod-db.internal, db-port=5432",
+            "--yes",
+            "--agent",
+            "coder",
+        ])
+        .assert()
+        .success();
+
+    // Second submission should be rejected (first-wins).
+    hence()
+        .args([
+            "inbox",
+            "answer",
+            "ask-db-host",
+            &path,
+            "--answer",
+            "db-host=another.internal, db-port=15432",
+            "--yes",
+            "--agent",
+            "coder",
+        ])
+        .assert()
+        .failure()
+        .code(2)
+        .stderr(predicate::str::contains("not currently pending"));
 }
 
 #[test]
@@ -302,7 +388,9 @@ fn describe_ask_with_context() {
         ])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Context:  First deploy to staging"));
+        .stdout(predicate::str::contains(
+            "Context:  First deploy to staging",
+        ));
 }
 
 #[test]
@@ -320,7 +408,9 @@ fn describe_ask_json() {
         .stdout(predicate::str::contains(r#""type": "ask""#))
         .stdout(predicate::str::contains(r#""state": "open""#))
         .stdout(predicate::str::contains(r#""for-task": "task-deploy""#))
-        .stdout(predicate::str::contains(r#""question": "What database host"#));
+        .stdout(predicate::str::contains(
+            r#""question": "What database host"#,
+        ));
 }
 
 #[test]
@@ -2732,7 +2822,9 @@ fn validate_ask_convention_orphaned_task_json() {
         .assert()
         .failure()
         .stdout(predicate::str::contains("ask-convention-error"))
-        .stdout(predicate::str::contains("references unknown task 'task-nonexistent'"));
+        .stdout(predicate::str::contains(
+            "references unknown task 'task-nonexistent'",
+        ));
 }
 
 #[test]

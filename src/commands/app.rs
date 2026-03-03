@@ -138,7 +138,9 @@ pub enum PlanCommands {
     },
 
     /// List pending questions (inbox)
-    #[command(long_about = "List pending questions waiting for human input\n\nDocs: https://hence.run/docs/plan")]
+    #[command(
+        long_about = "List pending questions waiting for human input\n\nDocs: https://hence.run/docs/plan"
+    )]
     Inbox {
         /// Plan file or hence.run URL
         file: Option<String>,
@@ -552,6 +554,27 @@ pub enum LearnCommands {
     },
 }
 
+/// Inbox commands for human-in-the-loop question handling.
+#[derive(Subcommand, Debug)]
+pub enum InboxCommands {
+    /// Answer a pending question
+    Answer {
+        /// Ask label (e.g., ask-db-host) or short label (e.g., db-host)
+        label: String,
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Natural language answer text (non-interactive mode)
+        #[arg(long)]
+        answer: Option<String>,
+        /// Skip confirmation prompt and assert immediately
+        #[arg(long)]
+        yes: bool,
+        /// Output machine-readable JSON for context/proposal
+        #[arg(long)]
+        json: bool,
+    },
+}
+
 // ── Main Commands enum ──────────────────────────────────────
 
 #[derive(Subcommand, Debug)]
@@ -583,6 +606,21 @@ pub enum Commands {
     Learn(LearnCommands),
 
     // ── Top-level commands (no namespace) ─────────────────────
+    /// List pending questions waiting for human input
+    #[command(
+        long_about = "List pending questions waiting for human input\n\nDocs: https://hence.run/docs/plan"
+    )]
+    Inbox {
+        /// Inbox subcommand (e.g., answer)
+        #[command(subcommand)]
+        command: Option<InboxCommands>,
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Output LLM reference for SPL/DFL format
     Llm {
         /// Format: "spl" or "dfl"
