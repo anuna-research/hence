@@ -3,32 +3,29 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 9,
-    "insertions": 705,
-    "deletions": 40,
+    "files_changed": 6,
+    "insertions": 357,
+    "deletions": 11,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/board/json.rs",
-      "src/commands/board/kanban.rs",
-      "src/commands/board/mod.rs",
-      "src/commands/board/tree.rs",
-      "src/commands/review.rs",
-      "src/commands/session.rs",
-      "src/commands/status.rs",
-      "src/task.rs"
+      "src/commands/validate.rs",
+      "tests/fixtures/ask-convention-missing-provides.spl",
+      "tests/fixtures/ask-convention-missing-rule.spl",
+      "tests/fixtures/ask-convention-orphaned-task.spl",
+      "tests/fixtures/ask-convention-valid.spl",
+      "tests/integration.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-status-integration-changes",
-      "content": "Modified 9 files (+705, -40): .hence/context-manifest.json, src/commands/board/json.rs, src/commands/board/kanban.rs, src/commands/board/mod.rs, src/commands/board/tree.rs and 4 more",
+      "key": "task-ask-convention-changes",
+      "content": "Modified 6 files (+357, -11): src/commands/validate.rs, tests/fixtures/ask-convention-missing-provides.spl, tests/fixtures/ask-convention-missing-rule.spl, tests/fixtures/ask-convention-orphaned-task.spl, tests/fixtures/ask-convention-valid.spl and 1 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/status-integration-v1",
-  "evaluated_at": "2026-02-23T11:43:22Z",
+  "branch_name": "hence/ask-convention-v1",
+  "evaluated_at": "2026-03-03T04:05:09Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
