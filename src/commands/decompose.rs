@@ -20,12 +20,14 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
+use sha2::{Digest, Sha256};
 use spindle_core::conclusion::Conclusion;
 use spindle_core::literal::Literal;
 use spindle_core::theory::Theory;
 
 use crate::commands::plan_common::{self, AttemptOutcome, CheckLevel};
 use crate::error::CliError;
+use crate::filelock::PlanFileLock;
 use crate::headless::{HeadlessInvocation, invoke_headless};
 use crate::plan;
 #[allow(unused_imports)]
@@ -758,7 +760,22 @@ fn write_file(
     Ok(())
 }
 
+/// Compute SHA-256 hash of content for compare-and-swap fallback.
+fn content_hash(content: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(content);
+    hasher.finalize().into()
+}
+
 /// Merge subplan into parent plan file (CON-015.4).
+///
+/// Performs an atomic read-modify-write:
+/// 1. Acquire advisory flock (best-effort; falls back to hash-based CAS)
+/// 2. Read parent plan under lock
+/// 3. Build combined content with framing comments
+/// 4. Post-merge validation: re-parse + re-reason (rollback on failure)
+/// 5. Atomic write: temp file + rename
+/// 6. Lock released on drop
 fn write_merge(
     file: &str,
     task_name: &str,
@@ -767,11 +784,27 @@ fn write_merge(
     guard_spl: &str,
     json: bool,
 ) -> Result<(), CliError> {
+    let plan_path = Path::new(file);
     let timestamp = chrono_timestamp();
 
-    let parent_text = std::fs::read_to_string(file)
-        .map_err(|e| CliError::new(format!("Failed to read {file}: {e}")))?;
+    // ── 1. Acquire advisory lock (best-effort) ──────────────────────────
+    // If flock is unavailable (e.g., unsupported filesystem), fall back to
+    // hash-based compare-and-swap to detect concurrent modifications.
+    let lock = PlanFileLock::acquire(plan_path);
+    let have_lock = lock.is_ok();
 
+    // ── 2. Read parent plan under lock ──────────────────────────────────
+    let parent_text = if let Ok(ref lk) = lock {
+        lk.read_plan()?
+    } else {
+        std::fs::read_to_string(file)
+            .map_err(|e| CliError::new(format!("Failed to read {file}: {e}")))?
+    };
+
+    // Compute hash of original content for CAS fallback.
+    let original_hash = content_hash(parent_text.as_bytes());
+
+    // ── 3. Build combined content with framing comments (CON-015.4) ─────
     let merge_block = format!(
         "\n;; ── decompose: {task_name} ({timestamp}, agent:{provider_id}) ──\n\
          ;; Source: hence plan decompose {file} {task_name} --agent {provider_id} --merge\n\n\
@@ -782,7 +815,7 @@ fn write_merge(
 
     let combined = format!("{parent_text}{merge_block}");
 
-    // Re-parse combined file to verify validity
+    // ── 4. Post-merge validation (rollback = don't write) ───────────────
     let val_sp = crate::progress::spinner("Validating merged plan...");
     let combined_theory = match plan::parse_spl_string(&combined) {
         Ok(t) => t,
@@ -794,7 +827,6 @@ fn write_merge(
         }
     };
 
-    // Re-reason to check for new conflicts or cycles
     match spindle_core::reason(&combined_theory) {
         Ok(_conclusions) => {}
         Err(e) => {
@@ -807,9 +839,36 @@ fn write_merge(
 
     crate::progress::finish(&val_sp, "Merged plan validation passed");
 
-    // Write combined file
-    std::fs::write(file, &combined)
-        .map_err(|e| CliError::new(format!("Failed to write {file}: {e}")))?;
+    // ── 5. Hash-based CAS when lock unavailable ─────────────────────────
+    if !have_lock {
+        let current = std::fs::read_to_string(file)
+            .map_err(|e| CliError::new(format!("Failed to re-read {file}: {e}")))?;
+        let current_hash = content_hash(current.as_bytes());
+        if current_hash != original_hash {
+            return Err(CliError::new(format!(
+                "Plan file '{file}' was modified concurrently during merge. \
+                 Re-run the merge to retry."
+            )));
+        }
+    }
+
+    // ── 6. Atomic write: temp file + rename ─────────────────────────────
+    let tmp_path = plan_path.with_extension("spl.merge-tmp");
+    std::fs::write(&tmp_path, &combined).map_err(|e| {
+        CliError::new(format!(
+            "Failed to write temp file {}: {e}",
+            tmp_path.display()
+        ))
+    })?;
+
+    if let Err(e) = std::fs::rename(&tmp_path, plan_path) {
+        // Clean up temp file on rename failure.
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(CliError::new(format!("Failed to rename temp file to {file}: {e}")));
+    }
+
+    // Lock released on drop (if acquired).
+    drop(lock);
 
     if json {
         let json_output = build_json_output(
@@ -1589,5 +1648,166 @@ mod tests {
     #[test]
     fn default_max_subtasks_is_eight() {
         assert_eq!(DEFAULT_MAX_SUBTASKS, 8);
+    }
+
+    // ── Content hash tests ──────────────────────────────────────────────
+
+    #[test]
+    fn content_hash_deterministic() {
+        let data = b"(given task-auth)\n(normally r-ready-auth task-auth ready-auth)\n";
+        let h1 = content_hash(data);
+        let h2 = content_hash(data);
+        assert_eq!(h1, h2);
+    }
+
+    #[test]
+    fn content_hash_differs_on_change() {
+        let h1 = content_hash(b"(given task-auth)");
+        let h2 = content_hash(b"(given task-auth)\n(given extra-fact)");
+        assert_ne!(h1, h2);
+    }
+
+    // ── Merge mode tests (CON-015.4) ────────────────────────────────────
+
+    #[test]
+    fn merge_framing_comments_format() {
+        let task_name = "auth";
+        let provider_id = "claude";
+        let file = "plan.spl";
+        let timestamp = "2026-03-04T12:00:00Z";
+        let guard_spl = format_decomposition_guard(task_name);
+        let spl_text = "(given task-auth-schema)\n(normally r-auth-bridging completed-auth-schema completed-auth)";
+
+        let merge_block = format!(
+            "\n;; ── decompose: {task_name} ({timestamp}, agent:{provider_id}) ──\n\
+             ;; Source: hence plan decompose {file} {task_name} --agent {provider_id} --merge\n\n\
+             {guard_spl}\n\n\
+             {spl_text}\n\n\
+             ;; ── end decompose: {task_name} ──\n"
+        );
+
+        assert!(merge_block.contains(";; ── decompose: auth ("));
+        assert!(merge_block.contains(", agent:claude) ──"));
+        assert!(merge_block.contains(";; Source: hence plan decompose plan.spl auth --agent claude --merge"));
+        assert!(merge_block.contains("(given decomposed-auth)"));
+        assert!(merge_block.contains("(except d-auth-decomposed"));
+        assert!(merge_block.contains(";; ── end decompose: auth ──"));
+    }
+
+    #[test]
+    fn merge_produces_valid_combined_spl() {
+        let parent_spl = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)";
+        let sub_spl = "(given task-auth-schema)\n(given no-deps-auth-schema)\n\
+                        (normally r-auth-ready-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+                        (normally r-auth-bridging completed-auth-schema completed-auth)";
+        let guard_spl = format_decomposition_guard("auth");
+
+        let combined = format!(
+            "{parent_spl}\n\n\
+             ;; ── decompose: auth (2026-03-04T12:00:00Z, agent:claude) ──\n\
+             ;; Source: hence plan decompose plan.spl auth --agent claude --merge\n\n\
+             {guard_spl}\n\n\
+             {sub_spl}\n\n\
+             ;; ── end decompose: auth ──\n"
+        );
+
+        // Must parse successfully
+        let theory = plan::parse_spl_string(&combined).expect("combined SPL should parse");
+        // Must reason without error
+        let conclusions = spindle_core::reason(&theory).expect("combined plan should reason");
+
+        // Verify the decomposition guard is effective: ready-auth should NOT be positively derived
+        // because the defeater blocks it.
+        let ready_auth_positive = conclusions.iter().any(|c| {
+            c.is_positive() && !c.literal.negation && c.literal.name() == "ready-auth"
+        });
+        assert!(
+            !ready_auth_positive,
+            "ready-auth should be defeated by decomposition guard"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn merge_write_atomic_and_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan = dir.path().join("test.spl");
+
+        let parent_spl = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+        std::fs::write(&plan, parent_spl).unwrap();
+
+        let sub_spl = "(given task-auth-schema)\n(given no-deps-auth-schema)\n\
+                        (normally r-auth-ready-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+                        (normally r-auth-bridging completed-auth-schema completed-auth)";
+        let guard_spl = format_decomposition_guard("auth");
+
+        let file_str = plan.to_str().unwrap();
+        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, false).unwrap();
+
+        // Read back and verify
+        let result = std::fs::read_to_string(&plan).unwrap();
+        assert!(result.contains(parent_spl.trim()), "should preserve parent plan");
+        assert!(result.contains(";; ── decompose: auth ("), "should have framing start");
+        assert!(result.contains(";; ── end decompose: auth ──"), "should have framing end");
+        assert!(result.contains("(given decomposed-auth)"), "should have guard fact");
+        assert!(result.contains("(except d-auth-decomposed"), "should have guard defeater");
+        assert!(result.contains(sub_spl), "should contain subplan");
+
+        // Verify the combined file parses and reasons
+        let theory = plan::parse_spl_string(&result).unwrap();
+        spindle_core::reason(&theory).unwrap();
+
+        // Temp file should not exist
+        let tmp = plan.with_extension("spl.merge-tmp");
+        assert!(!tmp.exists(), "temp file should be cleaned up");
+
+        // Lock file should be cleaned up
+        let lock = plan.with_extension("spl.lock");
+        assert!(!lock.exists(), "lock file should be cleaned up");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn merge_rollback_on_parse_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan = dir.path().join("test.spl");
+
+        let parent_spl = "(given task-auth)\n";
+        std::fs::write(&plan, parent_spl).unwrap();
+
+        // Invalid subplan that would create parse error when combined
+        let bad_spl = "(given task-auth-schema)\n(unclosed paren";
+        let guard_spl = format_decomposition_guard("auth");
+
+        let file_str = plan.to_str().unwrap();
+        let result = write_merge(file_str, "auth", "claude", bad_spl, &guard_spl, false);
+        assert!(result.is_err(), "should fail on invalid SPL");
+
+        // Parent plan should be unchanged
+        let content = std::fs::read_to_string(&plan).unwrap();
+        assert_eq!(content, parent_spl, "parent plan should be unchanged after rollback");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn merge_json_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan = dir.path().join("test.spl");
+
+        let parent_spl = "(given task-auth)\n(given no-deps-auth)\n(normally r-ready-auth (and task-auth no-deps-auth) ready-auth)\n";
+        std::fs::write(&plan, parent_spl).unwrap();
+
+        let sub_spl = "(given task-auth-schema)\n(given no-deps-auth-schema)\n\
+                        (normally r-auth-ready-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)\n\
+                        (normally r-auth-bridging completed-auth-schema completed-auth)";
+        let guard_spl = format_decomposition_guard("auth");
+
+        let file_str = plan.to_str().unwrap();
+        // JSON output goes to stdout — just verify merge succeeds
+        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, true).unwrap();
+
+        // Verify the file was still written correctly
+        let result = std::fs::read_to_string(&plan).unwrap();
+        assert!(result.contains(";; ── decompose: auth ("));
     }
 }

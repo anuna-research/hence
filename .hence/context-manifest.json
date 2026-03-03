@@ -1,12 +1,12 @@
 {
-  "task_id": "abductive-analysis",
+  "task_id": "merge-mode",
   "token_budget": 8000,
-  "tokens_used": 184,
+  "tokens_used": 215,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Integrate require completed-{TASK} abductive analysis into the decompose prompt assembly: run require on parent theory, format paths and defeaters as Component 4 of CON-015.1; handle no-paths case with fallback note",
-      "token_cost": 53,
+      "content": "Implement --merge flag in decompose.rs: atomic read-modify-write with flock/fcntl, framing comments per CON-015.4, post-merge spindle-parser validation, reasoner conflict check, rollback on failure, best-effort hash check fallback when locking unavailable",
+      "token_cost": 63,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 2 files (+13, -7): .hence/context-manifest.json, src/commands/app.rs",
       "token_cost": 19,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-abductive-analysis-changes",
+      "content": "Modified 2 files (+282, -5): .hence/context-manifest.json, src/commands/decompose.rs",
+      "token_cost": 21,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T13:20:03Z"
+  "constructed_at": "2026-03-03T13:29:04Z"
 }
