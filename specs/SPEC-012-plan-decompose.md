@@ -189,12 +189,12 @@ Steps:
   2. Agent returns valid, validated subplan (same as 4.1, steps 1-3)
   3. Hence merges subplan into plan.spl:
      → Appends subtask facts, rules, metadata, and superiority relations
-     → Adds a bridging rule: (normally r-auth-decomposed (and completed-auth-schema
+     → Adds a bridging rule: (normally r-auth-bridging (and completed-auth-schema
          completed-auth-endpoints completed-auth-tests) completed-auth)
      → Wraps appended content in a comment block:
          ;; ── decompose: auth (2026-03-03T10:00:00Z, agent:claude) ──
-  4. Hence displays diff of changes
-  5. Author confirms
+  4. Hence displays diff of changes on stderr
+  5. Author confirms on interactive TTY (skipped when --json is set; see CON-015.5)
 
 Postconditions:
   - plan.spl now contains the subtasks inline
@@ -367,7 +367,7 @@ The decompose agent MUST produce valid SPL that satisfies the following structur
 1. **Subtask facts**: `(given task-{TASK}-{SUBTASK})` for each subtask
 2. **Readiness rules**: `(normally r-{TASK}-ready-{SUBTASK} ...)` for dependency encoding
 3. **Initially-ready markers**: `(given no-deps-{TASK}-{SUBTASK})` for subtasks with no internal blockers
-4. **Bridging rule**: Exactly one rule concluding `completed-{TASK}` from subtask completions:
+4. **Bridging rule**: At least one rule concluding `completed-{TASK}` from subtask completions. The prompt instructs the agent to produce a single conjunction bridging rule (see ADR-015.3), but validation only requires that the conclusion is reachable — it does not enforce a count. Example:
    ```lisp
    (normally r-{TASK}-bridging
      (and completed-{TASK}-sub1 completed-{TASK}-sub2 ...)
@@ -376,14 +376,15 @@ The decompose agent MUST produce valid SPL that satisfies the following structur
 5. **Subtask metadata**: `(meta task-{TASK}-{SUBTASK} (description "..."))` for each subtask
 6. **No parent-plan redefinitions**: The subplan MUST NOT contain `(given ...)` or `(normally ...)` forms that duplicate identifiers present in the parent plan
 
-Additionally, decompose itself (not the agent) appends the **decomposition guard** — rules that prevent the watch supervisor from spawning the parent task directly:
+Additionally, decompose itself (not the agent) appends the **decomposition guard** — a defeater that prevents the watch supervisor from spawning the parent task directly:
 
 ```lisp
 ;; Decomposition guard (appended by hence, not by the LLM agent)
 (given decomposed-{TASK})
-(normally r-{TASK}-decomposed-defeats-ready decomposed-{TASK} (not ready-{TASK}))
-(prefer r-{TASK}-decomposed-defeats-ready r-ready-{TASK})
+(except d-{TASK}-decomposed decomposed-{TASK} (not ready-{TASK}))
 ```
+
+The guard uses a **defeater** (`except`), not a defeasible rule with superiority. In DL(∂), a defeater for `(not ready-{TASK})` blocks `ready-{TASK}` from being defeasibly provable regardless of which rule or rules derive it. This avoids hard-coding the parent plan's readiness rule label — the guard works whether the plan uses `r-ready-auth`, `r-auth-is-ready`, or any other label convention.
 
 The guard is appended by `decompose.rs` after the agent's SPL has been validated, ensuring it is always present and correctly formed regardless of agent output quality.
 
@@ -393,7 +394,7 @@ After SPL extraction and parse validation, the subplan passes through interface 
 
 | Check | Description | Error message on failure |
 |-------|-------------|--------------------------|
-| **Terminal check** | Subplan contains a rule with `completed-{TASK}` as its head literal | `Subplan does not conclude completed-{TASK}. Add a bridging rule.` |
+| **Terminal check** | Subplan contains at least one rule with `completed-{TASK}` as its head literal | `Subplan does not conclude completed-{TASK}. Add a bridging rule.` |
 | **Input check** | Every leaf dependency (a fact referenced in a rule body that is not concluded by any subplan rule) is either (a) provable in the parent theory or (b) a `completed-{TASK}-*` fact from a sibling subtask | `Subplan references '{LITERAL}' which is not provable in the parent plan and not a sibling subtask completion.` |
 | **Namespace check** | All `task-*` facts and rule labels in the subplan use the `{TASK}-` prefix | `Identifier '{ID}' does not use required prefix '{TASK}-'. Rename to '{TASK}-{ID}'.` |
 | **No-conflict check** | No rule label or fact identifier in the subplan duplicates one in the parent plan | `Rule label '{LABEL}' already exists in the parent plan. Use a unique label.` |
@@ -408,10 +409,9 @@ When `--merge` is used, the subplan is appended to the parent plan file with the
 ;; ── decompose: {TASK} ({ISO_TIMESTAMP}, agent:{PROVIDER}) ──
 ;; Source: hence plan decompose {FILE} {TASK} --agent {PROVIDER} --merge
 
-;; Guard: prevent watch from spawning parent task directly
+;; Guard: defeater blocks ready-{TASK} regardless of which rule derives it
 (given decomposed-{TASK})
-(normally r-{TASK}-decomposed-defeats-ready decomposed-{TASK} (not ready-{TASK}))
-(prefer r-{TASK}-decomposed-defeats-ready r-ready-{TASK})
+(except d-{TASK}-decomposed decomposed-{TASK} (not ready-{TASK}))
 
 {SUBPLAN_CONTENT}
 
@@ -440,7 +440,12 @@ When the operator runs watch against both the parent plan and the subplan, hence
 
 ### CON-015.5: JSON Output Contract
 
-When `--json` is used, the command outputs:
+When `--json` is used:
+
+1. **Human confirmation is bypassed.** `--json` implies non-interactive mode. The merge (if `--merge` is also set) proceeds without a TTY prompt. This is required for agent-initiated decomposition (user profile 3.2), where no human is available to confirm.
+2. **Structured output is written to stdout.** Stderr receives status messages.
+
+The JSON structure:
 
 ```json
 {
@@ -472,8 +477,14 @@ When `--json` is used, the command outputs:
     "input_check": "pass",
     "namespace_check": "pass",
     "no_conflict_check": "pass"
-  }
+  },
+  "output_mode": "stdout | file | merge",
+  "output_path": null,
+  "merged": false
 }
+```
+
+The `output_mode` field indicates how the subplan was delivered: `"stdout"` (default), `"file"` (via `-o`), or `"merge"` (via `--merge`). When `output_mode` is `"merge"`, the `merged` field is `true` if the merge succeeded, `false` if it was aborted (e.g., post-merge validation failure). The `output_path` field contains the file path when `-o` or `--merge` is used, `null` otherwise.
 ```
 
 ---
@@ -664,9 +675,9 @@ For recursive decomposition, prefixes chain: `task-auth-endpoints-login`.
 1. **Conjunction bridging**: A single rule `(normally r-{TASK}-bridging (and completed-sub1 completed-sub2 ...) completed-{TASK})`. All subtasks must complete.
 2. **Chain bridging**: The last subtask in the dependency chain directly concludes `completed-{TASK}`. Only the terminal subtask matters.
 
-**Decision:** Require conjunction bridging by default. The prompt instructs the agent to produce a single bridging rule whose body is the conjunction of all terminal subtask completions (subtasks with no downstream dependents within the subplan). This makes the contract explicit and inspectable.
+**Decision:** The prompt instructs the agent to produce a single conjunction bridging rule whose body is the conjunction of all terminal subtask completions (subtasks with no downstream dependents within the subplan). This makes the contract explicit and inspectable.
 
-The agent MAY produce chain bridging if there is a single terminal subtask, but the terminal check (CON-015.3) only requires that *some* rule in the subplan has `completed-{TASK}` as its head.
+However, validation (CON-015.3 terminal check) only enforces the weaker property: at least one rule in the subplan has `completed-{TASK}` as its head. This deliberately permits alternative patterns (chain bridging, multiple bridging rules for optional subtasks) while the prompt steers toward the simple case. The contract specifies what is *recommended*; validation enforces what is *required*.
 
 **Consequences:**
 - Clear, auditable contract between subplan and parent
@@ -680,25 +691,25 @@ The agent MAY produce chain bridging if there is a single terminal subtask, but 
 **Options considered:**
 
 1. **Remove the parent task's readiness rule on merge.** Destructive — violates the append-only discipline and breaks undo.
-2. **Add a defeater that blocks `ready-{TASK}`.** Works but is indirect — the parent task shows as "backlog" rather than having a clear "decomposed" state.
-3. **Assert `decomposed-{TASK}` and add a rule defeating `ready-{TASK}`.** The parent task gets an explicit, inspectable state. Watch checks for it. Board renders it distinctly.
+2. **Defeasible rule + superiority over hard-coded label.** Emits `(prefer r-{TASK}-decomposed-defeats-ready r-ready-{TASK})`. Breaks if the parent plan's readiness rule uses a different label (e.g., `r-auth-is-ready` instead of `r-ready-auth`). Superiority relations reference specific rule labels, not conclusions.
+3. **Assert `decomposed-{TASK}` and add a defeater.** A defeater `(except d-{TASK}-decomposed decomposed-{TASK} (not ready-{TASK}))` blocks `ready-{TASK}` from being defeasibly provable regardless of which rule or rules derive it. In DL(∂) ambiguity-blocking semantics, an applicable defeater for `¬q` prevents `+∂q` without needing to reference competing rule labels.
 
 **Decision:** Option 3. On merge (or on output when consumed by an automated pipeline), decompose emits:
 
 ```lisp
 (given decomposed-{TASK})
-(normally r-{TASK}-decomposed-defeats-ready decomposed-{TASK} (not ready-{TASK}))
-(prefer r-{TASK}-decomposed-defeats-ready r-ready-{TASK})
+(except d-{TASK}-decomposed decomposed-{TASK} (not ready-{TASK}))
 ```
 
-This is a standard defeasible pattern: the decomposition fact defeats the readiness conclusion via an explicit superiority. The parent task transitions from `ready` to `decomposed`. The watch supervisor treats `decomposed` like `claimed` — it skips the task. Subtasks are independent tasks with their own readiness rules and are spawned normally.
+The defeater is label-agnostic: it blocks `ready-{TASK}` by providing evidence for `(not ready-{TASK})`, which prevents any defeasible rule from concluding `ready-{TASK}` under ambiguity-blocking semantics. This works for plans generated by `translate`, hand-authored plans, or any future plan convention — decompose does not need to discover or hard-code the parent plan's readiness rule labels.
 
 **Consequences:**
-- Watch requires no code change to skip decomposed tasks if `decomposed-{TASK}` defeats `ready-{TASK}` (the task simply won't appear in the ready set)
+- Watch requires no code change to skip decomposed tasks (the task simply won't appear in the ready set)
 - The board can render a distinct `DECOMPOSED` column or annotate parent tasks
 - `decomposed-{TASK}` is inspectable: `hence plan explain decomposed-auth` shows the decomposition
-- Append-only: the original readiness rule is preserved, the decomposition fact overrides it via superiority
+- Append-only: the original readiness rule is preserved, the defeater overrides its conclusion
 - Reversible: removing the decompose block (future `recompose`) removes the defeater and the task becomes ready again
+- No dependency on readiness rule naming conventions — works with any label
 
 ---
 
@@ -722,7 +733,7 @@ This section specifies how `decompose` interacts with the `hence agent watch --s
 │ │ Agent assesses scope → too large for single session            │ │
 │ │ Agent runs: hence plan decompose plan.spl auth --merge         │ │
 │ │   → subtasks merged: task-auth-schema, -endpoints, -tests      │ │
-│ │   → decomposed-auth asserted (defeats ready-auth)              │ │
+│ │   → decomposed-auth defeater blocks ready-auth                 │ │
 │ │   → bridging rule: completed-auth-* → completed-auth           │ │
 │ │ Agent exits cleanly (no code changes → no eval needed)         │ │
 │ └────────────────────────────────────────────────────────────────┘ │
@@ -755,12 +766,12 @@ Watch determines task state by checking conclusions (see `determine_task_state()
 
 | Conclusion | Value | Why |
 |---|---|---|
-| `ready-auth` | **not derived** | `r-auth-decomposed-defeats-ready` wins via `(prefer ...)` |
+| `ready-auth` | **not derived** | Defeater `d-auth-decomposed` provides evidence for `(not ready-auth)`, blocking defeasible derivation |
 | `decomposed-auth` | **derived** | `(given decomposed-auth)` is a fact |
 | `claimed-auth` | depends | If the spawned agent claimed it before decomposing, `claimed-auth` may still hold for this version |
 | `completed-auth` | **not derived** (yet) | Bridging rule body not yet satisfied |
 
-**The critical property:** because `ready-auth` is not derived, the watch loop's task selection (`select_task()`) will never pick `task-auth` for spawning. No code change is needed in watch — the defeasible logic handles it.
+**The critical property:** because `ready-auth` is not derived (the defeater blocks it under ambiguity-blocking semantics), the watch loop's task selection (`select_task()`) will never pick `task-auth` for spawning. No code change is needed in watch for task skipping — the defeasible logic handles it regardless of how the parent plan's readiness rules are labelled.
 
 For board rendering, the lifecycle module should recognise `decomposed-{TASK}` as a distinct state. This is a minor addition to `determine_task_state()`:
 
@@ -834,7 +845,7 @@ hence plan decompose plan.spl auth --agent claude --merge
 **Preconditions that must hold:**
 - The agent has write access to the plan file (it does — spawn sets `HENCE_PLAN` env var)
 - The agent is the current claimant of the task (it is — spawn claimed it in step 5)
-- The plan file is not locked by another writer (append-only semantics; concurrent appends are safe)
+- No other writer is performing a merge on the same file (see concurrency note below)
 
 **After the agent runs decompose --merge:**
 1. Subtasks are appended to the plan
@@ -851,7 +862,7 @@ hence plan decompose plan.spl auth --agent claude --merge
 **Preference ordering for auth after decomposition:**
 
 ```
-decomposed-auth defeats ready-auth     (explicit prefer)
+d-auth-decomposed blocks ready-auth    (defeater — label-agnostic, no prefer needed)
 stale-v1-auth defeats claimed-auth     (standard timeout pattern)
 completed-auth not yet derived         (bridging rule body unsatisfied)
 
@@ -1019,7 +1030,7 @@ Tests mirror the structure of TEST-012 (translate), adapted for decompose:
 |------|-------------|
 | `decompose_produces_valid_spl` | Given a plan with `task-auth`, decompose produces a parseable SPL subplan |
 | `decompose_subtasks_are_namespaced` | All subtask identifiers use the `auth-` prefix |
-| `decompose_includes_bridging_rule` | Subplan contains a rule concluding `completed-auth` |
+| `decompose_includes_bridging_rule` | Subplan contains at least one rule concluding `completed-auth` |
 | `decompose_initially_ready_subtask_exists` | At least one subtask has `no-deps-auth-*` |
 | `decompose_no_cycles` | Subplan dependency graph is acyclic |
 | `decompose_output_flag_writes_file` | `-o` writes subplan to specified path |
@@ -1129,11 +1140,19 @@ The parent plan text is included in the decompose prompt. A malicious plan could
 
 **Mitigation:** The same risk exists in translate (user-provided markdown spec). The validation pipeline (parse + sanity + interface checks) catches malformed output regardless of how the agent was manipulated. The human review step (or `--json` structured output for automated consumers) provides a final gate.
 
-### Merge File Safety
+### Merge File Safety and Concurrency
 
-`--merge` modifies the plan file in place. A crash during write could corrupt the file.
+`--merge` is a **read-modify-write** operation: it reads the full plan, appends the subplan, validates the combined content, and writes back. This is fundamentally different from claim/complete appends (which are pure appends and safe under concurrent access).
 
-**Mitigation:** Write to a temporary file first, validate the combined content, then atomically rename. If validation fails, the temporary file is deleted and the original is untouched.
+**Crash safety:** Write to a temporary file in the same directory, validate the combined content, then atomically rename over the original. If validation fails, the temporary file is deleted and the original is untouched.
+
+**Concurrency:** `--merge` races with concurrent claim appends from other spawned agents and from the watch supervisor. Two writers appending simultaneously can interleave or overwrite each other's content.
+
+**Mitigation:** `--merge` acquires a file lock (`flock` / `fcntl`) on the plan file for the duration of the read-modify-write cycle. Claim appends (which are also file writes) already go through `append_to_plan()` in spawn.rs — this function must also acquire the same lock. The lock is advisory and cooperative: all hence writers must use it, but external editors are not protected.
+
+If locking is unavailable (e.g., NFS without lock support), `--merge` falls back to: read the file, write the merged content to a temp file, compare the original file's mtime against the value read at the start, and abort with a retry message if it changed. This is optimistic concurrency control — safe but may require the user to re-run.
+
+For the multi-file case (`-o` to a separate file), no locking is needed — the subplan file is written atomically and does not modify the parent plan.
 
 ---
 
