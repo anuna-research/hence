@@ -1,12 +1,12 @@
 {
-  "task_id": "findings",
+  "task_id": "docs",
   "token_budget": 8000,
-  "tokens_used": 1191,
+  "tokens_used": 73,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement findings.rs (~150 lines) following summary.rs pattern: load plan, reason, filter conclusions by prefix, read metadata, resolve approach precedence (defeated > promising > active), format human-readable and JSON output per CON-014.3",
-      "token_cost": 60,
+      "content": "Add Exploration Workflow section to docs/plan-authoring.html covering journal command, findings command, naming conventions, discovery template, and exploration lifecycle",
+      "token_cost": 42,
       "priority": "PlanMeta"
     },
     {
@@ -16,18 +16,12 @@
       "priority": "AgentMemory"
     },
     {
-      "source": "context-file/src/commands/summary.rs",
-      "content": "// SPDX-License-Identifier: AGPL-3.0-or-later\n\nuse crate::error::CliError;\nuse crate::plan;\nuse crate::task::{self, TaskState};\n\nuse spindle_core::theory::MetaValue;\n\n/// Extract a string value from plan metadata by key.\nfn meta_string(meta: &spindle_core::theory::Meta, key: &str) -> Option<String> {\n    match meta.properties.get(key)? {\n        MetaValue::String(s) => Some(s.clone()),\n        MetaValue::List(items) => Some(items.join(\", \")),\n    }\n}\n\npub fn run(file: &str, json: bool) -> Result<(), CliError> {\n    let sync_status = crate::p2p::maybe_pre_sync(file)?;\n\n    let result = plan::load_and_reason(file)?;\n    let tasks = task::build_task_list(&result.conclusions);\n\n    let mut backlog = 0u32;\n    let mut ready = 0u32;\n    let mut in_progress = 0u32;\n    let mut blocked = 0u32;\n    let mut done = 0u32;\n\n    for t in &tasks {\n        match t.state {\n            TaskState::Backlog => backlog += 1,\n            TaskState::Ready => ready += 1,\n            TaskState::InProgress => in_progress += 1,\n            TaskState::Decomposed => {} // counted separately if needed\n            TaskState::Blocked | TaskState::UpstreamBlocked => blocked += 1,\n            TaskState::Done => done += 1,\n        }\n    }\n\n    let total = tasks.len() as u32;\n\n    // Extract plan metadata\n    let plan_meta = result.theory.get_meta(\"plan\");\n    let title = plan_meta.and_then(|m| meta_string(m, \"title\"));\n    let status = plan_meta.and_then(|m| meta_string(m, \"status\"));\n    let created = plan_meta.and_then(|m| meta_string(m, \"created\"));\n\n    // Count per-agent stats\n    let mut agent_done: std::collections::HashMap<String, u32> = std::collections::HashMap::new();\n    let mut agent_in_progress: std::collections::HashMap<String, u32> =\n        std::collections::HashMap::new();\n    for t in &tasks {\n        for agent in &t.assigned_to {\n            if agent.is_empty() {\n                continue;\n            }\n            match t.state {\n                TaskState::Done => *agent_done.entry(agent.clone()).or_default() += 1,\n                TaskState::InProgress => *agent_in_progress.entry(agent.clone()).or_default() += 1,\n                _ => {}\n            }\n        }\n    }\n\n    if json {\n        let output = serde_json::json!({\n            \"title\": title,\n            \"status\": status,\n            \"created\": created,\n            \"tasks\": {\n                \"total\": total,\n                \"backlog\": backlog,\n                \"ready\": ready,\n                \"in_progress\": in_progress,\n                \"blocked\": blocked,\n                \"done\": done,\n            },\n            \"progress_pct\": if total > 0 { (done as f64 / total as f64 * 100.0).round() as u32 } else { 0 },\n        });\n        println!(\"{}\", serde_json::to_string_pretty(&output)?);\n    } else {\n        // Plan info\n        if let Some(t) = &title {\n            println!(\"Plan: {t}\");\n        }\n        if let Some(s) = &status {\n            println!(\"Status: {s}\");\n        }\n        if let Some(c) = &created {\n            println!(\"Created: {c}\");\n        }\n        println!();\n\n        // Progress\n        let pct = if total > 0 { done * 100 / total } else { 0 };\n        println!(\"Progress: {done}/{total} tasks done ({pct}%)\");\n        println!(\n            \"  Backlog: {backlog} | Ready: {ready} | In Progress: {in_progress} | Blocked: {blocked} | Done: {done}\"\n        );\n\n        // Agent stats\n        let mut all_agents: std::collections::HashSet<&String> = std::collections::HashSet::new();\n        for a in agent_done.keys() {\n            all_agents.insert(a);\n        }\n        for a in agent_in_progress.keys() {\n            all_agents.insert(a);\n        }\n\n        if !all_agents.is_empty() {\n            println!();\n            println!(\"Agents:\");\n            let mut agents: Vec<&&String> = all_agents.iter().collect();\n            agents.sort();\n            for agent in agents {\n                let d = agent_done.get(*agent).copied().unwrap_or(0);\n                let ip = agent_in_progress.get(*agent).copied().unwrap_or(0);\n                let mut parts = Vec::new();\n                if d > 0 {\n                    parts.push(format!(\"{d} done\"));\n                }\n                if ip > 0 {\n                    parts.push(format!(\"{ip} in-progress\"));\n                }\n                println!(\"  {}: {}\", agent, parts.join(\", \"));\n            }\n        }\n    }\n\n    if let Some(status) = sync_status {\n        crate::p2p::print_sync_status(&status);\n    }\n\n    Ok(())\n}\n",
-      "token_cost": 1121,
-      "priority": "RepoContext"
+      "source": "memory/episodic/task-findings-changes",
+      "content": "Modified 3 files (+288, -3): src/commands/findings.rs, src/commands/mod.rs, src/main.rs",
+      "token_cost": 21,
+      "priority": "AgentMemory"
     }
   ],
-  "elements_excluded": [
-    {
-      "source": "context-file/src/commands/findings.rs",
-      "reason": "file not found",
-      "token_cost": 0
-    }
-  ],
-  "constructed_at": "2026-03-04T06:36:20Z"
+  "elements_excluded": [],
+  "constructed_at": "2026-03-04T06:40:53Z"
 }
