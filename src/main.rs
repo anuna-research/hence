@@ -218,9 +218,36 @@ fn main() {
                     stdin_mode,
                 )
             }),
-            PlanCommands::Journal { .. } => {
-                Err(error::CliError::new("plan journal is not yet implemented"))
-            }
+            PlanCommands::Journal {
+                ref file,
+                exploration,
+                ref finding,
+                ref description,
+                ref confidence,
+                ref approach,
+                ref builds_on,
+                ref supersedes,
+                ref defeat,
+                promising,
+                ref insight,
+                ref partial,
+            } => resolve_file(file, &global_file).and_then(|f| {
+                commands::journal::run(
+                    &f,
+                    exploration,
+                    finding.as_deref(),
+                    insight.as_deref(),
+                    partial.as_deref(),
+                    description,
+                    confidence.as_deref(),
+                    approach.as_deref(),
+                    builds_on.as_deref(),
+                    supersedes.as_deref(),
+                    defeat.as_deref(),
+                    promising,
+                    agent.as_deref(),
+                )
+            }),
             PlanCommands::Findings { .. } => {
                 Err(error::CliError::new("plan findings is not yet implemented"))
             }
