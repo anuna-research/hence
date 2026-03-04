@@ -1,69 +1,15 @@
 {
-  "task_id": "json-output",
+  "task_id": "app-cli-flags",
   "token_budget": 8000,
-  "tokens_used": 237,
+  "tokens_used": 38,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement --json flag: structured JSON to stdout per CON-015.5, bypass human confirmation when --merge is also set, stderr for status messages",
-      "token_cost": 35,
+      "content": "Modify src/commands/app.rs to add --template flag on Init variant and Journal/Findings variants to PlanCommands enum with all flags per SPEC-014 section 6",
+      "token_cost": 38,
       "priority": "PlanMeta"
-    },
-    {
-      "source": "memory/episodic/task-plan-common-changes",
-      "content": "Modified 4 files (+875, -710): src/commands/mod.rs, src/commands/plan_common.rs, src/commands/review.rs, src/commands/translate.rs",
-      "token_cost": 32,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-decompose-core-changes",
-      "content": "Modified 4 files (+1288, -3): src/commands/app.rs, src/commands/decompose.rs, src/commands/mod.rs, src/main.rs",
-      "token_cost": 27,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-watch-integration-changes",
-      "content": "Modified 15 files (+362, -54): src/color.rs, src/commands/app.rs, src/commands/board/dag.rs, src/commands/board/json.rs, src/commands/board/kanban.rs and 10 more",
-      "token_cost": 40,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-interface-validation-changes",
-      "content": "Modified 1 files (+86, -0): src/commands/decompose.rs",
-      "token_cost": 13,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-cli-wiring-changes",
-      "content": "Modified 2 files (+13, -7): .hence/context-manifest.json, src/commands/app.rs",
-      "token_cost": 19,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-abductive-analysis-changes",
-      "content": "Modified 2 files (+282, -5): .hence/context-manifest.json, src/commands/decompose.rs",
-      "token_cost": 21,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-merge-mode-changes",
-      "content": "Modified 2 files (+238, -12): .hence/context-manifest.json, src/commands/decompose.rs",
-      "token_cost": 21,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-tests-decompose-changes",
-      "content": "Modified 1 files (+693, -0): tests/decompose_integration.rs",
-      "token_cost": 14,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-tests-integration-changes",
-      "content": "Modified 1 files (+1541, -0): tests/decompose_integration_v2.rs",
-      "token_cost": 15,
-      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-03T13:54:04Z"
+  "constructed_at": "2026-03-04T06:06:57Z"
 }
