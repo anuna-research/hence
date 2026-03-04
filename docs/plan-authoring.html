@@ -1096,6 +1096,291 @@ hence task assert '(given security-audit-passed-auth)' auth.spl</code></pre>
     Run <code>hence plan board auth-service.spl</code> after editing the plan to see the current task board. This is the fastest way to check that your rules are firing as expected before agents are involved.
   </div>
 
+  <!-- ── Exploration workflow ──────────────────────────────── -->
+
+  <h2 id="exploration-workflow">Exploration workflow</h2>
+
+  <p>
+    Some tasks are <strong>exploratory</strong> — the agent investigates an open-ended problem, tries approaches, and records what it learns. hence supports this with the <code>journal</code> and <code>findings</code> commands, which let agents record structured discoveries directly into the plan file as SPL facts.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Note</div>
+    Exploration facts are regular <code>(given ...)</code> facts in the plan. They follow the same defeasible logic as everything else, so you can write rules that depend on findings, approaches, or insights.
+  </div>
+
+  <h3>Naming conventions</h3>
+
+  <p>
+    The exploration system uses four fact prefixes, each with its own naming pattern:
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Prefix</th><th>Pattern</th><th>Purpose</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>finding-</code></td>
+        <td><code>finding-e{N}-{slug}</code></td>
+        <td>A concrete discovery from exploration round N</td>
+      </tr>
+      <tr>
+        <td><code>approach-</code></td>
+        <td><code>approach-{slug}</code></td>
+        <td>A named strategy being investigated; can be marked <code>-defeated</code> or <code>-promising</code></td>
+      </tr>
+      <tr>
+        <td><code>insight-</code></td>
+        <td><code>insight-{slug}</code></td>
+        <td>A cross-cutting observation not tied to a specific exploration round</td>
+      </tr>
+      <tr>
+        <td><code>partial-</code></td>
+        <td><code>partial-{slug}</code></td>
+        <td>An incomplete result documented for future reference</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    Slugs must be lowercase kebab-case: <code>[a-z0-9-]+</code>. The exploration number <code>N</code> is a positive integer that groups findings by investigation round (first pass = 1, second pass = 2, etc.).
+  </p>
+
+  <h3>The <code>journal</code> command</h3>
+
+  <p>
+    Use <code>hence plan journal</code> to record a finding, insight, or partial result. The command generates a <code>(claims ...)</code> block with the fact, metadata, and optional approach annotations, then appends it to the plan file.
+  </p>
+
+  <pre><code class="language-bash"># Record a finding from exploration round 1
+hence plan journal plan.spl \
+  --finding initial-scan \
+  --exploration 1 \
+  --description "Config parser uses recursive descent; no size limit on input" \
+  --confidence high \
+  --approach structural-analysis
+
+# Record a cross-cutting insight
+hence plan journal plan.spl \
+  --insight symmetry-key \
+  --description "All config formats share a common header structure"
+
+# Record a partial result
+hence plan journal plan.spl \
+  --partial draft-summary \
+  --description "Outline covers sections 1-3 but not error handling"
+
+# Defeat an approach (marks approach-brute-force-defeated)
+hence plan journal plan.spl \
+  --finding dead-end \
+  --exploration 2 \
+  --description "Brute force hits O(n^3) on real data" \
+  --defeat brute-force
+
+# Mark an approach as promising
+hence plan journal plan.spl \
+  --finding fast-path \
+  --exploration 2 \
+  --description "Structural analysis reduces to O(n log n)" \
+  --approach structural-analysis \
+  --promising</code></pre>
+
+  <p>
+    The full set of <code>journal</code> flags:
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Flag</th><th>Required</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--finding SLUG</code></td>
+        <td rowspan="3">Exactly one</td>
+        <td>Finding mode — requires <code>--exploration N</code></td>
+      </tr>
+      <tr>
+        <td><code>--insight SLUG</code></td>
+        <td>Insight mode — cross-cutting, no exploration number</td>
+      </tr>
+      <tr>
+        <td><code>--partial SLUG</code></td>
+        <td>Partial result mode — incomplete work for later</td>
+      </tr>
+      <tr>
+        <td><code>--exploration N</code></td>
+        <td>With <code>--finding</code></td>
+        <td>Exploration round number (positive integer)</td>
+      </tr>
+      <tr>
+        <td><code>--description TEXT</code></td>
+        <td>Yes</td>
+        <td>Human-readable description of the entry</td>
+      </tr>
+      <tr>
+        <td><code>--confidence LEVEL</code></td>
+        <td>No</td>
+        <td>Confidence level (e.g., <code>high</code>, <code>medium</code>, <code>low</code>)</td>
+      </tr>
+      <tr>
+        <td><code>--approach SLUG</code></td>
+        <td>No</td>
+        <td>Approach this entry relates to</td>
+      </tr>
+      <tr>
+        <td><code>--builds-on SLUG</code></td>
+        <td>No</td>
+        <td>Earlier finding slug this extends</td>
+      </tr>
+      <tr>
+        <td><code>--supersedes SLUG</code></td>
+        <td>No</td>
+        <td>Earlier finding slug this replaces</td>
+      </tr>
+      <tr>
+        <td><code>--defeat SLUG</code></td>
+        <td>No</td>
+        <td>Mark named approach as defeated</td>
+      </tr>
+      <tr>
+        <td><code>--promising</code></td>
+        <td>No</td>
+        <td>Mark <code>--approach</code> as promising (requires <code>--approach</code>)</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    The command produces SPL like this in the plan file:
+  </p>
+
+  <pre><code class="language-spl">(claims agent:explorer
+  :at "2026-03-04T10:30:00Z"
+  (given finding-e1-initial-scan)
+  (meta finding-e1-initial-scan
+    (exploration 1)
+    (description "Config parser uses recursive descent; no size limit on input")
+    (confidence "high")
+    (approach "structural-analysis")))</code></pre>
+
+  <h3>The <code>findings</code> command</h3>
+
+  <p>
+    Use <code>hence plan findings</code> to view the current exploration state. It reads the plan, runs the reasoner, and summarizes all approaches, findings, insights, and partials.
+  </p>
+
+  <pre><code class="language-bash"># Human-readable summary
+hence plan findings plan.spl
+
+# Machine-readable JSON (for LLM agent consumption)
+hence plan findings plan.spl --json</code></pre>
+
+  <p>
+    The human-readable output groups information into four sections:
+  </p>
+
+  <pre><code>Exploration State
+
+Approaches:
+  * structural-analysis (active)
+  x brute-force (DEFEATED)
+  ~ graph-reduction (PROMISING)
+
+Findings (3):
+  e1  finding-e1-initial-scan              [high]    structural-analysis
+      "Config parser uses recursive descent; no size limit on input"
+  e2  finding-e2-dead-end                  [high]    brute-force
+      "Brute force hits O(n^3) on real data"
+  e2  finding-e2-fast-path                 [high]    structural-analysis
+      "Structural analysis reduces to O(n log n)" <- builds-on: e1-initial-scan
+
+Insights:
+  * insight-symmetry-key
+    "All config formats share a common header structure"
+
+Partials:
+  * partial-draft-summary
+    "Outline covers sections 1-3 but not error handling"</code></pre>
+
+  <p>
+    The JSON output (<code>--json</code>) returns an object with <code>approaches</code>, <code>findings</code>, <code>insights</code>, and <code>partials</code> arrays, each entry including all metadata. This is the preferred format for LLM agents that need to consume prior exploration state.
+  </p>
+
+  <h3>Discovery template</h3>
+
+  <p>
+    A common pattern for exploration tasks is to include the discovery lifecycle in the task metadata. This gives agents a clear protocol for how to explore:
+  </p>
+
+  <pre><code class="language-spl">; Declare the exploration task
+(given task-explore)
+(given no-deps-explore)
+
+(meta task-explore
+  (description "Investigate the performance bottleneck in the query engine")
+  (acceptance "At least one approach with confidence >= high; defeated approaches documented; findings recorded via hence plan journal"))
+
+; Readiness and assignment
+(normally r-ready-explore no-deps-explore ready-explore)
+(normally r-assign-explore-researcher
+  (and ready-explore agent-researcher-available)
+  assign-to-explore-researcher)</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    Write the acceptance criteria for exploration tasks in terms of findings rather than outcomes. "At least two approaches evaluated with findings recorded" is checkable; "find the right solution" is not.
+  </div>
+
+  <h3>Exploration lifecycle</h3>
+
+  <p>
+    A typical exploration follows this sequence:
+  </p>
+
+  <ol class="list-decimal pl-6 space-y-2">
+    <li><strong>Claim the task</strong> — <code>hence task claim explore plan.spl</code></li>
+    <li><strong>Investigate</strong> — try an approach, record findings as you go with <code>hence plan journal</code></li>
+    <li><strong>Review state</strong> — run <code>hence plan findings plan.spl</code> to see what has been recorded</li>
+    <li><strong>Iterate</strong> — increment the exploration number for a new round, defeat dead ends, mark promising leads</li>
+    <li><strong>Complete</strong> — when acceptance criteria are met, <code>hence task complete explore plan.spl</code></li>
+  </ol>
+
+  <p>
+    Each exploration round should increment the exploration number. This makes it easy to trace the sequence of investigation — <code>e1</code> findings came first, <code>e2</code> findings built on them, and so on. The <code>--builds-on</code> and <code>--supersedes</code> flags create explicit links between findings across rounds.
+  </p>
+
+  <pre><code class="language-bash"># Round 1: initial investigation
+export HENCE_AGENT=researcher
+hence task claim explore plan.spl
+
+hence plan journal plan.spl \
+  --finding initial-scan --exploration 1 \
+  --description "Found three candidate algorithms" \
+  --approach structural-analysis
+
+# Round 2: deeper investigation, one approach fails
+hence plan journal plan.spl \
+  --finding complexity-wall --exploration 2 \
+  --description "Brute force exceeds memory on inputs > 10k" \
+  --defeat brute-force
+
+hence plan journal plan.spl \
+  --finding optimized-path --exploration 2 \
+  --description "Structural analysis handles 100k inputs in < 1s" \
+  --approach structural-analysis --promising \
+  --builds-on initial-scan
+
+# Check state before completing
+hence plan findings plan.spl
+
+# Complete when acceptance criteria are met
+hence task complete explore plan.spl</code></pre>
+
   <!-- ── Quick reference ────────────────────────────────────── -->
 
   <h2>Quick reference</h2>
@@ -1165,6 +1450,26 @@ hence task assert '(given security-audit-passed-auth)' auth.spl</code></pre>
         <td>Runtime fact</td>
         <td><code>hence task assert '(given FACT)' plan.spl</code></td>
         <td>Appends a <code>(claims ...)</code> block to the file</td>
+      </tr>
+      <tr>
+        <td>Finding fact</td>
+        <td><code>finding-e{N}-{slug}</code></td>
+        <td>Discovery from exploration round N, recorded via <code>hence plan journal</code></td>
+      </tr>
+      <tr>
+        <td>Approach fact</td>
+        <td><code>approach-{slug}</code></td>
+        <td>Named strategy; <code>-defeated</code> / <code>-promising</code> suffixes for status</td>
+      </tr>
+      <tr>
+        <td>Insight fact</td>
+        <td><code>insight-{slug}</code></td>
+        <td>Cross-cutting observation, not tied to an exploration round</td>
+      </tr>
+      <tr>
+        <td>Partial fact</td>
+        <td><code>partial-{slug}</code></td>
+        <td>Incomplete result documented for future reference</td>
       </tr>
     </tbody>
   </table>
