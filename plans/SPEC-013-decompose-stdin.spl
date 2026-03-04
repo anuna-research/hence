@@ -1,0 +1,213 @@
+; =============================================================================
+; SPEC-013: Decompose Stdin Mode — Agent-Reentrant Decomposition
+; =============================================================================
+
+(meta plan
+  (id "SPEC-013")
+  (title "Decompose Stdin Mode — Agent-Reentrant Decomposition")
+  (status "active")
+  (description "Add --prompt-only and --stdin flags to hence plan decompose so agents can reuse their own LLM capability instead of spawning nested processes")
+  (created "2026-03-04"))
+
+; --- AGENTS ---
+(given agent-claude-available)
+
+; --- TASKS ---
+(given task-cli-args)
+(given task-mutual-exclusivity)
+(given task-prompt-only)
+(given task-stdin-mode)
+(given task-env-sanitise)
+(given task-tests)
+
+; --- TASK METADATA ---
+(meta task-cli-args
+  (description "Add --prompt-only and --stdin flags to the clap Args struct in app.rs and wire them through main.rs to decompose::run()")
+  (acceptance "Both flags appear in hence plan decompose --help. The run() function receives the new parameters."))
+
+(meta task-mutual-exclusivity
+  (description "Validate that exactly one of --agent, --prompt-only, or --stdin is provided. Error clearly if none or multiple are given. Update require_provider to be conditional.")
+  (acceptance "All TEST-013.3 scenarios pass: no flag errors, dual flags error, triple flags error, single flag proceeds."))
+
+(meta task-prompt-only
+  (description "Implement --prompt-only mode: assemble the decomposition prompt per CON-015.1, print to stdout (raw or JSON per CON-013.1), exit without agent invocation or validation.")
+  (acceptance "hence plan decompose design plan.spl --prompt-only prints the full prompt. --prompt-only --json outputs structured JSON with components field."))
+
+(meta task-stdin-mode
+  (description "Implement --stdin mode: read SPL from stdin, run extract_spl + parse + sanity checks + interface checks, append decomposition guard, output/merge. No internal retry loop. Structured JSON errors per CON-013.2.")
+  (acceptance "echo valid-spl | hence plan decompose design plan.spl --stdin --merge works. Invalid SPL exits 2 with per-check error details."))
+
+(meta task-env-sanitise
+  (description "Complete environment sanitisation in headless.rs: remove CLAUDECODE and CLAUDE_CODE_ENTRYPOINT from child process environment.")
+  (acceptance "invoke_headless() removes both env vars. Unit test verifies."))
+
+(meta task-tests
+  (description "Write tests for prompt-only output, stdin validation, flag mutual exclusivity, and env sanitisation per TEST-013.1 through TEST-013.4.")
+  (acceptance "cargo test passes for all new tests."))
+
+; --- DEPENDENCIES ---
+(given no-deps-cli-args)
+(given no-deps-env-sanitise)
+
+; --- READINESS RULES ---
+(normally r-ready-cli-args
+  (and task-cli-args no-deps-cli-args)
+  ready-cli-args)
+
+(normally r-ready-env-sanitise
+  (and task-env-sanitise no-deps-env-sanitise)
+  ready-env-sanitise)
+
+(normally r-ready-mutual-exclusivity
+  completed-cli-args
+  ready-mutual-exclusivity)
+
+(normally r-ready-prompt-only
+  completed-cli-args
+  ready-prompt-only)
+
+(normally r-ready-stdin-mode
+  completed-cli-args
+  ready-stdin-mode)
+
+(normally r-ready-tests
+  (and completed-mutual-exclusivity completed-prompt-only completed-stdin-mode completed-env-sanitise)
+  ready-tests)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-cli-args
+  (and ready-cli-args agent-claude-available)
+  assign-to-cli-args-claude)
+
+(normally r-assign-mutual-exclusivity
+  (and ready-mutual-exclusivity agent-claude-available)
+  assign-to-mutual-exclusivity-claude)
+
+(normally r-assign-prompt-only
+  (and ready-prompt-only agent-claude-available)
+  assign-to-prompt-only-claude)
+
+(normally r-assign-stdin-mode
+  (and ready-stdin-mode agent-claude-available)
+  assign-to-stdin-mode-claude)
+
+(normally r-assign-env-sanitise
+  (and ready-env-sanitise agent-claude-available)
+  assign-to-env-sanitise-claude)
+
+(normally r-assign-tests
+  (and ready-tests agent-claude-available)
+  assign-to-tests-claude)
+
+(claims agent:claude
+  :at "2026-03-04T00:37:14Z"
+  (given claim-v1-cli-args)
+  (normally r-cl-state-v1-cli-args claim-v1-cli-args state-claimed-v1-cli-args)
+  (normally r-cl-chain-v1-cli-args state-claimed-v1-cli-args claimed-cli-args)
+)
+
+;; Propagation rules: failures in 'cli-args' block downstream tasks
+(normally r-propagate-mutual-exclusivity-from-cli-args-failed failed-cli-args upstream-blocked-mutual-exclusivity)
+(normally r-propagate-mutual-exclusivity-from-cli-args-permanently-failed permanently-failed-cli-args upstream-blocked-mutual-exclusivity)
+(normally r-propagate-mutual-exclusivity-from-cli-args-stale-v1 stale-v1-cli-args upstream-blocked-mutual-exclusivity)
+(normally r-propagate-mutual-exclusivity-from-cli-args-timeout-v1 timeout-v1-cli-args upstream-blocked-mutual-exclusivity)
+(normally r-propagate-mutual-exclusivity-from-cli-args-blocked upstream-blocked-cli-args upstream-blocked-mutual-exclusivity)
+(normally r-propagate-prompt-only-from-cli-args-failed failed-cli-args upstream-blocked-prompt-only)
+(normally r-propagate-prompt-only-from-cli-args-permanently-failed permanently-failed-cli-args upstream-blocked-prompt-only)
+(normally r-propagate-prompt-only-from-cli-args-stale-v1 stale-v1-cli-args upstream-blocked-prompt-only)
+(normally r-propagate-prompt-only-from-cli-args-timeout-v1 timeout-v1-cli-args upstream-blocked-prompt-only)
+(normally r-propagate-prompt-only-from-cli-args-blocked upstream-blocked-cli-args upstream-blocked-prompt-only)
+(normally r-propagate-stdin-mode-from-cli-args-failed failed-cli-args upstream-blocked-stdin-mode)
+(normally r-propagate-stdin-mode-from-cli-args-permanently-failed permanently-failed-cli-args upstream-blocked-stdin-mode)
+(normally r-propagate-stdin-mode-from-cli-args-stale-v1 stale-v1-cli-args upstream-blocked-stdin-mode)
+(normally r-propagate-stdin-mode-from-cli-args-timeout-v1 timeout-v1-cli-args upstream-blocked-stdin-mode)
+(normally r-propagate-stdin-mode-from-cli-args-blocked upstream-blocked-cli-args upstream-blocked-stdin-mode)
+
+;; Transitive propagation: upstream-blocked cascades through dependency chain
+(normally r-propagate-tests-from-mutual-exclusivity-blocked upstream-blocked-mutual-exclusivity upstream-blocked-tests)
+(normally r-propagate-tests-from-prompt-only-blocked upstream-blocked-prompt-only upstream-blocked-tests)
+(normally r-propagate-tests-from-stdin-mode-blocked upstream-blocked-stdin-mode upstream-blocked-tests)
+
+(claims agent:claude
+  :at "2026-03-04T00:37:14Z"
+  (given claim-v1-env-sanitise)
+  (normally r-cl-state-v1-env-sanitise claim-v1-env-sanitise state-claimed-v1-env-sanitise)
+  (normally r-cl-chain-v1-env-sanitise state-claimed-v1-env-sanitise claimed-env-sanitise)
+)
+
+;; Propagation rules: failures in 'env-sanitise' block downstream tasks
+(normally r-propagate-tests-from-env-sanitise-failed failed-env-sanitise upstream-blocked-tests)
+(normally r-propagate-tests-from-env-sanitise-permanently-failed permanently-failed-env-sanitise upstream-blocked-tests)
+(normally r-propagate-tests-from-env-sanitise-stale-v1 stale-v1-env-sanitise upstream-blocked-tests)
+(normally r-propagate-tests-from-env-sanitise-timeout-v1 timeout-v1-env-sanitise upstream-blocked-tests)
+(normally r-propagate-tests-from-env-sanitise-blocked upstream-blocked-env-sanitise upstream-blocked-tests)
+
+(claims agent:claude
+  :at "2026-03-04T00:46:23Z"
+  (given completed-cli-args))
+
+(claims agent:claude
+  :at "2026-03-04T00:46:23Z"
+  (given completed-env-sanitise))
+
+(claims agent:claude
+  :at "2026-03-04T00:46:30Z"
+  (given claim-v1-mutual-exclusivity)
+  (normally r-cl-state-v1-mutual-exclusivity claim-v1-mutual-exclusivity state-claimed-v1-mutual-exclusivity)
+  (normally r-cl-chain-v1-mutual-exclusivity state-claimed-v1-mutual-exclusivity claimed-mutual-exclusivity)
+)
+
+;; Propagation rules: failures in 'mutual-exclusivity' block downstream tasks
+(normally r-propagate-tests-from-mutual-exclusivity-failed failed-mutual-exclusivity upstream-blocked-tests)
+(normally r-propagate-tests-from-mutual-exclusivity-permanently-failed permanently-failed-mutual-exclusivity upstream-blocked-tests)
+(normally r-propagate-tests-from-mutual-exclusivity-stale-v1 stale-v1-mutual-exclusivity upstream-blocked-tests)
+(normally r-propagate-tests-from-mutual-exclusivity-timeout-v1 timeout-v1-mutual-exclusivity upstream-blocked-tests)
+
+(claims agent:claude
+  :at "2026-03-04T00:46:30Z"
+  (given claim-v1-prompt-only)
+  (normally r-cl-state-v1-prompt-only claim-v1-prompt-only state-claimed-v1-prompt-only)
+  (normally r-cl-chain-v1-prompt-only state-claimed-v1-prompt-only claimed-prompt-only)
+)
+
+;; Propagation rules: failures in 'prompt-only' block downstream tasks
+(normally r-propagate-tests-from-prompt-only-failed failed-prompt-only upstream-blocked-tests)
+(normally r-propagate-tests-from-prompt-only-permanently-failed permanently-failed-prompt-only upstream-blocked-tests)
+(normally r-propagate-tests-from-prompt-only-stale-v1 stale-v1-prompt-only upstream-blocked-tests)
+(normally r-propagate-tests-from-prompt-only-timeout-v1 timeout-v1-prompt-only upstream-blocked-tests)
+
+(claims agent:claude
+  :at "2026-03-04T00:46:30Z"
+  (given claim-v1-stdin-mode)
+  (normally r-cl-state-v1-stdin-mode claim-v1-stdin-mode state-claimed-v1-stdin-mode)
+  (normally r-cl-chain-v1-stdin-mode state-claimed-v1-stdin-mode claimed-stdin-mode)
+)
+
+;; Propagation rules: failures in 'stdin-mode' block downstream tasks
+(normally r-propagate-tests-from-stdin-mode-failed failed-stdin-mode upstream-blocked-tests)
+(normally r-propagate-tests-from-stdin-mode-permanently-failed permanently-failed-stdin-mode upstream-blocked-tests)
+(normally r-propagate-tests-from-stdin-mode-stale-v1 stale-v1-stdin-mode upstream-blocked-tests)
+(normally r-propagate-tests-from-stdin-mode-timeout-v1 timeout-v1-stdin-mode upstream-blocked-tests)
+
+(claims agent:claude
+  :at "2026-03-04T00:46:30Z"
+  (given completed-mutual-exclusivity))
+
+(claims agent:claude
+  :at "2026-03-04T00:46:30Z"
+  (given completed-prompt-only))
+
+(claims agent:claude
+  :at "2026-03-04T00:46:30Z"
+  (given completed-stdin-mode))
+
+(claims agent:claude
+  :at "2026-03-04T00:46:35Z"
+  (given claim-v1-tests)
+  (normally r-cl-state-v1-tests claim-v1-tests state-claimed-v1-tests)
+  (normally r-cl-chain-v1-tests state-claimed-v1-tests claimed-tests)
+)
+
+(claims agent:claude
+  :at "2026-03-04T00:51:02Z"
+  (given completed-tests))

@@ -674,5 +674,641 @@ fn decompose_no_agent_errors() {
         .timeout(Duration::from_secs(30))
         .assert()
         .failure()
-        .stderr(predicate::str::contains("requires an agent"));
+        .stderr(predicate::str::contains(
+            "Specify one of --agent, --prompt-only, or --stdin",
+        ));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEST-013.1: Prompt-Only Output
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// --prompt-only emits the assembled prompt to stdout and exits 0.
+#[test]
+fn decompose_prompt_only_basic() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("You are decomposing a task"))
+        .stdout(predicate::str::contains("task-auth"));
+}
+
+/// --prompt-only --json outputs structured JSON with required fields.
+#[test]
+fn decompose_prompt_only_json() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    let output = hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+            "--json",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["mode"], "prompt_only");
+    assert_eq!(json["task"], "auth");
+    assert!(json["prompt"].as_str().unwrap().len() > 100);
+    assert!(json["components"]["role_and_task"].is_string());
+    assert!(json["components"]["spl_reference"].is_string());
+    assert!(json["components"]["parent_plan"].is_string());
+    assert!(json["components"]["abductive_analysis"].is_string());
+    assert!(json["components"]["instructions"].is_string());
+    assert!(json["parent_state"]["completed"].is_array());
+    assert!(json["parent_state"]["ready"].is_array());
+    assert_eq!(json["max_subtasks"], 8);
+}
+
+/// --prompt-only with --context includes user context in the prompt.
+#[test]
+fn decompose_prompt_only_with_context() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+            "--context",
+            "Rust + Axum framework",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Rust + Axum framework"));
+}
+
+/// --prompt-only with --max-subtasks changes the subtask bound.
+#[test]
+fn decompose_prompt_only_max_subtasks() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+            "--max-subtasks",
+            "4",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2-4"));
+}
+
+/// --prompt-only on nonexistent task fails.
+#[test]
+fn decompose_prompt_only_task_not_found() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "nonexistent",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not found in plan"));
+}
+
+/// --prompt-only on completed task fails.
+#[test]
+fn decompose_prompt_only_completed_task() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN_COMPLETED).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("already completed"));
+}
+
+/// --prompt-only --merge is an error.
+#[test]
+fn decompose_prompt_only_merge_errors() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+            "--merge",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "--prompt-only and --merge are mutually exclusive",
+        ));
+}
+
+/// --prompt-only --agent is an error.
+#[test]
+fn decompose_prompt_only_agent_errors() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--prompt-only",
+            "--agent",
+            "claude",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("mutually exclusive"));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEST-013.2: Stdin Validation
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// A valid subplan for task-auth piped to --stdin is accepted and printed.
+const STDIN_VALID_SUBPLAN: &str = r#"(given task-auth-schema)
+(given task-auth-endpoints)
+(given no-deps-auth-schema)
+(normally r-ready-auth-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)
+(normally r-ready-auth-endpoints (and task-auth-endpoints completed-auth-schema) ready-auth-endpoints)
+(normally r-auth-bridging (and completed-auth-schema completed-auth-endpoints) completed-auth)
+(meta task-auth-schema (description "Define database schema for authentication"))
+(meta task-auth-endpoints (description "Implement authentication API endpoints"))
+"#;
+
+/// --stdin with valid SPL passes validation and prints output with guard.
+#[test]
+fn decompose_stdin_valid() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(STDIN_VALID_SUBPLAN)
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("task-auth-schema"))
+        .stdout(predicate::str::contains("decomposed-auth"));
+}
+
+/// --stdin with valid SPL in a code fence extracts correctly.
+#[test]
+fn decompose_stdin_code_fence() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    let fenced = format!("Here is the SPL:\n```spl\n{STDIN_VALID_SUBPLAN}```\n");
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(fenced)
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("completed-auth"));
+}
+
+/// --stdin --merge merges into the plan file.
+#[test]
+fn decompose_stdin_merge() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+            "--merge",
+            "--json",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(STDIN_VALID_SUBPLAN)
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success();
+
+    let merged = std::fs::read_to_string(&plan_path).unwrap();
+    assert!(
+        merged.contains("decomposed-auth"),
+        "guard should be in merged plan"
+    );
+    assert!(
+        merged.contains("task-auth-schema"),
+        "subtasks should be in merged plan"
+    );
+}
+
+/// --stdin -o writes to output file.
+#[test]
+fn decompose_stdin_output_file() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    let out_path = dir.path().join("sub.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+            "-o",
+            out_path.to_str().unwrap(),
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(STDIN_VALID_SUBPLAN)
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .success();
+
+    let content = std::fs::read_to_string(&out_path).unwrap();
+    assert!(content.contains("task-auth-schema"));
+    assert!(content.contains("decomposed-auth"));
+}
+
+/// --stdin --json outputs structured JSON on success.
+#[test]
+fn decompose_stdin_json_success() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    let output = hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+            "--json",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(STDIN_VALID_SUBPLAN)
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["task"], "auth");
+    assert!(json["subtasks"].is_array());
+    assert!(json["spl"].as_str().unwrap().contains("decomposed-auth"));
+}
+
+/// --stdin with parse error exits 2.
+#[test]
+fn decompose_stdin_parse_error() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    let output = hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin("(broken spl ((")
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+}
+
+/// --stdin with missing bridging rule exits 2 with terminal check error.
+#[test]
+fn decompose_stdin_terminal_check_failure() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    // Missing bridging rule: no rule concludes completed-auth
+    let bad_spl = r#"(given task-auth-schema)
+(given no-deps-auth-schema)
+(normally r-ready-auth-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)
+(meta task-auth-schema (description "schema"))
+"#;
+
+    let output = hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(bad_spl)
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("does not conclude completed-auth"),
+        "expected terminal check error, got: {stderr}"
+    );
+}
+
+/// --stdin with empty input exits 2.
+#[test]
+fn decompose_stdin_empty() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    let output = hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin("")
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("No SPL received on stdin"),
+        "expected empty stdin error, got: {stderr}"
+    );
+}
+
+/// --stdin --json error output includes per-check details.
+#[test]
+fn decompose_stdin_json_error_output() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    // SPL with missing bridging rule
+    let bad_spl = r#"(given task-auth-schema)
+(given no-deps-auth-schema)
+(normally r-ready-auth-schema (and task-auth-schema no-deps-auth-schema) ready-auth-schema)
+(meta task-auth-schema (description "schema"))
+"#;
+
+    let output = hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+            "--json",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .write_stdin(bad_spl)
+        .timeout(Duration::from_secs(30))
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["mode"], "stdin");
+    assert_eq!(json["task"], "auth");
+    assert!(json["error"].is_string());
+    assert!(json["checks"].is_object());
+    assert!(json["spl_received"].is_string());
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEST-013.3: Flag Mutual Exclusivity
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// --agent + --stdin is an error.
+#[test]
+fn decompose_agent_stdin_mutually_exclusive() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+            "--stdin",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("mutually exclusive"));
+}
+
+/// --stdin + --prompt-only is an error.
+#[test]
+fn decompose_stdin_prompt_only_mutually_exclusive() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--stdin",
+            "--prompt-only",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("mutually exclusive"));
+}
+
+/// All three flags is an error.
+#[test]
+fn decompose_all_three_flags_error() {
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    hence()
+        .args([
+            "plan",
+            "decompose",
+            "auth",
+            plan_path.to_str().unwrap(),
+            "--agent",
+            "claude",
+            "--stdin",
+            "--prompt-only",
+        ])
+        .env_remove("HENCE_AGENT")
+        .current_dir(dir.path())
+        .timeout(Duration::from_secs(30))
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("mutually exclusive"));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEST-013.4: Environment Sanitisation
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// invoke_headless removes CLAUDECODE and CLAUDE_CODE_ENTRYPOINT from env.
+#[test]
+fn decompose_env_sanitisation() {
+    // This is a unit-level check — we verify the env vars are removed by
+    // running a dummy agent that prints its environment.
+    let dir = TempDir::new().unwrap();
+    let plan_path = dir.path().join("plan.spl");
+    std::fs::write(&plan_path, PARENT_PLAN).unwrap();
+
+    // Create a dummy agent that prints its environment
+    #[cfg(unix)]
+    {
+        create_dummy_cli(
+            dir.path(),
+            "claude",
+            "#!/bin/sh\necho \"CLAUDECODE=$CLAUDECODE\"\necho \"CLAUDE_CODE_ENTRYPOINT=$CLAUDE_CODE_ENTRYPOINT\"\n",
+        );
+
+        let output = hence()
+            .args([
+                "plan",
+                "decompose",
+                "auth",
+                plan_path.to_str().unwrap(),
+                "--agent",
+                "claude",
+            ])
+            .env("PATH", path_with_bin(dir.path()))
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+            .env_remove("HENCE_AGENT")
+            .current_dir(dir.path())
+            .timeout(Duration::from_secs(30))
+            .output()
+            .unwrap();
+
+        // The agent output should show empty env vars (they were removed)
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        // Agent prints to stdout which hence captures — check it didn't get
+        // blocked by CLAUDECODE. The command will fail due to no valid SPL,
+        // but the env var stripping is what we're testing.
+        assert!(
+            !stderr.contains("CLAUDECODE=1"),
+            "CLAUDECODE should have been removed from child env"
+        );
+    }
 }

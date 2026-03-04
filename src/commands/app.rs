@@ -191,6 +191,12 @@ pub enum PlanCommands {
         /// Upper bound on subtasks generated (default: 8)
         #[arg(long)]
         max_subtasks: Option<usize>,
+        /// Emit the assembled decomposition prompt to stdout and exit (no agent invocation)
+        #[arg(long)]
+        prompt_only: bool,
+        /// Read the LLM's SPL response from stdin instead of invoking an agent
+        #[arg(long = "stdin")]
+        stdin_mode: bool,
     },
 }
 

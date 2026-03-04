@@ -56,6 +56,11 @@ pub fn invoke_headless(inv: &HeadlessInvocation<'_>) -> Result<HeadlessResult, C
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
+    // Remove env vars that prevent nested agent sessions (e.g. Claude Code
+    // sets CLAUDECODE and CLAUDE_CODE_ENTRYPOINT which block child invocations).
+    cmd.env_remove("CLAUDECODE");
+    cmd.env_remove("CLAUDE_CODE_ENTRYPOINT");
+
     // Default args (e.g. goose: ["run", "-s"])
     for arg in provider.default_args {
         cmd.arg(arg);

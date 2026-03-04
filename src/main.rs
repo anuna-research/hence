@@ -198,6 +198,8 @@ fn main() {
                 ref context,
                 json,
                 max_subtasks,
+                prompt_only,
+                stdin_mode,
             } => resolve_file(file, &global_file).and_then(|f| {
                 let effective_agent = decompose_agent.as_deref().or(agent.as_deref());
                 commands::decompose::run(
@@ -209,6 +211,8 @@ fn main() {
                     context.as_deref(),
                     json,
                     max_subtasks,
+                    prompt_only,
+                    stdin_mode,
                 )
             }),
         },

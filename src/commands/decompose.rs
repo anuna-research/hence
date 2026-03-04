@@ -45,6 +45,16 @@ const DEFAULT_MAX_SUBTASKS: usize = 8;
 // Public entry point
 // ---------------------------------------------------------------------------
 
+/// Decompose mode — how the LLM generation step is handled.
+enum DecomposeMode<'a> {
+    /// Spawn an agent process via invoke_headless().
+    Agent(&'a str),
+    /// Emit the assembled prompt to stdout and exit.
+    PromptOnly,
+    /// Read LLM's SPL response from stdin.
+    Stdin,
+}
+
 /// Run the decompose pipeline.
 #[allow(clippy::too_many_arguments)]
 pub fn run(
@@ -56,13 +66,30 @@ pub fn run(
     context: Option<&str>,
     json: bool,
     max_subtasks: Option<usize>,
+    prompt_only: bool,
+    stdin_mode: bool,
 ) -> Result<(), CliError> {
     let max_subtasks = max_subtasks.unwrap_or(DEFAULT_MAX_SUBTASKS);
 
-    // ── 1. Require agent ────────────────────────────────────────────────
-    let provider_id = plan_common::require_provider(agent, "Decompose")?;
+    // ── 1. Determine mode (REQ-013.3) ───────────────────────────────────
+    let mode = resolve_mode(agent, prompt_only, stdin_mode)?;
 
-    // ── 2. Mutual exclusivity: --merge and -o ───────────────────────────
+    // ── 2. Flag compatibility checks ────────────────────────────────────
+    if let DecomposeMode::PromptOnly = &mode {
+        if merge {
+            return Err(CliError::validation(
+                "--prompt-only and --merge are mutually exclusive. \
+                 --prompt-only does not produce a subplan to merge.",
+            ));
+        }
+        if output.is_some() {
+            return Err(CliError::validation(
+                "--prompt-only and -o/--output are mutually exclusive. \
+                 --prompt-only does not produce a subplan to write.",
+            ));
+        }
+    }
+
     if merge && output.is_some() {
         return Err(CliError::validation(
             "--merge and -o/--output are mutually exclusive. Use one or the other.",
@@ -127,13 +154,414 @@ pub fn run(
         context,
     );
 
+    // ── 11. Dispatch by mode ───────────────────────────────────────────
+    match mode {
+        DecomposeMode::PromptOnly => run_prompt_only(
+            task_name,
+            &base_prompt,
+            &plan_text,
+            &state_text,
+            &abductive_text,
+            context,
+            max_subtasks,
+            json,
+            &completed,
+            &blocked,
+            &ready,
+            &claimed,
+        ),
+        DecomposeMode::Stdin => run_stdin(
+            file,
+            task_name,
+            &plan_result.theory,
+            &plan_result.conclusions,
+            output,
+            merge,
+            json,
+        ),
+        DecomposeMode::Agent(provider_id) => run_agent(
+            file,
+            task_name,
+            provider_id,
+            &base_prompt,
+            &plan_result,
+            output,
+            merge,
+            json,
+        ),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mode resolution (REQ-013.3)
+// ---------------------------------------------------------------------------
+
+/// Resolve the decompose mode from CLI flags.
+fn resolve_mode<'a>(
+    agent: Option<&'a str>,
+    prompt_only: bool,
+    stdin_mode: bool,
+) -> Result<DecomposeMode<'a>, CliError> {
+    let count = agent.is_some() as u8 + prompt_only as u8 + stdin_mode as u8;
+
+    if count > 1 {
+        return Err(CliError::validation(
+            "--agent, --prompt-only, and --stdin are mutually exclusive. Specify exactly one.",
+        ));
+    }
+
+    if prompt_only {
+        return Ok(DecomposeMode::PromptOnly);
+    }
+    if stdin_mode {
+        return Ok(DecomposeMode::Stdin);
+    }
+
+    // --agent (or HENCE_AGENT env var) — if agent is None, provide a helpful error
+    match agent {
+        Some(_) => {
+            let provider_id = plan_common::require_provider(agent, "Decompose")?;
+            Ok(DecomposeMode::Agent(provider_id))
+        }
+        None => Err(CliError::validation(
+            "Specify one of --agent, --prompt-only, or --stdin.",
+        )),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Prompt-only mode (REQ-013.1)
+// ---------------------------------------------------------------------------
+
+/// Emit the assembled prompt and exit — no agent invocation, no validation.
+#[allow(clippy::too_many_arguments)]
+fn run_prompt_only(
+    task_name: &str,
+    prompt: &str,
+    plan_text: &str,
+    state_text: &str,
+    abductive_text: &str,
+    context: Option<&str>,
+    max_subtasks: usize,
+    json: bool,
+    completed: &HashSet<String>,
+    blocked: &HashSet<String>,
+    ready: &HashSet<String>,
+    claimed: &HashSet<String>,
+) -> Result<(), CliError> {
+    if json {
+        let set_to_json = |set: &HashSet<String>| -> Vec<String> {
+            let mut v: Vec<String> = set.iter().cloned().collect();
+            v.sort();
+            v
+        };
+
+        let output = serde_json::json!({
+            "mode": "prompt_only",
+            "task": task_name,
+            "prompt": prompt,
+            "components": {
+                "role_and_task": format!(
+                    "You are decomposing a task in an existing hence plan into subtasks.\n\
+                     Your job is to break task-{task_name} into 2-{max_subtasks} subtasks that collectively\n\
+                     achieve its completion. You MUST respond with ONLY the SPL code inside a ```spl\n\
+                     code fence.\n"
+                ),
+                "spl_reference": SPL_REFERENCE,
+                "parent_plan": format!("```spl\n{plan_text}\n```\n\n{state_text}"),
+                "abductive_analysis": abductive_text,
+                "instructions": format!(
+                    "Break task-{task_name} into 2-{max_subtasks} subtasks with bridging rule, namespace prefixes, and metadata."
+                ),
+                "user_context": context,
+            },
+            "parent_state": {
+                "completed": set_to_json(completed),
+                "blocked": set_to_json(blocked),
+                "ready": set_to_json(ready),
+                "claimed": set_to_json(claimed),
+            },
+            "max_subtasks": max_subtasks,
+        });
+
+        let json_str = serde_json::to_string_pretty(&output)
+            .map_err(|e| CliError::new(format!("JSON serialization error: {e}")))?;
+        println!("{json_str}");
+    } else {
+        print!("{prompt}");
+    }
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Stdin mode (REQ-013.2)
+// ---------------------------------------------------------------------------
+
+/// Read SPL from stdin, validate, and output.
+fn run_stdin(
+    file: &str,
+    task_name: &str,
+    parent_theory: &Theory,
+    parent_conclusions: &[Conclusion],
+    output: Option<&Path>,
+    merge: bool,
+    json: bool,
+) -> Result<(), CliError> {
+    use std::io::Read as IoRead;
+
+    // ── Read stdin ──────────────────────────────────────────────────────
+    let mut raw_input = String::new();
+    std::io::stdin()
+        .read_to_string(&mut raw_input)
+        .map_err(|e| CliError::new(format!("Failed to read stdin: {e}")))?;
+
+    let raw_input = raw_input.trim().to_string();
+    if raw_input.is_empty() {
+        if json {
+            let err_json = serde_json::json!({
+                "mode": "stdin",
+                "task": task_name,
+                "error": "empty_stdin",
+                "message": "No SPL received on stdin",
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&err_json).unwrap_or_default()
+            );
+        } else {
+            eprintln!("Error: No SPL received on stdin");
+        }
+        std::process::exit(2);
+    }
+
+    // ── Extract SPL (CON-013.3) ─────────────────────────────────────────
+    let spl_text = match plan_common::extract_spl(&raw_input) {
+        Some(spl) => spl,
+        None => {
+            return stdin_validation_error(
+                task_name,
+                json,
+                "extraction_failed",
+                "Could not extract SPL from stdin. \
+                 Expected SPL in a ```spl or ```lisp code fence, or raw SPL starting with '('.",
+                &raw_input,
+                None,
+            );
+        }
+    };
+
+    // ── Parse ───────────────────────────────────────────────────────────
+    let sub_theory = match plan::parse_spl_string(&spl_text) {
+        Ok(t) => t,
+        Err(e) => {
+            return stdin_validation_error(
+                task_name,
+                json,
+                "parse_error",
+                &format!("SPL parse error: {e}"),
+                &raw_input,
+                None,
+            );
+        }
+    };
+
+    // ── Reason ──────────────────────────────────────────────────────────
+    let sub_conclusions = match spindle_core::reason(&sub_theory) {
+        Ok(c) => c,
+        Err(e) => {
+            return stdin_validation_error(
+                task_name,
+                json,
+                "reasoning_error",
+                &format!("Reasoning error: {e}"),
+                &raw_input,
+                None,
+            );
+        }
+    };
+
+    // ── Sanity checks (CON-012.3) ───────────────────────────────────────
+    let checks = plan_common::run_sanity_checks(&sub_theory, &sub_conclusions);
+    let error_checks: Vec<&str> = checks
+        .iter()
+        .filter(|c| c.level == CheckLevel::Error)
+        .map(|c| c.message.as_str())
+        .collect();
+
+    if !error_checks.is_empty() {
+        let check_details = build_check_status_map(
+            "pass",                                        // parse passed
+            &format!("fail: {}", error_checks.join("; ")), // sanity failed
+            None,                                          // interface not run yet
+        );
+        return stdin_validation_error(
+            task_name,
+            json,
+            "sanity_check_failed",
+            &format!("Sanity check failed: {}", error_checks.join("; ")),
+            &raw_input,
+            Some(&check_details),
+        );
+    }
+
+    // ── Interface checks (CON-015.3) ────────────────────────────────────
+    let interface_errors = run_interface_checks(
+        task_name,
+        &sub_theory,
+        &sub_conclusions,
+        parent_theory,
+        parent_conclusions,
+    );
+
+    if !interface_errors.is_empty() {
+        let check_details = build_check_status_map(
+            "pass", // parse passed
+            "pass", // sanity passed
+            Some(&interface_errors),
+        );
+        return stdin_validation_error(
+            task_name,
+            json,
+            "interface_check_failed",
+            &format!("Interface check failed: {}", interface_errors.join("; ")),
+            &raw_input,
+            Some(&check_details),
+        );
+    }
+
+    // ── All checks passed — output ──────────────────────────────────────
+    let guard_spl = format_decomposition_guard(task_name);
+    let source = "stdin";
+
+    if merge {
+        write_merge(
+            file,
+            task_name,
+            source,
+            &spl_text,
+            &guard_spl,
+            &sub_conclusions,
+            json,
+        )?;
+    } else if let Some(out_path) = output {
+        write_file(
+            out_path,
+            file,
+            task_name,
+            source,
+            &spl_text,
+            &guard_spl,
+            &sub_conclusions,
+            json,
+        )?;
+    } else {
+        write_stdout(&spl_text, &guard_spl, &sub_conclusions, json, task_name)?;
+    }
+
+    Ok(())
+}
+
+/// Build a check status map for --stdin --json error output (CON-013.2).
+fn build_check_status_map(
+    parse_status: &str,
+    sanity_status: &str,
+    interface_errors: Option<&[String]>,
+) -> serde_json::Value {
+    let mut checks = serde_json::json!({
+        "parse": { "status": parse_status },
+        "sanity": { "status": sanity_status },
+    });
+
+    if let Some(errors) = interface_errors {
+        // Individual interface checks
+        let terminal_err = errors
+            .iter()
+            .find(|e| e.contains("does not conclude completed-"));
+        let input_err = errors
+            .iter()
+            .find(|e| e.contains("not provable in the parent plan"));
+        let namespace_err = errors
+            .iter()
+            .find(|e| e.contains("does not use required prefix"));
+        let conflict_err = errors
+            .iter()
+            .find(|e| e.contains("already exists in the parent plan"));
+
+        let check = |err: Option<&String>| -> serde_json::Value {
+            match err {
+                Some(msg) => serde_json::json!({"status": "fail", "message": msg}),
+                None => serde_json::json!({"status": "pass"}),
+            }
+        };
+
+        checks["terminal_check"] = check(terminal_err);
+        checks["input_check"] = check(input_err);
+        checks["namespace_check"] = check(namespace_err);
+        checks["no_conflict_check"] = check(conflict_err);
+    } else {
+        // Interface checks not run
+        checks["terminal_check"] = serde_json::json!({"status": "not_run"});
+        checks["input_check"] = serde_json::json!({"status": "not_run"});
+        checks["namespace_check"] = serde_json::json!({"status": "not_run"});
+        checks["no_conflict_check"] = serde_json::json!({"status": "not_run"});
+    }
+
+    checks
+}
+
+/// Emit a validation error for --stdin mode and exit with code 2.
+fn stdin_validation_error(
+    task_name: &str,
+    json: bool,
+    error_type: &str,
+    message: &str,
+    spl_received: &str,
+    checks: Option<&serde_json::Value>,
+) -> Result<(), CliError> {
+    if json {
+        let mut output = serde_json::json!({
+            "mode": "stdin",
+            "task": task_name,
+            "error": error_type,
+            "message": message,
+            "spl_received": spl_received,
+        });
+        if let Some(c) = checks {
+            output["checks"] = c.clone();
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&output).unwrap_or_default()
+        );
+    } else {
+        eprintln!("Error: {message}");
+    }
+    std::process::exit(2);
+}
+
+// ---------------------------------------------------------------------------
+// Agent mode (existing — refactored from inline)
+// ---------------------------------------------------------------------------
+
+/// Run the existing agent-based decomposition pipeline.
+#[allow(clippy::too_many_arguments)]
+fn run_agent(
+    file: &str,
+    task_name: &str,
+    provider_id: &str,
+    base_prompt: &str,
+    plan_result: &plan::PlanResult,
+    output: Option<&Path>,
+    merge: bool,
+    json: bool,
+) -> Result<(), CliError> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliError::new(format!("Failed to get current directory: {e}")))?;
 
-    // ── 11. Invoke agent with retry loop ────────────────────────────────
     let (spl_text, sub_conclusions) = plan_common::retry_loop(
         MAX_ATTEMPTS,
-        &base_prompt,
+        base_prompt,
         |_attempt, prompt| {
             // ── Invoke agent headlessly (REQ-011) ───────────────────
             let sp =
@@ -156,6 +584,10 @@ pub fn run(
                 && code != 0
             {
                 crate::progress::finish_warn(&sp, &format!("Agent exited with code {code}"));
+                let stderr = result.stderr.trim();
+                if !stderr.is_empty() {
+                    eprintln!("Agent stderr:\n{stderr}");
+                }
             } else {
                 crate::progress::finish(&sp, &format!("Agent {provider_id} completed"));
             }
@@ -163,7 +595,15 @@ pub fn run(
             // ── Extract SPL from response ───────────────────────────
             let raw_output = result.output.trim().to_string();
             if raw_output.is_empty() {
-                return AttemptOutcome::Fatal(CliError::parse("Agent returned empty output"));
+                let stderr = result.stderr.trim();
+                let detail = if stderr.is_empty() {
+                    String::new()
+                } else {
+                    format!("\nAgent stderr:\n{stderr}")
+                };
+                return AttemptOutcome::Fatal(CliError::parse(format!(
+                    "Agent returned empty output{detail}"
+                )));
             }
 
             let spl_text = match plan_common::extract_spl(&raw_output) {
@@ -271,7 +711,7 @@ pub fn run(
         },
     )?;
 
-    // ── 12. Output ──────────────────────────────────────────────────────
+    // ── Output ──────────────────────────────────────────────────────────
     let guard_spl = format_decomposition_guard(task_name);
 
     if merge {
