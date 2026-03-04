@@ -433,6 +433,42 @@ pub fn extract_decomposed(conclusions: &[Conclusion]) -> HashSet<String> {
         .collect()
 }
 
+/// Extract finding names from `finding-*` / `finding_*` conclusions.
+pub fn extract_findings(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| strip_prefix_sep(c.literal.name(), "finding"))
+        .collect()
+}
+
+/// Extract approach names from `approach-*` / `approach_*` conclusions.
+pub fn extract_approaches(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| strip_prefix_sep(c.literal.name(), "approach"))
+        .collect()
+}
+
+/// Extract insight names from `insight-*` / `insight_*` conclusions.
+pub fn extract_insights(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| strip_prefix_sep(c.literal.name(), "insight"))
+        .collect()
+}
+
+/// Extract partial names from `partial-*` / `partial_*` conclusions.
+pub fn extract_partials(conclusions: &[Conclusion]) -> HashSet<String> {
+    conclusions
+        .iter()
+        .filter(|c| c.is_positive() && !c.literal.negation)
+        .filter_map(|c| strip_prefix_sep(c.literal.name(), "partial"))
+        .collect()
+}
+
 /// Parse all assignment conclusions into `Assignment` structs.
 ///
 /// Uses known task names from conclusions to disambiguate hyphenated
@@ -966,5 +1002,73 @@ mod tests {
         let decomposed = extract_decomposed(&conclusions);
         assert!(decomposed.contains("auth"));
         assert!(!decomposed.contains("impl"));
+    }
+
+    #[test]
+    fn test_extract_findings() {
+        use spindle_core::conclusion::Conclusion;
+        use spindle_core::literal::Literal;
+
+        let conclusions = vec![
+            Conclusion::definitely_provable(Literal::simple("finding-e3-orbit-construction")),
+            Conclusion::definitely_provable(Literal::simple("finding-e1-initial-scan")),
+            Conclusion::definitely_provable(Literal::simple("task-explore")),
+        ];
+
+        let findings = extract_findings(&conclusions);
+        assert_eq!(findings.len(), 2);
+        assert!(findings.contains("e3-orbit-construction"));
+        assert!(findings.contains("e1-initial-scan"));
+    }
+
+    #[test]
+    fn test_extract_approaches() {
+        use spindle_core::conclusion::Conclusion;
+        use spindle_core::literal::Literal;
+
+        let conclusions = vec![
+            Conclusion::definitely_provable(Literal::simple("approach-structural-analysis")),
+            Conclusion::definitely_provable(Literal::simple(
+                "approach-brute-force-defeated",
+            )),
+            Conclusion::definitely_provable(Literal::simple("task-explore")),
+        ];
+
+        let approaches = extract_approaches(&conclusions);
+        assert_eq!(approaches.len(), 2);
+        assert!(approaches.contains("structural-analysis"));
+        assert!(approaches.contains("brute-force-defeated"));
+    }
+
+    #[test]
+    fn test_extract_insights() {
+        use spindle_core::conclusion::Conclusion;
+        use spindle_core::literal::Literal;
+
+        let conclusions = vec![
+            Conclusion::definitely_provable(Literal::simple("insight-symmetry-key")),
+            Conclusion::definitely_provable(Literal::simple("finding-e1-scan")),
+        ];
+
+        let insights = extract_insights(&conclusions);
+        assert_eq!(insights.len(), 1);
+        assert!(insights.contains("symmetry-key"));
+    }
+
+    #[test]
+    fn test_extract_partials() {
+        use spindle_core::conclusion::Conclusion;
+        use spindle_core::literal::Literal;
+
+        let conclusions = vec![
+            Conclusion::definitely_provable(Literal::simple("partial-orbit-3-incomplete")),
+            Conclusion::definitely_provable(Literal::simple("partial-draft-summary")),
+            Conclusion::definitely_provable(Literal::simple("insight-key")),
+        ];
+
+        let partials = extract_partials(&conclusions);
+        assert_eq!(partials.len(), 2);
+        assert!(partials.contains("orbit-3-incomplete"));
+        assert!(partials.contains("draft-summary"));
     }
 }
