@@ -117,7 +117,10 @@ fn main() {
     let result = match command {
         // ── Namespace: plan ──────────────────────────────────
         Commands::Plan(sub) => match sub {
-            PlanCommands::Init { ref file } => commands::init::run(file),
+            PlanCommands::Init {
+                ref file,
+                ref template,
+            } => commands::init::run(file, template),
             PlanCommands::Validate {
                 ref file,
                 strict,
@@ -215,6 +218,12 @@ fn main() {
                     stdin_mode,
                 )
             }),
+            PlanCommands::Journal { .. } => {
+                Err(error::CliError::new("plan journal is not yet implemented"))
+            }
+            PlanCommands::Findings { .. } => {
+                Err(error::CliError::new("plan findings is not yet implemented"))
+            }
         },
 
         // ── Namespace: task ──────────────────────────────────

@@ -60,6 +60,9 @@ pub enum PlanCommands {
     Init {
         /// Output file path
         file: PathBuf,
+        /// Template to use: "default" or "discovery"
+        #[arg(long, default_value = "default")]
+        template: String,
     },
 
     /// Check plan for errors and warnings
@@ -197,6 +200,60 @@ pub enum PlanCommands {
         /// Read the LLM's SPL response from stdin instead of invoking an agent
         #[arg(long = "stdin")]
         stdin_mode: bool,
+    },
+
+    /// Record an exploration finding, insight, or partial result
+    #[command(
+        long_about = "Record an exploration finding, insight, or partial result\n\nWorks on any plan. Operates in one of three modes:\n  Finding mode: --exploration N --finding slug\n  Insight mode:  --insight slug\n  Partial mode:  --partial slug\n\nDocs: https://hence.run/docs/plan"
+    )]
+    Journal {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Exploration number (required for finding mode)
+        #[arg(long)]
+        exploration: Option<u32>,
+        /// Finding slug in kebab-case (required for finding mode)
+        #[arg(long)]
+        finding: Option<String>,
+        /// Human-readable description (required)
+        #[arg(long)]
+        description: String,
+        /// Confidence level: "high", "medium", "low"
+        #[arg(long)]
+        confidence: Option<String>,
+        /// Approach this entry relates to
+        #[arg(long)]
+        approach: Option<String>,
+        /// Name of earlier finding this extends
+        #[arg(long)]
+        builds_on: Option<String>,
+        /// Name of earlier finding this replaces
+        #[arg(long)]
+        supersedes: Option<String>,
+        /// Approach to defeat (asserts approach-NAME-defeated)
+        #[arg(long)]
+        defeat: Option<String>,
+        /// Mark the referenced approach as promising (requires --approach)
+        #[arg(long)]
+        promising: bool,
+        /// Record a cross-cutting insight (mutually exclusive with --finding/--partial)
+        #[arg(long)]
+        insight: Option<String>,
+        /// Record a partial result (mutually exclusive with --finding/--insight)
+        #[arg(long)]
+        partial: Option<String>,
+    },
+
+    /// Show exploration findings, approaches, insights, and partials
+    #[command(
+        long_about = "Show exploration findings, approaches, insights, and partials\n\nScans conclusions by prefix (finding-*, approach-*, insight-*, partial-*). Works on any plan.\n\nDocs: https://hence.run/docs/plan"
+    )]
+    Findings {
+        /// Plan file or hence.run URL
+        file: Option<String>,
+        /// Output in JSON format
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -580,7 +637,7 @@ pub enum LearnCommands {
 #[command(allow_external_subcommands = true)]
 pub enum Commands {
     // ── Namespace subcommands (preferred) ─────────────────────
-    /// Plan management: init, validate, info, status, board, summary, translate, review, decompose
+    /// Plan management: init, validate, info, status, board, summary, translate, review, decompose, journal, findings
     #[command(subcommand)]
     Plan(PlanCommands),
 
