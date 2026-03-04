@@ -3,24 +3,26 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 1,
-    "insertions": 104,
-    "deletions": 0,
+    "files_changed": 3,
+    "insertions": 288,
+    "deletions": 3,
     "file_list": [
-      "src/task.rs"
+      "src/commands/findings.rs",
+      "src/commands/mod.rs",
+      "src/main.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-extraction-helpers-changes",
-      "content": "Modified 1 files (+104, -0): src/task.rs",
+      "key": "task-findings-changes",
+      "content": "Modified 3 files (+288, -3): src/commands/findings.rs, src/commands/mod.rs, src/main.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/extraction-helpers-v1",
-  "evaluated_at": "2026-03-04T06:36:14Z",
+  "branch_name": "hence/findings-v1",
+  "evaluated_at": "2026-03-04T06:40:48Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
