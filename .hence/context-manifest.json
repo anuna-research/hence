@@ -1,33 +1,15 @@
 {
-  "task_id": "journal-cmd",
+  "task_id": "cli-definitions",
   "token_budget": 8000,
-  "tokens_used": 146,
+  "tokens_used": 32,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Create src/commands/journal.rs (~120 lines) — builds claims block SPL from flags, escapes text per CON-014.5, validates via parse_spl_string(), appends to plan file, runs PostAssert hooks, syncs P2P. Supports finding/insight/partial modes with all optional flags",
-      "token_cost": 66,
+      "content": "Add --template flag to Init variant and Journal/Findings variants to PlanCommands in app.rs with all flags from SPEC-014 section 6",
+      "token_cost": 32,
       "priority": "PlanMeta"
-    },
-    {
-      "source": "memory/episodic/task-app-cli-flags-changes",
-      "content": "Modified 4 files (+163, -65): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/main.rs",
-      "token_cost": 28,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-discovery-template-changes",
-      "content": "Modified 4 files (+154, -148): .hence/context-manifest.json, src/commands/init.rs, src/commands/templates/default.spl, src/commands/templates/discovery.spl",
-      "token_cost": 38,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-init-template-flag-changes",
-      "content": "Modified 1 files (+23, -5): .hence/context-manifest.json",
-      "token_cost": 14,
-      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-04T06:20:57Z"
+  "constructed_at": "2026-03-04T06:31:12Z"
 }
