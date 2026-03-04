@@ -1,12 +1,12 @@
 {
-  "task_id": "init-template-flag",
+  "task_id": "journal-cmd",
   "token_budget": 8000,
-  "tokens_used": 1236,
+  "tokens_used": 146,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Modify src/commands/init.rs to accept template parameter — discovery loads embedded template via include_str! with TITLE/DATE substitution; default uses existing logic; unknown produces error listing valid templates",
-      "token_cost": 54,
+      "content": "Create src/commands/journal.rs (~120 lines) — builds claims block SPL from flags, escapes text per CON-014.5, validates via parse_spl_string(), appends to plan file, runs PostAssert hooks, syncs P2P. Supports finding/insight/partial modes with all optional flags",
+      "token_cost": 66,
       "priority": "PlanMeta"
     },
     {
@@ -22,18 +22,12 @@
       "priority": "AgentMemory"
     },
     {
-      "source": "context-file/src/commands/init.rs",
-      "content": "// SPDX-License-Identifier: AGPL-3.0-or-later\n\nuse std::path::Path;\n\nuse crate::error::CliError;\n\npub fn run(file: &Path, template: &str) -> Result<(), CliError> {\n    if !matches!(template, \"default\" | \"discovery\") {\n        return Err(CliError::validation(format!(\n            \"Unknown template: {template}. Valid values: \\\"default\\\", \\\"discovery\\\".\"\n        )));\n    }\n\n    if file.exists() {\n        return Err(CliError::validation(format!(\n            \"Error: {} already exists.\",\n            file.display()\n        )));\n    }\n\n    // Derive title from filename\n    let basename = file\n        .file_name()\n        .map(|s| s.to_string_lossy().to_string())\n        .unwrap_or_else(|| \"plan\".to_string());\n    let name_no_ext = basename.strip_suffix(\".spl\").unwrap_or(&basename);\n    let title: String = name_no_ext\n        .split('-')\n        .map(|w| {\n            let mut chars = w.chars();\n            match chars.next() {\n                None => String::new(),\n                Some(c) => {\n                    let upper: String = c.to_uppercase().collect();\n                    upper + chars.as_str()\n                }\n            }\n        })\n        .collect::<Vec<_>>()\n        .join(\" \");\n\n    // Format today's date\n    let today = chrono::Utc::now().format(\"%Y-%m-%d\").to_string();\n\n    let template_str = match template {\n        \"discovery\" => include_str!(\"templates/discovery.spl\"),\n        _ => include_str!(\"templates/default.spl\"),\n    };\n\n    let content = template_str\n        .replace(\"{title}\", &title)\n        .replace(\"{today}\", &today);\n\n    std::fs::write(file, &content)\n        .map_err(|e| CliError::new(format!(\"Failed to write {}: {e}\", file.display())))?;\n\n    eprintln!(\"Created plan: {}\", file.display());\n    Ok(())\n}\n",
-      "token_cost": 439,
-      "priority": "RepoContext"
-    },
-    {
-      "source": "context-file/src/commands/templates/discovery.spl",
-      "content": "; =============================================================================\n; {title} — Discovery Plan\n; =============================================================================\n;\n; Exploration lifecycle:\n;   1. Claim task-explore, investigate, record findings with `hence plan journal`\n;   2. Unclaim, review with `hence plan findings`, repeat until understanding is sufficient\n;   3. When ready, assert (given ready-to-synthesize) to unlock task-synthesize\n;   4. Synthesize findings, then task-decompose-goal decomposes task-goal into subtasks\n;\n; Naming conventions:\n;   finding-eN-slug   — exploration finding (N = exploration number)\n;   approach-NAME     — an approach being investigated\n;   insight-SLUG      — cross-cutting insight\n;   partial-SLUG      — partial result / intermediate artifact\n\n(meta plan\n  (title \"{title}\")\n  (status \"active\")\n  (created \"{today}\"))\n\n; --- AGENTS ---\n(given agent-explorer-available)\n\n; --- TASKS ---\n(given task-goal)\n(given task-explore)\n(given task-synthesize)\n(given task-decompose-goal)\n\n; --- TASK METADATA ---\n(meta task-goal\n  (description \"The overarching goal — will be decomposed once exploration is complete\")\n  (acceptance \"Decomposed into concrete subtasks\"))\n(meta task-explore\n  (description \"Iterative exploration — claim, investigate, record findings, unclaim, repeat\")\n  (acceptance \"Sufficient understanding to synthesize and decompose\"))\n(meta task-synthesize\n  (description \"Synthesize exploration findings into a coherent approach\")\n  (acceptance \"Clear approach documented, ready for decomposition\"))\n(meta task-decompose-goal\n  (description \"Decompose task-goal into concrete subtasks based on synthesis\")\n  (acceptance \"task-goal decomposed into actionable subtasks\"))\n\n; --- READINESS RULES ---\n; explore is always ready (no dependencies)\n(given no-deps-explore)\n(normally r-ready-explore\n  (and task-explore no-deps-explore)\n  ready-explore)\n\n; synthesize is gated on ready-to-synthesize (asserted by agent when ready)\n(normally r-ready-synthesize\n  (and task-synthesize ready-to-synthesize)\n  ready-synthesize)\n\n; decompose-goal is gated on synthesize completion\n(normally r-ready-decompose-goal\n  (and task-decompose-goal completed-synthesize)\n  ready-decompose-goal)\n\n; goal has no readiness rule — it stays in Backlog until decomposed\n\n; --- ASSIGNMENT RULES ---\n(normally r-assign-explore\n  (and ready-explore agent-explorer-available)\n  assign-to-explore-explorer)\n\n(normally r-assign-synthesize\n  (and ready-synthesize agent-explorer-available)\n  assign-to-synthesize-explorer)\n\n(normally r-assign-decompose-goal\n  (and ready-decompose-goal agent-explorer-available)\n  assign-to-decompose-goal-explorer)\n",
-      "token_cost": 677,
-      "priority": "RepoContext"
+      "source": "memory/episodic/task-init-template-flag-changes",
+      "content": "Modified 1 files (+23, -5): .hence/context-manifest.json",
+      "token_cost": 14,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-04T06:15:36Z"
+  "constructed_at": "2026-03-04T06:20:57Z"
 }

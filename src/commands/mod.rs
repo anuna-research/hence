@@ -41,6 +41,9 @@ pub mod require;
 pub mod what_if;
 pub mod why_not;
 
+// Discovery journal
+pub mod journal;
+
 // Utility commands
 pub mod info;
 pub mod init;
