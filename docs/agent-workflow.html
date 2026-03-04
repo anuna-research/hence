@@ -1398,7 +1398,7 @@ hence agent spawn plan.spl --dry-run --show-prompt</code></pre>
     <code>hence plan decompose</code> expands a <em>single task within an existing plan</em>.
   </p>
 
-  <h3>Decomposing a task</h3>
+  <h3>Decomposing a task (human or external agent)</h3>
 
   <pre><code class="language-bash"># Agent discovers task-auth is too complex — decompose it
 hence plan decompose auth plan.spl --agent claude --merge
@@ -1413,20 +1413,44 @@ hence plan decompose auth plan.spl --agent claude -o auth-sub.spl</code></pre>
     watch supervisor can spawn them immediately.
   </p>
 
+  <h3>Agent-reentrant decomposition (when you are the LLM)</h3>
+
+  <p>
+    An LLM agent cannot spawn a nested instance of itself (Claude Code blocks child sessions,
+    other agents have similar guards). The <code>--prompt-only</code> and <code>--stdin</code>
+    flags solve this by separating orchestration from generation:
+  </p>
+
+  <pre><code class="language-bash"># Step 1: Get the assembled prompt (hence does orchestration)
+PROMPT=$(hence plan decompose auth plan.spl --prompt-only)
+
+# Step 2: Agent processes $PROMPT internally and generates SPL...
+
+# Step 3: Feed back for validation + merge (hence does orchestration)
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --merge</code></pre>
+
+  <p>
+    If validation fails (<code>--stdin</code> exits with code 2), read the error, regenerate
+    the SPL, and call <code>--stdin</code> again. Use <code>--json</code> on both flags for
+    structured machine-parseable output.
+  </p>
+
   <h3>Decompose during supervised execution</h3>
 
   <p>
     Decompose integrates naturally with <code>hence agent watch --spawn</code>. When a spawned
-    agent determines its task is too large, it can run <code>hence plan decompose --merge</code>
-    to expand the task inline. The watch supervisor detects the new subtasks on its next poll
-    cycle and spawns agents for them automatically.
+    agent determines its task is too large, it can decompose the task inline. The watch supervisor
+    detects the new subtasks on its next poll cycle and spawns agents for them automatically.
   </p>
 
   <pre><code class="language-bash"># Supervisor is watching the plan
 hence agent watch plan.spl --spawn --agent claude
 
-# A spawned agent discovers task-build-api needs subtasks:
-#   hence plan decompose build-api plan.spl --agent claude --merge
+# A spawned agent discovers task-build-api needs subtasks.
+# Since it's already an LLM, it uses prompt-only + stdin:
+#   PROMPT=$(hence plan decompose build-api plan.spl --prompt-only)
+#   # ... agent generates SPL from $PROMPT ...
+#   echo "$SPL" | hence plan decompose build-api plan.spl --stdin --merge
 #
 # Watch detects new ready subtasks → spawns agents for them
 # When all subtasks complete → completed-build-api is derived</code></pre>

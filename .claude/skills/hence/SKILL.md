@@ -73,6 +73,14 @@ hence task next plan.spl                 # 7. Check what unlocked
 | `hence agent whoami [--json]` | Show this agent's Ed25519 public key |
 | `hence plan info <file> [--json]` | Show plan metadata from `(meta plan ...)` |
 
+### Decomposition
+
+| Command | Description |
+|---------|-------------|
+| `hence plan decompose <task> [file] --agent NAME [--merge] [-o FILE] [--json]` | Spawn agent to decompose task into subtasks |
+| `hence plan decompose <task> [file] --prompt-only [--json]` | Emit assembled prompt to stdout (no agent, no validation) |
+| `echo "$SPL" \| hence plan decompose <task> [file] --stdin [--merge] [--json]` | Read SPL from stdin, validate, output/merge |
+
 ### Other Commands
 
 | Command | Description |

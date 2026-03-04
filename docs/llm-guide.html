@@ -629,33 +629,96 @@ hence task assert '(given decided-use-jwt-for-auth)' parent.spl</code></pre>
     the generated subplan against the parent plan.
   </p>
 
+  <h4>Three modes</h4>
+
+  <p>Exactly one of <code>--agent</code>, <code>--prompt-only</code>, or <code>--stdin</code> is required:</p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Mode</th><th>What it does</th><th>When to use</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>--agent NAME</code></td>
+        <td>Spawns an agent process, passes the prompt, validates the output, retries on failure (up to 3 attempts)</td>
+        <td>Human at terminal, or external orchestrator</td>
+      </tr>
+      <tr>
+        <td><code>--prompt-only</code></td>
+        <td>Emits the assembled prompt to stdout and exits. No agent, no validation.</td>
+        <td>When <strong>you are the LLM</strong> — get the prompt, generate SPL yourself</td>
+      </tr>
+      <tr>
+        <td><code>--stdin</code></td>
+        <td>Reads SPL from stdin, runs full validation, outputs/merges the result</td>
+        <td>Feed back your generated SPL for validation and merge</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>Agent mode (spawn an agent)</h4>
   <pre><code class="language-bash"># Generate subtasks and print to stdout for review
 hence plan decompose auth plan.spl --agent claude
 
-# Write subtasks to a separate file
-hence plan decompose auth plan.spl --agent claude -o auth-sub.spl
-
 # Merge subtasks directly into the parent plan
 hence plan decompose auth plan.spl --agent claude --merge</code></pre>
+
+  <h4>Agent-reentrant mode (prompt-only + stdin)</h4>
+
+  <p>
+    When you <em>are</em> an LLM agent, you cannot spawn a nested instance of yourself.
+    The <code>--prompt-only</code> and <code>--stdin</code> flags let you reuse your own
+    inference capability while retaining all of hence's abductive analysis and formal validation:
+  </p>
+
+  <pre><code class="language-bash"># Step 1: Get the decomposition prompt (hence does orchestration)
+PROMPT=$(hence plan decompose auth plan.spl --prompt-only)
+
+# Step 2: You (the LLM agent) process $PROMPT and generate SPL...
+
+# Step 3: Feed back for validation + merge (hence does orchestration)
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --merge</code></pre>
+
+  <p>
+    With <code>--stdin --json</code>, validation failures return structured error details
+    per check (parse, sanity, terminal, input, namespace, no-conflict) so you can self-correct:
+  </p>
+
+  <pre><code class="language-bash"># If validation fails (exit code 2), JSON output includes per-check details
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --json
+# → {"error": "interface_check_failed", "checks": {"terminal_check": {"status": "fail", ...}}}</code></pre>
+
+  <p>
+    There is no internal retry loop with <code>--stdin</code> — each invocation is a single
+    validation pass. If validation fails, read the error, regenerate, and call <code>--stdin</code> again.
+  </p>
 
   <p>The decompose command handles:</p>
   <ul>
     <li><strong>Abductive analysis</strong> — runs <code>require completed-{TASK}</code> to discover what the task needs</li>
     <li><strong>Context assembly</strong> — sends the full plan, task metadata, dependencies, and defeater information to the LLM</li>
     <li><strong>Interface validation</strong> — checks that subtask outputs connect to parent plan inputs, namespaces don't conflict, and the bridging rule correctly produces <code>completed-{TASK}</code></li>
-    <li><strong>Retry on failure</strong> — if validation fails, retries with error context (up to 3 attempts)</li>
+    <li><strong>Retry on failure</strong> — with <code>--agent</code>, retries with error context (up to 3 attempts); with <code>--stdin</code>, you handle retries yourself</li>
   </ul>
 
   <h4>JSON output for automated agents</h4>
 
   <p>
-    When running under <code>hence agent watch --spawn</code>, agents can use <code>--json</code>
-    to get structured output for programmatic decision-making:
+    Use <code>--json</code> in all modes for machine-parseable output:
   </p>
 
-  <pre><code class="language-bash">hence plan decompose auth plan.spl --agent claude --merge --json</code></pre>
+  <pre><code class="language-bash"># Prompt as structured JSON (components, parent state, max subtasks)
+hence plan decompose auth plan.spl --prompt-only --json
 
-  <p>The JSON output includes the subtask list, validation results, generated SPL, and merge status. See the <a href="cli-reference.html#plan-decompose">CLI Reference</a> for the full output schema.</p>
+# Validation result as JSON (subtask list, checks, SPL)
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --json
+
+# Agent mode JSON (same as stdin success output)
+hence plan decompose auth plan.spl --agent claude --merge --json</code></pre>
+
+  <p>See the <a href="cli-reference.html#plan-decompose">CLI Reference</a> for the full output schema and exit codes.</p>
 
   <div class="callout tip">
     <div class="callout-title">When to use decompose vs. manual subplans</div>

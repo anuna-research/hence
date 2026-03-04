@@ -1801,14 +1801,13 @@ hence plan translate requirements.md --output plan.spl --agent claude
 hence plan translate requirements.md --output plan.spl &amp;&amp; hence plan validate plan.spl</code></pre>
 
   <!-- plan decompose -->
-  <h3 id="plan-decompose"><code>hence plan decompose &lt;task&gt; [file] [--agent NAME] [-o FILE] [--merge] [--context TEXT] [--json] [--max-subtasks N]</code></h3>
+  <h3 id="plan-decompose"><code>hence plan decompose &lt;task&gt; [file] [--agent NAME | --prompt-only | --stdin] [-o FILE] [--merge] [--context TEXT] [--json] [--max-subtasks N]</code></h3>
 
   <p>
     Decompose an existing task into finer-grained subtasks using abduction-guided
     LLM expansion. The command loads the parent plan, runs abductive analysis
-    (<code>require completed-{TASK}</code>) to discover what the task needs, invokes
-    a headless agent with full plan context and dependency information, then
-    validates the generated subplan against the parent plan before output.
+    (<code>require completed-{TASK}</code>) to discover what the task needs,
+    then validates the generated subplan against the parent plan before output.
   </p>
 
   <p>
@@ -1818,8 +1817,25 @@ hence plan translate requirements.md --output plan.spl &amp;&amp; hence plan val
     integrate correctly.
   </p>
 
+  <p>
+    Exactly one of <code>--agent</code>, <code>--prompt-only</code>, or <code>--stdin</code>
+    must be provided. These three modes control how the LLM generation step is handled:
+  </p>
+  <ul>
+    <li><code>--agent</code> — spawns an agent process to generate the subplan (original mode)</li>
+    <li><code>--prompt-only</code> — emits the assembled prompt to stdout and exits (no agent, no validation)</li>
+    <li><code>--stdin</code> — reads SPL from stdin and runs the full validation pipeline (no agent spawning)</li>
+  </ul>
+
   <h4>Synopsis</h4>
-  <pre><code class="language-bash">hence plan decompose &lt;task&gt; [file] [--agent NAME] [-o FILE] [--merge] [--context TEXT] [--json] [--max-subtasks N]</code></pre>
+  <pre><code class="language-bash"># Spawn an agent to generate and validate
+hence plan decompose &lt;task&gt; [file] --agent NAME [--merge] [-o FILE] [--context TEXT] [--json] [--max-subtasks N]
+
+# Emit the assembled prompt (for agents that want to generate SPL themselves)
+hence plan decompose &lt;task&gt; [file] --prompt-only [--json] [--context TEXT] [--max-subtasks N]
+
+# Read SPL from stdin and validate (for agents feeding back their own output)
+echo "$SPL" | hence plan decompose &lt;task&gt; [file] --stdin [--merge] [-o FILE] [--json]</code></pre>
 
   <h4>Arguments &amp; Flags</h4>
   <div class="overflow-x-auto mb-6">
@@ -1838,7 +1854,15 @@ hence plan translate requirements.md --output plan.spl &amp;&amp; hence plan val
       </tr>
       <tr>
         <td><code>--agent NAME</code></td>
-        <td>Agent provider for decomposition (e.g. <code>claude</code>, <code>codex</code>). Falls back to <code>HENCE_AGENT</code>.</td>
+        <td>Agent provider for decomposition (e.g. <code>claude</code>, <code>codex</code>). Falls back to <code>HENCE_AGENT</code>. Mutually exclusive with <code>--prompt-only</code> and <code>--stdin</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--prompt-only</code></td>
+        <td>Emit the assembled decomposition prompt to stdout and exit. Performs plan loading, abductive analysis, and prompt assembly but skips agent invocation and validation. Mutually exclusive with <code>--agent</code>, <code>--stdin</code>, <code>--merge</code>, and <code>-o</code>.</td>
+      </tr>
+      <tr>
+        <td><code>--stdin</code></td>
+        <td>Read the LLM's SPL response from stdin instead of invoking an agent. Runs the full validation pipeline (parse, sanity checks, interface checks) on the received SPL. No internal retry loop — retry is the caller's responsibility. Mutually exclusive with <code>--agent</code> and <code>--prompt-only</code>.</td>
       </tr>
       <tr>
         <td><code>-o, --output FILE</code></td>
@@ -1850,36 +1874,47 @@ hence plan translate requirements.md --output plan.spl &amp;&amp; hence plan val
       </tr>
       <tr>
         <td><code>--context TEXT</code></td>
-        <td>Additional context appended to the decomposition prompt (e.g. framework details, design constraints).</td>
+        <td>Additional context appended to the decomposition prompt (e.g. framework details, design constraints). Used with <code>--agent</code> and <code>--prompt-only</code>.</td>
       </tr>
       <tr>
         <td><code>--json</code></td>
-        <td>Emit structured JSON output. Includes subtask list, validation results, generated SPL, and merge status.</td>
+        <td>Emit structured JSON output. With <code>--prompt-only</code>, outputs the prompt components as JSON. With <code>--stdin</code>, outputs per-check validation details on failure. With <code>--agent</code>, includes subtask list, validation results, generated SPL, and merge status.</td>
       </tr>
       <tr>
         <td><code>--max-subtasks N</code></td>
-        <td>Upper bound on subtasks generated (default: 8).</td>
+        <td>Upper bound on subtasks generated (default: 8). Reflected in the assembled prompt.</td>
       </tr>
     </tbody>
   </table>
   </div>
 
   <h4>Validation</h4>
-  <p>The generated subplan is automatically validated against the parent plan:</p>
+  <p>The generated subplan is automatically validated against the parent plan (with <code>--agent</code> or <code>--stdin</code>):</p>
   <ul>
     <li><strong>Terminal check</strong> — the subplan must conclude <code>completed-{TASK}</code></li>
     <li><strong>Input check</strong> — all dependencies must be provable from the parent plan</li>
     <li><strong>Namespace check</strong> — subtask identifiers must be prefixed with <code>{TASK}-</code></li>
     <li><strong>No-conflict check</strong> — no rule labels duplicate those in the parent plan</li>
   </ul>
-  <p>If validation fails, the command retries automatically (up to 3 attempts) with error context to help the LLM self-correct.</p>
+  <p>With <code>--agent</code>, validation failures trigger automatic retries (up to 3 attempts) with error context. With <code>--stdin</code>, validation failures exit with code 2 — the caller is responsible for retrying.</p>
+
+  <h4>Exit Codes (<code>--stdin</code> mode)</h4>
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Code</th><th>Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>0</code></td><td>Validation passed, subplan output/merged successfully</td></tr>
+      <tr><td><code>2</code></td><td>Validation failed (parse error, sanity check, interface check, or empty stdin)</td></tr>
+    </tbody>
+  </table>
+  </div>
 
   <h4>Examples</h4>
-  <pre><code class="language-bash"># Print subplan to stdout for review
+  <pre><code class="language-bash"># ── Agent mode (spawns an agent process) ──────────────────────
+# Print subplan to stdout for review
 hence plan decompose auth plan.spl --agent claude
-
-# Write subtasks to a separate file
-hence plan decompose auth plan.spl --agent claude -o auth-sub.spl
 
 # Merge subtasks directly into the parent plan
 hence plan decompose auth plan.spl --agent claude --merge
@@ -1887,6 +1922,31 @@ hence plan decompose auth plan.spl --agent claude --merge
 # JSON output for programmatic use
 hence plan decompose auth plan.spl --agent claude --json
 
+# ── Prompt-only mode (for LLM agents) ────────────────────────
+# Get the assembled prompt (agent processes it internally)
+hence plan decompose auth plan.spl --prompt-only
+
+# Get prompt as structured JSON
+hence plan decompose auth plan.spl --prompt-only --json
+
+# ── Stdin mode (validate externally-generated SPL) ────────────
+# Validate and print
+echo "$SPL" | hence plan decompose auth plan.spl --stdin
+
+# Validate and merge into parent plan
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --merge
+
+# Validate with JSON error output
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --json
+
+# ── Full agent-reentrant round-trip ───────────────────────────
+# Step 1: Get the prompt
+PROMPT=$(hence plan decompose auth plan.spl --prompt-only)
+# Step 2: Agent processes $PROMPT and generates SPL...
+# Step 3: Feed back for validation + merge
+echo "$SPL" | hence plan decompose auth plan.spl --stdin --merge
+
+# ── Other options ─────────────────────────────────────────────
 # Provide additional context to guide the LLM
 hence plan decompose auth plan.spl --agent claude --merge \
   --context "Rust/Axum project, PostgreSQL, JWT auth"
