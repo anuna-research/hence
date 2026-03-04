@@ -1,15 +1,21 @@
 {
-  "task_id": "app-cli-flags",
+  "task_id": "discovery-template",
   "token_budget": 8000,
-  "tokens_used": 38,
+  "tokens_used": 84,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Modify src/commands/app.rs to add --template flag on Init variant and Journal/Findings variants to PlanCommands enum with all flags per SPEC-014 section 6",
-      "token_cost": 38,
+      "content": "Create discovery plan template at src/commands/templates/discovery.spl — ~60 lines of SPL with task-goal, task-explore, task-synthesize, task-decompose-goal, readiness rules, and assignment rules for default explorer agent",
+      "token_cost": 56,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-app-cli-flags-changes",
+      "content": "Modified 4 files (+163, -65): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/main.rs",
+      "token_cost": 28,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-04T06:06:57Z"
+  "constructed_at": "2026-03-04T06:12:04Z"
 }
