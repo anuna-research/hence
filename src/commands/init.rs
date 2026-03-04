@@ -4,7 +4,13 @@ use std::path::Path;
 
 use crate::error::CliError;
 
-pub fn run(file: &Path) -> Result<(), CliError> {
+pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
+    if !matches!(template, "default" | "discovery") {
+        return Err(CliError::validation(format!(
+            "Unknown template: {template}. Valid values: \"default\", \"discovery\"."
+        )));
+    }
+
     if file.exists() {
         return Err(CliError::validation(format!(
             "Error: {} already exists.",
@@ -36,70 +42,14 @@ pub fn run(file: &Path) -> Result<(), CliError> {
     // Format today's date
     let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
 
-    let content = format!(
-        r#"; =============================================================================
-; {title}
-; =============================================================================
+    let template_str = match template {
+        "discovery" => include_str!("templates/discovery.spl"),
+        _ => include_str!("templates/default.spl"),
+    };
 
-(meta plan
-  (title "{title}")
-  (status "active")
-  (created "{today}"))
-
-; --- AGENTS ---
-; Set HENCE_AGENT env var or use --agent flag with lifecycle commands
-(given agent-dev-available)
-
-; --- TASKS ---
-(given task-design)
-(given task-implement)
-(given task-test)
-
-; --- TASK METADATA ---
-(meta task-design
-  (description "Design phase — define architecture and approach")
-  (acceptance "Design document reviewed and approved"))
-(meta task-implement
-  (description "Implement the design")
-  (acceptance "Code complete, builds cleanly, unit tests pass"))
-(meta task-test
-  (description "Integration and end-to-end testing")
-  (acceptance "All tests pass, no critical issues"))
-
-; --- DEPENDENCIES ---
-; design has no dependencies
-(given no-deps-design)
-
-; --- READINESS RULES ---
-; design is ready immediately
-(normally r-ready-design
-  (and task-design no-deps-design)
-  ready-design)
-
-; implement is ready after design is completed
-(normally r-ready-implement
-  completed-design
-  ready-implement)
-
-; test is ready after implement is completed
-(normally r-ready-test
-  completed-implement
-  ready-test)
-
-; --- ASSIGNMENT RULES ---
-(normally r-assign-design
-  (and ready-design agent-dev-available)
-  assign-to-design-dev)
-
-(normally r-assign-implement
-  (and ready-implement agent-dev-available)
-  assign-to-implement-dev)
-
-(normally r-assign-test
-  (and ready-test agent-dev-available)
-  assign-to-test-dev)
-"#
-    );
+    let content = template_str
+        .replace("{title}", &title)
+        .replace("{today}", &today);
 
     std::fs::write(file, &content)
         .map_err(|e| CliError::new(format!("Failed to write {}: {e}", file.display())))?;
