@@ -21,7 +21,11 @@ fn escape_spl_string(s: &str) -> String {
 
 /// Validate a slug: must be non-empty and match `[a-z0-9-]+`.
 fn validate_slug(value: &str, label: &str) -> Result<(), CliError> {
-    if value.is_empty() || !value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+    if value.is_empty()
+        || !value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
         return Err(CliError::validation(format!(
             "--{label} must contain only lowercase letters, digits, and hyphens (got \"{value}\")"
         )));
@@ -50,9 +54,8 @@ fn resolve_fact_name(
 
     if let Some(slug) = finding {
         validate_slug(slug, "finding")?;
-        let n = exploration.ok_or_else(|| {
-            CliError::validation("--exploration N is required in finding mode")
-        })?;
+        let n = exploration
+            .ok_or_else(|| CliError::validation("--exploration N is required in finding mode"))?;
         Ok(format!("finding-e{n}-{slug}"))
     } else if let Some(slug) = insight {
         validate_slug(slug, "insight")?;
@@ -96,10 +99,18 @@ pub fn run(
     let fact = resolve_fact_name(exploration, finding, insight, partial)?;
 
     // Validate slug-valued flags
-    if let Some(a) = approach { validate_slug(a, "approach")?; }
-    if let Some(b) = builds_on { validate_slug(b, "builds-on")?; }
-    if let Some(s) = supersedes { validate_slug(s, "supersedes")?; }
-    if let Some(d) = defeat { validate_slug(d, "defeat")?; }
+    if let Some(a) = approach {
+        validate_slug(a, "approach")?;
+    }
+    if let Some(b) = builds_on {
+        validate_slug(b, "builds-on")?;
+    }
+    if let Some(s) = supersedes {
+        validate_slug(s, "supersedes")?;
+    }
+    if let Some(d) = defeat {
+        validate_slug(d, "defeat")?;
+    }
     if promising && approach.is_none() {
         return Err(CliError::validation("--promising requires --approach"));
     }
@@ -124,7 +135,10 @@ pub fn run(
     if let Some(n) = exploration {
         meta_entries.push(format!("(exploration {n})"));
     }
-    meta_entries.push(format!("(description \"{}\")", escape_spl_string(description)));
+    meta_entries.push(format!(
+        "(description \"{}\")",
+        escape_spl_string(description)
+    ));
     if let Some(c) = confidence {
         meta_entries.push(format!("(confidence \"{c}\")"));
     }

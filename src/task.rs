@@ -1028,9 +1028,7 @@ mod tests {
 
         let conclusions = vec![
             Conclusion::definitely_provable(Literal::simple("approach-structural-analysis")),
-            Conclusion::definitely_provable(Literal::simple(
-                "approach-brute-force-defeated",
-            )),
+            Conclusion::definitely_provable(Literal::simple("approach-brute-force-defeated")),
             Conclusion::definitely_provable(Literal::simple("task-explore")),
         ];
 

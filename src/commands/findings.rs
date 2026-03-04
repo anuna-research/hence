@@ -106,9 +106,7 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
     if json {
         let approaches_json: Vec<serde_json::Value> = approaches
             .iter()
-            .map(|(name, status)| {
-                serde_json::json!({ "name": name, "status": status })
-            })
+            .map(|(name, status)| serde_json::json!({ "name": name, "status": status }))
             .collect();
 
         let findings_json: Vec<serde_json::Value> = sorted_findings
@@ -211,9 +209,7 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
                     let exp_label = exploration
                         .map(|n| format!("e{n}"))
                         .unwrap_or_else(|| "  ".to_string());
-                    let conf_label = confidence
-                        .map(|c| format!("[{c}]"))
-                        .unwrap_or_default();
+                    let conf_label = confidence.map(|c| format!("[{c}]")).unwrap_or_default();
                     let appr_label = approach.unwrap_or_default();
 
                     print!("  {exp_label:<4}{full_name:<35}");
