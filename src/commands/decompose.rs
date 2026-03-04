@@ -2274,7 +2274,8 @@ mod tests {
         let guard_spl = format_decomposition_guard("auth");
 
         let file_str = plan.to_str().unwrap();
-        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, &[], false).unwrap();
+        // json: true skips interactive TTY confirmation (would block in terminal).
+        write_merge(file_str, "auth", "claude", sub_spl, &guard_spl, &[], true).unwrap();
 
         // Read back and verify
         let result = std::fs::read_to_string(&plan).unwrap();
@@ -2471,7 +2472,12 @@ mod tests {
 
     #[test]
     fn confirm_merge_skipped_in_non_tty() {
-        // In tests, stdin is not a terminal, so confirmation should succeed.
+        use std::io::IsTerminal;
+        // This test verifies the non-TTY fast-path (returns Ok(true) immediately).
+        // Skip when stdin IS a terminal — read_line would block waiting for input.
+        if std::io::stdin().is_terminal() {
+            return;
+        }
         assert!(confirm_merge_on_tty().unwrap());
     }
 }
