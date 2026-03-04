@@ -4,26 +4,26 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 4,
-    "insertions": 163,
-    "deletions": 65,
+    "insertions": 154,
+    "deletions": 148,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs",
       "src/commands/init.rs",
-      "src/main.rs"
+      "src/commands/templates/default.spl",
+      "src/commands/templates/discovery.spl"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-app-cli-flags-changes",
-      "content": "Modified 4 files (+163, -65): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/main.rs",
+      "key": "task-discovery-template-changes",
+      "content": "Modified 4 files (+154, -148): .hence/context-manifest.json, src/commands/init.rs, src/commands/templates/default.spl, src/commands/templates/discovery.spl",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/app-cli-flags-v1",
-  "evaluated_at": "2026-03-04T06:11:49Z",
+  "branch_name": "hence/discovery-template-v1",
+  "evaluated_at": "2026-03-04T06:15:30Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
