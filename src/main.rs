@@ -248,9 +248,8 @@ fn main() {
                     agent.as_deref(),
                 )
             }),
-            PlanCommands::Findings { .. } => {
-                Err(error::CliError::new("plan findings is not yet implemented"))
-            }
+            PlanCommands::Findings { file, json } => resolve_file(&file, &global_file)
+                .and_then(|f| commands::findings::run(&f, json)),
         },
 
         // ── Namespace: task ──────────────────────────────────

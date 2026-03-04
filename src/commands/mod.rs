@@ -44,6 +44,9 @@ pub mod why_not;
 // Discovery journal
 pub mod journal;
 
+// Discovery findings
+pub mod findings;
+
 // Utility commands
 pub mod info;
 pub mod init;
