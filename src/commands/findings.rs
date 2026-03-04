@@ -75,10 +75,10 @@ pub fn run(file: &str, json: bool) -> Result<(), CliError> {
     // Also gather approach names from finding metadata
     for f in &findings {
         let full_name = format!("finding-{f}");
-        if let Some(meta) = result.theory.get_meta(&full_name) {
-            if let Some(approach) = meta_string(meta, "approach") {
-                approach_names.insert(approach);
-            }
+        if let Some(meta) = result.theory.get_meta(&full_name)
+            && let Some(approach) = meta_string(meta, "approach")
+        {
+            approach_names.insert(approach);
         }
     }
 
