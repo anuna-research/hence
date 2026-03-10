@@ -152,9 +152,9 @@ pub struct Assignment {
 /// Check if a literal name starts with a prefix followed by `_`, `-`, or `(`.
 fn has_prefix(name: &str, prefix: &str) -> bool {
     name == prefix
-        || name.starts_with(&format!("{prefix}_"))
-        || name.starts_with(&format!("{prefix}-"))
-        || name.starts_with(&format!("{prefix}("))
+        || (name.len() > prefix.len()
+            && name.as_bytes()[..prefix.len()] == *prefix.as_bytes()
+            && matches!(name.as_bytes()[prefix.len()], b'_' | b'-' | b'('))
 }
 
 /// Filter positive, non-negated conclusions whose literal name matches a prefix.

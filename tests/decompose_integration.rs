@@ -19,12 +19,17 @@
 //! 11. decompose_task_already_completed_errors
 //! 12. decompose_no_agent_errors
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use assert_cmd::Command;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use tempfile::TempDir;
+
+/// Serialize tests that spawn subprocesses (hence → fake-claude) to prevent
+/// resource contention causing timeouts under parallel test execution.
+static SUBPROCESS_LOCK: Mutex<()> = Mutex::new(());
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -172,6 +177,7 @@ fn decompose_args(plan_path: &std::path::Path) -> Vec<String> {
 #[test]
 #[cfg(unix)]
 fn decompose_produces_valid_spl() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -213,6 +219,7 @@ fn decompose_produces_valid_spl() {
 #[test]
 #[cfg(unix)]
 fn decompose_subtasks_are_namespaced() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -260,6 +267,7 @@ fn decompose_subtasks_are_namespaced() {
 #[test]
 #[cfg(unix)]
 fn decompose_includes_bridging_rule() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -297,6 +305,7 @@ fn decompose_includes_bridging_rule() {
 #[test]
 #[cfg(unix)]
 fn decompose_initially_ready_subtask_exists() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -336,6 +345,7 @@ fn decompose_initially_ready_subtask_exists() {
 #[test]
 #[cfg(unix)]
 fn decompose_no_cycles() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -359,6 +369,7 @@ fn decompose_no_cycles() {
 #[test]
 #[cfg(unix)]
 fn decompose_output_flag_writes_file() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -419,6 +430,7 @@ fn decompose_output_flag_writes_file() {
 #[test]
 #[cfg(unix)]
 fn decompose_stdout_default() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -462,6 +474,7 @@ fn decompose_stdout_default() {
 #[test]
 #[cfg(unix)]
 fn decompose_context_flag_in_prompt() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     let args_file = dir.path().join("recorded_args.txt");
     setup_recording_provider(dir.path(), &args_file, CANNED_SUBPLAN);
@@ -511,6 +524,7 @@ fn decompose_context_flag_in_prompt() {
 #[test]
 #[cfg(unix)]
 fn decompose_json_output() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -600,6 +614,7 @@ fn decompose_json_output() {
 #[test]
 #[cfg(unix)]
 fn decompose_task_not_found_errors() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -631,6 +646,7 @@ fn decompose_task_not_found_errors() {
 #[test]
 #[cfg(unix)]
 fn decompose_task_already_completed_errors() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     let dir = TempDir::new().unwrap();
     setup_fake_provider(dir.path(), CANNED_SUBPLAN);
 
@@ -1268,6 +1284,7 @@ fn decompose_all_three_flags_error() {
 /// invoke_headless removes CLAUDECODE and CLAUDE_CODE_ENTRYPOINT from env.
 #[test]
 fn decompose_env_sanitisation() {
+    let _lock = SUBPROCESS_LOCK.lock().unwrap();
     // This is a unit-level check — we verify the env vars are removed by
     // running a dummy agent that prints its environment.
     let dir = TempDir::new().unwrap();
