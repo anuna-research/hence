@@ -1,12 +1,12 @@
 {
-  "task_id": "integration-branch-invariant",
-  "token_budget": 3000,
-  "tokens_used": 212,
+  "task_id": "race-template-scaffold",
+  "token_budget": 8000,
+  "tokens_used": 226,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Document and verify that integration branch represents cumulative best state: kept experiments merge in, discarded experiments do not",
-      "token_cost": 33,
+      "content": "Implement hence plan init --template race <file>; scaffold plan file, judge.sh, and merge-winner.sh per CON-015.4",
+      "token_cost": 28,
       "priority": "PlanMeta"
     },
     {
@@ -44,8 +44,14 @@
       "content": "Modified 4 files (+289, -7): .hence/context-manifest.json, src/commands/templates/refinement.spl, src/commands/watch.rs, tests/spawn_integration.rs",
       "token_cost": 36,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-integration-branch-invariant-changes",
+      "content": "Modified 2 files (+327, -6): .hence/context-manifest.json, src/context/merge.rs",
+      "token_cost": 19,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T06:51:06Z"
+  "constructed_at": "2026-03-19T06:55:42Z"
 }

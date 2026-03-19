@@ -3,25 +3,29 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 2,
-    "insertions": 327,
-    "deletions": 6,
+    "files_changed": 6,
+    "insertions": 177,
+    "deletions": 9,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/context/merge.rs"
+      "src/commands/app.rs",
+      "src/commands/init.rs",
+      "src/commands/templates/judge.sh",
+      "src/commands/templates/merge-winner.sh",
+      "src/commands/templates/race.spl"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-integration-branch-invariant-changes",
-      "content": "Modified 2 files (+327, -6): .hence/context-manifest.json, src/context/merge.rs",
+      "key": "task-race-template-scaffold-changes",
+      "content": "Modified 6 files (+177, -9): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/judge.sh, src/commands/templates/merge-winner.sh and 1 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/integration-branch-invariant-v1",
-  "evaluated_at": "2026-03-19T06:55:35Z",
+  "branch_name": "hence/race-template-scaffold-v1",
+  "evaluated_at": "2026-03-19T07:02:02Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

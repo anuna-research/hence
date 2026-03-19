@@ -7,9 +7,9 @@ use std::path::Path;
 use crate::error::CliError;
 
 pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
-    if !matches!(template, "default" | "discovery" | "refinement") {
+    if !matches!(template, "default" | "discovery" | "refinement" | "race") {
         return Err(CliError::validation(format!(
-            "Unknown template: {template}. Valid values: \"default\", \"discovery\", \"refinement\"."
+            "Unknown template: {template}. Valid values: \"default\", \"discovery\", \"refinement\", \"race\"."
         )));
     }
 
@@ -47,6 +47,7 @@ pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
     let template_str = match template {
         "discovery" => include_str!("templates/discovery.spl"),
         "refinement" => include_str!("templates/refinement.spl"),
+        "race" => include_str!("templates/race.spl"),
         _ => include_str!("templates/default.spl"),
     };
 
@@ -69,6 +70,18 @@ pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
         scaffold_executable(
             &parent.join("record-refinement.sh"),
             include_str!("templates/record-refinement.sh"),
+        )?;
+    }
+
+    if template == "race" {
+        let parent = file.parent().unwrap_or(Path::new("."));
+        scaffold_executable(
+            &parent.join("judge.sh"),
+            include_str!("templates/judge.sh"),
+        )?;
+        scaffold_executable(
+            &parent.join("merge-winner.sh"),
+            include_str!("templates/merge-winner.sh"),
         )?;
     }
 
