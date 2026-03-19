@@ -1,12 +1,12 @@
 {
-  "task_id": "experiment-template-scaffold",
-  "token_budget": 8000,
-  "tokens_used": 277,
+  "task_id": "env-var-injection",
+  "token_budget": 4000,
+  "tokens_used": 348,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement hence plan init --template experiment-loop <file>; scaffold plan file, check-metric.sh, and record-result.sh per CON-015.1",
-      "token_cost": 33,
+      "content": "Inject plan metadata fields as environment variables (HENCE_EXPERIMENT_METRIC, HENCE_METRIC_DIRECTION, HENCE_TIME_BUDGET, HENCE_MODIFIABLE_FILE, HENCE_PLAN, HENCE_PLAN_NAME) into evaluate-check and lifecycle script subprocesses",
+      "token_cost": 56,
       "priority": "PlanMeta"
     },
     {
@@ -56,8 +56,14 @@
       "content": "Modified 6 files (+177, -9): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/judge.sh, src/commands/templates/merge-winner.sh and 1 more",
       "token_cost": 46,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-experiment-template-scaffold-changes",
+      "content": "Modified 6 files (+160, -8): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/check-metric.sh, src/commands/templates/experiment-loop.spl and 1 more",
+      "token_cost": 48,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T07:02:09Z"
+  "constructed_at": "2026-03-19T07:05:24Z"
 }

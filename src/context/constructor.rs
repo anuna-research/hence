@@ -86,6 +86,14 @@ pub struct TaskMeta {
     /// When false, the evaluator skips branch merge, preserving the branch for
     /// downstream inspection. Defaults to true.
     pub auto_merge: bool,
+    /// Experiment metric name (e.g. "accuracy", "latency").
+    pub experiment_metric: Option<String>,
+    /// Metric optimization direction ("higher" or "lower").
+    pub metric_direction: Option<String>,
+    /// Time budget for the task as an ISO 8601 duration (e.g. "PT30M").
+    pub time_budget: Option<String>,
+    /// File the agent is allowed/expected to modify.
+    pub modifiable_file: Option<String>,
 }
 
 impl Default for TaskMeta {
@@ -105,6 +113,10 @@ impl Default for TaskMeta {
             max_retries: None,
             repeatable: false,
             auto_merge: true,
+            experiment_metric: None,
+            metric_direction: None,
+            time_budget: None,
+            modifiable_file: None,
         }
     }
 }
@@ -428,6 +440,10 @@ mod tests {
                 max_retries: None,
                 repeatable: false,
                 auto_merge: true,
+                experiment_metric: None,
+                metric_direction: None,
+                time_budget: None,
+                modifiable_file: None,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -501,6 +517,10 @@ mod tests {
                 max_retries: None,
                 repeatable: false,
                 auto_merge: true,
+                experiment_metric: None,
+                metric_direction: None,
+                time_budget: None,
+                modifiable_file: None,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

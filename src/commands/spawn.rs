@@ -480,12 +480,28 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     }
 
     // ── 9. Run lifecycle setup ───────────────────────────────────────────
+    // Resolve the plan file to an absolute path for HENCE_PLAN.
+    let plan_path_abs = if !crate::plan::is_remote_url(file) {
+        std::path::Path::new(file)
+            .canonicalize()
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+    } else {
+        None
+    };
+    let plan_name = extract_plan_id(file, &plan_result);
     let hence_env = pty::build_hence_env(&HenceEnvVars {
         task_id: task.clone(),
         task_name: task.clone(),
         plan_ref: file.to_string(),
         worktree_path: container.worktree_path.to_string_lossy().to_string(),
         agent_id: agent_id.clone(),
+        plan_path: plan_path_abs,
+        plan_name: Some(plan_name),
+        experiment_metric: task_meta.experiment_metric.clone(),
+        metric_direction: task_meta.metric_direction.clone(),
+        time_budget: task_meta.time_budget.clone(),
+        modifiable_file: task_meta.modifiable_file.clone(),
     });
 
     let lifecycle_config = lifecycle_scripts::load_config(&container.worktree_path)?;
@@ -697,6 +713,7 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             task_id: task.clone(),
             evaluate_checks,
             evaluate_threshold,
+            env: hence_env.clone(),
         };
         eval_result =
             evaluator::evaluate(&eval_config).inspect_err(|_| crate::progress::abandon(&sp))?;
@@ -1502,6 +1519,18 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
         if let Some(MetaValue::String(am)) = meta_block.properties.get("auto-merge") {
             meta.auto_merge = !am.eq_ignore_ascii_case("false");
+        }
+        if let Some(MetaValue::String(em)) = meta_block.properties.get("experiment-metric") {
+            meta.experiment_metric = Some(em.clone());
+        }
+        if let Some(MetaValue::String(md)) = meta_block.properties.get("metric-direction") {
+            meta.metric_direction = Some(md.clone());
+        }
+        if let Some(MetaValue::String(tb)) = meta_block.properties.get("time-budget") {
+            meta.time_budget = Some(tb.clone());
+        }
+        if let Some(MetaValue::String(mf)) = meta_block.properties.get("modifiable-file") {
+            meta.modifiable_file = Some(mf.clone());
         }
     }
     meta
