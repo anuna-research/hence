@@ -60,7 +60,7 @@ pub enum PlanCommands {
     Init {
         /// Output file path
         file: PathBuf,
-        /// Template to use: "default", "discovery", or "refinement"
+        /// Template to use: "default", "discovery", "refinement", or "race"
         #[arg(long, default_value = "default")]
         template: String,
     },

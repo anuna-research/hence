@@ -1,0 +1,84 @@
+; =============================================================================
+; Race: Parallel Approaches with Judge Selection
+; =============================================================================
+
+(meta plan
+  (title "{title}")
+  (status "active")
+  (created "{today}")
+  (judge-criteria "Select the approach with the best balance of correctness, completeness, and code quality"))
+
+; --- AGENTS ---
+(given agent-racer-available)
+(given agent-judge-available)
+
+; --- TASKS ---
+(given task-approach-a)
+(given task-approach-b)
+(given task-approach-c)
+(given task-judge)
+
+; --- TASK METADATA ---
+(meta task-approach-a
+  (description "Approach A: implement the solution independently")
+  (acceptance "Working implementation committed to branch")
+  (auto-merge "false")
+  (timeout "PT30M"))
+
+(meta task-approach-b
+  (description "Approach B: implement the solution independently")
+  (acceptance "Working implementation committed to branch")
+  (auto-merge "false")
+  (timeout "PT30M"))
+
+(meta task-approach-c
+  (description "Approach C: implement the solution independently")
+  (acceptance "Working implementation committed to branch")
+  (auto-merge "false")
+  (timeout "PT30M"))
+
+(meta task-judge
+  (description "Compare all approach branches and select the best implementation")
+  (acceptance "Valid PICK verdict in judge-verdict.txt; winning branch merged")
+  (evaluate-check "verdict-valid" "./judge.sh" 1.0)
+  (timeout "PT15M"))
+
+; --- DEPENDENCIES ---
+(given no-deps-approach-a)
+(given no-deps-approach-b)
+(given no-deps-approach-c)
+
+; --- READINESS RULES ---
+(normally r-ready-approach-a
+  (and task-approach-a no-deps-approach-a)
+  ready-approach-a)
+
+(normally r-ready-approach-b
+  (and task-approach-b no-deps-approach-b)
+  ready-approach-b)
+
+(normally r-ready-approach-c
+  (and task-approach-c no-deps-approach-c)
+  ready-approach-c)
+
+; Judge is ready only after all approaches complete
+(normally r-ready-judge
+  (and task-judge completed-approach-a completed-approach-b completed-approach-c)
+  ready-judge)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-approach-a
+  (and ready-approach-a agent-racer-available)
+  assign-to-approach-a-racer)
+
+(normally r-assign-approach-b
+  (and ready-approach-b agent-racer-available)
+  assign-to-approach-b-racer)
+
+(normally r-assign-approach-c
+  (and ready-approach-c agent-racer-available)
+  assign-to-approach-c-racer)
+
+(normally r-assign-judge
+  (and ready-judge agent-judge-available)
+  assign-to-judge-judge)
