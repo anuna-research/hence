@@ -758,3 +758,414 @@ fn validate_good_spawn_plan() {
         .success()
         .stdout(predicate::str::contains("Valid"));
 }
+
+// ── Race-Judge integration: plan logic ──────────────────────────────────
+
+/// Write the race plan template with optional extra facts appended.
+fn write_race_plan(dir: &std::path::Path, extra_facts: &str) -> std::path::PathBuf {
+    let plan_path = dir.join("race.spl");
+    let plan = format!(
+        r#"
+(meta plan (title "Race Test") (status "active"))
+
+(given agent-racer-available)
+(given agent-judge-available)
+
+(given task-approach-a)
+(given task-approach-b)
+(given task-approach-c)
+(given task-judge)
+
+(meta task-approach-a
+  (description "Approach A: implement independently")
+  (acceptance "Working implementation committed")
+  (auto-merge "false"))
+
+(meta task-approach-b
+  (description "Approach B: implement independently")
+  (acceptance "Working implementation committed")
+  (auto-merge "false"))
+
+(meta task-approach-c
+  (description "Approach C: implement independently")
+  (acceptance "Working implementation committed")
+  (auto-merge "false"))
+
+(meta task-judge
+  (description "Compare all approach branches and select the best")
+  (acceptance "Valid PICK verdict in judge-verdict.txt; winning branch merged")
+  (evaluate-check "verdict-valid" "./judge.sh" 1.0))
+
+(given no-deps-approach-a)
+(given no-deps-approach-b)
+(given no-deps-approach-c)
+
+(normally r-ready-approach-a (and task-approach-a no-deps-approach-a) ready-approach-a)
+(normally r-ready-approach-b (and task-approach-b no-deps-approach-b) ready-approach-b)
+(normally r-ready-approach-c (and task-approach-c no-deps-approach-c) ready-approach-c)
+
+(normally r-ready-judge
+  (and task-judge completed-approach-a completed-approach-b completed-approach-c)
+  ready-judge)
+
+(normally r-assign-approach-a (and ready-approach-a agent-racer-available) assign-to-approach-a-racer)
+(normally r-assign-approach-b (and ready-approach-b agent-racer-available) assign-to-approach-b-racer)
+(normally r-assign-approach-c (and ready-approach-c agent-racer-available) assign-to-approach-c-racer)
+(normally r-assign-judge (and ready-judge agent-judge-available) assign-to-judge-judge)
+
+{extra_facts}
+"#
+    );
+    std::fs::write(&plan_path, plan).unwrap();
+    plan_path
+}
+
+#[test]
+fn race_board_shows_approaches_ready_judge_blocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_race_plan(dir.path(), "");
+
+    // All three approaches should be ready
+    let output = hence()
+        .args(["plan", "board", plan.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let board: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+
+    let ready = board["ready"].as_array().unwrap();
+    let ready_names: Vec<&str> = ready.iter().filter_map(|t| t["task"].as_str()).collect();
+    assert!(ready_names.contains(&"approach-a"), "approach-a should be ready; got: {ready_names:?}");
+    assert!(ready_names.contains(&"approach-b"), "approach-b should be ready; got: {ready_names:?}");
+    assert!(ready_names.contains(&"approach-c"), "approach-c should be ready; got: {ready_names:?}");
+    assert!(!ready_names.contains(&"judge"), "judge should NOT be ready; got: {ready_names:?}");
+
+    // Judge should be in backlog (blocked on completions)
+    let backlog = board["backlog"].as_array().unwrap();
+    assert!(
+        backlog.iter().any(|t| t["task"] == "judge"),
+        "judge should be in backlog; got:\n{stdout}"
+    );
+}
+
+#[test]
+fn race_what_if_all_completed_unlocks_judge() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_race_plan(dir.path(), "");
+
+    // what-if all three are completed: judge should become ready
+    let output = hence()
+        .args([
+            "query",
+            "what-if",
+            plan.to_str().unwrap(),
+            "completed-approach-a",
+            "completed-approach-b",
+            "completed-approach-c",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("ready-judge"),
+        "what-if should show ready-judge; got:\n{stdout}"
+    );
+}
+
+#[test]
+fn race_partial_completion_does_not_unlock_judge() {
+    let dir = tempfile::tempdir().unwrap();
+    // Only two approaches completed — judge should NOT be ready
+    let plan = write_race_plan(
+        dir.path(),
+        "(given completed-approach-a)\n(given completed-approach-b)",
+    );
+
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-judge").not());
+}
+
+#[test]
+fn race_all_completed_unlocks_judge() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_race_plan(
+        dir.path(),
+        "(given completed-approach-a)\n(given completed-approach-b)\n(given completed-approach-c)",
+    );
+
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-judge"));
+}
+
+#[test]
+fn race_assert_completions_unlocks_judge() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_race_plan(dir.path(), "");
+
+    // Assert completions one by one
+    for fact in &[
+        "(given completed-approach-a)",
+        "(given completed-approach-b)",
+        "(given completed-approach-c)",
+    ] {
+        hence()
+            .args(["task", "assert", fact, plan.to_str().unwrap()])
+            .env("HENCE_AGENT", "test-agent")
+            .assert()
+            .success();
+    }
+
+    // Judge should now be ready
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-judge"));
+}
+
+#[test]
+fn race_judge_board_shows_judge_ready_after_completions() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_race_plan(
+        dir.path(),
+        "(given completed-approach-a)\n(given completed-approach-b)\n(given completed-approach-c)",
+    );
+
+    let output = hence()
+        .args(["plan", "board", plan.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let board: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+
+    let ready = board["ready"].as_array().unwrap();
+    assert!(
+        ready.iter().any(|t| t["task"] == "judge"),
+        "judge should be in ready column after all approaches complete; got:\n{stdout}"
+    );
+}
+
+// ── Race-Judge integration: judge.sh verdict validation ─────────────────
+
+#[test]
+fn race_judge_sh_accepts_valid_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // Copy judge.sh into the temp dir
+    let judge_sh = include_str!("../src/commands/templates/judge.sh");
+    let judge_path = dir.path().join("judge.sh");
+    std::fs::write(&judge_path, judge_sh).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&judge_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    // Write a valid verdict
+    std::fs::write(dir.path().join("judge-verdict.txt"), "PICK approach-b\n").unwrap();
+
+    let output = std::process::Command::new("bash")
+        .arg("judge.sh")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "judge.sh should exit 0 for valid verdict; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Valid verdict"), "should print valid verdict message; got: {stdout}");
+}
+
+#[test]
+fn race_judge_sh_rejects_missing_verdict_file() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let judge_sh = include_str!("../src/commands/templates/judge.sh");
+    let judge_path = dir.path().join("judge.sh");
+    std::fs::write(&judge_path, judge_sh).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&judge_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    // No verdict file — should fail
+    let output = std::process::Command::new("bash")
+        .arg("judge.sh")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        !output.status.success(),
+        "judge.sh should exit 1 when verdict file is missing"
+    );
+}
+
+#[test]
+fn race_judge_sh_rejects_invalid_approach() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let judge_sh = include_str!("../src/commands/templates/judge.sh");
+    let judge_path = dir.path().join("judge.sh");
+    std::fs::write(&judge_path, judge_sh).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&judge_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    // Invalid approach name
+    std::fs::write(dir.path().join("judge-verdict.txt"), "PICK approach-z\n").unwrap();
+
+    let output = std::process::Command::new("bash")
+        .arg("judge.sh")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        !output.status.success(),
+        "judge.sh should exit 1 for invalid approach name"
+    );
+}
+
+#[test]
+fn race_judge_sh_rejects_no_pick_line() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let judge_sh = include_str!("../src/commands/templates/judge.sh");
+    let judge_path = dir.path().join("judge.sh");
+    std::fs::write(&judge_path, judge_sh).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&judge_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    // File exists but no PICK line
+    std::fs::write(
+        dir.path().join("judge-verdict.txt"),
+        "I think approach-b is best\n",
+    )
+    .unwrap();
+
+    let output = std::process::Command::new("bash")
+        .arg("judge.sh")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        !output.status.success(),
+        "judge.sh should exit 1 when no PICK line found"
+    );
+}
+
+// ── Race-Judge integration: merge-winner.sh end-to-end ──────────────────
+
+#[test]
+fn race_merge_winner_merges_winning_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    // Initialize git repo
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@test.com")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@test.com")
+            .output()
+            .unwrap()
+    };
+
+    git(&["init"]);
+    std::fs::write(root.join("README.md"), "initial\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "init"]);
+
+    // Create integration branch from main
+    git(&["branch", "integration"]);
+
+    // Create approach branches with distinct content
+    git(&["checkout", "-b", "race/approach-a"]);
+    std::fs::write(root.join("solution.txt"), "approach-a solution\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "approach-a work"]);
+
+    git(&["checkout", "main"]);
+    git(&["checkout", "-b", "race/approach-b"]);
+    std::fs::write(root.join("solution.txt"), "approach-b solution\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "approach-b work"]);
+
+    git(&["checkout", "main"]);
+    git(&["checkout", "-b", "race/approach-c"]);
+    std::fs::write(root.join("solution.txt"), "approach-c solution\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "approach-c work"]);
+
+    // Go back to main, write merge-winner.sh and judge verdict
+    git(&["checkout", "main"]);
+    let merge_sh = include_str!("../src/commands/templates/merge-winner.sh");
+    let merge_path = root.join("merge-winner.sh");
+    std::fs::write(&merge_path, merge_sh).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&merge_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::fs::write(root.join("judge-verdict.txt"), "PICK approach-b\n").unwrap();
+
+    // Run merge-winner.sh with env vars
+    let output = std::process::Command::new("bash")
+        .arg("merge-winner.sh")
+        .current_dir(root)
+        .env("HENCE_PLAN_NAME", "race")
+        .env("HENCE_INTEGRATION_BRANCH", "integration")
+        .env("GIT_AUTHOR_NAME", "Test")
+        .env("GIT_AUTHOR_EMAIL", "test@test.com")
+        .env("GIT_COMMITTER_NAME", "Test")
+        .env("GIT_COMMITTER_EMAIL", "test@test.com")
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "merge-winner.sh should succeed; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Successfully merged"),
+        "should print success message; got: {stdout}"
+    );
+
+    // Verify we are on the integration branch after the script
+    let head = git(&["rev-parse", "--abbrev-ref", "HEAD"]);
+    let branch = String::from_utf8_lossy(&head.stdout).trim().to_string();
+    assert_eq!(branch, "integration", "should be on integration branch after merge");
+
+    // Verify the winning approach's content is present
+    let content = std::fs::read_to_string(root.join("solution.txt")).unwrap();
+    assert!(
+        content.contains("approach-b solution"),
+        "integration branch should contain approach-b's solution; got: {content}"
+    );
+
+    // Verify merge commit message
+    let log = git(&["log", "--oneline", "-1"]);
+    let msg = String::from_utf8_lossy(&log.stdout);
+    assert!(
+        msg.contains("approach-b"),
+        "merge commit should mention approach-b; got: {msg}"
+    );
+}
