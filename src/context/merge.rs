@@ -896,4 +896,319 @@ mod tests {
         // Re-read index from disk to match working directory.
         let _ = dir; // used by caller for path context
     }
+
+    // ===================================================================
+    // Integration Branch Invariant
+    //
+    // The integration branch represents the *cumulative best state*:
+    //   - Kept experiments (completed, high confidence) merge in.
+    //   - Discarded experiments (failed, low confidence, or auto-merge
+    //     disabled) do NOT alter the integration branch.
+    //
+    // These tests verify that invariant across single and multi-experiment
+    // sequences.
+    // ===================================================================
+
+    #[test]
+    fn test_integration_branch_unchanged_after_discard() {
+        // A discarded experiment (failed evaluation) must not alter the
+        // integration branch HEAD.
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("myrepo");
+        fs::create_dir_all(&dir).unwrap();
+        let repo = init_test_repo(&dir);
+
+        let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("hence/plan-EXP", &main_commit, false)
+            .unwrap();
+
+        // Record integration branch HEAD before the experiment.
+        let integ_oid_before = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+
+        // Create an experiment branch with changes.
+        repo.branch("hence/experiment-v1", &main_commit, false)
+            .unwrap();
+        add_commit_on_branch(
+            &repo,
+            &dir,
+            "hence/experiment-v1",
+            "experiment.rs",
+            "fn worse() {}",
+        );
+
+        // Evaluator says: failed (experiment discarded).
+        let mut eval = passing_eval_result("hence/experiment-v1");
+        eval.recommended_status = "failed".to_string();
+        eval.confidence = 0.0;
+
+        let config = MergeConfig {
+            project_root: dir.clone(),
+            task_id: "experiment-1".to_string(),
+            branch_name: "hence/experiment-v1".to_string(),
+            integration_branch: "hence/plan-EXP".to_string(),
+            eval_result: eval,
+            threshold: 0.7,
+        };
+
+        let result = merge_task_branch(&config).unwrap();
+        assert_eq!(result.status, MergeStatus::Skipped);
+
+        // Integration branch HEAD must be unchanged.
+        let integ_oid_after = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+        assert_eq!(
+            integ_oid_before, integ_oid_after,
+            "integration branch must not change after a discarded experiment"
+        );
+
+        // Experiment file must NOT be in the integration branch tree.
+        let tree = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .tree()
+            .unwrap();
+        assert!(
+            tree.get_name("experiment.rs").is_none(),
+            "discarded experiment's files must not appear in integration branch"
+        );
+    }
+
+    #[test]
+    fn test_integration_branch_updated_after_keep() {
+        // A kept experiment (completed with high confidence) must be
+        // merged into the integration branch.
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("myrepo");
+        fs::create_dir_all(&dir).unwrap();
+        let repo = init_test_repo(&dir);
+
+        let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("hence/plan-EXP", &main_commit, false)
+            .unwrap();
+
+        let integ_oid_before = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+
+        // Create an experiment branch with an improvement.
+        repo.branch("hence/experiment-v1", &main_commit, false)
+            .unwrap();
+        add_commit_on_branch(
+            &repo,
+            &dir,
+            "hence/experiment-v1",
+            "improvement.rs",
+            "fn faster() {}",
+        );
+
+        // Evaluator says: completed with high confidence (keep).
+        let config = MergeConfig {
+            project_root: dir.clone(),
+            task_id: "experiment-1".to_string(),
+            branch_name: "hence/experiment-v1".to_string(),
+            integration_branch: "hence/plan-EXP".to_string(),
+            eval_result: passing_eval_result("hence/experiment-v1"),
+            threshold: 0.7,
+        };
+
+        let result = merge_task_branch(&config).unwrap();
+        assert_eq!(result.status, MergeStatus::Merged);
+
+        // Integration branch HEAD must have advanced.
+        let integ_oid_after = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+        assert_ne!(
+            integ_oid_before, integ_oid_after,
+            "integration branch must advance after a kept experiment"
+        );
+
+        // Experiment file must be present in integration branch tree.
+        let tree = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .tree()
+            .unwrap();
+        assert!(
+            tree.get_name("improvement.rs").is_some(),
+            "kept experiment's files must appear in integration branch"
+        );
+    }
+
+    #[test]
+    fn test_cumulative_state_keeps_only_successful_experiments() {
+        // Multiple experiments run in sequence. Only the successful ones
+        // should appear in the integration branch — the cumulative best
+        // state invariant.
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("myrepo");
+        fs::create_dir_all(&dir).unwrap();
+        let repo = init_test_repo(&dir);
+
+        let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("hence/plan-EXP", &main_commit, false)
+            .unwrap();
+
+        // ── Experiment 1: KEEP (completed, high confidence) ──
+        repo.branch("hence/exp-v1", &main_commit, false).unwrap();
+        add_commit_on_branch(&repo, &dir, "hence/exp-v1", "kept_1.rs", "fn v1() {}");
+
+        let result1 = merge_task_branch(&MergeConfig {
+            project_root: dir.clone(),
+            task_id: "exp-1".to_string(),
+            branch_name: "hence/exp-v1".to_string(),
+            integration_branch: "hence/plan-EXP".to_string(),
+            eval_result: passing_eval_result("hence/exp-v1"),
+            threshold: 0.7,
+        })
+        .unwrap();
+        assert_eq!(result1.status, MergeStatus::Merged);
+
+        // ── Experiment 2: DISCARD (failed) ──
+        // Branch from the integration branch tip so it's a realistic scenario.
+        let integ_tip = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap();
+        repo.branch("hence/exp-v2", &integ_tip, false).unwrap();
+        add_commit_on_branch(&repo, &dir, "hence/exp-v2", "discarded_2.rs", "fn bad() {}");
+
+        let mut eval_fail = passing_eval_result("hence/exp-v2");
+        eval_fail.recommended_status = "failed".to_string();
+        eval_fail.confidence = 0.2;
+
+        let result2 = merge_task_branch(&MergeConfig {
+            project_root: dir.clone(),
+            task_id: "exp-2".to_string(),
+            branch_name: "hence/exp-v2".to_string(),
+            integration_branch: "hence/plan-EXP".to_string(),
+            eval_result: eval_fail,
+            threshold: 0.7,
+        })
+        .unwrap();
+        assert_eq!(result2.status, MergeStatus::Skipped);
+
+        // ── Experiment 3: KEEP (completed) ──
+        let integ_tip2 = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap();
+        repo.branch("hence/exp-v3", &integ_tip2, false).unwrap();
+        add_commit_on_branch(&repo, &dir, "hence/exp-v3", "kept_3.rs", "fn v3() {}");
+
+        let result3 = merge_task_branch(&MergeConfig {
+            project_root: dir.clone(),
+            task_id: "exp-3".to_string(),
+            branch_name: "hence/exp-v3".to_string(),
+            integration_branch: "hence/plan-EXP".to_string(),
+            eval_result: passing_eval_result("hence/exp-v3"),
+            threshold: 0.7,
+        })
+        .unwrap();
+        assert_eq!(result3.status, MergeStatus::Merged);
+
+        // ── Verify cumulative state ──
+        let final_tree = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .tree()
+            .unwrap();
+
+        assert!(
+            final_tree.get_name("kept_1.rs").is_some(),
+            "kept experiment 1 must be in integration branch"
+        );
+        assert!(
+            final_tree.get_name("discarded_2.rs").is_none(),
+            "discarded experiment 2 must NOT be in integration branch"
+        );
+        assert!(
+            final_tree.get_name("kept_3.rs").is_some(),
+            "kept experiment 3 must be in integration branch"
+        );
+    }
+
+    #[test]
+    fn test_integration_branch_unchanged_with_low_confidence_discard() {
+        // Confidence below threshold is another discard path — integration
+        // branch must remain untouched.
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("myrepo");
+        fs::create_dir_all(&dir).unwrap();
+        let repo = init_test_repo(&dir);
+
+        let main_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("hence/plan-EXP", &main_commit, false)
+            .unwrap();
+
+        let integ_oid_before = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+
+        repo.branch("hence/exp-v1", &main_commit, false).unwrap();
+        add_commit_on_branch(&repo, &dir, "hence/exp-v1", "low_conf.rs", "fn maybe() {}");
+
+        // Evaluator says completed but with low confidence.
+        let mut eval = passing_eval_result("hence/exp-v1");
+        eval.confidence = 0.4;
+
+        let result = merge_task_branch(&MergeConfig {
+            project_root: dir.clone(),
+            task_id: "exp-low".to_string(),
+            branch_name: "hence/exp-v1".to_string(),
+            integration_branch: "hence/plan-EXP".to_string(),
+            eval_result: eval,
+            threshold: 0.7,
+        })
+        .unwrap();
+        assert_eq!(result.status, MergeStatus::Skipped);
+
+        let integ_oid_after = repo
+            .find_branch("hence/plan-EXP", git2::BranchType::Local)
+            .unwrap()
+            .get()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+        assert_eq!(
+            integ_oid_before, integ_oid_after,
+            "integration branch must not change when confidence is below threshold"
+        );
+    }
 }

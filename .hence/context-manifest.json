@@ -1,12 +1,12 @@
 {
-  "task_id": "refinement-defeater-integration",
-  "token_budget": 4000,
-  "tokens_used": 186,
+  "task_id": "integration-branch-invariant",
+  "token_budget": 3000,
+  "tokens_used": 212,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Verify that asserting (given quality-passed) via record-refinement.sh correctly defeats ready-refine and stops the loop; end-to-end test of the defeater termination mechanism",
-      "token_cost": 43,
+      "content": "Document and verify that integration branch represents cumulative best state: kept experiments merge in, discarded experiments do not",
+      "token_cost": 33,
       "priority": "PlanMeta"
     },
     {
@@ -38,8 +38,14 @@
       "content": "Modified 3 files (+177, -16): .hence/context-manifest.json, plans/IMPL-015-experiment-loop.spl, src/commands/watch.rs",
       "token_cost": 29,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-refinement-defeater-integration-changes",
+      "content": "Modified 4 files (+289, -7): .hence/context-manifest.json, src/commands/templates/refinement.spl, src/commands/watch.rs, tests/spawn_integration.rs",
+      "token_cost": 36,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T06:40:15Z"
+  "constructed_at": "2026-03-19T06:51:06Z"
 }
