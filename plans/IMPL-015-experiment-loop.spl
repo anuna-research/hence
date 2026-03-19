@@ -1,0 +1,305 @@
+;; =============================================================================
+;; SPEC-015: Workflow Loop Templates — Implementation Plan
+;; =============================================================================
+
+(meta plan
+  (id "IMPL-015")
+  (title "Workflow Loop Templates — Repeatable Task Patterns for Hence Plans")
+  (version "2.0.0")
+  (status "draft")
+  (created "2026-03-10")
+  (updated "2026-03-19")
+  (author "agent:claude")
+  (spec "SPEC-015")
+  (description "Implementation plan for three workflow loop templates: experiment-loop, refinement, and race. Covers shared primitives (repeatable, auto-merge) and per-template scaffolding."))
+
+;; =============================================================================
+;; AGENTS
+;; =============================================================================
+
+(given agent-implementer-available)
+
+;; =============================================================================
+;; TASKS — Shared Primitives
+;; =============================================================================
+
+(given task-repeatable-metadata)
+(given task-failure-counter-reset)
+(given task-watch-loop-integration)
+(given task-auto-merge-metadata)
+(given task-env-var-injection)
+
+;; =============================================================================
+;; TASKS — Template: experiment-loop
+;; =============================================================================
+
+(given task-experiment-template-scaffold)
+(given task-experiment-context)
+(given task-integration-branch-invariant)
+
+;; =============================================================================
+;; TASKS — Template: refinement
+;; =============================================================================
+
+(given task-refinement-template-scaffold)
+(given task-refinement-context)
+(given task-refinement-defeater-integration)
+
+;; =============================================================================
+;; TASKS — Template: race
+;; =============================================================================
+
+(given task-race-template-scaffold)
+(given task-race-judge-integration)
+
+;; =============================================================================
+;; DEPENDENCY FACTS
+;; =============================================================================
+
+(given no-deps-repeatable-metadata)
+(given no-deps-experiment-template-scaffold)
+(given no-deps-auto-merge-metadata)
+
+;; =============================================================================
+;; TASK METADATA — Shared Primitives
+;; =============================================================================
+
+(meta task-repeatable-metadata
+  (description "Implement (repeatable \"true\") metadata field on tasks; watch loop re-spawns repeatable tasks after completion or failure")
+  (acceptance "Board shows [repeatable] annotation; watch re-spawns after done/failed; max-retries applies to consecutive failures only")
+  (context-files "src/watch.rs" "src/task.rs" "src/metadata.rs")
+  (token-budget "6000")
+  (evaluate-checks "test:hence plan board shows [repeatable] annotation" "test:watch re-spawns repeatable task after completion"))
+
+(meta task-failure-counter-reset
+  (description "Implement consecutive failure counter reset for repeatable tasks: a successful completion resets the counter to 0")
+  (acceptance "Counter resets on success; max-retries=3 allows 3 consecutive failures not 3 total; permanent failure only after N consecutive failures")
+  (context-files "src/watch.rs" "src/retry.rs")
+  (token-budget "4000")
+  (evaluate-checks "test:consecutive failure counter resets on success" "test:permanent failure triggers after N consecutive not N total"))
+
+(meta task-watch-loop-integration
+  (description "Extend hence agent watch --spawn to detect repeatable tasks and re-spawn them after completion or failure without explicit re-readying rules in the plan")
+  (acceptance "Watch loop re-spawns repeatable task after success; re-spawns after failure if below max-retries; does not require explicit plan rules for re-readying")
+  (context-files "src/watch.rs")
+  (token-budget "5000")
+  (evaluate-checks "test:watch re-spawns after completion" "test:watch re-spawns after failure" "test:watch stops re-spawning after consecutive failure limit"))
+
+(meta task-auto-merge-metadata
+  (description "Implement (auto-merge \"false\") metadata field; evaluator skips branch merge for tasks with this flag, preserving the branch for downstream inspection")
+  (acceptance "Task with (auto-merge \"false\") completes without merging to integration; branch preserved; board shows [no-merge] annotation")
+  (context-files "src/evaluator.rs" "src/metadata.rs")
+  (token-budget "3000")
+  (evaluate-checks "test:auto-merge false skips branch merge" "test:branch preserved after completion"))
+
+(meta task-env-var-injection
+  (description "Inject plan metadata fields as environment variables (HENCE_EXPERIMENT_METRIC, HENCE_METRIC_DIRECTION, HENCE_TIME_BUDGET, HENCE_MODIFIABLE_FILE, HENCE_PLAN, HENCE_PLAN_NAME) into evaluate-check and lifecycle script subprocesses")
+  (acceptance "All HENCE_* variables set in evaluate-check environment; missing meta fields leave variable unset; HENCE_EVAL_STATUS and HENCE_TASK_VERSION injected by evaluator")
+  (context-files "src/evaluator.rs" "src/spawn.rs")
+  (token-budget "4000")
+  (evaluate-checks "test:HENCE_EXPERIMENT_METRIC set in evaluate-check environment" "test:HENCE_EVAL_STATUS set after evaluation"))
+
+;; =============================================================================
+;; TASK METADATA — Template: experiment-loop
+;; =============================================================================
+
+(meta task-experiment-template-scaffold
+  (description "Implement hence plan init --template experiment-loop <file>; scaffold plan file, check-metric.sh, and record-result.sh per CON-015.1")
+  (acceptance "Command exits in <=100ms; plan validates; check-metric.sh and record-result.sh are executable; plan contains task-baseline, task-experiment with (repeatable \"true\")")
+  (context-files "src/init.rs" "templates/experiment-loop.spl" "templates/check-metric.sh" "templates/record-result.sh")
+  (token-budget "8000")
+  (evaluate-checks "test:hence plan init --template experiment-loop creates valid plan" "test:check-metric.sh and record-result.sh are executable" "lint:shellcheck check-metric.sh record-result.sh"))
+
+(meta task-experiment-context
+  (description "Extend context constructor to include experiment-loop context: current best metric, last N results from results.tsv, modifiable files, metric name and direction, and agent guidance")
+  (acceptance "Spawned agent prompt includes best-metric.txt value, last 10 results.tsv rows, metric name, direction, modifiable file, and improvement guidance")
+  (context-files "src/context.rs" "src/spawn.rs")
+  (token-budget "5000")
+  (evaluate-checks "test:--show-prompt includes current best metric" "test:--show-prompt includes last N results"))
+
+(meta task-integration-branch-invariant
+  (description "Document and verify that integration branch represents cumulative best state: kept experiments merge in, discarded experiments do not")
+  (acceptance "Integration branch HEAD after discarded experiment is unchanged; integration branch HEAD after kept experiment includes changes")
+  (context-files "src/merge.rs" "src/evaluator.rs")
+  (token-budget "3000")
+  (evaluate-checks "test:integration branch unchanged after discard" "test:integration branch updated after keep"))
+
+;; =============================================================================
+;; TASK METADATA — Template: refinement
+;; =============================================================================
+
+(meta task-refinement-template-scaffold
+  (description "Implement hence plan init --template refinement <file>; scaffold plan file, check-quality.sh, and record-refinement.sh per CON-015.3")
+  (acceptance "Command exits in <=100ms; plan validates; check-quality.sh and record-refinement.sh are executable; plan contains task-draft, task-refine with (repeatable \"true\") and defeater rule d-quality-achieved")
+  (context-files "src/init.rs" "templates/refinement.spl" "templates/check-quality.sh" "templates/record-refinement.sh")
+  (token-budget "8000")
+  (evaluate-checks "test:hence plan init --template refinement creates valid plan" "test:check-quality.sh and record-refinement.sh are executable" "test:plan contains defeater rule d-quality-achieved"))
+
+(meta task-refinement-context
+  (description "Extend context constructor to include refinement context: iteration number, quality feedback from previous iteration, quality criteria, and targeted improvement guidance")
+  (acceptance "Spawned agent prompt includes iteration number, quality-feedback.txt content, and improvement guidance")
+  (context-files "src/context.rs" "src/spawn.rs")
+  (token-budget "4000")
+  (evaluate-checks "test:--show-prompt includes iteration number" "test:--show-prompt includes quality feedback"))
+
+(meta task-refinement-defeater-integration
+  (description "Verify that asserting (given quality-passed) via record-refinement.sh correctly defeats ready-refine and stops the loop; end-to-end test of the defeater termination mechanism")
+  (acceptance "After quality-passed is asserted, watch loop does not re-spawn task-refine; hence plan board shows task-refine as defeated")
+  (context-files "src/watch.rs" "src/reasoner.rs")
+  (token-budget "4000")
+  (evaluate-checks "test:quality-passed defeats ready-refine" "test:watch loop stops after quality achieved"))
+
+;; =============================================================================
+;; TASK METADATA — Template: race
+;; =============================================================================
+
+(meta task-race-template-scaffold
+  (description "Implement hence plan init --template race <file>; scaffold plan file, judge.sh, and merge-winner.sh per CON-015.4")
+  (acceptance "Command exits in <=100ms; plan validates; judge.sh and merge-winner.sh are executable; plan contains 3 approach tasks with (auto-merge \"false\") and 1 judge task gated on all 3")
+  (context-files "src/init.rs" "templates/race.spl" "templates/judge.sh" "templates/merge-winner.sh")
+  (token-budget "8000")
+  (evaluate-checks "test:hence plan init --template race creates valid plan" "test:judge.sh and merge-winner.sh are executable" "test:approach tasks have auto-merge false"))
+
+(meta task-race-judge-integration
+  (description "End-to-end test: 3 approach tasks complete with auto-merge false, judge spawns, validates verdict, merge-winner.sh merges winning branch")
+  (acceptance "Approach branches preserved; judge verdict validated; winning branch merged to integration; other branches preserved for reference")
+  (context-files "src/evaluator.rs" "src/watch.rs")
+  (token-budget "5000")
+  (evaluate-checks "test:approach branches preserved after completion" "test:judge verdict validated" "test:winning branch merged to integration"))
+
+;; =============================================================================
+;; READINESS RULES — Shared Primitives
+;; =============================================================================
+
+;; repeatable-metadata has no dependencies — can start immediately
+(normally r-ready-repeatable-metadata
+  (and task-repeatable-metadata no-deps-repeatable-metadata)
+  ready-repeatable-metadata)
+
+;; auto-merge-metadata has no dependencies — can start immediately
+(normally r-ready-auto-merge-metadata
+  (and task-auto-merge-metadata no-deps-auto-merge-metadata)
+  ready-auto-merge-metadata)
+
+;; failure-counter-reset depends on repeatable-metadata
+(normally r-ready-failure-counter-reset
+  (and task-failure-counter-reset completed-repeatable-metadata)
+  ready-failure-counter-reset)
+
+;; watch-loop-integration depends on repeatable-metadata + failure-counter-reset
+(normally r-ready-watch-loop-integration
+  (and task-watch-loop-integration completed-repeatable-metadata completed-failure-counter-reset)
+  ready-watch-loop-integration)
+
+;; env-var-injection depends on experiment-template-scaffold (needs meta fields to inject)
+(normally r-ready-env-var-injection
+  (and task-env-var-injection completed-experiment-template-scaffold)
+  ready-env-var-injection)
+
+;; =============================================================================
+;; READINESS RULES — Template: experiment-loop
+;; =============================================================================
+
+;; experiment-template-scaffold has no dependencies
+(normally r-ready-experiment-template-scaffold
+  (and task-experiment-template-scaffold no-deps-experiment-template-scaffold)
+  ready-experiment-template-scaffold)
+
+;; experiment-context depends on env-var-injection
+(normally r-ready-experiment-context
+  (and task-experiment-context completed-env-var-injection)
+  ready-experiment-context)
+
+;; integration-branch-invariant depends on watch-loop-integration
+(normally r-ready-integration-branch-invariant
+  (and task-integration-branch-invariant completed-watch-loop-integration)
+  ready-integration-branch-invariant)
+
+;; =============================================================================
+;; READINESS RULES — Template: refinement
+;; =============================================================================
+
+;; refinement-template-scaffold depends on repeatable-metadata (needs repeatable primitive)
+(normally r-ready-refinement-template-scaffold
+  (and task-refinement-template-scaffold completed-repeatable-metadata)
+  ready-refinement-template-scaffold)
+
+;; refinement-context depends on refinement-template-scaffold
+(normally r-ready-refinement-context
+  (and task-refinement-context completed-refinement-template-scaffold)
+  ready-refinement-context)
+
+;; refinement-defeater-integration depends on refinement-template-scaffold + watch-loop-integration
+(normally r-ready-refinement-defeater-integration
+  (and task-refinement-defeater-integration completed-refinement-template-scaffold completed-watch-loop-integration)
+  ready-refinement-defeater-integration)
+
+;; =============================================================================
+;; READINESS RULES — Template: race
+;; =============================================================================
+
+;; race-template-scaffold depends on auto-merge-metadata (needs auto-merge primitive)
+(normally r-ready-race-template-scaffold
+  (and task-race-template-scaffold completed-auto-merge-metadata)
+  ready-race-template-scaffold)
+
+;; race-judge-integration depends on race-template-scaffold + watch-loop-integration
+(normally r-ready-race-judge-integration
+  (and task-race-judge-integration completed-race-template-scaffold completed-watch-loop-integration)
+  ready-race-judge-integration)
+
+;; =============================================================================
+;; ASSIGNMENT RULES
+;; =============================================================================
+
+(normally r-assign-repeatable-metadata
+  (and ready-repeatable-metadata agent-implementer-available)
+  assign-to-repeatable-metadata-implementer)
+
+(normally r-assign-failure-counter-reset
+  (and ready-failure-counter-reset agent-implementer-available)
+  assign-to-failure-counter-reset-implementer)
+
+(normally r-assign-watch-loop-integration
+  (and ready-watch-loop-integration agent-implementer-available)
+  assign-to-watch-loop-integration-implementer)
+
+(normally r-assign-auto-merge-metadata
+  (and ready-auto-merge-metadata agent-implementer-available)
+  assign-to-auto-merge-metadata-implementer)
+
+(normally r-assign-env-var-injection
+  (and ready-env-var-injection agent-implementer-available)
+  assign-to-env-var-injection-implementer)
+
+(normally r-assign-experiment-template-scaffold
+  (and ready-experiment-template-scaffold agent-implementer-available)
+  assign-to-experiment-template-scaffold-implementer)
+
+(normally r-assign-experiment-context
+  (and ready-experiment-context agent-implementer-available)
+  assign-to-experiment-context-implementer)
+
+(normally r-assign-integration-branch-invariant
+  (and ready-integration-branch-invariant agent-implementer-available)
+  assign-to-integration-branch-invariant-implementer)
+
+(normally r-assign-refinement-template-scaffold
+  (and ready-refinement-template-scaffold agent-implementer-available)
+  assign-to-refinement-template-scaffold-implementer)
+
+(normally r-assign-refinement-context
+  (and ready-refinement-context agent-implementer-available)
+  assign-to-refinement-context-implementer)
+
+(normally r-assign-refinement-defeater-integration
+  (and ready-refinement-defeater-integration agent-implementer-available)
+  assign-to-refinement-defeater-integration-implementer)
+
+(normally r-assign-race-template-scaffold
+  (and ready-race-template-scaffold agent-implementer-available)
+  assign-to-race-template-scaffold-implementer)
+
+(normally r-assign-race-judge-integration
+  (and ready-race-judge-integration agent-implementer-available)
+  assign-to-race-judge-integration-implementer)
