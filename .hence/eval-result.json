@@ -3,26 +3,24 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 3,
-    "insertions": 107,
-    "deletions": 3,
+    "files_changed": 1,
+    "insertions": 183,
+    "deletions": 12,
     "file_list": [
-      "src/commands/spawn.rs",
-      "src/context/constructor.rs",
-      "src/lifecycle.rs"
+      "src/commands/spawn.rs"
     ],
     "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-auto-merge-metadata-changes",
-      "content": "Modified 3 files (+107, -3): src/commands/spawn.rs, src/context/constructor.rs, src/lifecycle.rs",
+      "key": "task-failure-counter-reset-changes",
+      "content": "Modified 1 files (+183, -12): src/commands/spawn.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/auto-merge-metadata-v1",
-  "evaluated_at": "2026-03-19T06:20:45Z",
+  "branch_name": "hence/failure-counter-reset-v1",
+  "evaluated_at": "2026-03-19T06:33:20Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
