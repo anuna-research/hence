@@ -3,29 +3,28 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 6,
-    "insertions": 160,
+    "files_changed": 5,
+    "insertions": 166,
     "deletions": 8,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/app.rs",
-      "src/commands/init.rs",
-      "src/commands/templates/check-metric.sh",
-      "src/commands/templates/experiment-loop.spl",
-      "src/commands/templates/record-result.sh"
+      "src/commands/spawn.rs",
+      "src/container/pty.rs",
+      "src/context/constructor.rs",
+      "src/context/evaluator.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-experiment-template-scaffold-changes",
-      "content": "Modified 6 files (+160, -8): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/check-metric.sh, src/commands/templates/experiment-loop.spl and 1 more",
+      "key": "task-env-var-injection-changes",
+      "content": "Modified 5 files (+166, -8): .hence/context-manifest.json, src/commands/spawn.rs, src/container/pty.rs, src/context/constructor.rs, src/context/evaluator.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/experiment-template-scaffold-v1",
-  "evaluated_at": "2026-03-19T07:05:18Z",
+  "branch_name": "hence/env-var-injection-v1",
+  "evaluated_at": "2026-03-19T07:13:17Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
