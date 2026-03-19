@@ -4,7 +4,7 @@
   "exit_code": 0,
   "diff_summary": {
     "files_changed": 2,
-    "insertions": 271,
+    "insertions": 263,
     "deletions": 6,
     "file_list": [
       ".hence/context-manifest.json",
@@ -14,14 +14,14 @@
   },
   "learnings": [
     {
-      "key": "task-experiment-context-changes",
-      "content": "Modified 2 files (+271, -6): .hence/context-manifest.json, src/context/constructor.rs",
+      "key": "task-refinement-context-changes",
+      "content": "Modified 2 files (+263, -6): .hence/context-manifest.json, src/context/constructor.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/experiment-context-v1",
-  "evaluated_at": "2026-03-19T07:17:37Z",
+  "branch_name": "hence/refinement-context-v1",
+  "evaluated_at": "2026-03-19T07:24:01Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
