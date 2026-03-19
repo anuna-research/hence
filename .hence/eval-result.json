@@ -3,27 +3,29 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 256,
-    "deletions": 3,
+    "files_changed": 6,
+    "insertions": 175,
+    "deletions": 10,
     "file_list": [
-      "src/commands/spawn.rs",
-      "src/commands/watch.rs",
-      "src/context/constructor.rs",
-      "src/lifecycle.rs"
+      ".hence/context-manifest.json",
+      "src/commands/app.rs",
+      "src/commands/init.rs",
+      "src/commands/templates/check-quality.sh",
+      "src/commands/templates/record-refinement.sh",
+      "src/commands/templates/refinement.spl"
     ],
-    "dirty_files": 1
+    "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-repeatable-metadata-changes",
-      "content": "Modified 4 files (+256, -3): src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs, src/lifecycle.rs",
+      "key": "task-refinement-template-scaffold-changes",
+      "content": "Modified 6 files (+175, -10): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/check-quality.sh, src/commands/templates/record-refinement.sh and 1 more",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/repeatable-metadata-v1",
-  "evaluated_at": "2026-03-19T06:06:29Z",
+  "branch_name": "hence/refinement-template-scaffold-v1",
+  "evaluated_at": "2026-03-19T06:11:16Z",
   "checks_passed": 0,
   "checks_failed": 0
 }

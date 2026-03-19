@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use crate::error::CliError;
 
 pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
-    if !matches!(template, "default" | "discovery") {
+    if !matches!(template, "default" | "discovery" | "refinement") {
         return Err(CliError::validation(format!(
-            "Unknown template: {template}. Valid values: \"default\", \"discovery\"."
+            "Unknown template: {template}. Valid values: \"default\", \"discovery\", \"refinement\"."
         )));
     }
 
@@ -44,6 +46,7 @@ pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
 
     let template_str = match template {
         "discovery" => include_str!("templates/discovery.spl"),
+        "refinement" => include_str!("templates/refinement.spl"),
         _ => include_str!("templates/default.spl"),
     };
 
@@ -51,9 +54,38 @@ pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
         .replace("{title}", &title)
         .replace("{today}", &today);
 
-    std::fs::write(file, &content)
+    fs::write(file, &content)
         .map_err(|e| CliError::new(format!("Failed to write {}: {e}", file.display())))?;
 
     eprintln!("Created plan: {}", file.display());
+
+    // Scaffold companion scripts for templates that need them
+    if template == "refinement" {
+        let parent = file.parent().unwrap_or(Path::new("."));
+        scaffold_executable(
+            &parent.join("check-quality.sh"),
+            include_str!("templates/check-quality.sh"),
+        )?;
+        scaffold_executable(
+            &parent.join("record-refinement.sh"),
+            include_str!("templates/record-refinement.sh"),
+        )?;
+    }
+
+    Ok(())
+}
+
+fn scaffold_executable(path: &Path, content: &str) -> Result<(), CliError> {
+    if path.exists() {
+        return Err(CliError::validation(format!(
+            "Error: {} already exists.",
+            path.display()
+        )));
+    }
+    fs::write(path, content)
+        .map_err(|e| CliError::new(format!("Failed to write {}: {e}", path.display())))?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+        .map_err(|e| CliError::new(format!("Failed to set permissions on {}: {e}", path.display())))?;
+    eprintln!("Created script: {}", path.display());
     Ok(())
 }

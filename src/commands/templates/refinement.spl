@@ -1,0 +1,55 @@
+; =============================================================================
+; Refinement Loop
+; =============================================================================
+
+(meta plan
+  (title "Refinement Loop")
+  (status "active")
+  (created "{today}"))
+
+; --- AGENTS ---
+(given agent-refiner-available)
+
+; --- TASKS ---
+(given task-draft)
+(given task-refine)
+
+; --- TASK METADATA ---
+(meta task-draft
+  (description "Produce the initial draft")
+  (acceptance "Draft complete and ready for quality review")
+  (timeout "PT15M"))
+
+(meta task-refine
+  (description "Refine the draft based on quality feedback until quality criteria are met")
+  (acceptance "Quality gate passes: check-quality.sh exits 0")
+  (evaluate-check "quality-gate" "./check-quality.sh" 1.0)
+  (repeatable "true")
+  (max-retries "5")
+  (timeout "PT10M"))
+
+; --- DEPENDENCIES ---
+(given no-deps-draft)
+
+; --- READINESS RULES ---
+(normally r-ready-draft
+  (and task-draft no-deps-draft)
+  ready-draft)
+
+(normally r-ready-refine
+  (and task-refine completed-draft)
+  ready-refine)
+
+; --- TERMINATION ---
+; Quality achieved -> defeater stops the refinement loop
+(except d-quality-achieved quality-passed ready-refine)
+(prefer d-quality-achieved r-ready-refine)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-draft
+  (and ready-draft agent-refiner-available)
+  assign-to-draft-refiner)
+
+(normally r-assign-refine
+  (and ready-refine agent-refiner-available)
+  assign-to-refine-refiner)
