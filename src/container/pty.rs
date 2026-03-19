@@ -80,6 +80,18 @@ pub struct HenceEnvVars {
     pub worktree_path: String,
     /// Ed25519 fingerprint of the agent identity.
     pub agent_id: String,
+    /// Absolute path to the plan file (HENCE_PLAN).
+    pub plan_path: Option<String>,
+    /// Human-readable plan name derived from filename or metadata (HENCE_PLAN_NAME).
+    pub plan_name: Option<String>,
+    /// Experiment metric name from plan metadata (HENCE_EXPERIMENT_METRIC).
+    pub experiment_metric: Option<String>,
+    /// Metric optimization direction from plan metadata (HENCE_METRIC_DIRECTION).
+    pub metric_direction: Option<String>,
+    /// Time budget from plan metadata (HENCE_TIME_BUDGET).
+    pub time_budget: Option<String>,
+    /// File the agent is allowed to modify (HENCE_MODIFIABLE_FILE).
+    pub modifiable_file: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +106,24 @@ pub fn build_hence_env(env: &HenceEnvVars) -> HashMap<String, String> {
     map.insert("HENCE_PLAN_REF".into(), redact_plan_ref(&env.plan_ref));
     map.insert("HENCE_WORKTREE_PATH".into(), env.worktree_path.clone());
     map.insert("HENCE_AGENT_ID".into(), env.agent_id.clone());
+    if let Some(ref v) = env.plan_path {
+        map.insert("HENCE_PLAN".into(), v.clone());
+    }
+    if let Some(ref v) = env.plan_name {
+        map.insert("HENCE_PLAN_NAME".into(), v.clone());
+    }
+    if let Some(ref v) = env.experiment_metric {
+        map.insert("HENCE_EXPERIMENT_METRIC".into(), v.clone());
+    }
+    if let Some(ref v) = env.metric_direction {
+        map.insert("HENCE_METRIC_DIRECTION".into(), v.clone());
+    }
+    if let Some(ref v) = env.time_budget {
+        map.insert("HENCE_TIME_BUDGET".into(), v.clone());
+    }
+    if let Some(ref v) = env.modifiable_file {
+        map.insert("HENCE_MODIFIABLE_FILE".into(), v.clone());
+    }
     map
 }
 
@@ -218,6 +248,12 @@ mod tests {
             plan_ref: "/home/user/plan.md".into(),
             worktree_path: "/tmp/worktree/task-001".into(),
             agent_id: "SHA256:abc123def456".into(),
+            plan_path: None,
+            plan_name: None,
+            experiment_metric: None,
+            metric_direction: None,
+            time_budget: None,
+            modifiable_file: None,
         };
         let env = build_hence_env(&vars);
 
@@ -233,6 +269,58 @@ mod tests {
     }
 
     #[test]
+    fn build_hence_env_includes_metadata_vars() {
+        let vars = HenceEnvVars {
+            task_id: "t1".into(),
+            task_name: "n1".into(),
+            plan_ref: "/tmp/plan.spl".into(),
+            worktree_path: "/tmp/wt".into(),
+            agent_id: "id1".into(),
+            plan_path: Some("/tmp/plan.spl".into()),
+            plan_name: Some("my-experiment".into()),
+            experiment_metric: Some("accuracy".into()),
+            metric_direction: Some("higher".into()),
+            time_budget: Some("PT30M".into()),
+            modifiable_file: Some("model.py".into()),
+        };
+        let env = build_hence_env(&vars);
+
+        assert_eq!(env.get("HENCE_PLAN").unwrap(), "/tmp/plan.spl");
+        assert_eq!(env.get("HENCE_PLAN_NAME").unwrap(), "my-experiment");
+        assert_eq!(env.get("HENCE_EXPERIMENT_METRIC").unwrap(), "accuracy");
+        assert_eq!(env.get("HENCE_METRIC_DIRECTION").unwrap(), "higher");
+        assert_eq!(env.get("HENCE_TIME_BUDGET").unwrap(), "PT30M");
+        assert_eq!(env.get("HENCE_MODIFIABLE_FILE").unwrap(), "model.py");
+        assert_eq!(env.len(), 11);
+    }
+
+    #[test]
+    fn build_hence_env_omits_none_metadata_vars() {
+        let vars = HenceEnvVars {
+            task_id: "t1".into(),
+            task_name: "n1".into(),
+            plan_ref: "/tmp/plan.spl".into(),
+            worktree_path: "/tmp/wt".into(),
+            agent_id: "id1".into(),
+            plan_path: None,
+            plan_name: None,
+            experiment_metric: Some("latency".into()),
+            metric_direction: None,
+            time_budget: None,
+            modifiable_file: None,
+        };
+        let env = build_hence_env(&vars);
+
+        assert_eq!(env.get("HENCE_EXPERIMENT_METRIC").unwrap(), "latency");
+        assert!(env.get("HENCE_PLAN").is_none());
+        assert!(env.get("HENCE_PLAN_NAME").is_none());
+        assert!(env.get("HENCE_METRIC_DIRECTION").is_none());
+        assert!(env.get("HENCE_TIME_BUDGET").is_none());
+        assert!(env.get("HENCE_MODIFIABLE_FILE").is_none());
+        assert_eq!(env.len(), 6); // 5 base + 1 experiment_metric
+    }
+
+    #[test]
     fn build_hence_env_redacts_url() {
         let vars = HenceEnvVars {
             task_id: "t1".into(),
@@ -240,6 +328,12 @@ mod tests {
             plan_ref: "https://hence.run/plans/secret-token-abc123".into(),
             worktree_path: "/tmp/wt".into(),
             agent_id: "id1".into(),
+            plan_path: None,
+            plan_name: None,
+            experiment_metric: None,
+            metric_direction: None,
+            time_budget: None,
+            modifiable_file: None,
         };
         let env = build_hence_env(&vars);
         assert_eq!(

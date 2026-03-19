@@ -9,6 +9,7 @@
 //! 4. Extracts basic learnings from the diff for future memory storage.
 //! 5. Writes an evaluation result to `{worktree}/.hence/eval-result.json`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -63,6 +64,8 @@ pub struct EvaluatorConfig {
     pub task_id: String,
     pub evaluate_checks: Vec<EvaluateCheck>,
     pub evaluate_threshold: f64,
+    /// HENCE_* environment variables to inject into evaluate-check subprocesses.
+    pub env: HashMap<String, String>,
 }
 
 /// A named check command to run during evaluation.
@@ -82,7 +85,7 @@ pub struct EvaluateCheck {
 pub fn evaluate(config: &EvaluatorConfig) -> Result<EvaluatorResult, CliError> {
     let diff = compute_diff_summary(&config.worktree_path, &config.integration_branch)?;
 
-    let check_results = run_evaluate_checks(&config.evaluate_checks, &config.worktree_path);
+    let check_results = run_evaluate_checks(&config.evaluate_checks, &config.worktree_path, &config.env);
 
     let confidence = compute_confidence(config.exit_code, &diff, &check_results);
 
@@ -171,10 +174,13 @@ pub fn compute_diff_summary(
 
 /// Run each evaluate check command in the worktree directory.
 ///
-/// Returns a list of `(check, passed)` pairs.
+/// Returns a list of `(check, passed)` pairs. HENCE_* environment variables
+/// are injected into each subprocess so scripts can access plan metadata
+/// (e.g. `$HENCE_EXPERIMENT_METRIC`, `$HENCE_PLAN`).
 pub fn run_evaluate_checks(
     checks: &[EvaluateCheck],
     worktree_path: &Path,
+    env: &HashMap<String, String>,
 ) -> Vec<(EvaluateCheck, bool)> {
     checks
         .iter()
@@ -182,6 +188,7 @@ pub fn run_evaluate_checks(
             let passed = Command::new("sh")
                 .args(["-c", &check.command])
                 .current_dir(worktree_path)
+                .envs(env)
                 .status()
                 .map(|s| s.success())
                 .unwrap_or(false);
@@ -731,6 +738,7 @@ mod tests {
             task_id: "task-1".to_string(),
             evaluate_checks: vec![],
             evaluate_threshold: 0.5,
+            env: HashMap::new(),
         };
 
         let result = evaluate(&config).unwrap();
@@ -786,6 +794,7 @@ mod tests {
             task_id: "task-fail".to_string(),
             evaluate_checks: vec![],
             evaluate_threshold: 0.5,
+            env: HashMap::new(),
         };
 
         let result = evaluate(&config).unwrap();
