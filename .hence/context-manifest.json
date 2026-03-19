@@ -1,15 +1,21 @@
 {
-  "task_id": "repeatable-metadata",
-  "token_budget": 6000,
-  "tokens_used": 30,
+  "task_id": "refinement-template-scaffold",
+  "token_budget": 8000,
+  "tokens_used": 62,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement (repeatable \"true\") metadata field on tasks; watch loop re-spawns repeatable tasks after completion or failure",
-      "token_cost": 30,
+      "content": "Implement hence plan init --template refinement <file>; scaffold plan file, check-quality.sh, and record-refinement.sh per CON-015.3",
+      "token_cost": 33,
       "priority": "PlanMeta"
+    },
+    {
+      "source": "memory/episodic/task-repeatable-metadata-changes",
+      "content": "Modified 4 files (+256, -3): src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs, src/lifecycle.rs",
+      "token_cost": 29,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T05:55:16Z"
+  "constructed_at": "2026-03-19T06:06:35Z"
 }
