@@ -169,6 +169,22 @@ pub fn is_task_repeatable(theory: &Theory, task: &str) -> bool {
     false
 }
 
+/// Check if a task has `(auto-merge "false")` in its metadata.
+///
+/// Returns `true` (merge enabled) by default; only returns `false` when the
+/// metadata explicitly sets `auto-merge` to `"false"`.
+#[allow(dead_code)]
+pub fn is_auto_merge(theory: &Theory, task: &str) -> bool {
+    use spindle_core::theory::MetaValue;
+    let label = format!("task-{task}");
+    if let Some(meta_block) = theory.get_meta(&label) {
+        if let Some(MetaValue::String(val)) = meta_block.properties.get("auto-merge") {
+            return !val.eq_ignore_ascii_case("false");
+        }
+    }
+    true
+}
+
 /// Strip `task-` or `task_` prefix if present.
 pub fn strip_task_prefix(task: &str, fmt: Format) -> String {
     let s = sep(fmt);
@@ -1288,5 +1304,36 @@ mod tests {
         let mut theory2 = spindle_core::theory::Theory::new();
         theory2.add_meta_string("task-loop", "repeatable", "TRUE");
         assert!(is_task_repeatable(&theory2, "loop"));
+    }
+
+    #[test]
+    fn test_is_auto_merge_default_true() {
+        let theory = spindle_core::theory::Theory::new();
+        assert!(is_auto_merge(&theory, "auth"));
+    }
+
+    #[test]
+    fn test_is_auto_merge_false() {
+        let mut theory = spindle_core::theory::Theory::new();
+        theory.add_meta_string("task-auth", "auto-merge", "false");
+        assert!(!is_auto_merge(&theory, "auth"));
+    }
+
+    #[test]
+    fn test_is_auto_merge_true_explicit() {
+        let mut theory = spindle_core::theory::Theory::new();
+        theory.add_meta_string("task-auth", "auto-merge", "true");
+        assert!(is_auto_merge(&theory, "auth"));
+    }
+
+    #[test]
+    fn test_is_auto_merge_case_insensitive() {
+        let mut theory = spindle_core::theory::Theory::new();
+        theory.add_meta_string("task-auth", "auto-merge", "False");
+        assert!(!is_auto_merge(&theory, "auth"));
+
+        let mut theory2 = spindle_core::theory::Theory::new();
+        theory2.add_meta_string("task-auth", "auto-merge", "FALSE");
+        assert!(!is_auto_merge(&theory2, "auth"));
     }
 }
