@@ -3,27 +3,25 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 4,
-    "insertions": 289,
-    "deletions": 7,
+    "files_changed": 2,
+    "insertions": 327,
+    "deletions": 6,
     "file_list": [
       ".hence/context-manifest.json",
-      "src/commands/templates/refinement.spl",
-      "src/commands/watch.rs",
-      "tests/spawn_integration.rs"
+      "src/context/merge.rs"
     ],
     "dirty_files": 0
   },
   "learnings": [
     {
-      "key": "task-refinement-defeater-integration-changes",
-      "content": "Modified 4 files (+289, -7): .hence/context-manifest.json, src/commands/templates/refinement.spl, src/commands/watch.rs, tests/spawn_integration.rs",
+      "key": "task-integration-branch-invariant-changes",
+      "content": "Modified 2 files (+327, -6): .hence/context-manifest.json, src/context/merge.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/refinement-defeater-integration-v1",
-  "evaluated_at": "2026-03-19T06:51:00Z",
+  "branch_name": "hence/integration-branch-invariant-v1",
+  "evaluated_at": "2026-03-19T06:55:35Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
