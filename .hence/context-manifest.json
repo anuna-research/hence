@@ -1,12 +1,12 @@
 {
-  "task_id": "refinement-context",
-  "token_budget": 4000,
-  "tokens_used": 373,
+  "task_id": "race-judge-integration",
+  "token_budget": 5000,
+  "tokens_used": 365,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Extend context constructor to include refinement context: iteration number, quality feedback from previous iteration, quality criteria, and targeted improvement guidance",
-      "token_cost": 42,
+      "content": "End-to-end test: 3 approach tasks complete with auto-merge false, judge spawns, validates verdict, merge-winner.sh merges winning branch",
+      "token_cost": 34,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T07:17:43Z"
+  "constructed_at": "2026-03-19T07:24:07Z"
 }
