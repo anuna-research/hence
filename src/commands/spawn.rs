@@ -196,10 +196,19 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     };
 
     // ── Retry limit check ─────────────────────────────────────────────
-    // Version number encodes attempt count: v1 = 1st attempt, v2 = 2nd, etc.
-    // If new_ver > max_retries + 1, the task has exhausted all retries.
-    // Repeatable tasks bypass the retry limit — they are re-spawned indefinitely.
-    if !is_repeatable && new_ver > max_retries + 1 {
+    // For non-repeatable tasks: version number encodes attempt count.
+    //   v1 = 1st attempt, v2 = 2nd, etc.  Exhausted when new_ver > max_retries + 1.
+    // For repeatable tasks: count only *consecutive* failures since the last
+    //   successful completion.  A success resets the counter to 0, giving the
+    //   task another max_retries chances before permanent failure.
+    let retries_exhausted = if is_repeatable {
+        let consecutive = count_consecutive_failures(&plan_result.conclusions, &task, fmt);
+        consecutive >= max_retries + 1
+    } else {
+        new_ver > max_retries + 1
+    };
+
+    if retries_exhausted {
         let permanently_failed_spl = generate_permanently_failed_spl(&supervisor_id, &task, fmt);
 
         if plan::is_p2p_locator(file) {
@@ -211,11 +220,19 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
             lock.append(&permanently_failed_spl)?;
         }
 
-        status!(
-            "Task '{task}' permanently failed: exhausted {max_retries} retries \
-             ({} total attempts)",
-            max_retries + 1
-        );
+        if is_repeatable {
+            let consecutive = count_consecutive_failures(&plan_result.conclusions, &task, fmt);
+            status!(
+                "Task '{task}' permanently failed: {consecutive} consecutive failures \
+                 (max_retries: {max_retries})"
+            );
+        } else {
+            status!(
+                "Task '{task}' permanently failed: exhausted {max_retries} retries \
+                 ({} total attempts)",
+                max_retries + 1
+            );
+        }
         debug::log(
             "spawn",
             "Task permanently failed — retry limit exceeded",
@@ -1071,6 +1088,60 @@ pub fn find_prior_stale_timeout_versions(
     )
 }
 
+/// Count consecutive failures for a repeatable task since its last successful completion.
+///
+/// Scans conclusions for versioned outcome facts:
+/// - Success: `completed-v{N}-{task}` (emitted by evaluator on successful completion)
+/// - Failure: `failed-v{N}-{task}`, `stale-v{N}-{task}`, `timeout-v{N}-{task}`
+///
+/// Returns the number of failure versions with version number greater than the
+/// highest success version. If no successes exist, all failures are counted.
+///
+/// This enables repeatable tasks to respect `max_retries` for consecutive failures
+/// while resetting the counter after each successful completion.
+pub fn count_consecutive_failures(conclusions: &[Conclusion], task: &str, fmt: Format) -> u32 {
+    let s = lifecycle::sep(fmt);
+    let escaped = regex::escape(task);
+
+    let completed_re =
+        Regex::new(&format!(r"^completed{}v(\d+){}{}$", s, s, escaped)).unwrap();
+    let failed_re =
+        Regex::new(&format!(r"^failed{}v(\d+){}{}$", s, s, escaped)).unwrap();
+    let stale_re =
+        Regex::new(&format!(r"^stale{}v(\d+){}{}$", s, s, escaped)).unwrap();
+    let timeout_re =
+        Regex::new(&format!(r"^timeout{}v(\d+){}{}$", s, s, escaped)).unwrap();
+
+    let mut max_success_ver: u32 = 0;
+    let mut failure_vers = std::collections::BTreeSet::new();
+
+    for c in conclusions {
+        if !c.is_positive() || c.literal.negation {
+            continue;
+        }
+        let name = c.literal.name();
+
+        if let Some(caps) = completed_re.captures(name)
+            && let Ok(v) = caps[1].parse::<u32>()
+        {
+            max_success_ver = max_success_ver.max(v);
+        }
+        for re in [&failed_re, &stale_re, &timeout_re] {
+            if let Some(caps) = re.captures(name)
+                && let Ok(v) = caps[1].parse::<u32>()
+            {
+                failure_vers.insert(v);
+            }
+        }
+    }
+
+    // Count failures that occurred after the last success
+    failure_vers
+        .iter()
+        .filter(|&&v| v > max_success_ver)
+        .count() as u32
+}
+
 /// Generate the supervisor-scoped claim SPL with chain cancellation (REQ-006.1).
 ///
 /// Lifecycle claims (lease, renewal, stale, delegation) are attributed to the
@@ -1205,8 +1276,14 @@ fn generate_completion_spl(
         _ => format!("needs{s}review{s}{task}"),
     };
 
+    let versioned_status = match status {
+        "completed" => format!("completed{s}v{ver}{s}{task}"),
+        "failed" => format!("failed{s}v{ver}{s}{task}"),
+        _ => format!("needs{s}review{s}v{ver}{s}{task}"),
+    };
+
     format!(
-        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
+        "\n(claims supervisor:{supervisor_id}\n  :at \"{timestamp}\"\n  (given {status_literal})\n  (given {versioned_status})\n  (given spawn{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})\n)\n"
     )
 }
 
@@ -1242,8 +1319,16 @@ pub fn generate_evaluator_claim_spl(
     lines.push(format!(
         "\n(claims evaluator:{evaluator_id}\n  :at \"{timestamp}\""
     ));
-    // Status conclusion fact
+    // Status conclusion fact (unversioned — drives downstream dependencies)
     lines.push(format!("  (given {status_literal})"));
+    // Versioned status fact — enables consecutive failure tracking for repeatable tasks.
+    // E.g. completed-v1-{task} or failed-v2-{task}
+    let versioned_status = match status {
+        "completed" => format!("completed{s}v{ver}{s}{task}"),
+        "failed" => format!("failed{s}v{ver}{s}{task}"),
+        _ => format!("needs{s}review{s}v{ver}{s}{task}"),
+    };
+    lines.push(format!("  (given {versioned_status})"));
     // Versioned evaluation result record linking evaluator, agent, task
     lines.push(format!(
         "  (given eval{s}result{s}v{ver}{s}{task}{s}by{s}{agent_short})"
@@ -1927,6 +2012,7 @@ mod tests {
         // REQ-006.1: completion claims use supervisor: prefix
         assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given completed-auth)"));
+        assert!(spl.contains("(given completed-v1-auth)"));
         assert!(spl.contains("spawn-result-v1-auth-by-agent-ab"));
     }
 
@@ -1942,6 +2028,7 @@ mod tests {
         );
         assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given failed-tests)"));
+        assert!(spl.contains("(given failed-v2-tests)"));
     }
 
     #[test]
@@ -1956,6 +2043,7 @@ mod tests {
         );
         assert!(spl.contains("claims supervisor:ed25519:abc12345"));
         assert!(spl.contains("(given needs-review-api)"));
+        assert!(spl.contains("(given needs-review-v3-api)"));
     }
 
     #[test]
@@ -2338,8 +2426,9 @@ mod tests {
         // Uses evaluator: identity prefix — NOT supervisor: or agent:
         assert!(spl.contains("claims evaluator:ed25519:eval1234"));
         assert!(spl.contains(":at \""));
-        // Status conclusion
+        // Status conclusion (unversioned + versioned)
         assert!(spl.contains("(given completed-auth)"));
+        assert!(spl.contains("(given completed-v1-auth)"));
         // Versioned evaluation result record
         assert!(spl.contains("(given eval-result-v1-auth-by-agent-ab)"));
         // Confidence score fact
@@ -2360,6 +2449,7 @@ mod tests {
 
         assert!(spl.contains("claims evaluator:ed25519:eval1234"));
         assert!(spl.contains("(given failed-tests)"));
+        assert!(spl.contains("(given failed-v2-tests)"));
         assert!(spl.contains("(given eval-result-v2-tests-by-agent-xy)"));
         assert!(spl.contains("(given eval-confidence-v2-tests-0.00)"));
     }
@@ -2378,6 +2468,7 @@ mod tests {
 
         assert!(spl.contains("claims evaluator:ed25519:eval1234"));
         assert!(spl.contains("(given needs-review-api)"));
+        assert!(spl.contains("(given needs-review-v3-api)"));
         assert!(spl.contains("(given eval-result-v3-api-by-agent-ab)"));
         assert!(spl.contains("(given eval-confidence-v3-api-0.45)"));
     }
@@ -3132,5 +3223,85 @@ mod tests {
         let (stale, timeout) = find_prior_stale_timeout_versions(&conclusions, "auth", Format::Spl);
         assert_eq!(stale, vec![1, 2]);
         assert_eq!(timeout, vec![1]);
+    }
+
+    #[test]
+    fn test_count_consecutive_failures_no_history() {
+        let conclusions: Vec<Conclusion> = vec![];
+        assert_eq!(
+            count_consecutive_failures(&conclusions, "auth", Format::Spl),
+            0
+        );
+    }
+
+    #[test]
+    fn test_count_consecutive_failures_all_failures() {
+        let plan_text = "\
+            (given task-auth)\n\
+            (given stale-v1-auth)\n\
+            (given failed-v2-auth)\n\
+            (given timeout-v3-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("parse");
+        let conclusions = spindle_core::reason(&theory).expect("reason");
+
+        assert_eq!(
+            count_consecutive_failures(&conclusions, "auth", Format::Spl),
+            3
+        );
+    }
+
+    #[test]
+    fn test_count_consecutive_failures_reset_after_success() {
+        // v1 failed, v2 succeeded, v3 failed — consecutive failures = 1
+        let plan_text = "\
+            (given task-auth)\n\
+            (given failed-v1-auth)\n\
+            (given completed-v2-auth)\n\
+            (given failed-v3-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("parse");
+        let conclusions = spindle_core::reason(&theory).expect("reason");
+
+        assert_eq!(
+            count_consecutive_failures(&conclusions, "auth", Format::Spl),
+            1
+        );
+    }
+
+    #[test]
+    fn test_count_consecutive_failures_success_resets_stale_and_timeout() {
+        // v1 stale, v2 timeout, v3 succeeded, v4 stale — consecutive = 1
+        let plan_text = "\
+            (given task-auth)\n\
+            (given stale-v1-auth)\n\
+            (given timeout-v2-auth)\n\
+            (given completed-v3-auth)\n\
+            (given stale-v4-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("parse");
+        let conclusions = spindle_core::reason(&theory).expect("reason");
+
+        assert_eq!(
+            count_consecutive_failures(&conclusions, "auth", Format::Spl),
+            1
+        );
+    }
+
+    #[test]
+    fn test_count_consecutive_failures_recent_success_zero() {
+        // v1 failed, v2 succeeded — consecutive = 0
+        let plan_text = "\
+            (given task-auth)\n\
+            (given failed-v1-auth)\n\
+            (given completed-v2-auth)\n";
+
+        let theory = crate::plan::parse_spl_string(plan_text).expect("parse");
+        let conclusions = spindle_core::reason(&theory).expect("reason");
+
+        assert_eq!(
+            count_consecutive_failures(&conclusions, "auth", Format::Spl),
+            0
+        );
     }
 }
