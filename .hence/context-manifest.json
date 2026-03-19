@@ -1,12 +1,12 @@
 {
-  "task_id": "experiment-context",
-  "token_budget": 5000,
-  "tokens_used": 376,
+  "task_id": "refinement-context",
+  "token_budget": 4000,
+  "tokens_used": 373,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Extend context constructor to include experiment-loop context: current best metric, last N results from results.tsv, modifiable files, metric name and direction, and agent guidance",
-      "token_cost": 45,
+      "content": "Extend context constructor to include refinement context: iteration number, quality feedback from previous iteration, quality criteria, and targeted improvement guidance",
+      "token_cost": 42,
       "priority": "PlanMeta"
     },
     {
@@ -71,5 +71,5 @@
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T07:13:24Z"
+  "constructed_at": "2026-03-19T07:17:43Z"
 }
