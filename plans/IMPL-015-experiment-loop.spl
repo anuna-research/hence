@@ -17,7 +17,7 @@
 ;; AGENTS
 ;; =============================================================================
 
-(given agent-implementer-available)
+(given agent-claude-available)
 
 ;; =============================================================================
 ;; TASKS — Shared Primitives
@@ -253,53 +253,53 @@
 ;; =============================================================================
 
 (normally r-assign-repeatable-metadata
-  (and ready-repeatable-metadata agent-implementer-available)
-  assign-to-repeatable-metadata-implementer)
+  (and ready-repeatable-metadata agent-claude-available)
+  assign-to-repeatable-metadata-claude)
 
 (normally r-assign-failure-counter-reset
-  (and ready-failure-counter-reset agent-implementer-available)
-  assign-to-failure-counter-reset-implementer)
+  (and ready-failure-counter-reset agent-claude-available)
+  assign-to-failure-counter-reset-claude)
 
 (normally r-assign-watch-loop-integration
-  (and ready-watch-loop-integration agent-implementer-available)
-  assign-to-watch-loop-integration-implementer)
+  (and ready-watch-loop-integration agent-claude-available)
+  assign-to-watch-loop-integration-claude)
 
 (normally r-assign-auto-merge-metadata
-  (and ready-auto-merge-metadata agent-implementer-available)
-  assign-to-auto-merge-metadata-implementer)
+  (and ready-auto-merge-metadata agent-claude-available)
+  assign-to-auto-merge-metadata-claude)
 
 (normally r-assign-env-var-injection
-  (and ready-env-var-injection agent-implementer-available)
-  assign-to-env-var-injection-implementer)
+  (and ready-env-var-injection agent-claude-available)
+  assign-to-env-var-injection-claude)
 
 (normally r-assign-experiment-template-scaffold
-  (and ready-experiment-template-scaffold agent-implementer-available)
-  assign-to-experiment-template-scaffold-implementer)
+  (and ready-experiment-template-scaffold agent-claude-available)
+  assign-to-experiment-template-scaffold-claude)
 
 (normally r-assign-experiment-context
-  (and ready-experiment-context agent-implementer-available)
-  assign-to-experiment-context-implementer)
+  (and ready-experiment-context agent-claude-available)
+  assign-to-experiment-context-claude)
 
 (normally r-assign-integration-branch-invariant
-  (and ready-integration-branch-invariant agent-implementer-available)
-  assign-to-integration-branch-invariant-implementer)
+  (and ready-integration-branch-invariant agent-claude-available)
+  assign-to-integration-branch-invariant-claude)
 
 (normally r-assign-refinement-template-scaffold
-  (and ready-refinement-template-scaffold agent-implementer-available)
-  assign-to-refinement-template-scaffold-implementer)
+  (and ready-refinement-template-scaffold agent-claude-available)
+  assign-to-refinement-template-scaffold-claude)
 
 (normally r-assign-refinement-context
-  (and ready-refinement-context agent-implementer-available)
-  assign-to-refinement-context-implementer)
+  (and ready-refinement-context agent-claude-available)
+  assign-to-refinement-context-claude)
 
 (normally r-assign-refinement-defeater-integration
-  (and ready-refinement-defeater-integration agent-implementer-available)
-  assign-to-refinement-defeater-integration-implementer)
+  (and ready-refinement-defeater-integration agent-claude-available)
+  assign-to-refinement-defeater-integration-claude)
 
 (normally r-assign-race-template-scaffold
-  (and ready-race-template-scaffold agent-implementer-available)
-  assign-to-race-template-scaffold-implementer)
+  (and ready-race-template-scaffold agent-claude-available)
+  assign-to-race-template-scaffold-claude)
 
 (normally r-assign-race-judge-integration
-  (and ready-race-judge-integration agent-implementer-available)
-  assign-to-race-judge-integration-implementer)
+  (and ready-race-judge-integration agent-claude-available)
+  assign-to-race-judge-integration-claude)
