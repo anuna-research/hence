@@ -720,8 +720,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // ── 15. Auto-commit any uncommitted work in the worktree ────────────
     auto_commit_worktree(&container.worktree_path, &task)?;
 
-    // ── 16. Merge and report (unless --no-merge) ─────────────────────────
-    if !no_merge {
+    // ── 16. Merge and report (unless --no-merge or auto-merge "false") ──
+    if !no_merge && task_meta.auto_merge {
         let _span = DebugSpan::begin("spawn", "merge", &trace_id)
             .field("task", &task)
             .field("branch", &container.branch_name);
@@ -820,6 +820,11 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
                 );
             }
         }
+    } else if !task_meta.auto_merge {
+        status!(
+            "auto-merge disabled for task '{task}': branch '{}' preserved for inspection",
+            container.branch_name
+        );
     } else {
         status!("--no-merge: skipping merge and result reporting");
     }
@@ -1409,6 +1414,9 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
         if let Some(MetaValue::String(rep)) = meta_block.properties.get("repeatable") {
             meta.repeatable = rep.eq_ignore_ascii_case("true");
+        }
+        if let Some(MetaValue::String(am)) = meta_block.properties.get("auto-merge") {
+            meta.auto_merge = !am.eq_ignore_ascii_case("false");
         }
     }
     meta
@@ -2477,6 +2485,29 @@ mod tests {
 
         let meta = extract_task_meta(&theory, "auth");
         assert_eq!(meta.lease_ttl, Some("PT15M".to_string()));
+    }
+
+    #[test]
+    fn test_extract_task_meta_auto_merge_default() {
+        let theory = Theory::new();
+        let meta = extract_task_meta(&theory, "auth");
+        assert!(meta.auto_merge, "auto_merge should default to true");
+    }
+
+    #[test]
+    fn test_extract_task_meta_auto_merge_false() {
+        let mut theory = Theory::new();
+        theory.add_meta_string("task-auth", "auto-merge", "false");
+        let meta = extract_task_meta(&theory, "auth");
+        assert!(!meta.auto_merge);
+    }
+
+    #[test]
+    fn test_extract_task_meta_auto_merge_true_explicit() {
+        let mut theory = Theory::new();
+        theory.add_meta_string("task-auth", "auto-merge", "true");
+        let meta = extract_task_meta(&theory, "auth");
+        assert!(meta.auto_merge);
     }
 
     #[test]

@@ -68,7 +68,7 @@ pub struct ExcludedElement {
 }
 
 /// Plan-level metadata extracted from `(meta task-X ...)`.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct TaskMeta {
     pub description: Option<String>,
     pub context_files: Vec<String>,
@@ -83,6 +83,30 @@ pub struct TaskMeta {
     pub timeout: Option<String>,
     pub max_retries: Option<u32>,
     pub repeatable: bool,
+    /// When false, the evaluator skips branch merge, preserving the branch for
+    /// downstream inspection. Defaults to true.
+    pub auto_merge: bool,
+}
+
+impl Default for TaskMeta {
+    fn default() -> Self {
+        Self {
+            description: None,
+            context_files: Vec::new(),
+            token_budget: None,
+            provider: None,
+            depends_context: None,
+            note: None,
+            evaluate_checks: Vec::new(),
+            evaluate_threshold: None,
+            lease_ttl: None,
+            idle_timeout: None,
+            timeout: None,
+            max_retries: None,
+            repeatable: false,
+            auto_merge: true,
+        }
+    }
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -403,6 +427,7 @@ mod tests {
                 timeout: None,
                 max_retries: None,
                 repeatable: false,
+                auto_merge: true,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -475,6 +500,7 @@ mod tests {
                 timeout: None,
                 max_retries: None,
                 repeatable: false,
+                auto_merge: true,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

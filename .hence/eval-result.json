@@ -3,29 +3,26 @@
   "confidence": 1.0,
   "exit_code": 0,
   "diff_summary": {
-    "files_changed": 6,
-    "insertions": 175,
-    "deletions": 10,
+    "files_changed": 3,
+    "insertions": 107,
+    "deletions": 3,
     "file_list": [
-      ".hence/context-manifest.json",
-      "src/commands/app.rs",
-      "src/commands/init.rs",
-      "src/commands/templates/check-quality.sh",
-      "src/commands/templates/record-refinement.sh",
-      "src/commands/templates/refinement.spl"
+      "src/commands/spawn.rs",
+      "src/context/constructor.rs",
+      "src/lifecycle.rs"
     ],
-    "dirty_files": 0
+    "dirty_files": 1
   },
   "learnings": [
     {
-      "key": "task-refinement-template-scaffold-changes",
-      "content": "Modified 6 files (+175, -10): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/check-quality.sh, src/commands/templates/record-refinement.sh and 1 more",
+      "key": "task-auto-merge-metadata-changes",
+      "content": "Modified 3 files (+107, -3): src/commands/spawn.rs, src/context/constructor.rs, src/lifecycle.rs",
       "memory_type": "episodic",
       "confidence": 0.8
     }
   ],
-  "branch_name": "hence/refinement-template-scaffold-v1",
-  "evaluated_at": "2026-03-19T06:11:16Z",
+  "branch_name": "hence/auto-merge-metadata-v1",
+  "evaluated_at": "2026-03-19T06:20:45Z",
   "checks_passed": 0,
   "checks_failed": 0
 }
