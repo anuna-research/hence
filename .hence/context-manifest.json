@@ -1,12 +1,12 @@
 {
-  "task_id": "race-template-scaffold",
+  "task_id": "experiment-template-scaffold",
   "token_budget": 8000,
-  "tokens_used": 226,
+  "tokens_used": 277,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement hence plan init --template race <file>; scaffold plan file, judge.sh, and merge-winner.sh per CON-015.4",
-      "token_cost": 28,
+      "content": "Implement hence plan init --template experiment-loop <file>; scaffold plan file, check-metric.sh, and record-result.sh per CON-015.1",
+      "token_cost": 33,
       "priority": "PlanMeta"
     },
     {
@@ -50,8 +50,14 @@
       "content": "Modified 2 files (+327, -6): .hence/context-manifest.json, src/context/merge.rs",
       "token_cost": 19,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-race-template-scaffold-changes",
+      "content": "Modified 6 files (+177, -9): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/judge.sh, src/commands/templates/merge-winner.sh and 1 more",
+      "token_cost": 46,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T06:55:42Z"
+  "constructed_at": "2026-03-19T07:02:09Z"
 }

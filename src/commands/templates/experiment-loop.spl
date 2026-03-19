@@ -1,0 +1,56 @@
+; =============================================================================
+; {title}
+; =============================================================================
+
+(meta plan
+  (title "{title}")
+  (status "active")
+  (created "{today}")
+  (experiment-metric "val_bpb")
+  (metric-direction "minimize")
+  (time-budget "PT5M")
+  (modifiable-file "train.py"))
+
+; --- AGENTS ---
+(given agent-experimenter-available)
+
+; --- TASKS ---
+(given task-baseline)
+(given task-experiment)
+
+; --- TASK METADATA ---
+(meta task-baseline
+  (description "Run the unmodified script to establish baseline metric")
+  (acceptance "Metric recorded in results.tsv and best-metric.txt")
+  (evaluate-check "parse-metric" "grep -q '^${HENCE_EXPERIMENT_METRIC}:' run.log" 1.0)
+  (timeout "PT10M"))
+
+(meta task-experiment
+  (description "Modify the target file, run the experiment, evaluate metric improvement")
+  (acceptance "Metric improved over current best, or change discarded")
+  (evaluate-check "parse-metric" "grep -q '^${HENCE_EXPERIMENT_METRIC}:' run.log" 1.0)
+  (evaluate-check "metric-improved" "./check-metric.sh" 1.0)
+  (repeatable "true")
+  (max-retries "1000")
+  (timeout "PT10M"))
+
+; --- DEPENDENCIES ---
+(given no-deps-baseline)
+
+; --- READINESS RULES ---
+(normally r-ready-baseline
+  (and task-baseline no-deps-baseline)
+  ready-baseline)
+
+(normally r-ready-experiment
+  completed-baseline
+  ready-experiment)
+
+; --- ASSIGNMENT RULES ---
+(normally r-assign-baseline
+  (and ready-baseline agent-experimenter-available)
+  assign-to-baseline-experimenter)
+
+(normally r-assign-experiment
+  (and ready-experiment agent-experimenter-available)
+  assign-to-experiment-experimenter)
