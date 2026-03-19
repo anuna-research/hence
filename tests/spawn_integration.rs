@@ -546,6 +546,195 @@ fn assign_shows_spawn_plan_assignments() {
         .stdout(predicate::str::contains("auth"));
 }
 
+// ── Refinement defeater: quality-passed defeats ready-refine ─────────────
+
+/// Helper: write the refinement plan template with optional extra facts appended.
+fn write_refinement_plan(dir: &std::path::Path, extra_facts: &str) -> std::path::PathBuf {
+    let plan_path = dir.join("refinement.spl");
+    let plan = format!(
+        r#"
+(given agent-refiner-available)
+(given task-draft)
+(given task-refine)
+
+(meta task-draft
+  (description "Produce the initial draft")
+  (acceptance "Draft complete"))
+
+(meta task-refine
+  (description "Refine until quality criteria met")
+  (acceptance "Quality gate passes")
+  (repeatable "true")
+  (max-retries "5"))
+
+(given no-deps-draft)
+(normally r-ready-draft (and task-draft no-deps-draft) ready-draft)
+(normally r-ready-refine (and task-refine completed-draft) ready-refine)
+
+; Defeater: quality-passed stops the refinement loop
+(except d-quality-achieved quality-passed (not ready-refine))
+(prefer d-quality-achieved r-ready-refine)
+
+(normally r-assign-draft (and ready-draft agent-refiner-available) assign-to-draft-refiner)
+(normally r-assign-refine (and ready-refine agent-refiner-available) assign-to-refine-refiner)
+
+{extra_facts}
+"#
+    );
+    std::fs::write(&plan_path, plan).unwrap();
+    plan_path
+}
+
+#[test]
+fn refinement_ready_refine_fires_without_defeater() {
+    // When completed-draft is present but quality-passed is NOT,
+    // ready-refine should be concluded.
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_refinement_plan(dir.path(), "(given completed-draft)");
+
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-refine"));
+}
+
+#[test]
+fn refinement_quality_passed_defeats_ready_refine() {
+    // When both completed-draft AND quality-passed are present,
+    // the defeater should prevent ready-refine from being concluded.
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_refinement_plan(
+        dir.path(),
+        "(given completed-draft)\n(given quality-passed)",
+    );
+
+    let output = hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success();
+
+    // ready-refine should NOT appear in conclusions
+    output.stdout(predicate::str::contains("ready-refine").not());
+}
+
+#[test]
+fn refinement_board_shows_refine_not_ready_after_quality_passed() {
+    // Board view: with quality-passed, task-refine should NOT be in READY column.
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_refinement_plan(
+        dir.path(),
+        "(given completed-draft)\n(given quality-passed)",
+    );
+
+    // In JSON mode, verify refine is in backlog (defeated), not ready
+    let output = hence()
+        .args(["plan", "board", plan.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let board: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+
+    // The ready array should NOT contain refine
+    let ready = board["ready"].as_array().unwrap();
+    assert!(
+        !ready.iter().any(|t| t["task"] == "refine"),
+        "task-refine should not be in ready column; got:\n{stdout}"
+    );
+
+    // Refine should be in backlog (defeated by quality-passed)
+    let backlog = board["backlog"].as_array().unwrap();
+    assert!(
+        backlog.iter().any(|t| t["task"] == "refine"),
+        "task-refine should be in backlog when quality-passed defeats ready-refine; got:\n{stdout}"
+    );
+}
+
+#[test]
+fn refinement_what_if_quality_passed_removes_ready_refine() {
+    // what-if: starting from a plan where ready-refine fires,
+    // adding quality-passed should show that ready-refine is defeated.
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_refinement_plan(dir.path(), "(given completed-draft)");
+
+    // First verify ready-refine is present
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-refine"));
+
+    // what-if quality-passed: ready-refine should no longer appear
+    let output = hence()
+        .args([
+            "query",
+            "what-if",
+            plan.to_str().unwrap(),
+            "quality-passed",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    // The what-if output should NOT include ready-refine as a new conclusion
+    // (it should be defeated). It may show it as removed/defeated.
+    assert!(
+        !stdout.contains("+ready-refine"),
+        "what-if should not show ready-refine as a new conclusion; got:\n{stdout}"
+    );
+}
+
+#[test]
+fn refinement_assert_quality_passed_defeats_ready_refine() {
+    // End-to-end: start with ready-refine active, then assert quality-passed
+    // via `hence task assert`, and verify ready-refine is no longer concluded.
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_refinement_plan(dir.path(), "(given completed-draft)");
+
+    // Verify ready-refine is active
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-refine"));
+
+    // Assert quality-passed via the CLI (same as record-refinement.sh would do)
+    hence()
+        .args([
+            "task",
+            "assert",
+            "(given quality-passed)",
+            plan.to_str().unwrap(),
+        ])
+        .env("HENCE_AGENT", "test-agent")
+        .assert()
+        .success();
+
+    // Now ready-refine should be defeated
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ready-refine").not());
+}
+
+#[test]
+fn refinement_assignment_also_defeated_after_quality_passed() {
+    // When ready-refine is defeated, the assignment rule that depends on it
+    // (assign-to-refine-refiner) should also NOT fire.
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_refinement_plan(
+        dir.path(),
+        "(given completed-draft)\n(given quality-passed)",
+    );
+
+    hence()
+        .args(["plan", "status", plan.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("assign-to-refine-refiner").not());
+}
+
 // ── Validate catches issues in broken plans ─────────────────────────────
 
 #[test]

@@ -1,12 +1,12 @@
 {
-  "task_id": "watch-loop-integration",
-  "token_budget": 5000,
-  "tokens_used": 152,
+  "task_id": "refinement-defeater-integration",
+  "token_budget": 4000,
+  "tokens_used": 186,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Extend hence agent watch --spawn to detect repeatable tasks and re-spawn them after completion or failure without explicit re-readying rules in the plan",
-      "token_cost": 38,
+      "content": "Verify that asserting (given quality-passed) via record-refinement.sh correctly defeats ready-refine and stops the loop; end-to-end test of the defeater termination mechanism",
+      "token_cost": 43,
       "priority": "PlanMeta"
     },
     {
@@ -32,8 +32,14 @@
       "content": "Modified 1 files (+183, -12): src/commands/spawn.rs",
       "token_cost": 12,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-watch-loop-integration-changes",
+      "content": "Modified 3 files (+177, -16): .hence/context-manifest.json, plans/IMPL-015-experiment-loop.spl, src/commands/watch.rs",
+      "token_cost": 29,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T06:33:26Z"
+  "constructed_at": "2026-03-19T06:40:15Z"
 }
