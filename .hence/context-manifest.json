@@ -1,12 +1,12 @@
 {
-  "task_id": "refinement-template-scaffold",
-  "token_budget": 8000,
-  "tokens_used": 62,
+  "task_id": "auto-merge-metadata",
+  "token_budget": 3000,
+  "tokens_used": 115,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement hence plan init --template refinement <file>; scaffold plan file, check-quality.sh, and record-refinement.sh per CON-015.3",
-      "token_cost": 33,
+      "content": "Implement (auto-merge \"false\") metadata field; evaluator skips branch merge for tasks with this flag, preserving the branch for downstream inspection",
+      "token_cost": 37,
       "priority": "PlanMeta"
     },
     {
@@ -14,8 +14,14 @@
       "content": "Modified 4 files (+256, -3): src/commands/spawn.rs, src/commands/watch.rs, src/context/constructor.rs, src/lifecycle.rs",
       "token_cost": 29,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-refinement-template-scaffold-changes",
+      "content": "Modified 6 files (+175, -10): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/check-quality.sh, src/commands/templates/record-refinement.sh and 1 more",
+      "token_cost": 49,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T06:06:35Z"
+  "constructed_at": "2026-03-19T06:11:22Z"
 }
