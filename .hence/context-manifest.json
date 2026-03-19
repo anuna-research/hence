@@ -1,12 +1,12 @@
 {
-  "task_id": "env-var-injection",
-  "token_budget": 4000,
-  "tokens_used": 348,
+  "task_id": "experiment-context",
+  "token_budget": 5000,
+  "tokens_used": 376,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Inject plan metadata fields as environment variables (HENCE_EXPERIMENT_METRIC, HENCE_METRIC_DIRECTION, HENCE_TIME_BUDGET, HENCE_MODIFIABLE_FILE, HENCE_PLAN, HENCE_PLAN_NAME) into evaluate-check and lifecycle script subprocesses",
-      "token_cost": 56,
+      "content": "Extend context constructor to include experiment-loop context: current best metric, last N results from results.tsv, modifiable files, metric name and direction, and agent guidance",
+      "token_cost": 45,
       "priority": "PlanMeta"
     },
     {
@@ -62,8 +62,14 @@
       "content": "Modified 6 files (+160, -8): .hence/context-manifest.json, src/commands/app.rs, src/commands/init.rs, src/commands/templates/check-metric.sh, src/commands/templates/experiment-loop.spl and 1 more",
       "token_cost": 48,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-env-var-injection-changes",
+      "content": "Modified 5 files (+166, -8): .hence/context-manifest.json, src/commands/spawn.rs, src/container/pty.rs, src/context/constructor.rs, src/context/evaluator.rs",
+      "token_cost": 39,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T07:05:24Z"
+  "constructed_at": "2026-03-19T07:13:24Z"
 }

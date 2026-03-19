@@ -25,6 +25,9 @@ use crate::error::CliError;
 /// Default token budget when neither the task meta nor the CLI flag specifies one.
 const DEFAULT_TOKEN_BUDGET: usize = 8000;
 
+/// Default number of most-recent results rows to include from `results.tsv`.
+const DEFAULT_EXPERIMENT_RESULTS_COUNT: usize = 10;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -238,6 +241,98 @@ pub fn assemble_prompt(config: &ConstructorConfig) -> Result<(String, ContextMan
         }
     }
 
+    // ----- Experiment-loop context (when experiment_metric is set) -----
+    if let Some(ref metric_name) = config.task_meta.experiment_metric {
+        let direction = config
+            .task_meta
+            .metric_direction
+            .as_deref()
+            .unwrap_or("higher");
+
+        // Metric name and direction
+        candidates.push((
+            "experiment/metric-info".to_string(),
+            format!("Metric: **{metric_name}** (optimize: {direction})"),
+            ContextLayer::PlanMeta,
+        ));
+
+        // Modifiable file
+        if let Some(ref mf) = config.task_meta.modifiable_file {
+            candidates.push((
+                "experiment/modifiable-file".to_string(),
+                format!("Modifiable file: `{mf}`"),
+                ContextLayer::PlanMeta,
+            ));
+        }
+
+        // Current best metric from best-metric.txt
+        let best_path = config.worktree_path.join("best-metric.txt");
+        match std::fs::read_to_string(&best_path) {
+            Ok(content) => {
+                let best_val = content.trim().to_string();
+                candidates.push((
+                    "experiment/best-metric".to_string(),
+                    format!("Current best {metric_name}: **{best_val}**"),
+                    ContextLayer::PlanMeta,
+                ));
+            }
+            Err(_) => {
+                candidates.push((
+                    "experiment/best-metric".to_string(),
+                    "No baseline metric recorded yet.".to_string(),
+                    ContextLayer::PlanMeta,
+                ));
+            }
+        }
+
+        // Last N results from results.tsv
+        let results_path = config.worktree_path.join("results.tsv");
+        if let Ok(content) = std::fs::read_to_string(&results_path) {
+            let lines: Vec<&str> = content.lines().collect();
+            if lines.len() > 1 {
+                // Keep header + last N data rows
+                let header = lines[0];
+                let data_rows = &lines[1..];
+                let n = DEFAULT_EXPERIMENT_RESULTS_COUNT;
+                let start = data_rows.len().saturating_sub(n);
+                let recent: Vec<&str> = data_rows[start..].to_vec();
+                let mut table = String::new();
+                table.push_str(header);
+                table.push('\n');
+                for row in &recent {
+                    table.push_str(row);
+                    table.push('\n');
+                }
+                candidates.push((
+                    "experiment/recent-results".to_string(),
+                    table,
+                    ContextLayer::PlanMeta,
+                ));
+            }
+        }
+
+        // Agent guidance
+        let modifiable_desc = config
+            .task_meta
+            .modifiable_file
+            .as_deref()
+            .unwrap_or("the target file");
+        candidates.push((
+            "experiment/guidance".to_string(),
+            format!(
+                "Your goal is to modify `{modifiable_desc}` to {verb} **{metric_name}**. \
+                 The evaluate-check will compare your result against the current best. \
+                 Only improvements are kept.",
+                verb = if direction == "minimize" {
+                    "reduce"
+                } else {
+                    "improve"
+                },
+            ),
+            ContextLayer::PlanMeta,
+        ));
+    }
+
     // Apply token budget.
     for (source, content, layer) in candidates {
         let cost = estimate_tokens(&content);
@@ -351,6 +446,25 @@ pub fn format_prompt(task_id: &str, elements: &[ContextElement]) -> String {
             out.push_str(&format!("### {filename}\n"));
             out.push_str(&el.content);
             out.push('\n');
+        }
+    }
+
+    // Experiment context
+    let experiment_elements: Vec<&ContextElement> = elements
+        .iter()
+        .filter(|e| e.source.starts_with("experiment/"))
+        .collect();
+    if !experiment_elements.is_empty() {
+        out.push_str("\n## Experiment Context\n");
+        for el in &experiment_elements {
+            if el.source == "experiment/recent-results" {
+                out.push_str("### Recent Results\n```\n");
+                out.push_str(&el.content);
+                out.push_str("```\n");
+            } else {
+                out.push_str(&el.content);
+                out.push('\n');
+            }
         }
     }
 
@@ -656,5 +770,150 @@ mod tests {
         assert!(prompt.contains("## Project Instructions"));
         assert!(prompt.contains("## Relevant Files"));
         assert!(prompt.contains("### src/lib.rs"));
+    }
+
+    #[test]
+    fn test_experiment_context_included() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Write best-metric.txt and results.tsv
+        std::fs::write(dir.path().join("best-metric.txt"), "0.9523\n").unwrap();
+        std::fs::write(
+            dir.path().join("results.tsv"),
+            "commit\tmetric\tstatus\tdescription\n\
+             abc1234\t0.9100\tkeep\tbaseline\n\
+             def5678\t0.9523\tkeep\tadd dropout\n",
+        )
+        .unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "experiment".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-exp".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                description: Some("Improve the model.".to_string()),
+                experiment_metric: Some("val_bpb".to_string()),
+                metric_direction: Some("minimize".to_string()),
+                modifiable_file: Some("train.py".to_string()),
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, manifest) = assemble_prompt(&config).unwrap();
+
+        // Experiment context section should be present
+        assert!(prompt.contains("## Experiment Context"));
+        // Metric info
+        assert!(prompt.contains("Metric: **val_bpb** (optimize: minimize)"));
+        // Modifiable file
+        assert!(prompt.contains("Modifiable file: `train.py`"));
+        // Best metric
+        assert!(prompt.contains("Current best val_bpb: **0.9523**"));
+        // Recent results table
+        assert!(prompt.contains("### Recent Results"));
+        assert!(prompt.contains("abc1234"));
+        assert!(prompt.contains("def5678"));
+        // Guidance
+        assert!(prompt.contains("Your goal is to modify `train.py` to reduce **val_bpb**"));
+        assert!(prompt.contains("Only improvements are kept."));
+
+        // Manifest should include experiment elements
+        let experiment_sources: Vec<&str> = manifest
+            .elements_selected
+            .iter()
+            .filter(|e| e.source.starts_with("experiment/"))
+            .map(|e| e.source.as_str())
+            .collect();
+        assert!(experiment_sources.contains(&"experiment/metric-info"));
+        assert!(experiment_sources.contains(&"experiment/modifiable-file"));
+        assert!(experiment_sources.contains(&"experiment/best-metric"));
+        assert!(experiment_sources.contains(&"experiment/recent-results"));
+        assert!(experiment_sources.contains(&"experiment/guidance"));
+    }
+
+    #[test]
+    fn test_experiment_context_no_baseline_yet() {
+        let dir = tempfile::tempdir().unwrap();
+        // No best-metric.txt or results.tsv
+
+        let config = ConstructorConfig {
+            task_id: "baseline".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-exp".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                experiment_metric: Some("accuracy".to_string()),
+                metric_direction: Some("maximize".to_string()),
+                modifiable_file: Some("model.py".to_string()),
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, _manifest) = assemble_prompt(&config).unwrap();
+
+        assert!(prompt.contains("No baseline metric recorded yet."));
+        assert!(!prompt.contains("### Recent Results"));
+        // Direction "maximize" should produce "improve" verb
+        assert!(prompt.contains("to improve **accuracy**"));
+    }
+
+    #[test]
+    fn test_experiment_context_results_truncated_to_last_n() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Write 15 data rows (more than the default 10)
+        let mut tsv = "commit\tmetric\tstatus\tdescription\n".to_string();
+        for i in 0..15 {
+            tsv.push_str(&format!("commit{i}\t0.{i:04}\tkeep\texperiment {i}\n"));
+        }
+        std::fs::write(dir.path().join("results.tsv"), &tsv).unwrap();
+        std::fs::write(dir.path().join("best-metric.txt"), "0.0014").unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "experiment".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-exp".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                experiment_metric: Some("loss".to_string()),
+                metric_direction: Some("minimize".to_string()),
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, _manifest) = assemble_prompt(&config).unwrap();
+
+        // First 5 rows (0-4) should be excluded, rows 5-14 should be included
+        assert!(!prompt.contains("commit0\t"));
+        assert!(!prompt.contains("commit4\t"));
+        assert!(prompt.contains("commit5\t"));
+        assert!(prompt.contains("commit14\t"));
+        // Header should still be present
+        assert!(prompt.contains("commit\tmetric\tstatus\tdescription"));
+    }
+
+    #[test]
+    fn test_no_experiment_context_without_metric() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "task-normal".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-abc".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta::default(),
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, _) = assemble_prompt(&config).unwrap();
+        assert!(!prompt.contains("## Experiment Context"));
     }
 }
