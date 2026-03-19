@@ -241,6 +241,90 @@ pub fn assemble_prompt(config: &ConstructorConfig) -> Result<(String, ContextMan
         }
     }
 
+    // ----- Refinement-loop context (when task is repeatable with evaluate checks) -----
+    if config.task_meta.repeatable && !config.task_meta.evaluate_checks.is_empty() {
+        // Iteration number and history from refinement-log.tsv
+        let log_path = config.worktree_path.join("refinement-log.tsv");
+        let iteration: usize;
+        if let Ok(content) = std::fs::read_to_string(&log_path) {
+            let lines: Vec<&str> = content.lines().collect();
+            let data_rows = if lines.len() > 1 { &lines[1..] } else { &[] };
+            iteration = data_rows.len() + 1;
+
+            if !data_rows.is_empty() {
+                let mut table = String::new();
+                table.push_str(lines[0]); // header
+                table.push('\n');
+                for row in data_rows {
+                    table.push_str(row);
+                    table.push('\n');
+                }
+                candidates.push((
+                    "refinement/history".to_string(),
+                    table,
+                    ContextLayer::PlanMeta,
+                ));
+            }
+        } else {
+            iteration = 1;
+        }
+
+        candidates.push((
+            "refinement/iteration".to_string(),
+            format!("Refinement iteration: **{iteration}**"),
+            ContextLayer::PlanMeta,
+        ));
+
+        // Quality criteria from evaluate-checks
+        let checks: Vec<&str> = config
+            .task_meta
+            .evaluate_checks
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+        candidates.push((
+            "refinement/quality-criteria".to_string(),
+            format!(
+                "Quality criteria: your work will be evaluated by: {}",
+                checks.join(", ")
+            ),
+            ContextLayer::PlanMeta,
+        ));
+
+        // Quality feedback from previous iteration
+        let feedback_path = config.worktree_path.join("quality-feedback.txt");
+        if let Ok(feedback) = std::fs::read_to_string(&feedback_path) {
+            let feedback = feedback.trim();
+            if !feedback.is_empty() {
+                candidates.push((
+                    "refinement/quality-feedback".to_string(),
+                    format!(
+                        "**Quality feedback from previous iteration:**\n{feedback}"
+                    ),
+                    ContextLayer::PlanMeta,
+                ));
+            }
+        }
+
+        // Targeted improvement guidance
+        if iteration > 1 {
+            candidates.push((
+                "refinement/guidance".to_string(),
+                "Focus on addressing the quality feedback above. \
+                 Review the refinement history to avoid repeating past approaches that failed."
+                    .to_string(),
+                ContextLayer::PlanMeta,
+            ));
+        } else {
+            candidates.push((
+                "refinement/guidance".to_string(),
+                "This is your first iteration. Produce a complete draft that meets the quality criteria."
+                    .to_string(),
+                ContextLayer::PlanMeta,
+            ));
+        }
+    }
+
     // ----- Experiment-loop context (when experiment_metric is set) -----
     if let Some(ref metric_name) = config.task_meta.experiment_metric {
         let direction = config
@@ -446,6 +530,25 @@ pub fn format_prompt(task_id: &str, elements: &[ContextElement]) -> String {
             out.push_str(&format!("### {filename}\n"));
             out.push_str(&el.content);
             out.push('\n');
+        }
+    }
+
+    // Refinement context
+    let refinement_elements: Vec<&ContextElement> = elements
+        .iter()
+        .filter(|e| e.source.starts_with("refinement/"))
+        .collect();
+    if !refinement_elements.is_empty() {
+        out.push_str("\n## Refinement Context\n");
+        for el in &refinement_elements {
+            if el.source == "refinement/history" {
+                out.push_str("### Iteration History\n```\n");
+                out.push_str(&el.content);
+                out.push_str("```\n");
+            } else {
+                out.push_str(&el.content);
+                out.push('\n');
+            }
         }
     }
 
@@ -897,6 +1000,160 @@ mod tests {
         assert!(prompt.contains("commit14\t"));
         // Header should still be present
         assert!(prompt.contains("commit\tmetric\tstatus\tdescription"));
+    }
+
+    #[test]
+    fn test_refinement_context_first_iteration() {
+        let dir = tempfile::tempdir().unwrap();
+        // No refinement-log.tsv or quality-feedback.txt yet
+
+        let config = ConstructorConfig {
+            task_id: "refine".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-ref".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                description: Some("Improve the code.".to_string()),
+                repeatable: true,
+                evaluate_checks: vec!["./check-quality.sh".to_string()],
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, manifest) = assemble_prompt(&config).unwrap();
+
+        assert!(prompt.contains("## Refinement Context"));
+        assert!(prompt.contains("Refinement iteration: **1**"));
+        assert!(prompt.contains("Quality criteria:"));
+        assert!(prompt.contains("./check-quality.sh"));
+        assert!(prompt.contains("first iteration"));
+        // No history or feedback on first iteration
+        assert!(!prompt.contains("### Iteration History"));
+        assert!(!prompt.contains("Quality feedback from previous iteration"));
+
+        let refinement_sources: Vec<&str> = manifest
+            .elements_selected
+            .iter()
+            .filter(|e| e.source.starts_with("refinement/"))
+            .map(|e| e.source.as_str())
+            .collect();
+        assert!(refinement_sources.contains(&"refinement/iteration"));
+        assert!(refinement_sources.contains(&"refinement/quality-criteria"));
+        assert!(refinement_sources.contains(&"refinement/guidance"));
+    }
+
+    #[test]
+    fn test_refinement_context_with_feedback() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Write refinement-log.tsv with 2 previous iterations
+        std::fs::write(
+            dir.path().join("refinement-log.tsv"),
+            "version\tstatus\tfeedback_summary\n\
+             v1\tfailed\tISSUE: TODO markers found\n\
+             v2\tfailed\tISSUE: Tests failed\n",
+        )
+        .unwrap();
+
+        // Write quality-feedback.txt
+        std::fs::write(
+            dir.path().join("quality-feedback.txt"),
+            "ISSUE: Tests failed\nISSUE: Linter failed\n",
+        )
+        .unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "refine".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-ref".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                description: Some("Improve the code.".to_string()),
+                repeatable: true,
+                evaluate_checks: vec![
+                    "./check-quality.sh".to_string(),
+                    "./check-lint.sh".to_string(),
+                ],
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, manifest) = assemble_prompt(&config).unwrap();
+
+        assert!(prompt.contains("## Refinement Context"));
+        // Iteration 3 (2 previous + 1)
+        assert!(prompt.contains("Refinement iteration: **3**"));
+        // History table
+        assert!(prompt.contains("### Iteration History"));
+        assert!(prompt.contains("v1\tfailed\tISSUE: TODO markers found"));
+        assert!(prompt.contains("v2\tfailed\tISSUE: Tests failed"));
+        // Quality feedback
+        assert!(prompt.contains("Quality feedback from previous iteration"));
+        assert!(prompt.contains("ISSUE: Tests failed"));
+        assert!(prompt.contains("ISSUE: Linter failed"));
+        // Quality criteria lists both checks
+        assert!(prompt.contains("./check-quality.sh, ./check-lint.sh"));
+        // Guidance for iteration > 1
+        assert!(prompt.contains("Focus on addressing the quality feedback"));
+        assert!(prompt.contains("avoid repeating past approaches"));
+
+        let refinement_sources: Vec<&str> = manifest
+            .elements_selected
+            .iter()
+            .filter(|e| e.source.starts_with("refinement/"))
+            .map(|e| e.source.as_str())
+            .collect();
+        assert!(refinement_sources.contains(&"refinement/history"));
+        assert!(refinement_sources.contains(&"refinement/iteration"));
+        assert!(refinement_sources.contains(&"refinement/quality-criteria"));
+        assert!(refinement_sources.contains(&"refinement/quality-feedback"));
+        assert!(refinement_sources.contains(&"refinement/guidance"));
+    }
+
+    #[test]
+    fn test_no_refinement_context_without_repeatable() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "task-normal".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-abc".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                evaluate_checks: vec!["./check.sh".to_string()],
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, _) = assemble_prompt(&config).unwrap();
+        assert!(!prompt.contains("## Refinement Context"));
+    }
+
+    #[test]
+    fn test_no_refinement_context_without_evaluate_checks() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let config = ConstructorConfig {
+            task_id: "task-repeat".to_string(),
+            worktree_path: dir.path().to_path_buf(),
+            agent_fingerprint: "fp-abc".to_string(),
+            token_budget: None,
+            task_meta: TaskMeta {
+                repeatable: true,
+                ..TaskMeta::default()
+            },
+            memory_entries: vec![],
+            plan_ref: "plan.spl".to_string(),
+        };
+
+        let (prompt, _) = assemble_prompt(&config).unwrap();
+        assert!(!prompt.contains("## Refinement Context"));
     }
 
     #[test]
