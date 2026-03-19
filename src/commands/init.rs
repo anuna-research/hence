@@ -7,9 +7,9 @@ use std::path::Path;
 use crate::error::CliError;
 
 pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
-    if !matches!(template, "default" | "discovery" | "refinement" | "race") {
+    if !matches!(template, "default" | "discovery" | "refinement" | "race" | "experiment-loop") {
         return Err(CliError::validation(format!(
-            "Unknown template: {template}. Valid values: \"default\", \"discovery\", \"refinement\", \"race\"."
+            "Unknown template: {template}. Valid values: \"default\", \"discovery\", \"refinement\", \"race\", \"experiment-loop\"."
         )));
     }
 
@@ -48,6 +48,7 @@ pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
         "discovery" => include_str!("templates/discovery.spl"),
         "refinement" => include_str!("templates/refinement.spl"),
         "race" => include_str!("templates/race.spl"),
+        "experiment-loop" => include_str!("templates/experiment-loop.spl"),
         _ => include_str!("templates/default.spl"),
     };
 
@@ -82,6 +83,18 @@ pub fn run(file: &Path, template: &str) -> Result<(), CliError> {
         scaffold_executable(
             &parent.join("merge-winner.sh"),
             include_str!("templates/merge-winner.sh"),
+        )?;
+    }
+
+    if template == "experiment-loop" {
+        let parent = file.parent().unwrap_or(Path::new("."));
+        scaffold_executable(
+            &parent.join("check-metric.sh"),
+            include_str!("templates/check-metric.sh"),
+        )?;
+        scaffold_executable(
+            &parent.join("record-result.sh"),
+            include_str!("templates/record-result.sh"),
         )?;
     }
 
