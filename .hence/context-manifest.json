@@ -1,12 +1,12 @@
 {
-  "task_id": "failure-counter-reset",
-  "token_budget": 4000,
-  "tokens_used": 130,
+  "task_id": "watch-loop-integration",
+  "token_budget": 5000,
+  "tokens_used": 152,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Implement consecutive failure counter reset for repeatable tasks: a successful completion resets the counter to 0",
-      "token_cost": 28,
+      "content": "Extend hence agent watch --spawn to detect repeatable tasks and re-spawn them after completion or failure without explicit re-readying rules in the plan",
+      "token_cost": 38,
       "priority": "PlanMeta"
     },
     {
@@ -26,8 +26,14 @@
       "content": "Modified 3 files (+107, -3): src/commands/spawn.rs, src/context/constructor.rs, src/lifecycle.rs",
       "token_cost": 24,
       "priority": "AgentMemory"
+    },
+    {
+      "source": "memory/episodic/task-failure-counter-reset-changes",
+      "content": "Modified 1 files (+183, -12): src/commands/spawn.rs",
+      "token_cost": 12,
+      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-19T06:20:51Z"
+  "constructed_at": "2026-03-19T06:33:26Z"
 }

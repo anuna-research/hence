@@ -303,3 +303,31 @@
 (normally r-assign-race-judge-integration
   (and ready-race-judge-integration agent-claude-available)
   assign-to-race-judge-integration-claude)
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-03-19T06:33:49Z"
+  (given claim-v1-watch-loop-integration)
+  (normally r-cl-state-v1-watch-loop-integration claim-v1-watch-loop-integration state-claimed-v1-watch-loop-integration)
+  (normally r-cl-chain-v1-watch-loop-integration state-claimed-v1-watch-loop-integration claimed-watch-loop-integration)
+)
+
+;; Propagation rules: failures in 'watch-loop-integration' block downstream tasks
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-failed failed-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-permanently-failed permanently-failed-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-stale-v1 stale-v1-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-timeout-v1 timeout-v1-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-blocked upstream-blocked-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-failed failed-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-permanently-failed permanently-failed-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-stale-v1 stale-v1-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-timeout-v1 timeout-v1-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-blocked upstream-blocked-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-failed failed-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-permanently-failed permanently-failed-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-stale-v1 stale-v1-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-timeout-v1 timeout-v1-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-blocked upstream-blocked-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+
+(claims agent:ed25519:xfRAzZFG
+  :at "2026-03-19T06:39:43Z"
+  (given completed-watch-loop-integration))
