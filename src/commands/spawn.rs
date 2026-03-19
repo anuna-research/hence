@@ -184,20 +184,22 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // Resolve lease TTL, idle timeout, wall-clock timeout, and max retries:
     // plan metadata > CLI flag > default
     // (task_meta is extracted later, so we peek at it early for these values)
-    let (ttl_meta, idle_meta, timeout_meta, max_retries) = {
+    let (ttl_meta, idle_meta, timeout_meta, max_retries, is_repeatable) = {
         let meta = extract_task_meta(&plan_result.theory, &task);
         (
             meta.lease_ttl,
             meta.idle_timeout,
             meta.timeout,
             meta.max_retries.unwrap_or(lifecycle::DEFAULT_MAX_RETRIES),
+            meta.repeatable,
         )
     };
 
     // ── Retry limit check ─────────────────────────────────────────────
     // Version number encodes attempt count: v1 = 1st attempt, v2 = 2nd, etc.
     // If new_ver > max_retries + 1, the task has exhausted all retries.
-    if new_ver > max_retries + 1 {
+    // Repeatable tasks bypass the retry limit — they are re-spawned indefinitely.
+    if !is_repeatable && new_ver > max_retries + 1 {
         let permanently_failed_spl = generate_permanently_failed_spl(&supervisor_id, &task, fmt);
 
         if plan::is_p2p_locator(file) {
@@ -1404,6 +1406,9 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
         }
         if let Some(MetaValue::String(retries)) = meta_block.properties.get("max-retries") {
             meta.max_retries = retries.parse().ok();
+        }
+        if let Some(MetaValue::String(rep)) = meta_block.properties.get("repeatable") {
+            meta.repeatable = rep.eq_ignore_ascii_case("true");
         }
     }
     meta
