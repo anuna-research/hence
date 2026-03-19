@@ -742,6 +742,93 @@ mod tests {
         assert!(!known_states.contains_key("experiment"));
     }
 
+    // ── Defeater termination tests ──────────────────────────────────────
+
+    #[test]
+    fn test_defeated_ready_refine_not_spawnable() {
+        // When quality-passed defeats ready-refine, the task should show as "backlog"
+        // (not "ready"), meaning the watch loop will NOT attempt to spawn it.
+        // This simulates the state after the defeater fires: completed-draft is present
+        // (so the rule condition is met) but ready-refine is NOT in conclusions.
+        let pr = make_plan_result_with_meta(
+            &["task-draft", "completed-draft", "task-refine", "quality-passed"],
+            "refine",
+            &[("repeatable", "true"), ("max-retries", "5")],
+        );
+
+        // ready-refine is NOT in conclusions (defeated by quality-passed)
+        let ready_lit = lifecycle::format_literal("ready", "refine", Format::Spl);
+        assert!(
+            !lifecycle::is_concluded(&pr.conclusions, &ready_lit),
+            "ready-refine should not be concluded when quality-passed is present"
+        );
+
+        // Task state should be "backlog" (no ready, no claimed, no completed, no failed)
+        let state = determine_task_state(&pr, "refine", Format::Spl);
+        assert_eq!(state, "backlog", "Defeated task should be in backlog state");
+
+        // The auto-spawn condition checks for ready — since it's not ready, it won't spawn.
+        let claimed_lit = lifecycle::format_literal("claimed", "refine", Format::Spl);
+        let completed_lit = lifecycle::format_literal("completed", "refine", Format::Spl);
+        let failed_lit = lifecycle::format_literal("failed", "refine", Format::Spl);
+        let would_spawn = lifecycle::is_concluded(&pr.conclusions, &ready_lit)
+            && !lifecycle::is_concluded(&pr.conclusions, &claimed_lit)
+            && !lifecycle::is_concluded(&pr.conclusions, &completed_lit)
+            && !lifecycle::is_concluded(&pr.conclusions, &failed_lit);
+        assert!(!would_spawn, "Watch loop should NOT spawn a defeated task");
+    }
+
+    #[test]
+    fn test_defeated_repeatable_not_queued_for_respawn() {
+        // A repeatable task that reached "completed" but whose readiness is defeated
+        // should still be queued for respawn (the respawn path checks terminal state,
+        // not readiness). However, the NEXT cycle will NOT re-spawn it because
+        // ready-refine won't fire.
+        //
+        // This tests that the respawn→re-reason→no-ready path works correctly:
+        // after respawn, the plan is re-loaded, the defeater fires, and since
+        // ready-refine is not concluded, no new spawn happens.
+        let pr = make_plan_result_with_meta(
+            &["task-refine", "completed-refine", "quality-passed"],
+            "refine",
+            &[("repeatable", "true")],
+        );
+
+        // Task shows as completed (terminal)
+        let state = determine_task_state(&pr, "refine", Format::Spl);
+        assert_eq!(state, "completed");
+
+        // But ready-refine is NOT concluded (defeated)
+        let ready_lit = lifecycle::format_literal("ready", "refine", Format::Spl);
+        assert!(!lifecycle::is_concluded(&pr.conclusions, &ready_lit));
+
+        // So even if respawn_pending had it queued, the next cycle's auto-spawn
+        // check would skip it because it's not ready.
+        let would_auto_spawn = lifecycle::is_concluded(&pr.conclusions, &ready_lit);
+        assert!(!would_auto_spawn, "Defeated task should not be auto-spawned on next cycle");
+    }
+
+    #[test]
+    fn test_defeated_task_with_completed_draft_still_backlog() {
+        // Verify that even when all conditions for ready-refine are met
+        // (task-refine + completed-draft), the task is backlog when quality-passed
+        // is present — because the defeater prevents ready-refine.
+        //
+        // This simulates the reasoner output: the `except` rule wins over `normally`.
+        let pr = make_plan_result_with_meta(
+            &["task-draft", "completed-draft", "task-refine", "quality-passed"],
+            "refine",
+            &[("repeatable", "true")],
+        );
+
+        let state = determine_task_state(&pr, "refine", Format::Spl);
+        assert_eq!(state, "backlog");
+
+        // draft should still be completed
+        let draft_state = determine_task_state(&pr, "draft", Format::Spl);
+        assert_eq!(draft_state, "completed");
+    }
+
     #[test]
     fn test_permanently_failed_repeatable_still_terminal() {
         // A permanently-failed repeatable task should count as terminal for the

@@ -42,7 +42,7 @@
 
 ; --- TERMINATION ---
 ; Quality achieved -> defeater stops the refinement loop
-(except d-quality-achieved quality-passed ready-refine)
+(except d-quality-achieved quality-passed (not ready-refine))
 (prefer d-quality-achieved r-ready-refine)
 
 ; --- ASSIGNMENT RULES ---
