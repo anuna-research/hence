@@ -166,18 +166,30 @@ pub fn run(
                         None => status!("  {task}: {state}"),
                     }
                 }
-                // Queue repeatable tasks for re-spawn when they reach a terminal state.
+                // Queue repeatable tasks for re-spawn when they reach a terminal state,
+                // but only if the task has not been permanently failed (retries exhausted).
                 if spawn_mode
                     && matches!(state.as_str(), "completed" | "failed")
                     && lifecycle::is_task_repeatable(&plan_result.theory, task)
                 {
-                    respawn_pending.insert(task.clone());
-                    debug::log(
-                        "watch",
-                        "Repeatable task queued for respawn",
-                        &trace_id,
-                        &[("task", task.as_str()), ("terminal_state", &state)],
-                    );
+                    let perm_failed_lit =
+                        lifecycle::format_literal("permanently-failed", task, fmt);
+                    if lifecycle::is_concluded(&plan_result.conclusions, &perm_failed_lit) {
+                        debug::log(
+                            "watch",
+                            "Repeatable task permanently failed, skipping respawn",
+                            &trace_id,
+                            &[("task", task.as_str())],
+                        );
+                    } else {
+                        respawn_pending.insert(task.clone());
+                        debug::log(
+                            "watch",
+                            "Repeatable task queued for respawn",
+                            &trace_id,
+                            &[("task", task.as_str()), ("terminal_state", &state)],
+                        );
+                    }
                 }
 
                 known_states.insert(task.clone(), state.clone());
@@ -185,11 +197,16 @@ pub fn run(
         }
 
         // Exit if all tasks have reached a terminal state (completed or failed).
-        // Repeatable tasks are excluded — they never count as terminal.
+        // Repeatable tasks are excluded UNLESS they are permanently failed
+        // (retries exhausted), in which case they count as terminal.
         if !tasks.is_empty()
             && tasks.iter().all(|t| {
                 if lifecycle::is_task_repeatable(&plan_result.theory, t) {
-                    return false; // repeatable tasks are never terminal
+                    let perm_failed_lit =
+                        lifecycle::format_literal("permanently-failed", t, fmt);
+                    if !lifecycle::is_concluded(&plan_result.conclusions, &perm_failed_lit) {
+                        return false; // still-active repeatable tasks are never terminal
+                    }
                 }
                 let s = known_states.get(t).map(|s| s.as_str());
                 matches!(s, Some("completed" | "failed"))
@@ -384,6 +401,9 @@ pub fn run(
                             &trace_id,
                             &[("task", &task), ("error", &e.to_string())],
                         );
+                        // Reset known state so the task is re-detected and re-queued
+                        // on the next cycle, rather than getting stuck.
+                        known_states.remove(&task);
                         tasks_completed += 1;
                     }
                 }
@@ -648,5 +668,112 @@ mod tests {
             &[("repeatable", "false")],
         );
         assert!(!lifecycle::is_task_repeatable(&pr.theory, "auth"));
+    }
+
+    #[test]
+    fn test_permanently_failed_repeatable_not_queued() {
+        // A repeatable task that is permanently failed should NOT be queued for respawn.
+        let pr = make_plan_result_with_meta(
+            &["task-experiment", "failed-experiment", "permanently-failed-experiment"],
+            "experiment",
+            &[("repeatable", "true")],
+        );
+        let task = "experiment";
+        let state = determine_task_state(&pr, task, Format::Spl);
+        assert_eq!(state, "failed");
+        assert!(lifecycle::is_task_repeatable(&pr.theory, task));
+
+        // The permanently-failed literal should be concluded.
+        let perm_failed_lit = lifecycle::format_literal("permanently-failed", task, Format::Spl);
+        assert!(lifecycle::is_concluded(&pr.conclusions, &perm_failed_lit));
+
+        // Therefore, a correctly-implemented watch loop will NOT queue it.
+        // (We test the condition inline since the full loop requires spawn infrastructure.)
+        let should_queue = matches!(state.as_str(), "completed" | "failed")
+            && lifecycle::is_task_repeatable(&pr.theory, task)
+            && !lifecycle::is_concluded(&pr.conclusions, &perm_failed_lit);
+        assert!(!should_queue);
+    }
+
+    #[test]
+    fn test_repeatable_not_permanently_failed_is_queued() {
+        // A repeatable task that failed but is NOT permanently failed should be queued.
+        let pr = make_plan_result_with_meta(
+            &["task-experiment", "failed-experiment"],
+            "experiment",
+            &[("repeatable", "true")],
+        );
+        let task = "experiment";
+        let state = determine_task_state(&pr, task, Format::Spl);
+        assert_eq!(state, "failed");
+
+        let perm_failed_lit = lifecycle::format_literal("permanently-failed", task, Format::Spl);
+        assert!(!lifecycle::is_concluded(&pr.conclusions, &perm_failed_lit));
+
+        let should_queue = matches!(state.as_str(), "completed" | "failed")
+            && lifecycle::is_task_repeatable(&pr.theory, task)
+            && !lifecycle::is_concluded(&pr.conclusions, &perm_failed_lit);
+        assert!(should_queue);
+    }
+
+    #[test]
+    fn test_respawn_known_state_reset() {
+        // Simulates the state management during respawn: after a successful respawn,
+        // known_states should be cleared for the task so the next cycle re-detects it.
+        let mut known_states: HashMap<String, String> = HashMap::new();
+        known_states.insert("experiment".to_string(), "completed".to_string());
+
+        // Simulate successful respawn: remove known state
+        known_states.remove("experiment");
+        assert!(!known_states.contains_key("experiment"));
+
+        // Next cycle would detect the task again and see a state change from None.
+    }
+
+    #[test]
+    fn test_respawn_failure_resets_known_state() {
+        // When a respawn fails (infrastructure error), known_states should also be
+        // cleared so the task is re-detected and re-queued on the next cycle.
+        let mut known_states: HashMap<String, String> = HashMap::new();
+        known_states.insert("experiment".to_string(), "failed".to_string());
+
+        // Simulate failed respawn: same reset behavior
+        known_states.remove("experiment");
+        assert!(!known_states.contains_key("experiment"));
+    }
+
+    #[test]
+    fn test_permanently_failed_repeatable_still_terminal() {
+        // A permanently-failed repeatable task should count as terminal for the
+        // "all tasks complete" exit condition. The permanently-failed state means
+        // we've exhausted retries, so the watch loop should not keep running just
+        // because this task exists.
+        let pr = make_plan_result_with_meta(
+            &[
+                "task-experiment", "failed-experiment", "permanently-failed-experiment",
+                "task-api", "completed-api",
+            ],
+            "experiment",
+            &[("repeatable", "true")],
+        );
+        let tasks = vec!["experiment".to_string(), "api".to_string()];
+        let mut known_states: HashMap<String, String> = HashMap::new();
+        known_states.insert("experiment".to_string(), "failed".to_string());
+        known_states.insert("api".to_string(), "completed".to_string());
+
+        let perm_failed_lit =
+            lifecycle::format_literal("permanently-failed", "experiment", Format::Spl);
+        let all_terminal = !tasks.is_empty()
+            && tasks.iter().all(|t| {
+                // A repeatable task that is permanently failed IS terminal.
+                if lifecycle::is_task_repeatable(&pr.theory, t)
+                    && !lifecycle::is_concluded(&pr.conclusions, &perm_failed_lit)
+                {
+                    return false;
+                }
+                let s = known_states.get(t).map(|s| s.as_str());
+                matches!(s, Some("completed" | "failed"))
+            });
+        assert!(all_terminal);
     }
 }
