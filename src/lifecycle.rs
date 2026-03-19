@@ -157,6 +157,18 @@ pub fn sep(fmt: Format) -> &'static str {
     }
 }
 
+/// Check if a task has `(repeatable "true")` in its metadata.
+pub fn is_task_repeatable(theory: &Theory, task: &str) -> bool {
+    use spindle_core::theory::MetaValue;
+    let label = format!("task-{task}");
+    if let Some(meta_block) = theory.get_meta(&label) {
+        if let Some(MetaValue::String(val)) = meta_block.properties.get("repeatable") {
+            return val.eq_ignore_ascii_case("true");
+        }
+    }
+    false
+}
+
 /// Strip `task-` or `task_` prefix if present.
 pub fn strip_task_prefix(task: &str, fmt: Format) -> String {
     let s = sep(fmt);
@@ -1245,5 +1257,36 @@ mod tests {
             !actions.iter().any(|a| a.task == "impl"),
             "upstream-blocked task should be excluded from next actions"
         );
+    }
+
+    #[test]
+    fn test_is_task_repeatable_true() {
+        let mut theory = spindle_core::theory::Theory::new();
+        theory.add_meta_string("task-loop", "repeatable", "true");
+        assert!(is_task_repeatable(&theory, "loop"));
+    }
+
+    #[test]
+    fn test_is_task_repeatable_false() {
+        let mut theory = spindle_core::theory::Theory::new();
+        theory.add_meta_string("task-once", "repeatable", "false");
+        assert!(!is_task_repeatable(&theory, "once"));
+    }
+
+    #[test]
+    fn test_is_task_repeatable_missing() {
+        let theory = spindle_core::theory::Theory::new();
+        assert!(!is_task_repeatable(&theory, "nope"));
+    }
+
+    #[test]
+    fn test_is_task_repeatable_case_insensitive() {
+        let mut theory = spindle_core::theory::Theory::new();
+        theory.add_meta_string("task-loop", "repeatable", "True");
+        assert!(is_task_repeatable(&theory, "loop"));
+
+        let mut theory2 = spindle_core::theory::Theory::new();
+        theory2.add_meta_string("task-loop", "repeatable", "TRUE");
+        assert!(is_task_repeatable(&theory2, "loop"));
     }
 }

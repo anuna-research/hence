@@ -1,27 +1,15 @@
 {
-  "task_id": "docs",
-  "token_budget": 8000,
-  "tokens_used": 73,
+  "task_id": "repeatable-metadata",
+  "token_budget": 6000,
+  "tokens_used": 30,
   "elements_selected": [
     {
       "source": "plan-meta/description",
-      "content": "Add Exploration Workflow section to docs/plan-authoring.html covering journal command, findings command, naming conventions, discovery template, and exploration lifecycle",
-      "token_cost": 42,
+      "content": "Implement (repeatable \"true\") metadata field on tasks; watch loop re-spawns repeatable tasks after completion or failure",
+      "token_cost": 30,
       "priority": "PlanMeta"
-    },
-    {
-      "source": "memory/episodic/task-extraction-helpers-changes",
-      "content": "Modified 1 files (+104, -0): src/task.rs",
-      "token_cost": 10,
-      "priority": "AgentMemory"
-    },
-    {
-      "source": "memory/episodic/task-findings-changes",
-      "content": "Modified 3 files (+288, -3): src/commands/findings.rs, src/commands/mod.rs, src/main.rs",
-      "token_cost": 21,
-      "priority": "AgentMemory"
     }
   ],
   "elements_excluded": [],
-  "constructed_at": "2026-03-04T06:40:53Z"
+  "constructed_at": "2026-03-19T05:55:16Z"
 }

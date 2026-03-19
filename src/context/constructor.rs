@@ -82,6 +82,7 @@ pub struct TaskMeta {
     pub idle_timeout: Option<String>,
     pub timeout: Option<String>,
     pub max_retries: Option<u32>,
+    pub repeatable: bool,
 }
 
 /// Configuration passed to [`assemble_prompt`].
@@ -401,6 +402,7 @@ mod tests {
                 idle_timeout: None,
                 timeout: None,
                 max_retries: None,
+                repeatable: false,
             },
             memory_entries: vec![
                 MemoryContext {
@@ -472,6 +474,7 @@ mod tests {
                 idle_timeout: None,
                 timeout: None,
                 max_retries: None,
+                repeatable: false,
             },
             memory_entries: vec![],
             plan_ref: "plan.spl".to_string(),

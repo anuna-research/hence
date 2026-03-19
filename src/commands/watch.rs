@@ -8,7 +8,7 @@
 //! - **Auto-spawn** (`--spawn`): detect ready+unclaimed tasks and invoke `spawn::run()`
 //! - **Bounded** (`--max-tasks N`): exit after N spawns complete
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::Duration;
 
@@ -47,6 +47,8 @@ pub fn run(
     let mut tasks_completed = 0usize;
     let mut cycle: u64 = 0;
     let mut known_states: HashMap<String, String> = HashMap::new();
+    // Repeatable tasks that need re-spawning (populated when they reach terminal state).
+    let mut respawn_pending: HashSet<String> = HashSet::new();
 
     let trace_id = debug::new_trace_id();
     let _watch_span = DebugSpan::begin("watch", "loop", &trace_id)
@@ -164,13 +166,31 @@ pub fn run(
                         None => status!("  {task}: {state}"),
                     }
                 }
+                // Queue repeatable tasks for re-spawn when they reach a terminal state.
+                if spawn_mode
+                    && matches!(state.as_str(), "completed" | "failed")
+                    && lifecycle::is_task_repeatable(&plan_result.theory, task)
+                {
+                    respawn_pending.insert(task.clone());
+                    debug::log(
+                        "watch",
+                        "Repeatable task queued for respawn",
+                        &trace_id,
+                        &[("task", task.as_str()), ("terminal_state", &state)],
+                    );
+                }
+
                 known_states.insert(task.clone(), state.clone());
             }
         }
 
         // Exit if all tasks have reached a terminal state (completed or failed).
+        // Repeatable tasks are excluded — they never count as terminal.
         if !tasks.is_empty()
             && tasks.iter().all(|t| {
+                if lifecycle::is_task_repeatable(&plan_result.theory, t) {
+                    return false; // repeatable tasks are never terminal
+                }
                 let s = known_states.get(t).map(|s| s.as_str());
                 matches!(s, Some("completed" | "failed"))
             })
@@ -296,6 +316,93 @@ pub fn run(
 
                     // Only spawn one task per loop iteration
                     break;
+                }
+            }
+
+            // Re-spawn repeatable tasks that reached a terminal state.
+            // Uses task_override to bypass the completed/failed filter in select_task.
+            if let Some(task) = respawn_pending.iter().next().cloned() {
+                respawn_pending.remove(&task);
+
+                let spawn_file = if multi_file {
+                    plan::find_declaring_file(files, &task).unwrap_or(primary_file)
+                } else {
+                    primary_file
+                };
+
+                status!("Re-spawning repeatable task: {task}");
+                debug::log(
+                    "watch",
+                    "Re-spawning repeatable task",
+                    &trace_id,
+                    &[
+                        ("task", &task),
+                        ("file", spawn_file),
+                        ("cycle", &cycle.to_string()),
+                    ],
+                );
+
+                let mut spawn_sink = crate::events::EventSink::noop();
+                let spawn_ctx = crate::commands::spawn::SpawnContext {
+                    file: spawn_file,
+                    agent_name,
+                    task_override: Some(&task),
+                    cleanup,
+                    no_merge: false,
+                    show_prompt: false,
+                    dry_run,
+                    token_budget: None,
+                    trust_plan_checks: false,
+                    lease_ttl: None,
+                    idle_timeout: None,
+                    timeout: None,
+                    json: false,
+                };
+
+                let _spawn_span =
+                    DebugSpan::begin("watch", "respawn_repeatable", &trace_id).field("task", &task);
+                let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
+
+                match result {
+                    Ok(()) => {
+                        status!("Repeatable task '{task}' re-spawn completed successfully");
+                        debug::log(
+                            "watch",
+                            "Repeatable respawn succeeded",
+                            &trace_id,
+                            &[("task", &task)],
+                        );
+                        // Reset known state so we track the new iteration
+                        known_states.remove(&task);
+                        tasks_completed += 1;
+                    }
+                    Err(e) => {
+                        eprintln!("Repeatable task '{task}' re-spawn failed: {e}");
+                        debug::log(
+                            "watch",
+                            "Repeatable respawn failed",
+                            &trace_id,
+                            &[("task", &task), ("error", &e.to_string())],
+                        );
+                        tasks_completed += 1;
+                    }
+                }
+
+                if let Some(max) = max_tasks
+                    && tasks_completed >= max
+                {
+                    status!("Reached max tasks limit ({max}). Exiting.");
+                    debug::log(
+                        "watch",
+                        "Max tasks limit reached",
+                        &trace_id,
+                        &[
+                            ("max", &max.to_string()),
+                            ("completed", &tasks_completed.to_string()),
+                        ],
+                    );
+                    sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
+                    return Ok(());
                 }
             }
         }
@@ -446,5 +553,100 @@ mod tests {
                 matches!(s, Some("completed" | "failed"))
             });
         assert!(!all_terminal);
+    }
+
+    /// Helper: build a PlanResult with metadata on a task.
+    fn make_plan_result_with_meta(literals: &[&str], task: &str, meta: &[(&str, &str)]) -> PlanResult {
+        let conclusions: Vec<Conclusion> =
+            literals.iter().map(|n| positive_conclusion(n)).collect();
+        let mut theory = Theory::new();
+        let label = format!("task-{task}");
+        for &(key, value) in meta {
+            theory.add_meta_string(&label, key, value);
+        }
+        PlanResult {
+            theory,
+            conclusions,
+            format: Format::Spl,
+        }
+    }
+
+    #[test]
+    fn test_repeatable_task_not_terminal() {
+        // A repeatable task that is completed should NOT count as terminal.
+        let tasks = vec!["auth".to_string(), "api".to_string()];
+        let pr = make_plan_result_with_meta(
+            &["task-auth", "completed-auth", "task-api", "completed-api"],
+            "auth",
+            &[("repeatable", "true")],
+        );
+        let mut known_states: HashMap<String, String> = HashMap::new();
+        known_states.insert("auth".to_string(), "completed".to_string());
+        known_states.insert("api".to_string(), "completed".to_string());
+
+        // With repeatable task, NOT all terminal.
+        let all_terminal = !tasks.is_empty()
+            && tasks.iter().all(|t| {
+                if lifecycle::is_task_repeatable(&pr.theory, t) {
+                    return false;
+                }
+                let s = known_states.get(t).map(|s| s.as_str());
+                matches!(s, Some("completed" | "failed"))
+            });
+        assert!(!all_terminal);
+    }
+
+    #[test]
+    fn test_non_repeatable_tasks_still_terminal() {
+        // When no tasks are repeatable, terminal detection works as before.
+        let tasks = vec!["auth".to_string(), "api".to_string()];
+        let pr = make_plan_result(&["task-auth", "completed-auth", "task-api", "failed-api"]);
+        let mut known_states: HashMap<String, String> = HashMap::new();
+        known_states.insert("auth".to_string(), "completed".to_string());
+        known_states.insert("api".to_string(), "failed".to_string());
+
+        let all_terminal = !tasks.is_empty()
+            && tasks.iter().all(|t| {
+                if lifecycle::is_task_repeatable(&pr.theory, t) {
+                    return false;
+                }
+                let s = known_states.get(t).map(|s| s.as_str());
+                matches!(s, Some("completed" | "failed"))
+            });
+        assert!(all_terminal);
+    }
+
+    #[test]
+    fn test_repeatable_task_queued_for_respawn() {
+        // Verify that a repeatable task reaching completed is detected for respawn.
+        let pr = make_plan_result_with_meta(
+            &["task-auth", "completed-auth"],
+            "auth",
+            &[("repeatable", "true")],
+        );
+        let task = "auth";
+        let state = determine_task_state(&pr, task, Format::Spl);
+        assert_eq!(state, "completed");
+        assert!(lifecycle::is_task_repeatable(&pr.theory, task));
+
+        // Same for failed state.
+        let pr = make_plan_result_with_meta(
+            &["task-auth", "failed-auth"],
+            "auth",
+            &[("repeatable", "true")],
+        );
+        let state = determine_task_state(&pr, task, Format::Spl);
+        assert_eq!(state, "failed");
+        assert!(lifecycle::is_task_repeatable(&pr.theory, task));
+    }
+
+    #[test]
+    fn test_repeatable_false_not_repeatable() {
+        let pr = make_plan_result_with_meta(
+            &["task-auth"],
+            "auth",
+            &[("repeatable", "false")],
+        );
+        assert!(!lifecycle::is_task_repeatable(&pr.theory, "auth"));
     }
 }
