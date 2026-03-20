@@ -363,13 +363,54 @@ hence agent spawn https://hence.run/p/TOKEN --trust-plan-checks</code></pre>
     key is supported today; per-task lease and idle-timeout configuration is a planned feature.
   </p>
 
-  <div class="callout note">
-    <div class="callout-title">Liveness leases — planned feature</div>
-    Liveness leases (automatic task reclamation when a supervisor crashes) are not yet
-    implemented. The <code>--lease-ttl</code>, <code>--idle-timeout</code>, and
-    <code>--timeout</code> CLI flags are not available in the current release.
-    Follow the hence changelog for updates.
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Parameter</th>
+        <th>Plan metadata key</th>
+        <th>Default</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Max retries</td>
+        <td><code>(max-retries N)</code></td>
+        <td>2 (3 total attempts)</td>
+      </tr>
+      <tr>
+        <td>Timeout</td>
+        <td><code>(timeout "PT60M")</code></td>
+        <td>60 minutes</td>
+      </tr>
+      <tr>
+        <td>Idle timeout</td>
+        <td><code>(idle-timeout "PT5M")</code></td>
+        <td>5 minutes</td>
+      </tr>
+      <tr>
+        <td>Lease TTL</td>
+        <td><code>(lease-ttl "PT30M")</code></td>
+        <td>30 minutes</td>
+      </tr>
+      <tr>
+        <td>Repeatable</td>
+        <td><code>(repeatable "true")</code></td>
+        <td><code>"false"</code></td>
+      </tr>
+      <tr>
+        <td>Auto-merge</td>
+        <td><code>(auto-merge "false")</code></td>
+        <td><code>"true"</code></td>
+      </tr>
+    </tbody>
+  </table>
   </div>
+
+  <p>
+    All parameters are set in the task's <code>(meta task-NAME ...)</code> block. Plan metadata
+    values take precedence over CLI flags, which take precedence over defaults.
+  </p>
 
   <!-- ═══════════════════════════════════════════════════════ -->
   <h2>Per-task supervision config</h2>
@@ -488,6 +529,81 @@ hence agent spawn https://hence.run/p/TOKEN --trust-plan-checks</code></pre>
   </p>
   <pre><code class="language-bash"># Assert that a task has failed (the supervisor reads this to trigger retry/propagation)
 hence task assert '(given failed-deploy)' plan.spl</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Repeatable tasks</h2>
+
+  <p>
+    Some tasks need to run more than once by design — iterative refinement loops,
+    metric-optimization experiments, and continuous monitoring. Mark a task as repeatable
+    with <code>(repeatable "true")</code> in its metadata:
+  </p>
+
+  <pre><code class="language-spl">(meta task-refine
+  (description "Refine the draft based on quality feedback")
+  (acceptance  "Quality gate passes")
+  (repeatable  "true")
+  (max-retries "5"))</code></pre>
+
+  <h3>How repeatable tasks differ</h3>
+
+  <ul>
+    <li><strong>Automatic respawn</strong> — after completion or failure, the watch loop re-queues the task for a fresh spawn. Each iteration runs in a new git worktree.</li>
+    <li><strong>Consecutive failure counting</strong> — only consecutive failures count against <code>max-retries</code>. A successful completion resets the failure counter to zero, so transient failures do not exhaust the retry budget permanently.</li>
+    <li><strong>Terminal state</strong> — a repeatable task that exhausts its consecutive failure limit is marked <code>permanently-failed</code> just like a non-repeatable task. The watch loop treats it as terminal and stops respawning.</li>
+    <li><strong>Watch loop exit</strong> — the watch loop does not exit while repeatable tasks are still active. Permanently-failed repeatable tasks are treated as terminal for the purposes of the "all tasks complete" exit condition.</li>
+  </ul>
+
+  <h3>Stopping a repeatable loop</h3>
+
+  <p>
+    Since repeatable tasks respawn indefinitely on success, you need a way to stop the loop.
+    The recommended pattern is a <strong>defeater rule</strong> that defeats the task's readiness
+    when a termination condition is met:
+  </p>
+
+  <pre><code class="language-spl">; Refinement loop: quality-passed defeats ready-refine
+(except d-quality-achieved quality-passed (not ready-refine))
+(prefer d-quality-achieved r-ready-refine)</code></pre>
+
+  <p>
+    When <code>quality-passed</code> is asserted (e.g. by an evaluate-check script), the
+    defeater fires and prevents <code>ready-refine</code> from being derived. The watch loop
+    sees no ready task and does not respawn it.
+  </p>
+
+  <div class="callout note">
+    <div class="callout-title">Versioned status facts</div>
+    Each attempt produces versioned facts: <code>completed-v1-refine</code>,
+    <code>failed-v2-refine</code>, etc. These enable per-iteration outcome tracking
+    and allow the consecutive failure counter to determine which failures occurred
+    since the last success.
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Auto-merge control</h2>
+
+  <p>
+    By default, when an agent completes a task successfully, the supervisor merges the
+    agent's worktree branch back into the integration branch. Setting
+    <code>(auto-merge "false")</code> disables this, preserving the branch for downstream
+    inspection:
+  </p>
+
+  <pre><code class="language-spl">(meta task-approach-a
+  (description "Implement approach A independently")
+  (acceptance  "Working implementation committed")
+  (auto-merge  "false"))</code></pre>
+
+  <p>
+    This is essential for patterns where multiple branches need to coexist for comparison:
+  </p>
+
+  <ul>
+    <li><strong>Race patterns</strong> — parallel approach tasks each preserve their branch so a downstream judge task can compare them and merge only the winner.</li>
+    <li><strong>Review gates</strong> — preserve the branch so a reviewer can inspect it before deciding whether to merge.</li>
+    <li><strong>Experiment loops</strong> — the evaluator's <code>check-metric.sh</code> decides whether to keep or discard each iteration's branch based on metric improvement.</li>
+  </ul>
 
   <!-- ═══════════════════════════════════════════════════════ -->
   <h2>Failure propagation</h2>
@@ -752,6 +868,83 @@ hence agent spawn plan.spl --events - | jq 'select(.type == "task_failed")'</cod
 {"type":"stale_detected","task":"deploy","stale_version":1,"idle_for_secs":300,"retries_remaining":2}
 {"type":"task_claimed","task":"deploy","agent":"agent:ed25519:b9e120","attempt":2,"lease_expires":"2026-02-24T15:10:00Z"}
 {"type":"task_completed","task":"deploy","agent":"agent:ed25519:b9e120","attempt":2,"duration_secs":432}</code></pre>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2>Environment variables in supervised execution</h2>
+
+  <p>
+    The supervisor injects <code>HENCE_*</code> environment variables into agent PTY sessions,
+    evaluate-check commands, and lifecycle scripts (setup, teardown, background). These
+    variables are populated from plan metadata and allow template scripts to access plan
+    configuration without parsing SPL directly.
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr>
+        <th>Variable</th>
+        <th>Source</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>HENCE_PLAN</code></td>
+        <td>Absolute path to plan file</td>
+        <td>Lets scripts locate and query the plan</td>
+      </tr>
+      <tr>
+        <td><code>HENCE_PLAN_NAME</code></td>
+        <td>Plan filename or metadata title</td>
+        <td>Human-readable plan identifier</td>
+      </tr>
+      <tr>
+        <td><code>HENCE_PLAN_REF</code></td>
+        <td>Plan argument as given</td>
+        <td>Original plan reference (path, URL, or P2P address)</td>
+      </tr>
+      <tr>
+        <td><code>HENCE_EXPERIMENT_METRIC</code></td>
+        <td><code>(experiment-metric "...")</code></td>
+        <td>Name of the metric being optimized (e.g. <code>val_bpb</code>)</td>
+      </tr>
+      <tr>
+        <td><code>HENCE_METRIC_DIRECTION</code></td>
+        <td><code>(metric-direction "...")</code></td>
+        <td>Optimization direction: <code>minimize</code> or <code>maximize</code></td>
+      </tr>
+      <tr>
+        <td><code>HENCE_TIME_BUDGET</code></td>
+        <td><code>(time-budget "...")</code></td>
+        <td>ISO 8601 duration budget per experiment iteration</td>
+      </tr>
+      <tr>
+        <td><code>HENCE_MODIFIABLE_FILE</code></td>
+        <td><code>(modifiable-file "...")</code></td>
+        <td>File the agent is allowed to modify in experiment loops</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    These variables are available in evaluate-check commands, making it possible to write
+    generic template scripts that adapt to any plan's configuration:
+  </p>
+
+  <pre><code class="language-bash">#!/bin/bash
+# check-metric.sh — generic metric comparison using HENCE_* env vars
+current=$(grep "^${HENCE_EXPERIMENT_METRIC}:" run.log | cut -d: -f2)
+best=$(cat best-metric.txt 2>/dev/null || echo "")
+
+if [ "$HENCE_METRIC_DIRECTION" = "minimize" ]; then
+  improved=$(awk "BEGIN {print ($current < $best)}")
+else
+  improved=$(awk "BEGIN {print ($current > $best)}")
+fi
+
+[ "$improved" = "1" ] && exit 0 || exit 1</code></pre>
 
   <!-- ═══════════════════════════════════════════════════════ -->
   <h2>Trust and evaluation</h2>

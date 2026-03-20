@@ -1021,6 +1021,107 @@ hence task next plan.spl --json | jq -r '.next_actions[0].agent'
 # Extract the claim command for the first task
 hence task next plan.spl --json | jq -r '.next_actions[0].command'</code></pre>
 
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <h2 id="plan-templates">Plan templates for common patterns</h2>
+
+  <p>
+    Use <code>hence plan init --template</code> to scaffold plans for three common
+    multi-agent patterns. Each template generates a complete plan file plus executable
+    companion scripts.
+  </p>
+
+  <h3>Refinement loop</h3>
+
+  <p>
+    Iterative quality improvement. A draft task produces initial output, then a repeatable
+    refine task runs in a loop until a quality gate passes.
+  </p>
+
+  <pre><code class="language-bash">hence plan init --template refinement refine.spl
+# Creates: refine.spl, check-quality.sh, record-refinement.sh</code></pre>
+
+  <p>
+    The agent sees refinement context automatically injected into its prompt: iteration
+    number, quality feedback from the previous iteration, quality criteria, and targeted
+    improvement guidance.
+  </p>
+
+  <h3>Experiment loop</h3>
+
+  <p>
+    Metric optimization. A baseline task establishes the starting metric, then a repeatable
+    experiment task modifies a target file and measures the result. Improvements are kept;
+    regressions are discarded.
+  </p>
+
+  <pre><code class="language-bash">hence plan init --template experiment-loop experiment.spl
+# Creates: experiment.spl, check-metric.sh, record-result.sh</code></pre>
+
+  <p>
+    The agent sees experiment context automatically: metric name and direction, modifiable
+    file, current best metric value, last 10 results from <code>results.tsv</code>, and
+    guidance on what to try.
+  </p>
+
+  <h3>Race</h3>
+
+  <p>
+    Parallel competition. Three approach tasks run independently (each with
+    <code>auto-merge "false"</code> to preserve their branches), then a judge task compares
+    and merges the winner.
+  </p>
+
+  <pre><code class="language-bash">hence plan init --template race race.spl
+# Creates: race.spl, judge.sh, merge-winner.sh</code></pre>
+
+  <h3>Environment variables in templates</h3>
+
+  <p>
+    Template scripts use <code>HENCE_*</code> environment variables injected by the
+    supervisor. These are available in agent PTY sessions, evaluate-check commands, and
+    lifecycle scripts:
+  </p>
+
+  <pre><code class="language-bash"># Available in evaluate-check and lifecycle scripts:
+$HENCE_PLAN                  # Absolute path to plan file
+$HENCE_PLAN_NAME             # Human-readable plan name
+$HENCE_EXPERIMENT_METRIC     # Metric name (experiment-loop)
+$HENCE_METRIC_DIRECTION      # "minimize" or "maximize"
+$HENCE_TIME_BUDGET           # ISO 8601 duration per iteration
+$HENCE_MODIFIABLE_FILE       # File the agent may modify</code></pre>
+
+  <h3>Key metadata fields</h3>
+
+  <p>
+    These task metadata fields control supervision behavior and are important for LLM agents
+    to understand when reading plans:
+  </p>
+
+  <div class="overflow-x-auto mb-6">
+  <table class="table table-zebra table-sm w-full">
+    <thead>
+      <tr><th>Field</th><th>Values</th><th>Effect</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>repeatable</code></td>
+        <td><code>"true"</code> / <code>"false"</code></td>
+        <td>Task respawns after completion or failure. Consecutive failures count against <code>max-retries</code>; success resets the counter.</td>
+      </tr>
+      <tr>
+        <td><code>auto-merge</code></td>
+        <td><code>"true"</code> / <code>"false"</code></td>
+        <td>When <code>"false"</code>, the branch is preserved after completion instead of being merged.</td>
+      </tr>
+      <tr>
+        <td><code>evaluate-check</code></td>
+        <td><code>"name" "cmd" weight</code></td>
+        <td>Shell command run post-completion. Exit 0 = pass. Multiple checks supported.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
   <!-- 12. COMMON MISTAKES -->
   <h2 id="common-mistakes">13. Common mistakes to avoid</h2>
 

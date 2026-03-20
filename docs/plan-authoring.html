@@ -392,6 +392,41 @@ Meta:
         <td><span class="badge badge-red">required</span></td>
         <td>Measurable criteria that define done. Agents check these before calling <code>hence task complete</code>.</td>
       </tr>
+      <tr>
+        <td><code>max-retries</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>Maximum retry attempts before the task is marked <code>permanently-failed</code>. Default: 2 (3 total attempts).</td>
+      </tr>
+      <tr>
+        <td><code>timeout</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>Wall-clock timeout for a single attempt as an ISO 8601 duration (e.g. <code>"PT30M"</code>). Default: 60 minutes.</td>
+      </tr>
+      <tr>
+        <td><code>repeatable</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>When <code>"true"</code>, the watch loop automatically respawns the task after completion or failure, enabling iterative refinement and experiment loops. Only consecutive failures count against <code>max-retries</code>; a success resets the counter.</td>
+      </tr>
+      <tr>
+        <td><code>auto-merge</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>When <code>"false"</code>, the supervisor skips merging the agent's worktree branch after completion, preserving it for downstream inspection (e.g. by a judge task in a race). Default: <code>"true"</code>.</td>
+      </tr>
+      <tr>
+        <td><code>evaluate-check</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>Shell command run by the evaluator after task completion. Format: <code>(evaluate-check "name" "command" weight)</code>. Multiple checks are supported. Exit 0 = pass.</td>
+      </tr>
+      <tr>
+        <td><code>lease-ttl</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>Duration the supervisor's lease claim is valid before expiry. Default: 30 minutes.</td>
+      </tr>
+      <tr>
+        <td><code>idle-timeout</code></td>
+        <td><span class="badge badge-neutral">optional</span></td>
+        <td>How long the agent can be idle (no PTY output or file changes) before being marked stale. Default: 5 minutes.</td>
+      </tr>
     </tbody>
   </table>
   </div>
@@ -1022,6 +1057,96 @@ hence task assert '(given security-audit-passed-auth)' auth.spl</code></pre>
     On the next evaluation, the reasoner sees <code>high-priority-deploy</code> and can use it in any rule that tests for it — for example, a rule that skips the canary deployment step when the priority flag is set.
   </p>
 
+  <!-- ── Plan templates ──────────────────────────────────────── -->
+
+  <h2 id="plan-templates">Plan templates</h2>
+
+  <p>
+    <code>hence plan init</code> supports several built-in templates that scaffold
+    complete plans with companion shell scripts for common multi-agent patterns.
+    Use the <code>--template</code> flag to select one:
+  </p>
+
+  <pre><code class="language-bash">hence plan init --template refinement refine.spl
+hence plan init --template experiment-loop experiment.spl
+hence plan init --template race race.spl
+hence plan init --template discovery explore.spl</code></pre>
+
+  <h3>Refinement template</h3>
+
+  <p>
+    Iterative quality improvement: a <code>draft</code> task produces initial output,
+    then a <code>refine</code> task (marked <code>repeatable</code>) runs in a loop.
+    Each iteration is evaluated by <code>check-quality.sh</code>; when the quality
+    gate passes, a defeater rule stops the loop by defeating <code>ready-refine</code>.
+  </p>
+
+  <p>Scaffolded files:</p>
+  <ul>
+    <li><code>plan.spl</code> — plan with draft + refine tasks, evaluate-check, and defeater rule</li>
+    <li><code>check-quality.sh</code> — quality gate script (exit 0 = quality sufficient, loop stops)</li>
+    <li><code>record-refinement.sh</code> — post-evaluate script that logs iterations and asserts <code>quality-passed</code></li>
+  </ul>
+
+  <pre><code class="language-spl">; Key pattern: defeater stops the loop when quality is achieved
+(except d-quality-achieved quality-passed (not ready-refine))
+(prefer d-quality-achieved r-ready-refine)</code></pre>
+
+  <h3>Experiment loop template</h3>
+
+  <p>
+    Metric optimization: a <code>baseline</code> task establishes the initial metric,
+    then an <code>experiment</code> task (marked <code>repeatable</code>) runs iterations
+    that each modify a target file and measure the result. Improvements are kept on the
+    integration branch; regressions are discarded.
+  </p>
+
+  <p>Scaffolded files:</p>
+  <ul>
+    <li><code>plan.spl</code> — plan with baseline + experiment tasks and plan-level metric metadata</li>
+    <li><code>check-metric.sh</code> — compares the current run's metric against the best so far</li>
+    <li><code>record-result.sh</code> — logs results to <code>results.tsv</code> and updates <code>best-metric.txt</code></li>
+  </ul>
+
+  <p>Plan-level metadata configures the experiment:</p>
+  <pre><code class="language-spl">(meta plan
+  ...
+  (experiment-metric "val_bpb")
+  (metric-direction "minimize")
+  (time-budget "PT5M")
+  (modifiable-file "train.py"))</code></pre>
+
+  <h3>Race template</h3>
+
+  <p>
+    Parallel competition: three independent <code>approach</code> tasks run simultaneously,
+    each with <code>(auto-merge "false")</code> so their branches are preserved. After all
+    three complete, a <code>judge</code> task compares the branches and merges the winner.
+  </p>
+
+  <p>Scaffolded files:</p>
+  <ul>
+    <li><code>plan.spl</code> — plan with 3 approach tasks + judge task</li>
+    <li><code>judge.sh</code> — validates the judge's verdict (checks <code>judge-verdict.txt</code> format)</li>
+    <li><code>merge-winner.sh</code> — merges the winning approach branch to the integration branch</li>
+  </ul>
+
+  <pre><code class="language-spl">; Approach tasks preserve their branches for the judge
+(meta task-approach-a
+  (auto-merge "false")
+  ...)
+
+; Judge is gated on all approaches completing
+(normally r-ready-judge
+  (and task-judge completed-approach-a completed-approach-b completed-approach-c)
+  ready-judge)</code></pre>
+
+  <div class="callout tip">
+    <div class="callout-title">Tip</div>
+    All templates generate executable shell scripts with the correct shebang and permissions.
+    Edit them to implement your project-specific quality checks, metrics, and merge logic.
+  </div>
+
   <!-- ── Best practices ─────────────────────────────────────── -->
 
   <h2>Best practices</h2>
@@ -1445,6 +1570,21 @@ hence task complete explore plan.spl</code></pre>
         <td>Rule metadata</td>
         <td><code>(meta RULE-NAME (description "...") (justification "..."))</code></td>
         <td>Explains the rule's intent and policy basis</td>
+      </tr>
+      <tr>
+        <td>Repeatable task</td>
+        <td><code>(meta task-NAME ... (repeatable "true"))</code></td>
+        <td>Task respawns automatically after completion or failure</td>
+      </tr>
+      <tr>
+        <td>Auto-merge control</td>
+        <td><code>(meta task-NAME ... (auto-merge "false"))</code></td>
+        <td>Skip branch merge after completion; preserve for downstream inspection</td>
+      </tr>
+      <tr>
+        <td>Evaluate check</td>
+        <td><code>(meta task-NAME ... (evaluate-check "name" "cmd" 1.0))</code></td>
+        <td>Shell command run post-completion; exit 0 = pass</td>
       </tr>
       <tr>
         <td>Runtime fact</td>

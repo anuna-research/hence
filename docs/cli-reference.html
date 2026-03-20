@@ -243,6 +243,47 @@
           Enable verbose debug logging to stderr when set to <code>1</code>.
         </td>
       </tr>
+      <tr>
+        <td><code>HENCE_PLAN_REF</code></td>
+        <td>
+          <em>Set by supervisor.</em> Original plan reference as given (path, URL, or P2P address).
+          Available in agent PTY sessions, evaluate-check commands, and lifecycle scripts.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_PLAN_NAME</code></td>
+        <td>
+          <em>Set by supervisor.</em> Human-readable plan name derived from filename or plan metadata title.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_EXPERIMENT_METRIC</code></td>
+        <td>
+          <em>Set by supervisor.</em> Name of the metric being optimized, from the plan's
+          <code>(experiment-metric "...")</code> metadata.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_METRIC_DIRECTION</code></td>
+        <td>
+          <em>Set by supervisor.</em> Optimization direction (<code>minimize</code> or <code>maximize</code>),
+          from the plan's <code>(metric-direction "...")</code> metadata.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_TIME_BUDGET</code></td>
+        <td>
+          <em>Set by supervisor.</em> ISO 8601 duration budget per iteration, from the plan's
+          <code>(time-budget "...")</code> metadata.
+        </td>
+      </tr>
+      <tr>
+        <td><code>HENCE_MODIFIABLE_FILE</code></td>
+        <td>
+          <em>Set by supervisor.</em> File the agent is allowed to modify, from the plan's
+          <code>(modifiable-file "...")</code> metadata. Used in experiment loop templates.
+        </td>
+      </tr>
     </tbody>
   </table>
   </div>
@@ -268,15 +309,14 @@ hence plan board         # equivalent to: hence plan board plan.spl</code></pre>
   <h3 id="plan-init"><code>hence plan init &lt;file.spl&gt;</code></h3>
 
   <p>
-    Create a new plan file from a template. The generated <code>.spl</code> file
-    contains a skeleton with all mandatory sections filled in with placeholder
-    values: a <code>(meta plan ...)</code> block, an <code>(agents ...)</code>
-    block, a sample task with readiness rules, and default assignment rules. Open
-    the file and replace the placeholders to describe your actual project.
+    Create a new plan file from a template. The default template generates a skeleton
+    with placeholder values. Specialized templates (<code>refinement</code>,
+    <code>experiment-loop</code>, <code>race</code>) scaffold complete plans with
+    companion shell scripts for common multi-agent patterns.
   </p>
 
   <h4>Synopsis</h4>
-  <pre><code class="language-bash">hence plan init &lt;file.spl&gt;</code></pre>
+  <pre><code class="language-bash">hence plan init [--template TEMPLATE] &lt;file.spl&gt;</code></pre>
 
   <h4>Arguments</h4>
   <div class="overflow-x-auto mb-6">
@@ -287,15 +327,36 @@ hence plan board         # equivalent to: hence plan board plan.spl</code></pre>
     <tbody>
       <tr>
         <td><code>&lt;file.spl&gt;</code></td>
-        <td>Path where the new plan file will be written. If the file already exists, it will be overwritten.</td>
+        <td>Path where the new plan file will be written. Errors if the file already exists.</td>
+      </tr>
+      <tr>
+        <td><code>--template TEMPLATE</code></td>
+        <td>
+          Plan template to scaffold. Valid values:
+          <code>default</code> (basic plan skeleton),
+          <code>discovery</code> (exploration workflow),
+          <code>refinement</code> (iterative quality improvement with <code>check-quality.sh</code> and <code>record-refinement.sh</code>),
+          <code>experiment-loop</code> (metric optimization with <code>check-metric.sh</code> and <code>record-result.sh</code>),
+          <code>race</code> (parallel approaches with <code>judge.sh</code> and <code>merge-winner.sh</code>).
+          Default: <code>default</code>.
+        </td>
       </tr>
     </tbody>
   </table>
   </div>
 
   <h4>Examples</h4>
-  <pre><code class="language-bash">hence plan init project.spl
-hence plan init ~/work/my-feature/plan.spl</code></pre>
+  <pre><code class="language-bash"># Default template
+hence plan init project.spl
+
+# Refinement loop with quality gate
+hence plan init --template refinement refine.spl
+
+# Metric optimization experiment
+hence plan init --template experiment-loop experiment.spl
+
+# Parallel race with judge
+hence plan init --template race race.spl</code></pre>
 
   <div class="callout tip">
     <div class="callout-title">Tip</div>
