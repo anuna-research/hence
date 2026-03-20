@@ -303,3 +303,298 @@
 (normally r-assign-race-judge-integration
   (and ready-race-judge-integration agent-claude-available)
   assign-to-race-judge-integration-claude)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T05:55:15Z"
+  (given delegated-v1-repeatable-metadata-to-agent:claude)
+  (given (during (leased-v1-repeatable-metadata) (moment "2026-03-19T05:55:15Z") (moment "2026-03-19T06:25:15Z")))
+  (given claim-v1-repeatable-metadata-by-claude)
+  (normally r-cl-state-v1-repeatable-metadata-by-claude claim-v1-repeatable-metadata-by-claude state-claimed-v1-repeatable-metadata-by-claude)
+  (normally r-cl-chain-v1-repeatable-metadata-by-claude state-claimed-v1-repeatable-metadata-by-claude claimed-repeatable-metadata)
+)
+
+;; Propagation rules: failures in 'repeatable-metadata' block downstream tasks
+(normally r-propagate-failure-counter-reset-from-repeatable-metadata-failed failed-repeatable-metadata upstream-blocked-failure-counter-reset)
+(normally r-propagate-failure-counter-reset-from-repeatable-metadata-permanently-failed permanently-failed-repeatable-metadata upstream-blocked-failure-counter-reset)
+(normally r-propagate-failure-counter-reset-from-repeatable-metadata-stale-v1 stale-v1-repeatable-metadata upstream-blocked-failure-counter-reset)
+(normally r-propagate-failure-counter-reset-from-repeatable-metadata-timeout-v1 timeout-v1-repeatable-metadata upstream-blocked-failure-counter-reset)
+(normally r-propagate-failure-counter-reset-from-repeatable-metadata-blocked upstream-blocked-repeatable-metadata upstream-blocked-failure-counter-reset)
+(normally r-propagate-refinement-template-scaffold-from-repeatable-metadata-failed failed-repeatable-metadata upstream-blocked-refinement-template-scaffold)
+(normally r-propagate-refinement-template-scaffold-from-repeatable-metadata-permanently-failed permanently-failed-repeatable-metadata upstream-blocked-refinement-template-scaffold)
+(normally r-propagate-refinement-template-scaffold-from-repeatable-metadata-stale-v1 stale-v1-repeatable-metadata upstream-blocked-refinement-template-scaffold)
+(normally r-propagate-refinement-template-scaffold-from-repeatable-metadata-timeout-v1 timeout-v1-repeatable-metadata upstream-blocked-refinement-template-scaffold)
+(normally r-propagate-refinement-template-scaffold-from-repeatable-metadata-blocked upstream-blocked-repeatable-metadata upstream-blocked-refinement-template-scaffold)
+(normally r-propagate-watch-loop-integration-from-repeatable-metadata-failed failed-repeatable-metadata upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-repeatable-metadata-permanently-failed permanently-failed-repeatable-metadata upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-repeatable-metadata-stale-v1 stale-v1-repeatable-metadata upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-repeatable-metadata-timeout-v1 timeout-v1-repeatable-metadata upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-repeatable-metadata-blocked upstream-blocked-repeatable-metadata upstream-blocked-watch-loop-integration)
+
+;; Transitive propagation: upstream-blocked cascades through dependency chain
+(normally r-propagate-watch-loop-integration-from-failure-counter-reset-blocked upstream-blocked-failure-counter-reset upstream-blocked-watch-loop-integration)
+(normally r-propagate-refinement-context-from-refinement-template-scaffold-blocked upstream-blocked-refinement-template-scaffold upstream-blocked-refinement-context)
+(normally r-propagate-refinement-defeater-integration-from-refinement-template-scaffold-blocked upstream-blocked-refinement-template-scaffold upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-blocked upstream-blocked-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-blocked upstream-blocked-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-blocked upstream-blocked-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:06:29Z"
+  (given completed-repeatable-metadata)
+  (given eval-result-v1-repeatable-metadata-by-claude)
+  (given eval-confidence-v1-repeatable-metadata-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:06:35Z"
+  (given delegated-v1-refinement-template-scaffold-to-agent:claude)
+  (given (during (leased-v1-refinement-template-scaffold) (moment "2026-03-19T06:06:35Z") (moment "2026-03-19T06:36:35Z")))
+  (given claim-v1-refinement-template-scaffold-by-claude)
+  (normally r-cl-state-v1-refinement-template-scaffold-by-claude claim-v1-refinement-template-scaffold-by-claude state-claimed-v1-refinement-template-scaffold-by-claude)
+  (normally r-cl-chain-v1-refinement-template-scaffold-by-claude state-claimed-v1-refinement-template-scaffold-by-claude claimed-refinement-template-scaffold)
+)
+
+;; Propagation rules: failures in 'refinement-template-scaffold' block downstream tasks
+(normally r-propagate-refinement-context-from-refinement-template-scaffold-failed failed-refinement-template-scaffold upstream-blocked-refinement-context)
+(normally r-propagate-refinement-context-from-refinement-template-scaffold-permanently-failed permanently-failed-refinement-template-scaffold upstream-blocked-refinement-context)
+(normally r-propagate-refinement-context-from-refinement-template-scaffold-stale-v1 stale-v1-refinement-template-scaffold upstream-blocked-refinement-context)
+(normally r-propagate-refinement-context-from-refinement-template-scaffold-timeout-v1 timeout-v1-refinement-template-scaffold upstream-blocked-refinement-context)
+(normally r-propagate-refinement-defeater-integration-from-refinement-template-scaffold-failed failed-refinement-template-scaffold upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-refinement-template-scaffold-permanently-failed permanently-failed-refinement-template-scaffold upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-refinement-template-scaffold-stale-v1 stale-v1-refinement-template-scaffold upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-refinement-template-scaffold-timeout-v1 timeout-v1-refinement-template-scaffold upstream-blocked-refinement-defeater-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:11:16Z"
+  (given completed-refinement-template-scaffold)
+  (given eval-result-v1-refinement-template-scaffold-by-claude)
+  (given eval-confidence-v1-refinement-template-scaffold-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:11:22Z"
+  (given delegated-v1-auto-merge-metadata-to-agent:claude)
+  (given (during (leased-v1-auto-merge-metadata) (moment "2026-03-19T06:11:22Z") (moment "2026-03-19T06:41:22Z")))
+  (given claim-v1-auto-merge-metadata-by-claude)
+  (normally r-cl-state-v1-auto-merge-metadata-by-claude claim-v1-auto-merge-metadata-by-claude state-claimed-v1-auto-merge-metadata-by-claude)
+  (normally r-cl-chain-v1-auto-merge-metadata-by-claude state-claimed-v1-auto-merge-metadata-by-claude claimed-auto-merge-metadata)
+)
+
+;; Propagation rules: failures in 'auto-merge-metadata' block downstream tasks
+(normally r-propagate-race-template-scaffold-from-auto-merge-metadata-failed failed-auto-merge-metadata upstream-blocked-race-template-scaffold)
+(normally r-propagate-race-template-scaffold-from-auto-merge-metadata-permanently-failed permanently-failed-auto-merge-metadata upstream-blocked-race-template-scaffold)
+(normally r-propagate-race-template-scaffold-from-auto-merge-metadata-stale-v1 stale-v1-auto-merge-metadata upstream-blocked-race-template-scaffold)
+(normally r-propagate-race-template-scaffold-from-auto-merge-metadata-timeout-v1 timeout-v1-auto-merge-metadata upstream-blocked-race-template-scaffold)
+(normally r-propagate-race-template-scaffold-from-auto-merge-metadata-blocked upstream-blocked-auto-merge-metadata upstream-blocked-race-template-scaffold)
+
+;; Transitive propagation: upstream-blocked cascades through dependency chain
+(normally r-propagate-race-judge-integration-from-race-template-scaffold-blocked upstream-blocked-race-template-scaffold upstream-blocked-race-judge-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:20:45Z"
+  (given completed-auto-merge-metadata)
+  (given eval-result-v1-auto-merge-metadata-by-claude)
+  (given eval-confidence-v1-auto-merge-metadata-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:20:51Z"
+  (given delegated-v1-failure-counter-reset-to-agent:claude)
+  (given (during (leased-v1-failure-counter-reset) (moment "2026-03-19T06:20:51Z") (moment "2026-03-19T06:50:51Z")))
+  (given claim-v1-failure-counter-reset-by-claude)
+  (normally r-cl-state-v1-failure-counter-reset-by-claude claim-v1-failure-counter-reset-by-claude state-claimed-v1-failure-counter-reset-by-claude)
+  (normally r-cl-chain-v1-failure-counter-reset-by-claude state-claimed-v1-failure-counter-reset-by-claude claimed-failure-counter-reset)
+)
+
+;; Propagation rules: failures in 'failure-counter-reset' block downstream tasks
+(normally r-propagate-watch-loop-integration-from-failure-counter-reset-failed failed-failure-counter-reset upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-failure-counter-reset-permanently-failed permanently-failed-failure-counter-reset upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-failure-counter-reset-stale-v1 stale-v1-failure-counter-reset upstream-blocked-watch-loop-integration)
+(normally r-propagate-watch-loop-integration-from-failure-counter-reset-timeout-v1 timeout-v1-failure-counter-reset upstream-blocked-watch-loop-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:33:20Z"
+  (given completed-failure-counter-reset)
+  (given eval-result-v1-failure-counter-reset-by-claude)
+  (given eval-confidence-v1-failure-counter-reset-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:33:26Z"
+  (given delegated-v1-watch-loop-integration-to-agent:claude)
+  (given (during (leased-v1-watch-loop-integration) (moment "2026-03-19T06:33:26Z") (moment "2026-03-19T07:03:26Z")))
+  (given claim-v1-watch-loop-integration-by-claude)
+  (normally r-cl-state-v1-watch-loop-integration-by-claude claim-v1-watch-loop-integration-by-claude state-claimed-v1-watch-loop-integration-by-claude)
+  (normally r-cl-chain-v1-watch-loop-integration-by-claude state-claimed-v1-watch-loop-integration-by-claude claimed-watch-loop-integration)
+)
+
+;; Propagation rules: failures in 'watch-loop-integration' block downstream tasks
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-failed failed-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-permanently-failed permanently-failed-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-stale-v1 stale-v1-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-integration-branch-invariant-from-watch-loop-integration-timeout-v1 timeout-v1-watch-loop-integration upstream-blocked-integration-branch-invariant)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-failed failed-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-permanently-failed permanently-failed-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-stale-v1 stale-v1-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-watch-loop-integration-timeout-v1 timeout-v1-watch-loop-integration upstream-blocked-race-judge-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-failed failed-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-permanently-failed permanently-failed-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-stale-v1 stale-v1-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+(normally r-propagate-refinement-defeater-integration-from-watch-loop-integration-timeout-v1 timeout-v1-watch-loop-integration upstream-blocked-refinement-defeater-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:40:09Z"
+  (given completed-watch-loop-integration)
+  (given eval-result-v1-watch-loop-integration-by-claude)
+  (given eval-confidence-v1-watch-loop-integration-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:40:15Z"
+  (given delegated-v1-refinement-defeater-integration-to-agent:claude)
+  (given (during (leased-v1-refinement-defeater-integration) (moment "2026-03-19T06:40:15Z") (moment "2026-03-19T07:10:15Z")))
+  (given claim-v1-refinement-defeater-integration-by-claude)
+  (normally r-cl-state-v1-refinement-defeater-integration-by-claude claim-v1-refinement-defeater-integration-by-claude state-claimed-v1-refinement-defeater-integration-by-claude)
+  (normally r-cl-chain-v1-refinement-defeater-integration-by-claude state-claimed-v1-refinement-defeater-integration-by-claude claimed-refinement-defeater-integration)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:51:00Z"
+  (given completed-refinement-defeater-integration)
+  (given eval-result-v1-refinement-defeater-integration-by-claude)
+  (given eval-confidence-v1-refinement-defeater-integration-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:51:06Z"
+  (given delegated-v1-integration-branch-invariant-to-agent:claude)
+  (given (during (leased-v1-integration-branch-invariant) (moment "2026-03-19T06:51:06Z") (moment "2026-03-19T07:21:06Z")))
+  (given claim-v1-integration-branch-invariant-by-claude)
+  (normally r-cl-state-v1-integration-branch-invariant-by-claude claim-v1-integration-branch-invariant-by-claude state-claimed-v1-integration-branch-invariant-by-claude)
+  (normally r-cl-chain-v1-integration-branch-invariant-by-claude state-claimed-v1-integration-branch-invariant-by-claude claimed-integration-branch-invariant)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T06:55:36Z"
+  (given completed-integration-branch-invariant)
+  (given eval-result-v1-integration-branch-invariant-by-claude)
+  (given eval-confidence-v1-integration-branch-invariant-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T06:55:42Z"
+  (given delegated-v1-race-template-scaffold-to-agent:claude)
+  (given (during (leased-v1-race-template-scaffold) (moment "2026-03-19T06:55:42Z") (moment "2026-03-19T07:25:42Z")))
+  (given claim-v1-race-template-scaffold-by-claude)
+  (normally r-cl-state-v1-race-template-scaffold-by-claude claim-v1-race-template-scaffold-by-claude state-claimed-v1-race-template-scaffold-by-claude)
+  (normally r-cl-chain-v1-race-template-scaffold-by-claude state-claimed-v1-race-template-scaffold-by-claude claimed-race-template-scaffold)
+)
+
+;; Propagation rules: failures in 'race-template-scaffold' block downstream tasks
+(normally r-propagate-race-judge-integration-from-race-template-scaffold-failed failed-race-template-scaffold upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-race-template-scaffold-permanently-failed permanently-failed-race-template-scaffold upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-race-template-scaffold-stale-v1 stale-v1-race-template-scaffold upstream-blocked-race-judge-integration)
+(normally r-propagate-race-judge-integration-from-race-template-scaffold-timeout-v1 timeout-v1-race-template-scaffold upstream-blocked-race-judge-integration)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T07:02:02Z"
+  (given completed-race-template-scaffold)
+  (given eval-result-v1-race-template-scaffold-by-claude)
+  (given eval-confidence-v1-race-template-scaffold-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T07:02:09Z"
+  (given delegated-v1-experiment-template-scaffold-to-agent:claude)
+  (given (during (leased-v1-experiment-template-scaffold) (moment "2026-03-19T07:02:09Z") (moment "2026-03-19T07:32:09Z")))
+  (given claim-v1-experiment-template-scaffold-by-claude)
+  (normally r-cl-state-v1-experiment-template-scaffold-by-claude claim-v1-experiment-template-scaffold-by-claude state-claimed-v1-experiment-template-scaffold-by-claude)
+  (normally r-cl-chain-v1-experiment-template-scaffold-by-claude state-claimed-v1-experiment-template-scaffold-by-claude claimed-experiment-template-scaffold)
+)
+
+;; Propagation rules: failures in 'experiment-template-scaffold' block downstream tasks
+(normally r-propagate-env-var-injection-from-experiment-template-scaffold-failed failed-experiment-template-scaffold upstream-blocked-env-var-injection)
+(normally r-propagate-env-var-injection-from-experiment-template-scaffold-permanently-failed permanently-failed-experiment-template-scaffold upstream-blocked-env-var-injection)
+(normally r-propagate-env-var-injection-from-experiment-template-scaffold-stale-v1 stale-v1-experiment-template-scaffold upstream-blocked-env-var-injection)
+(normally r-propagate-env-var-injection-from-experiment-template-scaffold-timeout-v1 timeout-v1-experiment-template-scaffold upstream-blocked-env-var-injection)
+(normally r-propagate-env-var-injection-from-experiment-template-scaffold-blocked upstream-blocked-experiment-template-scaffold upstream-blocked-env-var-injection)
+
+;; Transitive propagation: upstream-blocked cascades through dependency chain
+(normally r-propagate-experiment-context-from-env-var-injection-blocked upstream-blocked-env-var-injection upstream-blocked-experiment-context)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T07:05:18Z"
+  (given completed-experiment-template-scaffold)
+  (given eval-result-v1-experiment-template-scaffold-by-claude)
+  (given eval-confidence-v1-experiment-template-scaffold-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T07:05:24Z"
+  (given delegated-v1-env-var-injection-to-agent:claude)
+  (given (during (leased-v1-env-var-injection) (moment "2026-03-19T07:05:24Z") (moment "2026-03-19T07:35:24Z")))
+  (given claim-v1-env-var-injection-by-claude)
+  (normally r-cl-state-v1-env-var-injection-by-claude claim-v1-env-var-injection-by-claude state-claimed-v1-env-var-injection-by-claude)
+  (normally r-cl-chain-v1-env-var-injection-by-claude state-claimed-v1-env-var-injection-by-claude claimed-env-var-injection)
+)
+
+;; Propagation rules: failures in 'env-var-injection' block downstream tasks
+(normally r-propagate-experiment-context-from-env-var-injection-failed failed-env-var-injection upstream-blocked-experiment-context)
+(normally r-propagate-experiment-context-from-env-var-injection-permanently-failed permanently-failed-env-var-injection upstream-blocked-experiment-context)
+(normally r-propagate-experiment-context-from-env-var-injection-stale-v1 stale-v1-env-var-injection upstream-blocked-experiment-context)
+(normally r-propagate-experiment-context-from-env-var-injection-timeout-v1 timeout-v1-env-var-injection upstream-blocked-experiment-context)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T07:13:17Z"
+  (given completed-env-var-injection)
+  (given eval-result-v1-env-var-injection-by-claude)
+  (given eval-confidence-v1-env-var-injection-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T07:13:24Z"
+  (given delegated-v1-experiment-context-to-agent:claude)
+  (given (during (leased-v1-experiment-context) (moment "2026-03-19T07:13:24Z") (moment "2026-03-19T07:43:24Z")))
+  (given claim-v1-experiment-context-by-claude)
+  (normally r-cl-state-v1-experiment-context-by-claude claim-v1-experiment-context-by-claude state-claimed-v1-experiment-context-by-claude)
+  (normally r-cl-chain-v1-experiment-context-by-claude state-claimed-v1-experiment-context-by-claude claimed-experiment-context)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T07:17:37Z"
+  (given completed-experiment-context)
+  (given eval-result-v1-experiment-context-by-claude)
+  (given eval-confidence-v1-experiment-context-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T07:17:43Z"
+  (given delegated-v1-refinement-context-to-agent:claude)
+  (given (during (leased-v1-refinement-context) (moment "2026-03-19T07:17:43Z") (moment "2026-03-19T07:47:43Z")))
+  (given claim-v1-refinement-context-by-claude)
+  (normally r-cl-state-v1-refinement-context-by-claude claim-v1-refinement-context-by-claude state-claimed-v1-refinement-context-by-claude)
+  (normally r-cl-chain-v1-refinement-context-by-claude state-claimed-v1-refinement-context-by-claude claimed-refinement-context)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T07:24:01Z"
+  (given completed-refinement-context)
+  (given eval-result-v1-refinement-context-by-claude)
+  (given eval-confidence-v1-refinement-context-1.00)
+)
+
+(claims supervisor:ed25519:xfRAzZFG
+  :at "2026-03-19T07:24:07Z"
+  (given delegated-v1-race-judge-integration-to-agent:claude)
+  (given (during (leased-v1-race-judge-integration) (moment "2026-03-19T07:24:07Z") (moment "2026-03-19T07:54:07Z")))
+  (given claim-v1-race-judge-integration-by-claude)
+  (normally r-cl-state-v1-race-judge-integration-by-claude claim-v1-race-judge-integration-by-claude state-claimed-v1-race-judge-integration-by-claude)
+  (normally r-cl-chain-v1-race-judge-integration-by-claude state-claimed-v1-race-judge-integration-by-claude claimed-race-judge-integration)
+)
+
+(claims evaluator:ed25519:3jB3fzQT
+  :at "2026-03-19T07:29:55Z"
+  (given completed-race-judge-integration)
+  (given eval-result-v1-race-judge-integration-by-claude)
+  (given eval-confidence-v1-race-judge-integration-1.00)
+)
