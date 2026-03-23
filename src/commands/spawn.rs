@@ -201,9 +201,16 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
     // For repeatable tasks: count only *consecutive* failures since the last
     //   successful completion.  A success resets the counter to 0, giving the
     //   task another max_retries chances before permanent failure.
+    //
+    // Capture consecutive failure count once (avoid redundant recomputation).
+    let consecutive_count = if is_repeatable {
+        count_consecutive_failures(&plan_result.conclusions, &task, fmt)
+    } else {
+        0
+    };
+
     let retries_exhausted = if is_repeatable {
-        let consecutive = count_consecutive_failures(&plan_result.conclusions, &task, fmt);
-        consecutive >= max_retries + 1
+        consecutive_count >= max_retries + 1
     } else {
         new_ver > max_retries + 1
     };
@@ -221,9 +228,8 @@ fn run_lifecycle(ctx: &SpawnContext<'_>, sink: &mut EventSink) -> Result<(), Cli
         }
 
         if is_repeatable {
-            let consecutive = count_consecutive_failures(&plan_result.conclusions, &task, fmt);
             status!(
-                "Task '{task}' permanently failed: {consecutive} consecutive failures \
+                "Task '{task}' permanently failed: {consecutive_count} consecutive failures \
                  (max_retries: {max_retries})"
             );
         } else {
@@ -1518,7 +1524,17 @@ fn extract_task_meta(theory: &Theory, task_id: &str) -> TaskMeta {
             meta.repeatable = rep.eq_ignore_ascii_case("true");
         }
         if let Some(MetaValue::String(am)) = meta_block.properties.get("auto-merge") {
-            meta.auto_merge = !am.eq_ignore_ascii_case("false");
+            if am.eq_ignore_ascii_case("true") {
+                meta.auto_merge = true;
+            } else if am.eq_ignore_ascii_case("false") {
+                meta.auto_merge = false;
+            } else {
+                eprintln!(
+                    "Warning: unrecognized auto-merge value '{am}' for task '{task_id}', \
+                     defaulting to true (expected \"true\" or \"false\")"
+                );
+                meta.auto_merge = true;
+            }
         }
         if let Some(MetaValue::String(em)) = meta_block.properties.get("experiment-metric") {
             meta.experiment_metric = Some(em.clone());

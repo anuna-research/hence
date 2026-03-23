@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Post-evaluate lifecycle script: merge the winning approach branch to integration.
 # Reads the judge verdict and performs the merge.
+#
+# NOTE: This script performs `git checkout` which changes the working tree.
+# It is designed to run inside a disposable worktree, NOT the user's primary checkout.
 
 set -euo pipefail
 

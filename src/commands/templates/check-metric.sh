@@ -9,8 +9,8 @@ METRIC_NAME="${HENCE_EXPERIMENT_METRIC:?HENCE_EXPERIMENT_METRIC not set}"
 DIRECTION="${HENCE_METRIC_DIRECTION:?HENCE_METRIC_DIRECTION not set}"
 BEST_FILE="best-metric.txt"
 
-# Parse metric from run.log
-CURRENT=$(grep "^${METRIC_NAME}:" run.log | head -1 | awk '{print $2}')
+# Parse metric from run.log (use -F for fixed-string matching to avoid regex issues)
+CURRENT=$(grep -F "${METRIC_NAME}:" run.log | head -1 | awk '{print $2}')
 if [ -z "$CURRENT" ]; then
   echo "ERROR: metric '${METRIC_NAME}' not found in run.log" >&2
   exit 1
@@ -24,11 +24,11 @@ fi
 
 BEST=$(cat "$BEST_FILE")
 
-# Compare based on direction
-if [ "$DIRECTION" = "minimize" ]; then
-  IMPROVED=$(awk "BEGIN { print ($CURRENT < $BEST) ? 1 : 0 }")
-elif [ "$DIRECTION" = "maximize" ]; then
-  IMPROVED=$(awk "BEGIN { print ($CURRENT > $BEST) ? 1 : 0 }")
+# Compare based on direction (use -v to pass variables safely, avoiding shell injection)
+if [ "$DIRECTION" = "minimize" ] || [ "$DIRECTION" = "lower" ]; then
+  IMPROVED=$(awk -v cur="$CURRENT" -v best="$BEST" 'BEGIN { print (cur < best) ? 1 : 0 }')
+elif [ "$DIRECTION" = "maximize" ] || [ "$DIRECTION" = "higher" ]; then
+  IMPROVED=$(awk -v cur="$CURRENT" -v best="$BEST" 'BEGIN { print (cur > best) ? 1 : 0 }')
 else
   echo "ERROR: unknown metric-direction '${DIRECTION}'" >&2
   exit 1

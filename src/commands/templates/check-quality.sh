@@ -9,6 +9,9 @@ set -euo pipefail
 FEEDBACK_FILE="quality-feedback.txt"
 ISSUES=0
 
+# Clear stale feedback from prior iterations
+rm -f "$FEEDBACK_FILE"
+
 # --- Customize quality checks below ---
 
 # Example: no TODO markers remaining

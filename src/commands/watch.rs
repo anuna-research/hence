@@ -8,7 +8,7 @@
 //! - **Auto-spawn** (`--spawn`): detect ready+unclaimed tasks and invoke `spawn::run()`
 //! - **Bounded** (`--max-tasks N`): exit after N spawns complete
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, VecDeque};
 use std::thread;
 use std::time::Duration;
 
@@ -47,8 +47,12 @@ pub fn run(
     let mut tasks_completed = 0usize;
     let mut cycle: u64 = 0;
     let mut known_states: HashMap<String, String> = HashMap::new();
-    // Repeatable tasks that need re-spawning (populated when they reach terminal state).
-    let mut respawn_pending: HashSet<String> = HashSet::new();
+    // Repeatable tasks that need re-spawning (FIFO order for deterministic scheduling).
+    let mut respawn_pending: VecDeque<String> = VecDeque::new();
+    // Consecutive respawn failure count per task (for backoff / circuit breaking).
+    let mut respawn_failures: HashMap<String, u32> = HashMap::new();
+    /// Maximum consecutive respawn infrastructure failures before giving up on a task.
+    const MAX_RESPAWN_FAILURES: u32 = 5;
 
     let trace_id = debug::new_trace_id();
     let _watch_span = DebugSpan::begin("watch", "loop", &trace_id)
@@ -181,8 +185,8 @@ pub fn run(
                             &trace_id,
                             &[("task", task.as_str())],
                         );
-                    } else {
-                        respawn_pending.insert(task.clone());
+                    } else if !respawn_pending.contains(task) {
+                        respawn_pending.push_back(task.clone());
                         debug::log(
                             "watch",
                             "Repeatable task queued for respawn",
@@ -250,12 +254,7 @@ pub fn run(
                     && !lifecycle::is_concluded(&plan_result.conclusions, &failed_lit)
                     && !lifecycle::is_concluded(&plan_result.conclusions, &decomposed_lit)
                 {
-                    // In multi-file mode, route spawn to the file that declares this task
-                    let spawn_file = if multi_file {
-                        plan::find_declaring_file(files, task).unwrap_or(primary_file)
-                    } else {
-                        primary_file
-                    };
+                    let spawn_file = resolve_spawn_file(files, multi_file, primary_file, task);
 
                     status!("Spawning agent for task: {task}");
                     debug::log(
@@ -269,25 +268,10 @@ pub fn run(
                         ],
                     );
 
-                    let mut spawn_sink = crate::events::EventSink::noop();
-                    let spawn_ctx = crate::commands::spawn::SpawnContext {
-                        file: spawn_file,
-                        agent_name,
-                        task_override: Some(task.as_str()),
-                        cleanup,
-                        no_merge: false,
-                        show_prompt: false,
-                        dry_run,
-                        token_budget: None,
-                        trust_plan_checks: false,
-                        lease_ttl: None,
-                        idle_timeout: None,
-                        timeout: None,
-                        json: false,
-                    };
-
+                    let spawn_ctx = build_spawn_ctx(spawn_file, agent_name, Some(task.as_str()), cleanup, dry_run);
                     let _spawn_span =
                         DebugSpan::begin("watch", "auto_spawn", &trace_id).field("task", task);
+                    let mut spawn_sink = crate::events::EventSink::noop();
                     let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
 
                     match result {
@@ -309,25 +293,12 @@ pub fn run(
                                 &trace_id,
                                 &[("task", task), ("error", &e.to_string())],
                             );
-                            tasks_completed += 1;
+                            // Failed spawns do NOT count toward tasks_completed to
+                            // avoid prematurely exhausting the max_tasks budget.
                         }
                     }
 
-                    // Check if we've hit the max tasks limit
-                    if let Some(max) = max_tasks
-                        && tasks_completed >= max
-                    {
-                        status!("Reached max tasks limit ({max}). Exiting.");
-                        debug::log(
-                            "watch",
-                            "Max tasks limit reached",
-                            &trace_id,
-                            &[
-                                ("max", &max.to_string()),
-                                ("completed", &tasks_completed.to_string()),
-                            ],
-                        );
-                        sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
+                    if check_max_tasks(max_tasks, tasks_completed, cycle, &trace_id, sink, &eb)? {
                         return Ok(());
                     }
 
@@ -338,91 +309,73 @@ pub fn run(
 
             // Re-spawn repeatable tasks that reached a terminal state.
             // Uses task_override to bypass the completed/failed filter in select_task.
-            if let Some(task) = respawn_pending.iter().next().cloned() {
-                respawn_pending.remove(&task);
-
-                let spawn_file = if multi_file {
-                    plan::find_declaring_file(files, &task).unwrap_or(primary_file)
-                } else {
-                    primary_file
-                };
-
-                status!("Re-spawning repeatable task: {task}");
-                debug::log(
-                    "watch",
-                    "Re-spawning repeatable task",
-                    &trace_id,
-                    &[
-                        ("task", &task),
-                        ("file", spawn_file),
-                        ("cycle", &cycle.to_string()),
-                    ],
-                );
-
-                let mut spawn_sink = crate::events::EventSink::noop();
-                let spawn_ctx = crate::commands::spawn::SpawnContext {
-                    file: spawn_file,
-                    agent_name,
-                    task_override: Some(&task),
-                    cleanup,
-                    no_merge: false,
-                    show_prompt: false,
-                    dry_run,
-                    token_budget: None,
-                    trust_plan_checks: false,
-                    lease_ttl: None,
-                    idle_timeout: None,
-                    timeout: None,
-                    json: false,
-                };
-
-                let _spawn_span =
-                    DebugSpan::begin("watch", "respawn_repeatable", &trace_id).field("task", &task);
-                let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
-
-                match result {
-                    Ok(()) => {
-                        status!("Repeatable task '{task}' re-spawn completed successfully");
-                        debug::log(
-                            "watch",
-                            "Repeatable respawn succeeded",
-                            &trace_id,
-                            &[("task", &task)],
-                        );
-                        // Reset known state so we track the new iteration
-                        known_states.remove(&task);
-                        tasks_completed += 1;
-                    }
-                    Err(e) => {
-                        eprintln!("Repeatable task '{task}' re-spawn failed: {e}");
-                        debug::log(
-                            "watch",
-                            "Repeatable respawn failed",
-                            &trace_id,
-                            &[("task", &task), ("error", &e.to_string())],
-                        );
-                        // Reset known state so the task is re-detected and re-queued
-                        // on the next cycle, rather than getting stuck.
-                        known_states.remove(&task);
-                        tasks_completed += 1;
-                    }
-                }
-
-                if let Some(max) = max_tasks
-                    && tasks_completed >= max
-                {
-                    status!("Reached max tasks limit ({max}). Exiting.");
+            if let Some(task) = respawn_pending.pop_front() {
+                // Circuit breaker: skip tasks that have failed too many consecutive respawns.
+                let fail_count = respawn_failures.get(&task).copied().unwrap_or(0);
+                if fail_count >= MAX_RESPAWN_FAILURES {
+                    eprintln!(
+                        "Repeatable task '{task}' hit respawn failure limit ({MAX_RESPAWN_FAILURES}), giving up"
+                    );
                     debug::log(
                         "watch",
-                        "Max tasks limit reached",
+                        "Respawn circuit breaker tripped",
+                        &trace_id,
+                        &[("task", &task), ("failures", &fail_count.to_string())],
+                    );
+                } else {
+                    let spawn_file = resolve_spawn_file(files, multi_file, primary_file, &task);
+
+                    status!("Re-spawning repeatable task: {task}");
+                    debug::log(
+                        "watch",
+                        "Re-spawning repeatable task",
                         &trace_id,
                         &[
-                            ("max", &max.to_string()),
-                            ("completed", &tasks_completed.to_string()),
+                            ("task", &task),
+                            ("file", spawn_file),
+                            ("cycle", &cycle.to_string()),
                         ],
                     );
-                    sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
-                    return Ok(());
+
+                    let spawn_ctx = build_spawn_ctx(spawn_file, agent_name, Some(&task), cleanup, dry_run);
+                    let _spawn_span =
+                        DebugSpan::begin("watch", "respawn_repeatable", &trace_id).field("task", &task);
+                    let mut spawn_sink = crate::events::EventSink::noop();
+                    let result = crate::commands::spawn::run(&spawn_ctx, &mut spawn_sink);
+
+                    match result {
+                        Ok(()) => {
+                            status!("Repeatable task '{task}' re-spawn completed successfully");
+                            debug::log(
+                                "watch",
+                                "Repeatable respawn succeeded",
+                                &trace_id,
+                                &[("task", &task)],
+                            );
+                            // Reset known state so we track the new iteration
+                            known_states.remove(&task);
+                            respawn_failures.remove(&task);
+                            tasks_completed += 1;
+                        }
+                        Err(e) => {
+                            eprintln!("Repeatable task '{task}' re-spawn failed: {e}");
+                            debug::log(
+                                "watch",
+                                "Repeatable respawn failed",
+                                &trace_id,
+                                &[("task", &task), ("error", &e.to_string())],
+                            );
+                            // Track infrastructure failure count; do NOT count toward
+                            // tasks_completed. Re-queue for retry on next cycle.
+                            let count = respawn_failures.entry(task.clone()).or_insert(0);
+                            *count += 1;
+                            known_states.remove(&task);
+                        }
+                    }
+
+                    if check_max_tasks(max_tasks, tasks_completed, cycle, &trace_id, sink, &eb)? {
+                        return Ok(());
+                    }
                 }
             }
         }
@@ -459,6 +412,73 @@ fn determine_task_state(plan_result: &PlanResult, task: &str, fmt: Format) -> St
     } else {
         "backlog".to_string()
     }
+}
+
+/// Build a SpawnContext for watch-loop auto-spawn / respawn.
+fn build_spawn_ctx<'a>(
+    file: &'a str,
+    agent_name: Option<&'a str>,
+    task_override: Option<&'a str>,
+    cleanup: bool,
+    dry_run: bool,
+) -> crate::commands::spawn::SpawnContext<'a> {
+    crate::commands::spawn::SpawnContext {
+        file,
+        agent_name,
+        task_override,
+        cleanup,
+        no_merge: false,
+        show_prompt: false,
+        dry_run,
+        token_budget: None,
+        trust_plan_checks: false,
+        lease_ttl: None,
+        idle_timeout: None,
+        timeout: None,
+        json: false,
+    }
+}
+
+/// Resolve which plan file a task should be spawned against.
+fn resolve_spawn_file<'a>(
+    files: &[&'a str],
+    multi_file: bool,
+    primary_file: &'a str,
+    task: &str,
+) -> &'a str {
+    if multi_file {
+        plan::find_declaring_file(files, task).unwrap_or(primary_file)
+    } else {
+        primary_file
+    }
+}
+
+/// Check if the max-tasks limit has been reached; emit events and return true if so.
+fn check_max_tasks(
+    max_tasks: Option<usize>,
+    tasks_completed: usize,
+    cycle: u64,
+    trace_id: &str,
+    sink: &mut EventSink,
+    eb: &EventBuilder,
+) -> Result<bool, CliError> {
+    if let Some(max) = max_tasks
+        && tasks_completed >= max
+    {
+        status!("Reached max tasks limit ({max}). Exiting.");
+        debug::log(
+            "watch",
+            "Max tasks limit reached",
+            trace_id,
+            &[
+                ("max", &max.to_string()),
+                ("completed", &tasks_completed.to_string()),
+            ],
+        );
+        sink.emit(&eb.watch_complete(cycle, tasks_completed as u32))?;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 // ---------------------------------------------------------------------------

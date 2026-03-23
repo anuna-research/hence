@@ -91,7 +91,7 @@ pub struct TaskMeta {
     pub auto_merge: bool,
     /// Experiment metric name (e.g. "accuracy", "latency").
     pub experiment_metric: Option<String>,
-    /// Metric optimization direction ("higher" or "lower").
+    /// Metric optimization direction: "higher"/"maximize" or "lower"/"minimize".
     pub metric_direction: Option<String>,
     /// Time budget for the task as an ISO 8601 duration (e.g. "PT30M").
     pub time_budget: Option<String>,
@@ -407,7 +407,7 @@ pub fn assemble_prompt(config: &ConstructorConfig) -> Result<(String, ContextMan
                 "Your goal is to modify `{modifiable_desc}` to {verb} **{metric_name}**. \
                  The evaluate-check will compare your result against the current best. \
                  Only improvements are kept.",
-                verb = if direction == "minimize" {
+                verb = if matches!(direction, "minimize" | "lower") {
                     "reduce"
                 } else {
                     "improve"

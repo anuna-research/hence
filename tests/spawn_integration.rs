@@ -1087,7 +1087,7 @@ fn race_merge_winner_merges_winning_branch() {
             .unwrap()
     };
 
-    git(&["init"]);
+    git(&["init", "-b", "main"]);
     std::fs::write(root.join("README.md"), "initial\n").unwrap();
     git(&["add", "."]);
     git(&["commit", "-m", "init"]);

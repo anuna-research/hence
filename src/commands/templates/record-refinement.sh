@@ -10,7 +10,7 @@ PLAN_FILE="${HENCE_PLAN:?HENCE_PLAN not set}"
 
 # Initialise log if it doesn't exist
 if [ ! -f "$LOG_FILE" ]; then
-  echo -e "version\tstatus\tfeedback_summary" > "$LOG_FILE"
+  printf '%s\t%s\t%s\n' "version" "status" "feedback_summary" > "$LOG_FILE"
 fi
 
 VERSION="${HENCE_TASK_VERSION:-unknown}"
@@ -22,7 +22,7 @@ if [ -f "quality-feedback.txt" ]; then
   FEEDBACK=$(head -1 quality-feedback.txt 2>/dev/null || echo "")
 fi
 
-echo -e "${VERSION}\t${STATUS}\t${FEEDBACK}" >> "$LOG_FILE"
+printf '%s\t%s\t%s\n' "${VERSION}" "${STATUS}" "${FEEDBACK}" >> "$LOG_FILE"
 
 # If quality passed, assert the termination fact
 if [ "$STATUS" = "completed" ]; then
