@@ -72,11 +72,11 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         doc_url: Some("https://docs.anthropic.com/claude/docs/claude-code"),
         version_args: &["--version"],
         auto_approve_flag: Some("--dangerously-skip-permissions"),
-        initial_prompt_flag: Some("-p"),
+        initial_prompt_flag: None,
         resume_flag: Some("-c -r"),
         default_args: &[],
-        use_keystroke_injection: false,
-        keystroke_delay_ms: 0,
+        use_keystroke_injection: true,
+        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
         icon: Some("claude.png"),
     },
     // ── 3. qwen ───────────────────────────────────────────────────────
@@ -474,15 +474,17 @@ mod tests {
     }
 
     #[test]
-    fn only_emdash_keystroke_providers() {
-        // Only amp and opencode have useKeystrokeInjection: true in emdash.
+    fn only_keystroke_providers() {
+        // amp, opencode, and claude use keystroke injection (PTY-based prompt delivery).
+        // Claude uses keystroke injection so it runs interactively under the
+        // user's subscription rather than in -p pipe mode (which requires API credits).
         let expected_keystroke: std::collections::HashSet<&str> =
-            ["amp", "opencode"].into_iter().collect();
+            ["amp", "opencode", "claude"].into_iter().collect();
         for p in PROVIDERS {
             assert_eq!(
                 p.use_keystroke_injection,
                 expected_keystroke.contains(p.id),
-                "provider '{}' keystroke_injection={} but emdash says {}",
+                "provider '{}' keystroke_injection={} but expected {}",
                 p.id,
                 p.use_keystroke_injection,
                 expected_keystroke.contains(p.id),
@@ -531,12 +533,14 @@ mod tests {
 
     #[test]
     fn claude_matches_emdash() {
-        // emdash: initialPromptFlag: '-p', resumeFlag: '-c -r'
+        // Claude Code uses PTY keystroke injection (interactive mode) rather
+        // than -p (pipe/print mode) so the agent runs under the user's
+        // subscription instead of requiring separate API credits.
         check(
             "claude",
             "claude",
             Some("--dangerously-skip-permissions"),
-            Some("-p"),
+            None,
             Some("-c -r"),
             &[],
         );
