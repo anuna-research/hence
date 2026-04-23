@@ -27,7 +27,7 @@ use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use tempfile::TempDir;
 
-/// Serialize tests that spawn subprocesses (hence → fake-claude) to prevent
+/// Serialize tests that spawn subprocesses (hence → fake-qwen) to prevent
 /// resource contention causing timeouts under parallel test execution.
 static SUBPROCESS_LOCK: Mutex<()> = Mutex::new(());
 
@@ -134,10 +134,10 @@ const PARENT_PLAN_COMPLETED: &str = r#"(meta plan
 )
 "#;
 
-/// Create the fake claude provider that outputs canned SPL.
+/// Create the fake qwen provider that outputs canned SPL.
 fn setup_fake_provider(dir: &std::path::Path, output: &str) {
     let script = format!("#!/bin/sh\ncat <<'CANNED_EOF'\n{output}\nCANNED_EOF\n");
-    create_dummy_cli(dir, "claude", &script);
+    create_dummy_cli(dir, "qwen", &script);
 }
 
 /// Create a fake provider that records args to a file, then outputs canned SPL.
@@ -153,10 +153,10 @@ CANNED_EOF
 "#,
         args_file.display()
     );
-    create_dummy_cli(dir, "claude", &script);
+    create_dummy_cli(dir, "qwen", &script);
 }
 
-/// Common args for decompose: `plan decompose auth <plan_path> --agent claude`
+/// Common args for decompose: `plan decompose auth <plan_path> --agent qwen`
 /// CLI usage: hence plan decompose <TASK> [FILE] [OPTIONS]
 fn decompose_args(plan_path: &std::path::Path) -> Vec<String> {
     vec![
@@ -165,7 +165,7 @@ fn decompose_args(plan_path: &std::path::Path) -> Vec<String> {
         "auth".into(),
         plan_path.to_str().unwrap().into(),
         "--agent".into(),
-        "claude".into(),
+        "qwen".into(),
     ]
 }
 
@@ -385,7 +385,7 @@ fn decompose_output_flag_writes_file() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "-o",
             out_path.to_str().unwrap(),
         ])
@@ -491,7 +491,7 @@ fn decompose_context_flag_in_prompt() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--context",
             context_text,
         ])
@@ -508,7 +508,7 @@ fn decompose_context_flag_in_prompt() {
     );
 
     // The recorded args should contain the prompt which includes the context.
-    // The claude provider uses -p flag, so the prompt is the last CLI arg.
+    // The qwen provider uses -i flag, so the prompt is the last CLI arg.
     let recorded = std::fs::read_to_string(&args_file).unwrap();
     assert!(
         recorded.contains(context_text),
@@ -538,7 +538,7 @@ fn decompose_json_output() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--json",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -628,7 +628,7 @@ fn decompose_task_not_found_errors() {
             "nonexistent-task",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
         ])
         .env("PATH", path_with_bin(dir.path()))
         .current_dir(dir.path())
@@ -660,7 +660,7 @@ fn decompose_task_already_completed_errors() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
         ])
         .env("PATH", path_with_bin(dir.path()))
         .current_dir(dir.path())
@@ -897,7 +897,7 @@ fn decompose_prompt_only_agent_errors() {
             plan_path.to_str().unwrap(),
             "--prompt-only",
             "--agent",
-            "claude",
+            "qwen",
         ])
         .env_remove("HENCE_AGENT")
         .current_dir(dir.path())
@@ -1216,7 +1216,7 @@ fn decompose_agent_stdin_mutually_exclusive() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--stdin",
         ])
         .env_remove("HENCE_AGENT")
@@ -1265,7 +1265,7 @@ fn decompose_all_three_flags_error() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--stdin",
             "--prompt-only",
         ])
@@ -1296,7 +1296,7 @@ fn decompose_env_sanitisation() {
     {
         create_dummy_cli(
             dir.path(),
-            "claude",
+            "qwen",
             "#!/bin/sh\necho \"CLAUDECODE=$CLAUDECODE\"\necho \"CLAUDE_CODE_ENTRYPOINT=$CLAUDE_CODE_ENTRYPOINT\"\n",
         );
 
@@ -1307,7 +1307,7 @@ fn decompose_env_sanitisation() {
                 "auth",
                 plan_path.to_str().unwrap(),
                 "--agent",
-                "claude",
+                "qwen",
             ])
             .env("PATH", path_with_bin(dir.path()))
             .env("CLAUDECODE", "1")

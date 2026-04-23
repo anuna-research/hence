@@ -73,10 +73,10 @@ fn path_with_bin(dir: &std::path::Path) -> String {
     format!("{}:{}", bin_dir.display(), sys_path)
 }
 
-/// Create the fake claude provider that outputs canned SPL.
+/// Create the fake qwen provider that outputs canned SPL.
 fn setup_fake_provider(dir: &std::path::Path, output: &str) {
     let script = format!("#!/bin/sh\ncat <<'CANNED_EOF'\n{output}\nCANNED_EOF\n");
-    create_dummy_cli(dir, "claude", &script);
+    create_dummy_cli(dir, "qwen", &script);
 }
 
 /// Create a fake provider that counts invocations to a file and always returns bad output.
@@ -95,7 +95,7 @@ CANNED_EOF
 "#,
         count = count_file.display()
     );
-    create_dummy_cli(dir, "claude", &script);
+    create_dummy_cli(dir, "qwen", &script);
 }
 
 /// Create a provider that returns different output based on invocation count.
@@ -127,10 +127,10 @@ fi
         count = count_file.display(),
         succeed_on = succeed_on,
     );
-    create_dummy_cli(dir, "claude", &script);
+    create_dummy_cli(dir, "qwen", &script);
 }
 
-/// Common args for decompose: `plan decompose auth <plan_path> --agent claude`
+/// Common args for decompose: `plan decompose auth <plan_path> --agent qwen`
 fn decompose_args(plan_path: &std::path::Path) -> Vec<String> {
     vec![
         "plan".into(),
@@ -138,7 +138,7 @@ fn decompose_args(plan_path: &std::path::Path) -> Vec<String> {
         "auth".into(),
         plan_path.to_str().unwrap().into(),
         "--agent".into(),
-        "claude".into(),
+        "qwen".into(),
     ]
 }
 
@@ -561,7 +561,7 @@ fi
         good = CANNED_SUBPLAN,
         bad = bad_subplan,
     );
-    create_dummy_cli(dir.path(), "claude", &script);
+    create_dummy_cli(dir.path(), "qwen", &script);
 
     let plan_path = dir.path().join("plan.spl");
     std::fs::write(&plan_path, PARENT_PLAN).unwrap();
@@ -681,7 +681,7 @@ fi
         good = CANNED_SUBPLAN,
         bad = bad_subplan,
     );
-    create_dummy_cli(dir.path(), "claude", &script);
+    create_dummy_cli(dir.path(), "qwen", &script);
 
     let plan_path = dir.path().join("plan.spl");
     std::fs::write(&plan_path, PARENT_PLAN).unwrap();
@@ -740,7 +740,7 @@ fn merge_appends_with_framing_comments() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -791,7 +791,7 @@ fn merge_result_parses_as_valid_spl() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -830,7 +830,7 @@ fn merge_preserves_parent_plan() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -895,7 +895,7 @@ fn merge_post_validation_failure_leaves_file_unchanged() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -935,7 +935,7 @@ fn merge_and_output_mutually_exclusive() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
             "-o",
             out_path.to_str().unwrap(),
@@ -969,7 +969,7 @@ fn merge_includes_timestamp_and_agent() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -982,8 +982,8 @@ fn merge_includes_timestamp_and_agent() {
 
     // ISO 8601 timestamp pattern: YYYY-MM-DDTHH:MM:SSZ
     assert!(
-        content.contains("agent:claude"),
-        "framing should contain agent:claude; got:\n{content}"
+        content.contains("agent:qwen"),
+        "framing should contain agent:qwen; got:\n{content}"
     );
 
     // Check for ISO timestamp (contains T and Z)
@@ -1024,7 +1024,7 @@ fn watch_skips_decomposed_task() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -1094,7 +1094,7 @@ fn watch_spawns_subtasks() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -1146,7 +1146,7 @@ fn watch_parallel_independent_tasks() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -1202,7 +1202,7 @@ fn watch_bridging_completes_parent() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -1402,7 +1402,7 @@ fn board_shows_decomposed_state() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
@@ -1479,7 +1479,7 @@ fn agent_initiated_decompose_during_spawn() {
             "auth",
             plan_path.to_str().unwrap(),
             "--agent",
-            "claude",
+            "qwen",
             "--merge",
         ])
         .env("PATH", path_with_bin(dir.path()))
