@@ -167,12 +167,12 @@ pub static PROVIDERS: &[ProviderDefinition] = &[
         install_command: Some("npm install -g opencode-ai"),
         doc_url: Some("https://opencode.ai/docs/cli/"),
         version_args: &["--version"],
-        auto_approve_flag: None,
-        initial_prompt_flag: None,
+        auto_approve_flag: Some("--dangerously-skip-permissions"),
+        initial_prompt_flag: Some(""),
         resume_flag: None,
-        default_args: &[],
-        use_keystroke_injection: true,
-        keystroke_delay_ms: DEFAULT_KEYSTROKE_DELAY_MS,
+        default_args: &["run"],
+        use_keystroke_injection: false,
+        keystroke_delay_ms: 0,
         icon: Some("opencode.png"),
     },
     // ── 9. goose ──────────────────────────────────────────────────────
@@ -475,11 +475,11 @@ mod tests {
 
     #[test]
     fn only_keystroke_providers() {
-        // amp, opencode, and claude use keystroke injection (PTY-based prompt delivery).
+        // amp and claude use keystroke injection (PTY-based prompt delivery).
         // Claude uses keystroke injection so it runs interactively under the
         // user's subscription rather than in -p pipe mode (which requires API credits).
         let expected_keystroke: std::collections::HashSet<&str> =
-            ["amp", "opencode", "claude"].into_iter().collect();
+            ["amp", "claude"].into_iter().collect();
         for p in PROVIDERS {
             assert_eq!(
                 p.use_keystroke_injection,
@@ -594,7 +594,14 @@ mod tests {
 
     #[test]
     fn opencode_matches_emdash() {
-        check("opencode", "opencode", None, None, None, &[]);
+        check(
+            "opencode",
+            "opencode",
+            Some("--dangerously-skip-permissions"),
+            Some(""),
+            None,
+            &["run"],
+        );
     }
 
     #[test]

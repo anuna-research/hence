@@ -93,7 +93,9 @@ pub fn build_command_args(provider: &ProviderDefinition, delivery: &PromptDelive
     }
 
     if let PromptDelivery::CliFlag { flag, prompt } = delivery {
-        args.push(flag.clone());
+        if !flag.is_empty() {
+            args.push(flag.clone());
+        }
         args.push(prompt.clone());
     }
 
