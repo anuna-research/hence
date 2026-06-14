@@ -75,6 +75,17 @@ pub fn load_or_create_evaluator_identity() -> Result<SigningKey, CliError> {
 /// Supports both Racket format (privateKey/publicKey, base64url, PKCS#8 DER)
 /// and Rust format (private_key/public_key, standard base64, raw bytes).
 fn load_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
+    // Repair permissions on identities created before keys were written 0o600.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(path) {
+            if meta.permissions().mode() & 0o077 != 0 {
+                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+            }
+        }
+    }
+
     let content = std::fs::read_to_string(path)
         .map_err(|e| CliError::new(format!("Failed to read identity: {e}")))?;
 
@@ -151,11 +162,34 @@ fn create_identity(path: &PathBuf) -> Result<SigningKey, CliError> {
         "publicKey": b64url.encode(verifying_key.to_bytes()),
     });
 
-    std::fs::write(path, serde_json::to_string_pretty(&json)?)
-        .map_err(|e| CliError::permission(format!("Failed to write identity: {e}")))?;
+    write_private(path, &serde_json::to_string_pretty(&json)?)?;
 
     status!("Created new identity at {}", path.display());
     Ok(signing_key)
+}
+
+/// Write a file containing private key material with owner-only permissions.
+/// The file is created with mode 0o600 so the private key is never
+/// world-readable, even transiently.
+fn write_private(path: &PathBuf, contents: &str) -> Result<(), CliError> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| CliError::permission(format!("Failed to write identity: {e}")))?;
+        file.write_all(contents.as_bytes())
+            .map_err(|e| CliError::permission(format!("Failed to write identity: {e}")))?;
+    }
+    #[cfg(not(unix))]
+    std::fs::write(path, contents)
+        .map_err(|e| CliError::permission(format!("Failed to write identity: {e}")))?;
+    Ok(())
 }
 
 /// Get the public key identifier string (base64url-encoded public key).
@@ -181,4 +215,150 @@ pub fn to_libp2p_keypair(key: &SigningKey) -> Result<Keypair, CliError> {
 pub fn peer_id(key: &SigningKey) -> Result<PeerId, CliError> {
     let keypair = to_libp2p_keypair(key)?;
     Ok(keypair.public().to_peer_id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_identity_path(dir: &tempfile::TempDir) -> PathBuf {
+        dir.path().join("identity.json")
+    }
+
+    #[test]
+    fn create_then_load_roundtrips() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_identity_path(&dir);
+
+        let created = create_identity(&path).expect("create");
+        let loaded = load_identity(&path).expect("load");
+
+        assert_eq!(created.to_bytes(), loaded.to_bytes());
+        assert_eq!(
+            created.verifying_key().to_bytes(),
+            loaded.verifying_key().to_bytes()
+        );
+    }
+
+    #[test]
+    fn created_identity_is_racket_compatible_pkcs8() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_identity_path(&dir);
+
+        let key = create_identity(&path).expect("create");
+
+        let content = std::fs::read_to_string(&path).expect("read");
+        let json: serde_json::Value = serde_json::from_str(&content).expect("json");
+        let b64url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+        // privateKey is 48-byte PKCS#8 DER: 16-byte header + 32-byte key
+        let der = b64url
+            .decode(json["privateKey"].as_str().expect("privateKey"))
+            .expect("decode");
+        assert_eq!(der.len(), 48);
+        assert_eq!(&der[..16], &PKCS8_PREFIX);
+        assert_eq!(&der[16..], &key.to_bytes());
+
+        // publicKey is the raw 32-byte verifying key
+        let pubkey = b64url
+            .decode(json["publicKey"].as_str().expect("publicKey"))
+            .expect("decode");
+        assert_eq!(pubkey, key.verifying_key().to_bytes());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn created_identity_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_identity_path(&dir);
+
+        create_identity(&path).expect("create");
+
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "identity file must not be group/world readable"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_repairs_loose_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_identity_path(&dir);
+
+        create_identity(&path).expect("create");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+
+        load_identity(&path).expect("load");
+
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o077,
+            0,
+            "load must repair group/world-readable identities"
+        );
+    }
+
+    #[test]
+    fn load_accepts_rust_format_raw_key() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_identity_path(&dir);
+
+        let mut rng = rand::rngs::OsRng;
+        let key = SigningKey::generate(&mut rng);
+        let b64std = base64::engine::general_purpose::STANDARD;
+        let json = serde_json::json!({
+            "private_key": b64std.encode(key.to_bytes()),
+            "public_key": b64std.encode(key.verifying_key().to_bytes()),
+        });
+        std::fs::write(&path, serde_json::to_string(&json).unwrap()).expect("write");
+
+        let loaded = load_identity(&path).expect("load");
+        assert_eq!(loaded.to_bytes(), key.to_bytes());
+    }
+
+    #[test]
+    fn load_rejects_wrong_length_key() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_identity_path(&dir);
+
+        let b64url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let json = serde_json::json!({ "privateKey": b64url.encode([0u8; 31]) });
+        std::fs::write(&path, serde_json::to_string(&json).unwrap()).expect("write");
+
+        assert!(load_identity(&path).is_err());
+    }
+
+    #[test]
+    fn public_key_id_is_base64url_of_verifying_key() {
+        let mut rng = rand::rngs::OsRng;
+        let key = SigningKey::generate(&mut rng);
+        let id = public_key_id(&key);
+        let b64url = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        assert_eq!(
+            b64url.decode(&id).expect("decode"),
+            key.verifying_key().to_bytes()
+        );
+    }
+
+    #[test]
+    fn peer_id_is_stable_for_same_key() {
+        let mut rng = rand::rngs::OsRng;
+        let key = SigningKey::generate(&mut rng);
+        let a = peer_id(&key).expect("peer id");
+        let b = peer_id(&key).expect("peer id");
+        assert_eq!(a, b);
+    }
 }

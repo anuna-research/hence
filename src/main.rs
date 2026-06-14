@@ -8,6 +8,8 @@
 //! accumulate facts as work progresses.
 
 mod afs;
+// SPAKE2 handshake (CON-007.3) is implemented but not yet wired into the
+// sync session; remove this allow once it is.
 #[allow(dead_code)]
 mod auth;
 mod color;
@@ -19,13 +21,11 @@ mod debug;
 mod error;
 mod events;
 mod filelock;
-#[allow(dead_code)]
 mod headless;
 mod hooks;
 mod identity;
 mod lifecycle;
 mod locator;
-#[allow(dead_code)]
 mod p2p;
 mod passphrase;
 mod plan;
@@ -34,13 +34,9 @@ mod progress;
 mod providers;
 mod quiet;
 mod session;
-#[allow(dead_code)]
 mod signal;
-#[allow(dead_code)]
 mod storage;
-#[allow(dead_code)]
 mod swarm;
-#[allow(dead_code)]
 mod sync;
 mod task;
 mod translate;

@@ -88,6 +88,14 @@ fn nfr_007_5_hence_next_cached_1k_forms() {
     tmpfile.write_all(plan.as_bytes()).unwrap();
     tmpfile.flush().unwrap();
 
+    // Untimed warmup: the first exec of a freshly built binary pays one-off
+    // OS costs (page cache, macOS code-signature verification) that aren't
+    // part of the latency NFR.
+    hence()
+        .args(["task", "next", tmpfile.path().to_str().unwrap()])
+        .assert()
+        .success();
+
     let start = std::time::Instant::now();
 
     hence()

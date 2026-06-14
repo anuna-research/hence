@@ -147,6 +147,11 @@ pub fn update_bootstrap_hints(passphrase: &str, hints: Vec<String>) -> Result<()
     if let Some(entry) = plans.get_mut(passphrase) {
         let mut all_hints = entry.bootstrap.clone();
         for hint in hints {
+            // Hints arrive from remote peers; only cache well-formed
+            // multiaddrs so a malicious peer can't poison the registry.
+            if hint.parse::<libp2p::Multiaddr>().is_err() {
+                continue;
+            }
             if !all_hints.contains(&hint) {
                 all_hints.push(hint);
             }
@@ -177,12 +182,42 @@ fn replicas_dir() -> Result<PathBuf, CliError> {
 
 /// Path to a specific replica file: `$XDG_DATA_HOME/hence/replicas/{plan_id}.spl`.
 pub fn replica_path(plan_id: &str) -> Result<PathBuf, CliError> {
+    // plan_id is always a hex-encoded discovery ID; reject anything else so
+    // a stray caller can never build a path outside the replicas dir.
+    if plan_id.is_empty() || !plan_id.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(CliError::validation(format!(
+            "Invalid plan id (expected hex discovery id): {plan_id}"
+        )));
+    }
     Ok(replicas_dir()?.join(format!("{plan_id}.spl")))
+}
+
+/// Write a file atomically: write to a sibling temp file, fsync, then rename
+/// over the destination. A crash mid-write can never corrupt the replica.
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
+    use std::io::Write;
+    let tmp = path.with_extension("spl.tmp");
+    let mut file = std::fs::File::create(&tmp)
+        .map_err(|e| CliError::new(format!("Failed to create {}: {e}", tmp.display())))?;
+    file.write_all(bytes)
+        .map_err(|e| CliError::new(format!("Failed to write {}: {e}", tmp.display())))?;
+    file.sync_all()
+        .map_err(|e| CliError::new(format!("Failed to fsync {}: {e}", tmp.display())))?;
+    drop(file);
+    std::fs::rename(&tmp, path).map_err(|e| {
+        CliError::new(format!(
+            "Failed to rename {} over {}: {e}",
+            tmp.display(),
+            path.display()
+        ))
+    })?;
+    Ok(())
 }
 
 // ── Plain replica storage ────────────────────────────────
 
 /// Save a replica as a plain `.spl` file (one form per line).
+#[allow(dead_code)]
 pub fn save_replica(plan_id: &str, replica: &Replica) -> Result<PathBuf, CliError> {
     let path = replica_path(plan_id)?;
     if let Some(parent) = path.parent() {
@@ -190,8 +225,7 @@ pub fn save_replica(plan_id: &str, replica: &Replica) -> Result<PathBuf, CliErro
             .map_err(|e| CliError::new(format!("Failed to create replicas dir: {e}")))?;
     }
     let content = serialize_forms(replica);
-    std::fs::write(&path, content)
-        .map_err(|e| CliError::new(format!("Failed to write replica: {e}")))?;
+    write_atomic(&path, content.as_bytes())?;
     Ok(path)
 }
 
@@ -289,8 +323,7 @@ fn encrypt_and_write(
     file_bytes.extend_from_slice(&nonce);
     file_bytes.extend_from_slice(&ciphertext);
 
-    std::fs::write(&path, file_bytes)
-        .map_err(|e| CliError::new(format!("Failed to write encrypted replica: {e}")))?;
+    write_atomic(&path, &file_bytes)?;
     Ok(path)
 }
 
@@ -436,6 +469,7 @@ pub fn derive_encryption_key(passphrase: &str) -> [u8; 32] {
 }
 
 /// Decode a hex string to bytes.
+#[allow(dead_code)]
 fn hex_decode(hex: &str) -> Result<Vec<u8>, CliError> {
     if !hex.len().is_multiple_of(2) {
         return Err(CliError::new("Invalid hex string: odd length"));

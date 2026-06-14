@@ -204,6 +204,7 @@ impl Replica {
     }
 
     /// Whether this replica is empty.
+    #[allow(dead_code)]
     pub fn is_empty(&self) -> bool {
         self.forms.is_empty()
     }

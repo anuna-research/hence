@@ -287,6 +287,8 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
         }
         PlanLocator::File { path } => {
             use std::io::Write;
+            // Serialize with concurrent mutators (spawn uses the same lock).
+            let _lock = crate::filelock::PlanFileLock::acquire(std::path::Path::new(path))?;
             let mut file = std::fs::OpenOptions::new()
                 .append(true)
                 .open(path)
@@ -304,6 +306,8 @@ pub fn append_to_plan(file_or_url: &str, content: &str) -> Result<(), crate::err
                     crate::error::CliError::new(format!("Failed to write to {path}: {e}"))
                 }
             })?;
+            file.sync_all()
+                .map_err(|e| crate::error::CliError::new(format!("Failed to fsync {path}: {e}")))?;
             Ok(())
         }
     }
@@ -323,6 +327,10 @@ fn append_to_p2p(passphrase: &str, content: &str) -> Result<(), crate::error::Cl
     let enc_key = storage::derive_encryption_key(passphrase);
     let discovery_id = storage::derive_discovery_id(passphrase);
     let replica_path = std::path::Path::new(&entry.replica_path);
+
+    // Hold an advisory lock across the decrypt-append-reencrypt cycle so
+    // concurrent agents can't lose each other's updates (read-modify-write).
+    let _lock = crate::filelock::PlanFileLock::acquire(replica_path)?;
 
     // Load existing SPL text
     let existing = if replica_path.exists() {

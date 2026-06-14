@@ -59,6 +59,7 @@ pub fn deregister_worktree(path: &Path) {
 }
 
 /// Returns `true` if a shutdown signal has been received.
+#[allow(dead_code)]
 pub fn shutdown_requested() -> bool {
     SHUTDOWN.load(Ordering::Relaxed)
 }

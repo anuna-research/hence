@@ -80,40 +80,26 @@ Local files work for single-machine use. [hence.run](https://hence.run) enables 
 
 ## Installation (from source)
 
-Requires [Racket](https://racket-lang.org/) (8.x or later).
+Requires [Rust](https://rustup.rs/) 1.85+ and the
+[spindle-rust](https://codeberg.org/anuna/spindle-rust) repository cloned as a
+sibling directory (hence uses path dependencies on its crates):
 
 ```bash
-# Clone the repository
+# Clone both repos side by side — the layout matters
+git clone https://codeberg.org/anuna/spindle-rust.git
 git clone https://codeberg.org/anuna/hence.git
 cd hence
 
-# Install Racket dependencies (spindle and crypto)
-raco pkg install --auto
-
-# Option 1: Build standalone distribution (no Racket needed at runtime)
-make distribute
-./hence-dist/bin/hence --help
-
-# Option 2: Build for development (requires Racket at runtime)
+# Build and try it
 make build
-./hence --help
+./target/release/hence --help
+
+# Install to ~/.local/bin (override with PREFIX=...)
+make install
 ```
 
-To install system-wide:
-
-```bash
-# Standalone install (no Racket required to run)
-sudo make install-dist
-
-# Or development install (requires Racket)
-sudo make install
-```
-
-Install to a custom location:
-
-```bash
-make install-dist PREFIX=~/.local
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the test suite, lints, and code
+conventions.
 
 ## Usage
 

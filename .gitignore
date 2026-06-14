@@ -3,6 +3,25 @@
 Cargo.lock
 .DS_Store
 
+# Build artifacts and release bundles (publish via release.sh / files.anuna.io)
+/hence
+/hence-*
+/compiled/
+/dist/
+*.tar.gz
+*.zip
+
+# Scratch plans and ideation notes
+/temp.spl
+/hello.spl
+/demo.spl
+/learn-hence.spl
+*-ideation.md
+/test-ideation.md
+
+# Generated documents
+*.pdf
+
 # Editor files
 *~
 \#*

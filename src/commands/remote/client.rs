@@ -29,6 +29,20 @@ pub fn extract_token(url: &str) -> Option<String> {
     re.captures(url).map(|c| c[1].to_string())
 }
 
+/// Validate a capability token before interpolating it into a URL path.
+/// Tokens are URL-safe base64 (`[A-Za-z0-9_-]+`); anything else (slashes,
+/// dots, ...) could rewrite the request path.
+fn validate_token(token: &str) -> Result<(), CliError> {
+    if token.is_empty()
+        || !token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(CliError::validation(format!("Invalid token: {token}")));
+    }
+    Ok(())
+}
+
 // ── HTTP helpers ─────────────────────────────────────────
 
 /// Make a GET request and return parsed JSON.
@@ -137,6 +151,7 @@ pub fn create_plan() -> Result<serde_json::Value, CliError> {
 /// Fetch log entries from a remote plan.
 /// Returns the list of form strings from all entries.
 pub fn fetch_log(token: &str) -> Result<Vec<String>, CliError> {
+    validate_token(token)?;
     let resp = api_get(&format!("/p/{token}/log"))?;
     let empty = vec![];
     let entries = resp["entries"].as_array().unwrap_or(&empty);
@@ -156,6 +171,7 @@ pub fn fetch_log(token: &str) -> Result<Vec<String>, CliError> {
 
 /// Append signed forms to a remote plan.
 pub fn append_forms(token: &str, forms: &[String]) -> Result<serde_json::Value, CliError> {
+    validate_token(token)?;
     let key = identity::load_or_create_identity()?;
 
     let payload = serde_json::json!({
@@ -169,6 +185,7 @@ pub fn append_forms(token: &str, forms: &[String]) -> Result<serde_json::Value, 
 
 /// Archive a remote plan (requires admin token).
 pub fn archive_plan(token: &str) -> Result<serde_json::Value, CliError> {
+    validate_token(token)?;
     api_post(&format!("/p/{token}/archive"), &serde_json::json!({}))
 }
 

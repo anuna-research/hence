@@ -7,7 +7,14 @@ steps:
     commands:
       - rustup component add rustfmt clippy
       - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
-      - rustup component add rustfmt clippy
       - cargo test --verbose
       - cargo fmt --check
       - cargo clippy -- -D warnings
+
+  # NFR checks (binary size, latency) only assert their strict bounds in
+  # release builds — tests/perf.rs relaxes them under debug_assertions.
+  - name: perf-release
+    image: rust:1-bookworm
+    commands:
+      - "[ -d ../spindle-rust ] || git clone https://codeberg.org/anuna/spindle-rust.git ../spindle-rust"
+      - cargo test --release --test perf

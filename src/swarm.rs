@@ -123,6 +123,7 @@ impl SyncWireRequest {
     }
 
     /// Convert to a [`SyncRequest`] (panics if not a Request variant).
+    #[allow(dead_code)]
     pub fn into_sync_request(self) -> Option<SyncRequest> {
         match self {
             SyncWireRequest::Request {
@@ -138,6 +139,7 @@ impl SyncWireRequest {
     }
 
     /// Convert to a [`SyncFollowUp`] (returns None if not a FollowUp variant).
+    #[allow(dead_code)]
     pub fn into_follow_up(self) -> Option<SyncFollowUp> {
         match self {
             SyncWireRequest::FollowUp { forms } => Some(SyncFollowUp { forms }),
@@ -158,6 +160,7 @@ impl SyncWireResponse {
     }
 
     /// Convert to a [`SyncResponse`] (returns None if not a Response variant).
+    #[allow(dead_code)]
     pub fn into_sync_response(self) -> Option<SyncResponse> {
         match self {
             SyncWireResponse::Response {
@@ -421,11 +424,13 @@ pub struct ChangeNotification {
 
 impl ChangeNotification {
     /// Serialize to JSON bytes for gossipsub publishing.
+    #[allow(dead_code)]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("ChangeNotification is always serializable")
     }
 
     /// Deserialize from gossipsub message data.
+    #[allow(dead_code)]
     pub fn from_bytes(data: &[u8]) -> Result<Self, serde_json::Error> {
         serde_json::from_slice(data)
     }
@@ -436,6 +441,7 @@ impl ChangeNotification {
 /// Format the mDNS TXT record value for a discovery ID.
 ///
 /// Per REQ-007.2: `disc:{hex(id[..8])}`
+#[allow(dead_code)]
 pub fn mdns_discovery_txt(discovery_id: &[u8; 32]) -> String {
     format!("disc:{}", hex_encode(&discovery_id[..8]))
 }

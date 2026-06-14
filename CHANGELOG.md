@@ -21,12 +21,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Delegation records recorded atomically with task claims
   - Supervision state integrated into `status` and `board` displays
   - Temporal filtering in the reasoning pipeline
+- `CONTRIBUTING.md` documenting the sibling `spindle-rust` checkout required
+  to build from source
+- Unit tests for `identity.rs` (key generation, PKCS#8 round-trip, file
+  permissions)
+- Release-mode perf job in CI so NFR-007 bounds (binary size, latency) are
+  actually enforced
 - Static documentation site deployed via Cloudflare Pages
 - Plugins & Extensibility documentation page (SPEC-008)
 - SPEC-011 ask primitive specification for human-in-the-loop fact elicitation
 
+### Security
+
+- Identity files (`identity.json`, `evaluator-identity.json`) are now written
+  with mode 0o600; loading repairs group/world-readable identities in place
+- Bootstrap peer hints are validated as multiaddrs before being cached, so a
+  malicious peer can't poison the reconnection registry
+- Capability tokens are validated before URL-path interpolation in the
+  hence.run client
+- `replica_path` rejects non-hex plan ids, closing a path-traversal footgun
+
 ### Fixed
 
+- P2P plan appends now hold an advisory lock across the
+  decrypt-append-reencrypt cycle, fixing lost updates when concurrent agents
+  mutate the same plan
+- Local plan appends via lifecycle commands now lock the plan file and fsync,
+  matching the spawn path's durability guarantees
+- Replica writes are atomic (temp file + rename), so a crash mid-write can no
+  longer corrupt a replica
+- `task complete` uses the format-aware separator in the emitted
+  `completed-*` literal instead of hardcoding the SPL hyphen
 - Deduplicate propagation rules and increase idle timeout to 20 minutes
 - O(T*C) to O(C) supervision info extraction for large plans
 - Sync dummy CLI scripts before exec to avoid ETXTBSY on Linux

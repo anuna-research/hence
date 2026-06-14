@@ -75,6 +75,7 @@ pub struct SyncStatus {
     /// Number of peers discovered during this session.
     pub peer_count: u32,
     /// ISO 8601 timestamp of last successful sync.
+    #[allow(dead_code)]
     pub last_synced: Option<String>,
     /// True if no peers were found.
     pub is_offline: bool,
@@ -85,6 +86,7 @@ pub struct SyncStatus {
     /// Forms sent to peers in this session.
     pub forms_sent: u32,
     /// Whether the sync timed out before completing.
+    #[allow(dead_code)]
     pub timed_out: bool,
 }
 

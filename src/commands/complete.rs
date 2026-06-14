@@ -35,10 +35,10 @@ pub fn run(file: &str, task_raw: &str, agent: Option<&str>) -> Result<(), CliErr
     // Append completion fact
     let timestamp = lifecycle::iso_timestamp();
     let content =
-        format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given completed-{task}))\n");
+        format!("\n(claims agent:{agent}\n  :at \"{timestamp}\"\n  (given {completed_literal}))\n");
 
     lifecycle::append_to_plan(file, &content)?;
-    eprintln!("Added: (claims agent:{agent} :at \"{timestamp}\" (given completed-{task}))");
+    eprintln!("Added: (claims agent:{agent} :at \"{timestamp}\" (given {completed_literal}))");
 
     crate::hooks::run_hooks(
         crate::hooks::HookEvent::PostComplete,

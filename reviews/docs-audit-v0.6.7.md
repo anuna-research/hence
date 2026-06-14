@@ -1,3 +1,5 @@
+> **Archived** — this audit was performed against hence v0.6.7 (2026-02-24). Many findings were fixed in v0.7.0; do not treat it as a description of current behavior.
+
 # hence Docs Audit
 
 Audited against: hence 0.6.7
